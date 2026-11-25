@@ -285,7 +285,12 @@ function TagGroupInner<T>({
         };
       };
       let result = computeVisibleTagCount();
-      setTagState(result);
+      setTagState(prev =>
+        prev.visibleTagCount === result.visibleTagCount &&
+        prev.showCollapseButton === result.showCollapseButton
+          ? prev
+          : result
+      );
     }
   };
 
@@ -298,9 +303,9 @@ function TagGroupInner<T>({
 
   useLayoutEffect(() => {
     if (collection.size > 0 && maxRows != null && maxRows > 0) {
-      queueMicrotask(updateVisibleTagCountEffect);
+      updateVisibleTagCountEffect();
     }
-  }, [collection.size, maxRows]);
+  }, [collection.size, maxRows, tagState.showCollapseButton]);
 
   useEffect(() => {
     // Recalculate visible tags when fonts are loaded.
