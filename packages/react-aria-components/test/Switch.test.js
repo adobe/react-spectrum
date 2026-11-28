@@ -455,8 +455,18 @@ describe.each(['Switch', 'SwitchField'])('%s', comp => {
   describe('touch pointer events on label', () => {
     installPointerEvent();
 
+    beforeAll(() => {
+      jest.useFakeTimers();
+    });
+
     afterEach(() => {
       jest.restoreAllMocks();
+      // Flush the useHover global emulated mouse event timeout so it does not leak into later hover tests.
+      act(() => jest.runAllTimers());
+    });
+
+    afterAll(() => {
+      jest.useRealTimers();
     });
 
     it.each([
