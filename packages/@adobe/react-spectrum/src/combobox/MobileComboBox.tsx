@@ -154,7 +154,7 @@ export const MobileComboBox = React.forwardRef(function MobileComboBox(
   // The button and the tray input act as a single field, so only call onFocus/onBlur
   // when focus enters or leaves the field as a whole, not when it moves between them.
   let isFocusWithin = useRef(false);
-  let onFocus = (e: FocusEvent<HTMLElement>) => {
+  let onFocus = (e: FocusEvent<Element>) => {
     if (isFocusWithin.current) {
       return;
     }
@@ -163,12 +163,12 @@ export const MobileComboBox = React.forwardRef(function MobileComboBox(
     props.onFocus?.(e as FocusEvent<HTMLInputElement>);
   };
 
-  let onBlur = (e: FocusEvent<HTMLElement>) => {
+  let onBlur = (e: FocusEvent<Element>) => {
     isFocusWithin.current = false;
     props.onBlur?.(e as FocusEvent<HTMLInputElement>);
   };
 
-  let onButtonBlur = (e: FocusEvent<HTMLElement>) => {
+  let onButtonBlur = (e: FocusEvent<Element>) => {
     // Ignore blur when focus moves into the tray.
     if (!state.isOpen) {
       onBlur(e);
@@ -182,11 +182,8 @@ export const MobileComboBox = React.forwardRef(function MobileComboBox(
     }
   };
 
-  // oxlint-disable-next-line react/react-compiler
   let buttonProps = mergeProps(triggerProps, fieldProps, {
-    autoFocus: props.autoFocus,
-    onFocus,
-    onBlur: onButtonBlur
+    autoFocus: props.autoFocus
   });
 
   return (
@@ -205,6 +202,14 @@ export const MobileComboBox = React.forwardRef(function MobileComboBox(
         includeNecessityIndicatorInAccessibilityName>
         <ComboBoxButton
           {...buttonProps}
+          onFocus={e => {
+            buttonProps.onFocus?.(e);
+            onFocus(e);
+          }}
+          onBlur={e => {
+            buttonProps.onBlur?.(e);
+            onButtonBlur(e);
+          }}
           ref={buttonRef}
           isQuiet={isQuiet}
           isDisabled={isDisabled}
