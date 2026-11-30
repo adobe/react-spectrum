@@ -64,6 +64,7 @@ export interface CardViewProps<T>
       | 'style'
       | 'render'
       | 'isLoading'
+      | 'dragAndDropHooks'
       | keyof GlobalDOMAttributes
     >,
     UnsafeStyles {
