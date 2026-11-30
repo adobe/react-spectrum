@@ -1,37 +1,82 @@
-<div class="stage-row" style="gap: 28px">
-  <div
-    class="glass-surface"
-    style="
-      width: 446px;
-      height: 424px;
-      border-radius: 36px;
-      padding: 26px;
-      display: flex;
-      flex-direction: column;
-      gap: 22px;
-    ">
+<div class="stage-row" style="gap: 18px">
+  <div style="position: relative; width: 472px; height: 424px">
+    <svg
+      width="472"
+      height="424"
+      viewBox="0 0 472 424"
+      fill="none"
+      style="
+        position: absolute;
+        inset: 0;
+        filter: blur(18px);
+        transform: translateY(14px);
+        overflow: visible;
+      ">
+      <path
+        d="M36 1.5H410A34.5 34.5 0 0 1 444.5 36V182C444.5 188 447 191 451.5 195L467 208C470 210.5 470 213.5 467 216L451.5 229C447 233 444.5 236 444.5 242V388A34.5 34.5 0 0 1 410 422.5H36A34.5 34.5 0 0 1 1.5 388V36A34.5 34.5 0 0 1 36 1.5Z"
+        fill="var(--svg-shadow)" />
+    </svg>
+    <svg
+      width="472"
+      height="424"
+      viewBox="0 0 472 424"
+      fill="none"
+      style="position: absolute; inset: 0; mix-blend-mode: plus-lighter">
+      <defs>
+        <linearGradient id="cp-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--surface-fill-top)" />
+          <stop offset="100%" stop-color="var(--surface-fill-bot)" />
+        </linearGradient>
+        <linearGradient id="cp-stroke" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--surface-stroke-top)" />
+          <stop offset="100%" stop-color="var(--surface-stroke-bot)" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M36 1.5H410A34.5 34.5 0 0 1 444.5 36V182C444.5 188 447 191 451.5 195L467 208C470 210.5 470 213.5 467 216L451.5 229C447 233 444.5 236 444.5 242V388A34.5 34.5 0 0 1 410 422.5H36A34.5 34.5 0 0 1 1.5 388V36A34.5 34.5 0 0 1 36 1.5Z"
+        fill="url(#cp-fill)"
+        stroke="url(#cp-stroke)"
+        stroke-width="2.5" />
+    </svg>
     <div
-      class="glass-panel"
-      data-no-shadow
-      style="flex: 1; border-radius: 22px; position: relative">
+      style="
+        position: relative;
+        width: 446px;
+        height: 424px;
+        padding: 26px;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      ">
       <div
-        class="glass-ring glass-circle"
-        style="
-          position: absolute;
-          left: 32px;
-          bottom: 30px;
-          width: 54px;
-          height: 54px;
-          --ring-width: 7px;
-        "></div>
-    </div>
-    <div
-      class="glass-panel glass-pill"
-      data-no-shadow
-      style="height: 56px; position: relative; display: flex; align-items: center">
+        class="glass-panel"
+        data-no-shadow
+        style="flex: 1; border-radius: 22px; position: relative">
+        <div
+          class="glass-ring glass-circle"
+          style="
+            position: absolute;
+            left: 32px;
+            bottom: 30px;
+            width: 54px;
+            height: 54px;
+            --ring-width: 7px;
+          "></div>
+      </div>
       <div
-        class="glass-ring glass-circle"
-        style="position: absolute; left: 210px; width: 42px; height: 42px; --ring-width: 6px"></div>
+        class="glass-panel glass-pill"
+        data-no-shadow
+        style="height: 56px; position: relative; display: flex; align-items: center">
+        <div
+          class="glass-ring glass-circle"
+          style="
+            position: absolute;
+            left: 210px;
+            width: 42px;
+            height: 42px;
+            --ring-width: 6px;
+          "></div>
+      </div>
     </div>
   </div>
   <div class="glass-active" style="width: 102px; height: 102px; border-radius: 26px"></div>

@@ -1,15 +1,54 @@
-<div class="stage-col" style="gap: 32px">
-  <div
-    class="glass-surface"
-    style="
-      width: 344px;
-      height: 120px;
-      border-radius: 30px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    ">
-    <div class="glass-active glass-pill" style="width: 214px; height: 28px"></div>
+<div class="stage-col" style="gap: 20px">
+  <div style="position: relative; width: 344px; height: 146px">
+    <svg
+      width="344"
+      height="146"
+      viewBox="0 0 344 146"
+      fill="none"
+      style="
+        position: absolute;
+        inset: 0;
+        filter: blur(18px);
+        transform: translateY(14px);
+        overflow: visible;
+      ">
+      <path
+        d="M30 1.5H314A28.5 28.5 0 0 1 342.5 30V90A28.5 28.5 0 0 1 314 118.5H199C193.5 118.5 190.5 121 186.5 125.5L175.5 139.5C173.5 142 170.5 142 168.5 139.5L157.5 125.5C153.5 121 150.5 118.5 145 118.5H30A28.5 28.5 0 0 1 1.5 90V30A28.5 28.5 0 0 1 30 1.5Z"
+        fill="var(--svg-shadow)" />
+    </svg>
+    <svg
+      width="344"
+      height="146"
+      viewBox="0 0 344 146"
+      fill="none"
+      style="position: absolute; inset: 0; mix-blend-mode: plus-lighter">
+      <defs>
+        <linearGradient id="tip-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--surface-fill-top)" />
+          <stop offset="100%" stop-color="var(--surface-fill-bot)" />
+        </linearGradient>
+        <linearGradient id="tip-stroke" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--surface-stroke-top)" />
+          <stop offset="100%" stop-color="var(--surface-stroke-bot)" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M30 1.5H314A28.5 28.5 0 0 1 342.5 30V90A28.5 28.5 0 0 1 314 118.5H199C193.5 118.5 190.5 121 186.5 125.5L175.5 139.5C173.5 142 170.5 142 168.5 139.5L157.5 125.5C153.5 121 150.5 118.5 145 118.5H30A28.5 28.5 0 0 1 1.5 90V30A28.5 28.5 0 0 1 30 1.5Z"
+        fill="url(#tip-fill)"
+        stroke="url(#tip-stroke)"
+        stroke-width="2.5" />
+    </svg>
+    <div
+      style="
+        position: relative;
+        width: 344px;
+        height: 120px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      ">
+      <div class="glass-active glass-pill" style="width: 214px; height: 28px"></div>
+    </div>
   </div>
   <div style="display: flex; align-items: center; gap: 22px">
     <div class="glass-surface" style="width: 112px; height: 102px; border-radius: 24px"></div>

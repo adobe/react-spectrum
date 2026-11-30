@@ -2,26 +2,61 @@
   <div
     style="
       position: relative;
-      width: 380px;
-      height: 380px;
+      width: 420px;
+      height: 420px;
       display: flex;
       align-items: center;
       justify-content: center;
     ">
-    <svg width="380" height="380" viewBox="0 0 380 380" fill="none" class="glass-hero">
-      <circle cx="190" cy="190" r="144" stroke="currentColor" stroke-width="50" opacity="0.65" />
-      <circle cx="190" cy="190" r="169" stroke="currentColor" stroke-width="3" opacity="0.45" />
-      <circle cx="190" cy="190" r="119" stroke="currentColor" stroke-width="2.5" opacity="0.3" />
+    <svg width="420" height="420" viewBox="0 0 420 420" fill="none" class="glass-hero">
+      <circle cx="210" cy="210" r="166" stroke="currentColor" stroke-width="46" opacity="0.62" />
+      <circle cx="210" cy="210" r="189" stroke="currentColor" stroke-width="2.5" opacity="0.45" />
+      <circle cx="210" cy="210" r="143" stroke="currentColor" stroke-width="2.5" opacity="0.3" />
     </svg>
     <div
       class="glass-ring glass-circle"
       style="
         position: absolute;
-        left: 260px;
-        top: 260px;
-        width: 64px;
-        height: 64px;
-        --ring-width: 10px;
+        left: 242px;
+        top: 349px;
+        width: 38px;
+        height: 38px;
+        --ring-width: 6px;
       "></div>
+    <svg
+      width="92"
+      height="122"
+      viewBox="0 0 50 66"
+      fill="none"
+      style="
+        position: absolute;
+        left: 215px;
+        top: 206px;
+        filter: blur(8px);
+        transform: translateY(6px);
+        overflow: visible;
+      ">
+      <path
+        d="M25 1a24 24 0 0124 24c0 16.255-24 40-24 40S1 41.255 1 25A24 24 0 0125 1z"
+        fill="var(--svg-shadow)" />
+    </svg>
+    <svg
+      width="92"
+      height="122"
+      viewBox="0 0 50 66"
+      fill="none"
+      style="position: absolute; left: 215px; top: 206px; mix-blend-mode: plus-lighter">
+      <defs>
+        <linearGradient id="loupe-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--active-fill-top)" />
+          <stop offset="100%" stop-color="var(--active-fill-bot)" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M25 1a24 24 0 0124 24c0 16.255-24 40-24 40S1 41.255 1 25A24 24 0 0125 1z"
+        fill="url(#loupe-fill)"
+        stroke="var(--hero-color)"
+        stroke-width="2.2" />
+    </svg>
   </div>
 </div>

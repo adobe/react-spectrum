@@ -3,32 +3,47 @@
     style="
       position: relative;
       width: 396px;
-      height: 210px;
+      height: 204px;
       display: flex;
       align-items: center;
       justify-content: center;
     ">
-    <div class="glass-active glass-pill" style="width: 344px; height: 146px"></div>
-    <div
-      class="glass-ring glass-circle"
-      style="
-        position: absolute;
-        right: 56px;
-        bottom: 26px;
-        width: 76px;
-        height: 76px;
-        --ring-width: 4px;
-      "></div>
-    <span class="glass-hero" style="position: absolute; right: 20px; bottom: -10px">
-      <svg width="98" height="98" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M9 11V5.5C9 4.7 9.7 4 10.5 4C11.3 4 12 4.7 12 5.5V10.5M12 9.5C12 8.7 12.7 8 13.5 8C14.3 8 15 8.7 15 9.5V11M15 10.5C15 9.7 15.7 9 16.5 9C17.3 9 18 9.7 18 10.5V14.5C18 18 15.5 20.5 12 20.5C9 20.5 7 18.8 5.6 16.2L4.2 13.6C3.8 12.8 4.1 11.9 4.8 11.5C5.6 11.1 6.5 11.4 6.9 12.1L9 15"
+    <div class="glass-panel glass-pill" style="width: 344px; height: 146px"></div>
+    <svg
+      width="396"
+      height="204"
+      viewBox="0 0 396 204"
+      fill="none"
+      style="position: absolute; inset: 0; mix-blend-mode: plus-lighter; color: var(--hero-color)">
+      <defs>
+        <mask id="press-cursor-cut">
+          <rect width="396" height="204" fill="white" />
+          <g transform="translate(262 88) scale(5.2)">
+            <path
+              d="m6.28125,18.54694c-.29199,0-.58887-.05762-.87646-.17676-.85547-.35547-1.38721-1.15137-1.38721-2.07812l-.00391-12.4707c-.00049-.92773.53223-1.72461,1.38965-2.08008.85498-.35352,1.79639-.16699,2.45312.48926l8.8916,8.91406c.65479.65527.84082,1.59473.48584,2.4502-.35547.85547-1.15186,1.3877-2.07861,1.3877h-4.07861c-.19629,0-.38965.08008-.52979.21973l-2.69092,2.68262c-.43555.43457-.99658.66211-1.57471.66211Z"
+              fill="black"
+              stroke="black"
+              stroke-width="0.9" />
+          </g>
+        </mask>
+      </defs>
+      <g mask="url(#press-cursor-cut)">
+        <circle
+          cx="289"
+          cy="102"
+          r="50"
           fill="currentColor"
-          fill-opacity="0.18"
+          fill-opacity="0.14"
           stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round" />
+          stroke-width="8"
+          stroke-opacity="0.72" />
+        <circle cx="289" cy="102" r="22" fill="currentColor" fill-opacity="0.86" />
+      </g>
+    </svg>
+    <span class="glass-hero" style="position: absolute; left: 262px; top: 88px">
+      <svg width="104" height="104" viewBox="0 0 20 20" fill="currentColor">
+        <path
+          d="m6.28125,18.54694c-.29199,0-.58887-.05762-.87646-.17676-.85547-.35547-1.38721-1.15137-1.38721-2.07812l-.00391-12.4707c-.00049-.92773.53223-1.72461,1.38965-2.08008.85498-.35352,1.79639-.16699,2.45312.48926l8.8916,8.91406c.65479.65527.84082,1.59473.48584,2.4502-.35547.85547-1.15186,1.3877-2.07861,1.3877h-4.07861c-.19629,0-.38965.08008-.52979.21973l-2.69092,2.68262c-.43555.43457-.99658.66211-1.57471.66211Zm-.00391-15.47852c-.1377,0-.24951.03809-.30029.05957-.10889.04492-.46338.22754-.46338.69336l.00391,12.4707c0,.46484.354.64746.4624.69238.10791.04492.48682.16699.81689-.16211l2.69141-2.68262c.42529-.42383.98926-.65723,1.58838-.65723h4.07861c.46484,0,.64795-.35449.69287-.46289s.16602-.4873-.16162-.81543L6.79492,3.2901c-.17432-.17383-.3623-.22168-.51758-.22168Z" />
       </svg>
     </span>
   </div>

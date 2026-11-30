@@ -54,9 +54,15 @@ Specs are HTML fragments injected inside `#stage` on a fixed `960×600` canvas. 
 
 #### Rendering gotchas
 
+- **Use official Spectrum 2 icons & illustrations from the repo:** Do **not** hand-draw generic icons, cursors, or brand marks. Copy exact filled `<path>` geometry (`fill="currentColor"`) from:
+  - `packages/@react-spectrum/s2/s2wf-icons/` (workflow icons, `viewBox="0 0 20 20"`, e.g. `S2_Icon_Calendar_20_N`, `S2_Icon_ChevronRight_20_N`, `S2_Icon_Close_20_N`, `S2_Icon_Select_20_N`, `S2_Icon_Text_20_N`)
+  - `packages/@react-spectrum/s2/spectrum-illustrations/linear/` (linear illustrations, `viewBox="0 0 48 48"`, e.g. `S2_lin_rocket_48`, `S2_lin_gearSetting_48`)
+  - `packages/dev/s2-docs/src/icons/` (brand logos like `mcp.svg` and `AdobeLogo.tsx`)
+  Replace `fill="var(--iconPrimary, #222)"` with `fill="currentColor"` on the `<svg>` and wrap in `.glass-glyph`, `.glass-glyph-light`, or `.glass-hero`. Filled single-path SVGs avoid stroke-overlap artifacts at corners.
+- **Prevent overlap bleed-through on translucent glass:** Because `.glass-*` surfaces are translucent (`mix-blend-mode: plus-lighter`), tracks behind slider thumbs or back shapes behind front cards will show through unless masked. Mask the background layer with `mask-image: radial-gradient(...)` (on a wrapper `<div>` around `.glass-*` tracks so stacking contexts don't break) or an inline SVG `<mask>`, and add `data-no-shadow` to masked elements whose unmasked shadow clone would otherwise peek through a foreground element.
+- **Seamless custom frosted shapes (popover arrows, loupes):** For unified non-rectangular glass shapes (popovers/tooltips with anchor arrows, `ColorWheel` loupe), render one continuous `<path>` inside an `<svg style="mix-blend-mode: plus-lighter">` using `<linearGradient>` stops bound to `var(--surface-fill-top)`/`var(--surface-fill-bot)` (or `--active-*`) and matching `--*-stroke-*` gradients, paired with a sibling blurred shadow `<svg>` underneath using `fill="var(--svg-shadow)"`.
 - **Shadows & `overflow: hidden`:** Shadows for `.glass-surface`, `.glass-panel`, `.glass-active`, and `[data-shadow]` are automatically cloned into a `#shadows` layer *behind* `#stage` (so shadows never darken the translucent glass itself). Because `#shadows` is outside `#stage`, any child that extends past an `overflow: hidden` parent will cast an unclipped shadow unless you add `data-no-shadow` to that child.
 - **`mix-blend-mode: plus-lighter` stacking contexts:** Do **not** set `mix-blend-mode` or `opacity < 1` on a parent container that wraps `.glass-*` children — it creates an isolated stacking context and breaks additive glass blending. The built-in `.glass-surface`, `.glass-panel`, `.glass-active`, `.glass-muted`, `.glass-dashed`, and `.glass-ring` classes intentionally keep `mix-blend-mode: plus-lighter` on `::before`/`::after` pseudo-elements to avoid this.
-- **Custom SVG icons:** Always use `currentColor` for `stroke`/`fill` and wrap in `.glass-glyph`, `.glass-glyph-light`, or `.glass-hero`.
 
 ### 3. Generate the AVIF assets and preview
 

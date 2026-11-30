@@ -86,6 +86,7 @@ const GLASS_CSS = `
     --ring-color: rgba(255, 255, 255, 0.62);
     --hero-color: rgba(255, 255, 255, 0.84);
     --hero-shadow: drop-shadow(0 14px 24px rgba(20, 52, 110, 0.16));
+    --svg-shadow: rgba(20, 52, 110, 0.14);
   }
 
   [data-theme='dark'] {
@@ -122,6 +123,7 @@ const GLASS_CSS = `
     --ring-color: rgba(255, 255, 255, 0.6);
     --hero-color: rgba(255, 255, 255, 0.8);
     --hero-shadow: drop-shadow(0 16px 28px rgba(4, 10, 44, 0.32));
+    --svg-shadow: rgba(4, 10, 44, 0.3);
   }
 
   /* Layout helpers */
