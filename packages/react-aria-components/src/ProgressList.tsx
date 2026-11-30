@@ -220,6 +220,7 @@ export const ProgressListItemContent = /*#__PURE__*/ (forwardRef as forwardRefTy
     ref: ForwardedRef<HTMLDivElement>
   ) {
     let context = useContext(ProgressListItemContext);
+    let stringFormatter = useLocalizedStringFormatter(intlMessages, 'react-aria-components');
     let id = useId();
     let DOMProps = filterDOMProps(props, {global: true, labelable: true});
     delete DOMProps.id;
@@ -227,7 +228,7 @@ export const ProgressListItemContent = /*#__PURE__*/ (forwardRef as forwardRefTy
     let ariaLabeledBy = props['aria-labelledby']
       ? `${context?.hiddenId} ${props['aria-labelledby']}`
       : `${context?.hiddenId} ${id}`;
-    let roleDescription = 'step';
+    let roleDescription = stringFormatter.format('progressListItemRoleDescription');
 
     return (
       <dom.div

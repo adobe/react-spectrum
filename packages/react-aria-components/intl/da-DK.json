@@ -4,6 +4,7 @@
   "progressListItemCompleted": "Completed",
   "progressListItemCurrent": "Current",
   "progressListItemNotCompleted": "Not completed",
+  "progressListItemRoleDescription": "step",
   "selectPlaceholder": "Vælg et element",
   "tableResizer": "Størrelsesændring"
 }

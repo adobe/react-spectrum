@@ -4,6 +4,7 @@
   "progressListItemCompleted": "Completed",
   "progressListItemCurrent": "Current",
   "progressListItemNotCompleted": "Not completed",
+  "progressListItemRoleDescription": "step",
   "selectPlaceholder": "选择一个项目",
   "tableResizer": "尺寸调整器"
 }
