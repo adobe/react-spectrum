@@ -42,7 +42,8 @@ export function WizardStepList<T extends object>(props: WizardStepListProps<T>) 
 const stepStyles = tv({
   base: [
     // The marker sits between two connector lines, with the label below.
-    'grid flex-1 grid-cols-[1fr_auto_1fr] items-center gap-2 text-center text-neutral-800 dark:text-neutral-200 cursor-default outline-0 [-webkit-tap-highlight-color:transparent] selected:font-semibold disabled:text-neutral-300 dark:disabled:text-neutral-600 forced-colors:disabled:text-[GrayText]',
+    'group/wizard-step grid flex-1 grid-cols-[1fr_auto_1fr] items-center gap-2 text-center text-neutral-800 dark:text-neutral-200 cursor-default outline-0 [-webkit-tap-highlight-color:transparent] selected:font-semibold',
+    'disabled:text-neutral-600 dark:disabled:text-neutral-400 forced-colors:disabled:text-[GrayText] hover:text-neutral-950 dark:hover:text-white',
     // Each step draws its half of the line to each neighbor, so the lines connect the markers even when steps have different widths.
     'before:col-start-1 before:row-start-1 before:border-t before:border-neutral-400 forced-colors:before:border-[ButtonBorder] first:before:hidden',
     'after:col-start-3 after:row-start-1 after:border-t after:border-neutral-400 forced-colors:after:border-[ButtonBorder] last:after:hidden',
@@ -57,7 +58,7 @@ const markerStyles = tv({
   base: 'col-start-2 row-start-1 flex items-center justify-center size-6 box-border rounded-full border text-xs',
   variants: {
     isUpcoming: {
-      true: 'border-neutral-400',
+      true: 'border-neutral-500 dark:border-neutral-400',
       false:
         'border-transparent bg-blue-600 text-white forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
     }
@@ -79,7 +80,7 @@ export function WizardStep(props: WizardStepProps) {
               aria-hidden>
               {isCompleted ? <Check className="size-3.5" /> : stepNumber}
             </span>
-            <span className="col-span-full row-start-2 px-0.5 overflow-hidden text-ellipsis">
+            <span className="col-span-full row-start-2 px-0.5 overflow-hidden text-ellipsis group-hover/wizard-step:underline">
               {children}
             </span>
           </>

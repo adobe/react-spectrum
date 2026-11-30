@@ -75,13 +75,12 @@ export const description = 'Guides users through a multi-step process one step a
   }
   ```
 
-  ```tsx render docs={docs.exports.Wizard} links={docs.links} props={['allowsSelectingAnyStep']} type="tailwind" files={["starters/tailwind/src/Wizard.tsx", "packages/dev/s2-docs/pages/react-aria/ProjectFields.tsx"]}
+  ```tsx render docs={docs.exports.Wizard} links={docs.links} props={['allowsSelectingAnyStep']} type="tailwind" files={["starters/tailwind/src/Wizard.tsx", "packages/dev/s2-docs/pages/react-aria/TailwindProjectFields.tsx"]}
   "use client";
   import type {Key} from 'react-aria-components/Wizard';
   import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'tailwind-starter/Wizard';
   import {Button} from 'tailwind-starter/Button';
-  import {TextField} from 'tailwind-starter/TextField';
-  import {ProjectForm, isValidName, isValidEmail} from './ProjectFields';
+  import {ProjectForm, NameField, EmailField, Summary} from './TailwindProjectFields';
   import {useId, useState} from 'react';
 
   function Example(props) {
@@ -114,35 +113,17 @@ export const description = 'Guides users through a multi-step process one step a
         <WizardPanels>
           <WizardPanel id="details">
             <ProjectForm id={`${formId}-details`} onSubmit={() => goToStep('members')}>
-              <TextField
-                value={name}
-                onChange={setName}
-                autoFocus={focusField}
-                label="Name"
-                isRequired
-                validate={name => (isValidName(name) ? null : 'Enter a name for the project.')} />
+              <NameField value={name} onChange={setName} autoFocus={focusField} />
             </ProjectForm>
           </WizardPanel>
           <WizardPanel id="members">
             <ProjectForm id={`${formId}-members`} onSubmit={() => goToStep('review')}>
-              <TextField
-                value={email}
-                onChange={setEmail}
-                autoFocus={focusField}
-                label="Email"
-                description="Invite someone to work on the project with you."
-                isRequired
-                validate={email => (isValidEmail(email) ? null : 'Enter a valid email address.')} />
+              <EmailField value={email} onChange={setEmail} autoFocus={focusField} />
             </ProjectForm>
           </WizardPanel>
           <WizardPanel id="review">
             <ProjectForm id={`${formId}-review`} onSubmit={() => alert(`Created ${name}!`)}>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 m-0 wrap-anywhere">
-                <dt>Name</dt>
-                <dd className="m-0">{name || 'None'}</dd>
-                <dt>Member</dt>
-                <dd className="m-0">{email || 'None'}</dd>
-              </dl>
+              <Summary name={name} email={email} />
             </ProjectForm>
           </WizardPanel>
         </WizardPanels>
@@ -157,7 +138,7 @@ export const description = 'Guides users through a multi-step process one step a
 
 </ExampleSwitcher>
 
-By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form). To keep the submit button outside the panels and set its `form` prop to the `id` of the current form. Advance in the form's `onSubmit` handler rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` to navigate without submitting.
+By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form) with a unique `id`, even if only one panel is mounted at a time. Keep the submit button outside the panels and set its `form` prop to the current form's `id`. Advance in the form's `onSubmit` handler rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` to navigate without submitting.
 
 This example collects project details in the first two steps and submits the project from the review step. Panels are unmounted when their step is not current, so the values are stored in state. The example controls `selectedKey` while leaving completion uncontrolled.
 
@@ -263,7 +244,8 @@ Completed steps stay completed when users go back. Complete steps in order, so t
 import type {Key} from 'react-aria-components/Wizard';
 import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
 import {Button} from 'vanilla-starter/Button';
-import {NameField, EmailField, Summary, isValidName, isValidEmail} from './ProjectFields';
+import {NameField, EmailField, Summary} from './ProjectFields';
+import {isValidName, isValidEmail} from './projectValidation';
 import {useState} from 'react';
 
 function Example() {
@@ -333,7 +315,8 @@ Users can reach the last step at any time, so check that every step is completed
 import type {Key} from 'react-aria-components/Wizard';
 import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
 import {Button} from 'vanilla-starter/Button';
-import {NameField, EmailField, Summary, isValidName, isValidEmail} from './ProjectFields';
+import {NameField, EmailField, Summary} from './ProjectFields';
+import {isValidName, isValidEmail} from './projectValidation';
 import {useState} from 'react';
 
 function Example() {

@@ -1,5 +1,6 @@
 'use client';
 import {Form} from 'react-aria-components/Form';
+import {isValidEmail, isValidName} from './projectValidation';
 import type {ReactNode} from 'react';
 import {TextField} from 'vanilla-starter/TextField';
 
@@ -13,6 +14,8 @@ export function ProjectForm({id, onSubmit, children}: ProjectFormProps) {
   return (
     <Form
       id={id}
+      // Reserve space for validation messages so the wizard footer doesn't move.
+      style={{minBlockSize: '8rem'}}
       onSubmit={e => {
         e.preventDefault();
         onSubmit();
@@ -20,14 +23,6 @@ export function ProjectForm({id, onSubmit, children}: ProjectFormProps) {
       {children}
     </Form>
   );
-}
-
-export function isValidName(name: string) {
-  return name.trim() !== '';
-}
-
-export function isValidEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 interface FieldProps {
