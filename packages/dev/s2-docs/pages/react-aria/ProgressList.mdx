@@ -106,8 +106,8 @@ function Example() {
         {step => <ProgressListItem>{step.label}</ProgressListItem>}
       </ProgressList>
       <div style={{display: 'flex', gap: 8}}>
-        <Button isDisabled={index === 0} onPress={() => setIndex(index - 1)}>Back</Button>
-        <Button isDisabled={index === steps.length - 1} onPress={() => setIndex(index + 1)}>Next</Button>
+        <Button onPress={() => setIndex(Math.max(0, index - 1))}>Back</Button>
+        <Button onPress={() => setIndex(Math.min(steps.length - 1, index + 1))}>Next</Button>
       </div>
     </div>
   );
