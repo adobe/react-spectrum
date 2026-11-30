@@ -85,17 +85,18 @@ export interface WizardProps extends Omit<
   onSelectionChange?: (key: Key) => void;
   /**
    * The keys of the completed steps. The application decides when a step is completed, for example,
-   * when all its fields are valid. Unless `allowsSelectingAnyStep` is set, any step up to and
-   * including the step immediately following the last completed step is navigable, and the `next`
-   * button only moves to navigable steps. When omitted, the steps before the current step are
-   * considered completed. If `allowsSelectingAnyStep` is set, no steps are considered completed.
+   * when all its fields are valid. Unless `allowsSelectingIncompleteSteps` is set, any step up to
+   * and including the step immediately following the last completed step is navigable, and the
+   * `next` button only moves to navigable steps. When omitted, the steps before the current step
+   * are considered completed. If `allowsSelectingIncompleteSteps` is set, no steps are considered
+   * completed.
    */
   completedKeys?: Iterable<Key>;
   /**
    * Whether every step that is not in `disabledKeys` is navigable at any time, rather than only the
    * steps up to and including the one after the last completed step.
    */
-  allowsSelectingAnyStep?: boolean;
+  allowsSelectingIncompleteSteps?: boolean;
 }
 
 export const WizardContext = createContext<ContextValue<WizardProps, HTMLDivElement>>(null);
@@ -152,7 +153,7 @@ export interface WizardStateOptions<T> {
    */
   completedKeys?: Iterable<Key>;
   /** Whether every step that is not in `disabledKeys` is navigable at any time. */
-  allowsSelectingAnyStep?: boolean;
+  allowsSelectingIncompleteSteps?: boolean;
   /** The step keys that are disabled. These steps are never navigable. */
   disabledKeys?: Iterable<Key>;
 }
@@ -194,7 +195,7 @@ export interface WizardState<T> {
 export function useWizardState<T>(props: WizardStateOptions<T>): WizardState<T> {
   let {
     collection,
-    allowsSelectingAnyStep = false,
+    allowsSelectingIncompleteSteps = false,
     disabledKeys: disabledStepKeys,
     completedKeys: completedStepKeys,
     onSelectionChange
@@ -240,7 +241,7 @@ export function useWizardState<T>(props: WizardStateOptions<T>): WizardState<T> 
     }
     // uncontrolled and linear
     let set = new Set<Key>();
-    if (!allowsSelectingAnyStep && selectedKey != null) {
+    if (!allowsSelectingIncompleteSteps && selectedKey != null) {
       let key = collection.getKeyBefore(selectedKey);
       while (key != null) {
         set.add(key);
@@ -248,11 +249,11 @@ export function useWizardState<T>(props: WizardStateOptions<T>): WizardState<T> 
       }
     }
     return set;
-  }, [collection, completedStepKeys, allowsSelectingAnyStep, selectedKey]);
+  }, [collection, completedStepKeys, allowsSelectingIncompleteSteps, selectedKey]);
 
   let disabledKeys = useMemo(() => {
     let set = new Set<Key>(disabledSteps);
-    if (!allowsSelectingAnyStep) {
+    if (!allowsSelectingIncompleteSteps) {
       // In linear, everything after the last completed step is disabled.
       let lastCompletedKey: Key | null = null;
       for (let key of completedKeys) {
@@ -276,7 +277,7 @@ export function useWizardState<T>(props: WizardStateOptions<T>): WizardState<T> 
       }
     }
     return set;
-  }, [collection, selectedKey, completedKeys, allowsSelectingAnyStep, disabledSteps]);
+  }, [collection, selectedKey, completedKeys, allowsSelectingIncompleteSteps, disabledSteps]);
 
   let previousKey =
     selectedKey != null
@@ -336,7 +337,7 @@ function WizardInner({props, collection, tabsRef}: WizardInnerProps) {
     defaultSelectedKey,
     onSelectionChange,
     completedKeys,
-    allowsSelectingAnyStep,
+    allowsSelectingIncompleteSteps,
     disabledKeys,
     ...tabsProps
   } = props;
@@ -347,7 +348,7 @@ function WizardInner({props, collection, tabsRef}: WizardInnerProps) {
     defaultSelectedKey,
     onSelectionChange,
     completedKeys,
-    allowsSelectingAnyStep,
+    allowsSelectingIncompleteSteps,
     disabledKeys
   });
 

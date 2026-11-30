@@ -40,7 +40,7 @@ export default {
   title: 'React Aria Components/Wizard',
   component: Wizard,
   args: {
-    allowsSelectingAnyStep: false
+    allowsSelectingIncompleteSteps: false
   }
 } as Meta<typeof Wizard>;
 
@@ -119,7 +119,7 @@ function FormWizardExample(args: WizardProps): ReactNode {
     <Wizard
       {...args}
       className="wizard wizard-with-forms"
-      allowsSelectingAnyStep={false}
+      allowsSelectingIncompleteSteps={false}
       selectedKey={selectedKey}
       onSelectionChange={key => {
         setSelectedKey(key);
