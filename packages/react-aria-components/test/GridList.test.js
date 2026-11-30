@@ -441,9 +441,9 @@ describe('GridList', () => {
   });
 
   it('should not handle Escape when the selection cannot be emptied', async () => {
-    let onKeyDown = jest.fn();
+    let keys = [];
     let {getByRole} = render(
-      <div role="presentation" onKeyDown={onKeyDown}>
+      <div role="presentation" onKeyDown={e => keys.push(e.key)}>
         <TestGridList
           listBoxProps={{
             selectionMode: 'single',
@@ -458,7 +458,7 @@ describe('GridList', () => {
     await user.tab();
     await user.keyboard('{Escape}');
     expect(gridListTester.getSelectedRows()).toHaveLength(1);
-    expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
+    expect(keys).toContain('Escape');
   });
 
   it('should support disabled state', async () => {
