@@ -677,8 +677,7 @@ function useRestoreFocus(
       ) {
         activeScope = scopeRef;
       } else if (activeScope === scopeRef && activeElement && !isElementInAnyScope(activeElement)) {
-        // Focus moved outside of all scopes, so this scope is no longer active.
-        // Otherwise it would stay active while mounted, and new scopes would be parented to it.
+        // Focus left all scopes, so this scope is no longer active.
         activeScope = null;
       }
     };

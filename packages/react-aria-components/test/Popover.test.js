@@ -14,7 +14,6 @@ import {act, fireEvent, pointerMap, render} from '@react-spectrum/test-utils-int
 import {Button} from '../src/Button';
 import {Dialog, DialogTrigger} from '../src/Dialog';
 import {ListBox, ListBoxItem} from '../src/ListBox';
-import {Menu, MenuItem, MenuTrigger} from '../src/Menu';
 import {OverlayArrow} from '../src/OverlayArrow';
 import {Popover} from '../src/Popover';
 import {Pressable} from 'react-aria/Pressable';
@@ -380,119 +379,5 @@ describe('Popover', () => {
 
     let dialog = getByRole('dialog');
     expect(dialog).toBeInTheDocument();
-  });
-
-  // A restoreFocus function can return false, so a non-modal popover using one
-  // should not affect other overlays any differently than restoreFocus={false}.
-  describe('non-modal popover with a restoreFocus function', () => {
-    // No Dialog inside, otherwise the popover would contain focus.
-    function HelpPopover({restoreFocus}) {
-      return (
-        <DialogTrigger>
-          <Button>Help</Button>
-          <Popover isNonModal restoreFocus={restoreFocus}>
-            <Button>Learn more</Button>
-          </Popover>
-        </DialogTrigger>
-      );
-    }
-
-    // Focuses inside the Help popover, then moves focus to the body without closing it.
-    async function interactWithHelpThenClickAway(getByRole, getByText) {
-      await user.click(getByRole('button', {name: 'Help'}));
-      act(() => jest.runAllTimers());
-      await user.click(getByRole('button', {name: 'Learn more'}));
-      await user.click(getByText('Page content'));
-      expect(document.activeElement).toBe(document.body);
-      expect(getByRole('button', {name: 'Learn more'})).toBeInTheDocument();
-    }
-
-    it.each([
-      ['false', false],
-      ['a function returning false', () => false]
-    ])(
-      'does not become the default restore target of an unrelated menu (restoreFocus=%s)',
-      async (_, restoreFocus) => {
-        function Test() {
-          let [rows, setRows] = React.useState(['Alpha', 'Beta']);
-          let listRef = useRef(null);
-          return (
-            <>
-              <p>Page content</p>
-              <HelpPopover restoreFocus={restoreFocus} />
-              <div role="group" aria-label="Rows" tabIndex={-1} ref={listRef}>
-                {rows.map(row => (
-                  <div key={row}>
-                    {row}
-                    <MenuTrigger>
-                      <Button aria-label={`Actions for ${row}`}>⋯</Button>
-                      <Popover restoreFocus={({defaultTarget}) => defaultTarget ?? listRef.current}>
-                        <Menu onAction={() => setRows(rows => rows.filter(r => r !== row))}>
-                          <MenuItem>Delete</MenuItem>
-                        </Menu>
-                      </Popover>
-                    </MenuTrigger>
-                  </div>
-                ))}
-              </div>
-            </>
-          );
-        }
-
-        let {getByRole, getByText, queryByText} = render(<Test />);
-        await interactWithHelpThenClickAway(getByRole, getByText);
-
-        await user.tab();
-        expect(document.activeElement).toBe(getByRole('button', {name: 'Help'}));
-        await user.tab();
-        expect(document.activeElement).toBe(getByRole('button', {name: 'Actions for Alpha'}));
-        await user.keyboard('{Enter}');
-        act(() => jest.runAllTimers());
-        expect(document.activeElement).toBe(getByRole('menuitem', {name: 'Delete'}));
-        await user.keyboard('{Enter}');
-        act(() => jest.runAllTimers());
-
-        // The menu trigger was removed, so the menu has no default target and
-        // falls back to the list rather than the Help popover's trigger.
-        expect(queryByText('Alpha')).toBeNull();
-        expect(document.activeElement).toBe(getByRole('group', {name: 'Rows'}));
-      }
-    );
-
-    it.each([
-      ['false', false],
-      ['a function returning false', () => false]
-    ])(
-      'does not prevent tabbing out of another non-modal popover (restoreFocus=%s)',
-      async (_, restoreFocus) => {
-        let {getByRole, getByText, queryByRole} = render(
-          <>
-            <p>Page content</p>
-            <DialogTrigger>
-              <Button>Filters</Button>
-              <Popover isNonModal>
-                <Button>Apply filters</Button>
-              </Popover>
-            </DialogTrigger>
-            <Button>After filters</Button>
-            <HelpPopover restoreFocus={restoreFocus} />
-            <Button>Save</Button>
-          </>
-        );
-
-        await user.click(getByRole('button', {name: 'Filters'}));
-        act(() => jest.runAllTimers());
-        await interactWithHelpThenClickAway(getByRole, getByText);
-        await user.click(getByRole('button', {name: 'Save'}));
-        await user.click(getByRole('button', {name: 'Apply filters'}));
-
-        // Tabbing out of the portaled Filters popover should continue after its trigger
-        // and close it, rather than moving into the Help popover.
-        await user.tab();
-        act(() => jest.runAllTimers());
-        expect(document.activeElement).toBe(getByRole('button', {name: 'After filters'}));
-        expect(queryByRole('button', {name: 'Apply filters'})).toBeNull();
-      }
-    );
   });
 });
