@@ -19,7 +19,7 @@ import {Children, ReactNode, useCallback, useContext, useRef} from 'react';
 import {CloseButton} from '@react-spectrum/s2/CloseButton';
 import {Dialog, Modal, ModalOverlay} from 'react-aria-components/Modal';
 import {flushSync} from 'react-dom';
-import {FocusableElement, Key, LinkDOMProps} from '@react-types/shared';
+import {FocusableElement, GlobalDOMAttributes, Key} from '@react-types/shared';
 import {focusSafely} from 'react-aria/private/interactions/focusSafely';
 import {FocusScope} from 'react-aria/FocusScope';
 import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
@@ -56,6 +56,7 @@ export interface LightboxCarouselProps extends Omit<
   | 'style'
   | 'render'
   | 'children'
+  | 'slot'
   | 'orientation'
   | 'keyboardActivation'
   | 'isDisabled'
@@ -63,6 +64,7 @@ export interface LightboxCarouselProps extends Omit<
   // TODO: Expose selection props when LightboxTrigger supports controlled selection and opening.
   | 'selectedKey'
   | 'defaultSelectedKey'
+  | keyof GlobalDOMAttributes
 > {
   /**
    * The children of the component.
@@ -74,11 +76,11 @@ export interface LightboxCarouselProps extends Omit<
 
 export interface LightboxPickerProps<T> extends Omit<
   TabListProps<T>,
-  'className' | 'style' | 'render'
+  'className' | 'style' | 'render' | keyof GlobalDOMAttributes
 > {}
-export interface LightboxPickerItemProps extends Omit<
+export interface LightboxPickerItemProps extends Pick<
   TabProps,
-  'className' | 'style' | 'render' | 'children' | 'isDisabled' | keyof LinkDOMProps
+  'id' | 'aria-label' | 'aria-labelledby' | 'aria-describedby' | 'aria-details'
 > {
   /**
    * The children of the component.
