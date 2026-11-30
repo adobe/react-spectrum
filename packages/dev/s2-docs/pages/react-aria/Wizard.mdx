@@ -23,7 +23,7 @@ export const description = 'Guides users through a multi-step process one step a
   import {NameField, EmailField, Summary} from './ProjectFields';
   import {useState} from 'react';
 
-  function Example() {
+  function Example(props) {
     let [step, setStep] = useState<Key>('details');
     let [name, setName] = useState('');
     let [email, setEmail] = useState('');
@@ -51,7 +51,7 @@ export const description = 'Guides users through a multi-step process one step a
           onSelectionChange={key => {
             setStep(key);
             setFocusField(false);
-          }}/* PROPS */>
+          }} {...props}/* PROPS */>
           <WizardStepList aria-label="Create project">
             <WizardStep id="details">Details</WizardStep>
             <WizardStep id="members">Members</WizardStep>
@@ -89,7 +89,7 @@ export const description = 'Guides users through a multi-step process one step a
   import {isValidName, isValidEmail} from './ProjectFields';
   import {useState} from 'react';
 
-  function Example() {
+  function Example(props) {
     let [step, setStep] = useState<Key>('details');
     let [name, setName] = useState('');
     let [email, setEmail] = useState('');
@@ -117,7 +117,7 @@ export const description = 'Guides users through a multi-step process one step a
           onSelectionChange={key => {
             setStep(key);
             setFocusField(false);
-          }}/* PROPS */>
+          }} {...props}/* PROPS */>
           <WizardStepList aria-label="Create project">
             <WizardStep id="details">Details</WizardStep>
             <WizardStep id="members">Members</WizardStep>
