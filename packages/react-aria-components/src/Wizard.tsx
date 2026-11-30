@@ -85,10 +85,10 @@ export interface WizardProps extends Omit<
   onSelectionChange?: (key: Key) => void;
   /**
    * The keys of the completed steps. The application decides when a step is completed, for example,
-   * when all its fields are valid. Unless `allowsSelectingAnyStep` is set, any step up to and including
-   * the step immediately following the last completed step is navigable, and the `next` button only
-   * moves to navigable steps. When omitted, the steps before the current step are considered
-   * completed. If `allowsSelectingAnyStep` is set, no steps are considered completed.
+   * when all its fields are valid. Unless `allowsSelectingAnyStep` is set, any step up to and
+   * including the step immediately following the last completed step is navigable, and the `next`
+   * button only moves to navigable steps. When omitted, the steps before the current step are
+   * considered completed. If `allowsSelectingAnyStep` is set, no steps are considered completed.
    */
   completedKeys?: Iterable<Key>;
   /**
