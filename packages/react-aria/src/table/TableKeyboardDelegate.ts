@@ -171,7 +171,21 @@ export class TableKeyboardDelegate<T> extends GridKeyboardDelegate<T, ITableColl
       key = startItem.parentKey ?? null;
     }
 
-    let hasWrapped = false;
+    let startRowKey = fromKey != null && startItem?.type !== 'column' ? key : null;
+    let hasWrapped = fromKey == null;
+    if (fromKey != null && key != null) {
+      key =
+        startItem?.type === 'column'
+          ? this.findNextKey(undefined, item => item.type === 'item')
+          : this.getKeyBelow(key);
+      if (key == null) {
+        key = this.findNextKey(undefined, item => item.type === 'item');
+        hasWrapped = true;
+      } else if (startItem?.type === 'column') {
+        hasWrapped = true;
+      }
+    }
+
     while (key != null) {
       let item = collection.getItem(key);
       if (!item) {
@@ -198,11 +212,15 @@ export class TableKeyboardDelegate<T> extends GridKeyboardDelegate<T, ITableColl
         }
       }
 
+      if (hasWrapped && key === startRowKey) {
+        break;
+      }
+
       key = this.getKeyBelow(key);
 
       // Wrap around when reaching the end of the collection
       if (key == null && !hasWrapped) {
-        key = this.getFirstKey();
+        key = this.findNextKey(undefined, item => item.type === 'item');
         hasWrapped = true;
       }
     }
