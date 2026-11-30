@@ -227,10 +227,13 @@ export const ProgressListItemContent = /*#__PURE__*/ (forwardRef as forwardRefTy
     let ariaLabeledBy = props['aria-labelledby']
       ? `${context?.hiddenId} ${props['aria-labelledby']}`
       : `${context?.hiddenId} ${id}`;
+    let roleDescription = 'step';
 
     return (
       <dom.div
-        {...mergeProps(DOMProps, {role: 'img'})}
+        {...DOMProps}
+        role="img"
+        aria-roledescription={roleDescription}
         ref={ref}
         render={props.render}
         id={id}
