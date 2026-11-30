@@ -1,5 +1,26 @@
 'use client';
+import {Form} from 'react-aria-components/Form';
+import type {ReactNode} from 'react';
 import {TextField} from 'vanilla-starter/TextField';
+
+interface ProjectFormProps {
+  id: string;
+  onSubmit: () => void;
+  children: ReactNode;
+}
+
+export function ProjectForm({id, onSubmit, children}: ProjectFormProps) {
+  return (
+    <Form
+      id={id}
+      onSubmit={e => {
+        e.preventDefault();
+        onSubmit();
+      }}>
+      {children}
+    </Form>
+  );
+}
 
 export function isValidName(name: string) {
   return name.trim() !== '';

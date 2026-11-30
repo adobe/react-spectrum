@@ -19,62 +19,58 @@ export const description = 'Guides users through a multi-step process one step a
   import type {Key} from 'react-aria-components/Wizard';
   import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
   import {Button} from 'vanilla-starter/Button';
-  import {Form} from 'vanilla-starter/Form';
-  import {NameField, EmailField, Summary} from './ProjectFields';
-  import {useState} from 'react';
+  import {ProjectForm, NameField, EmailField, Summary} from './ProjectFields';
+  import {useId, useState} from 'react';
 
   function Example(props) {
     let [step, setStep] = useState<Key>('details');
     let [name, setName] = useState('');
     let [email, setEmail] = useState('');
+    let formId = useId();
     // Only focus the field when the back or next button changes the step.
     let [focusField, setFocusField] = useState(false);
 
+    function goToStep(key: Key) {
+      setStep(key);
+      setFocusField(true);
+    }
+
     return (
-      <Form
-        style={{maxWidth: '100%'}}
-        onSubmit={e => {
-          e.preventDefault();
-          if (step === 'details') {
-            setStep('members');
-            setFocusField(true);
-          } else if (step === 'members') {
-            setStep('review');
-            setFocusField(true);
-          } else {
-            alert(`Created ${name}!`);
-          }
-        }}>
-        {/*- begin highlight -*/}
-        <Wizard
-          selectedKey={step}
-          onSelectionChange={key => {
-            setStep(key);
-            setFocusField(false);
-          }} {...props}/* PROPS */>
-          <WizardStepList aria-label="Create project">
-            <WizardStep id="details">Details</WizardStep>
-            <WizardStep id="members">Members</WizardStep>
-            <WizardStep id="review">Review</WizardStep>
-          </WizardStepList>
+      /*- begin highlight -*/
+      <Wizard
+        selectedKey={step}
+        onSelectionChange={key => {
+          setStep(key);
+          setFocusField(false);
+        }} {...props}/* PROPS */>
+        <WizardStepList aria-label="Create project">
+          <WizardStep id="details">Details</WizardStep>
+          <WizardStep id="members">Members</WizardStep>
+          <WizardStep id="review">Review</WizardStep>
+        </WizardStepList>
         {/*- end highlight -*/}
-          <WizardPanels>
-            <WizardPanel id="details">
+        <WizardPanels>
+          <WizardPanel id="details">
+            <ProjectForm id={`${formId}-details`} onSubmit={() => goToStep('members')}>
               <NameField value={name} onChange={setName} autoFocus={focusField} />
-            </WizardPanel>
-            <WizardPanel id="members">
+            </ProjectForm>
+          </WizardPanel>
+          <WizardPanel id="members">
+            <ProjectForm id={`${formId}-members`} onSubmit={() => goToStep('review')}>
               <EmailField value={email} onChange={setEmail} autoFocus={focusField} />
-            </WizardPanel>
-            <WizardPanel id="review">
+            </ProjectForm>
+          </WizardPanel>
+          <WizardPanel id="review">
+            <ProjectForm id={`${formId}-review`} onSubmit={() => alert(`Created ${name}!`)}>
               <Summary name={name} email={email} />
-            </WizardPanel>
-          </WizardPanels>
-          <div className="wizard-buttons">
-            <Button slot="previous" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
-            <Button type="submit">{step === 'review' ? 'Create project' : 'Next'}</Button>
-          </div>
-        </Wizard>
-      </Form>
+            </ProjectForm>
+          </WizardPanel>
+        </WizardPanels>
+        <div className="wizard-buttons">
+          <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
+          <Button type="submit" form={`${formId}-${step}`}>{step === 'review' ? 'Create project' : 'Next'}</Button>
+        </div>
+      </Wizard>
     );
   }
   ```
@@ -84,48 +80,40 @@ export const description = 'Guides users through a multi-step process one step a
   import type {Key} from 'react-aria-components/Wizard';
   import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'tailwind-starter/Wizard';
   import {Button} from 'tailwind-starter/Button';
-  import {Form} from 'tailwind-starter/Form';
   import {TextField} from 'tailwind-starter/TextField';
-  import {isValidName, isValidEmail} from './ProjectFields';
-  import {useState} from 'react';
+  import {ProjectForm, isValidName, isValidEmail} from './ProjectFields';
+  import {useId, useState} from 'react';
 
   function Example(props) {
     let [step, setStep] = useState<Key>('details');
     let [name, setName] = useState('');
     let [email, setEmail] = useState('');
+    let formId = useId();
     // Only focus the field when the back or next button changes the step.
     let [focusField, setFocusField] = useState(false);
 
+    function goToStep(key: Key) {
+      setStep(key);
+      setFocusField(true);
+    }
+
     return (
-      <Form
-        className="max-w-full"
-        onSubmit={e => {
-          e.preventDefault();
-          if (step === 'details') {
-            setStep('members');
-            setFocusField(true);
-          } else if (step === 'members') {
-            setStep('review');
-            setFocusField(true);
-          } else {
-            alert(`Created ${name}!`);
-          }
-        }}>
-        {/*- begin highlight -*/}
-        <Wizard
-          selectedKey={step}
-          onSelectionChange={key => {
-            setStep(key);
-            setFocusField(false);
-          }} {...props}/* PROPS */>
-          <WizardStepList aria-label="Create project">
-            <WizardStep id="details">Details</WizardStep>
-            <WizardStep id="members">Members</WizardStep>
-            <WizardStep id="review">Review</WizardStep>
-          </WizardStepList>
-          {/*- end highlight -*/}
-          <WizardPanels>
-            <WizardPanel id="details">
+      /*- begin highlight -*/
+      <Wizard
+        selectedKey={step}
+        onSelectionChange={key => {
+          setStep(key);
+          setFocusField(false);
+        }} {...props}/* PROPS */>
+        <WizardStepList aria-label="Create project">
+          <WizardStep id="details">Details</WizardStep>
+          <WizardStep id="members">Members</WizardStep>
+          <WizardStep id="review">Review</WizardStep>
+        </WizardStepList>
+        {/*- end highlight -*/}
+        <WizardPanels>
+          <WizardPanel id="details">
+            <ProjectForm id={`${formId}-details`} onSubmit={() => goToStep('members')}>
               <TextField
                 value={name}
                 onChange={setName}
@@ -133,8 +121,10 @@ export const description = 'Guides users through a multi-step process one step a
                 label="Name"
                 isRequired
                 validate={name => (isValidName(name) ? null : 'Enter a name for the project.')} />
-            </WizardPanel>
-            <WizardPanel id="members">
+            </ProjectForm>
+          </WizardPanel>
+          <WizardPanel id="members">
+            <ProjectForm id={`${formId}-members`} onSubmit={() => goToStep('review')}>
               <TextField
                 value={email}
                 onChange={setEmail}
@@ -143,31 +133,33 @@ export const description = 'Guides users through a multi-step process one step a
                 description="Invite someone to work on the project with you."
                 isRequired
                 validate={email => (isValidEmail(email) ? null : 'Enter a valid email address.')} />
-            </WizardPanel>
-            <WizardPanel id="review">
+            </ProjectForm>
+          </WizardPanel>
+          <WizardPanel id="review">
+            <ProjectForm id={`${formId}-review`} onSubmit={() => alert(`Created ${name}!`)}>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 m-0 wrap-anywhere">
                 <dt>Name</dt>
                 <dd className="m-0">{name || 'None'}</dd>
                 <dt>Member</dt>
                 <dd className="m-0">{email || 'None'}</dd>
               </dl>
-            </WizardPanel>
-          </WizardPanels>
-          <div className="flex justify-between">
-            <Button slot="previous" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
-            <Button type="submit">{step === 'review' ? 'Create project' : 'Next'}</Button>
-          </div>
-        </Wizard>
-      </Form>
+            </ProjectForm>
+          </WizardPanel>
+        </WizardPanels>
+        <div className="flex justify-between">
+          <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
+          <Button type="submit" form={`${formId}-${step}`}>{step === 'review' ? 'Create project' : 'Next'}</Button>
+        </div>
+      </Wizard>
     );
   }
   ```
 
 </ExampleSwitcher>
 
-By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, wrap the wizard in a [Form](Form), and move to the next step when the form is submitted. The browser only submits the form when the fields in the current step are valid. Otherwise, it displays the errors and focuses the first invalid field.
+By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form). To keep the submit button outside the panels and set its `form` prop to the `id` of the current form. Advance in the form's `onSubmit` handler rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` to navigate without submitting.
 
-This example creates a project with a field on each step. Panels are unmounted when their step is not current, so the values are stored in state. The example controls `selectedKey` so that the next button can create the project on the last step, while leaving completion uncontrolled.
+This example collects project details in the first two steps and submits the project from the review step. Panels are unmounted when their step is not current, so the values are stored in state. The example controls `selectedKey` while leaving completion uncontrolled.
 
 <InlineAlert variant="notice">
   <Heading>Wizard vs. ProgressList</Heading>
