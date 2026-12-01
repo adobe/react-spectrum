@@ -30,6 +30,7 @@ import {
   GlobalDOMAttributes,
   Key
 } from '@react-types/shared';
+import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {flushSync} from 'react-dom';
 import {focusSafely} from 'react-aria/private/interactions/focusSafely';
 import {FocusScope} from 'react-aria/FocusScope';
@@ -72,6 +73,7 @@ export interface LightboxCarouselProps extends Omit<
   | 'slot'
   | 'orientation'
   | 'keyboardActivation'
+  | 'shouldFocusWrap'
   | 'isDisabled'
   | 'disabledKeys'
   // TODO: Expose selection props when LightboxTrigger supports controlled selection and opening.
@@ -313,12 +315,23 @@ export const LightboxCarousel = forwardRef(function LightboxCarousel(
             })}>
             {({close}) => (
               <>
+                <RACTabs
+                  {...props}
+                  id={undefined}
+                  shouldFocusWrap={false}
+                  selectedKey={ctx?.activeKey}
+                  onSelectionChange={chain(props.onSelectionChange, ctx?.setActiveKey)}
+                  className={carouselStyles}
+                />
                 <CloseButton
                   staticColor="white"
                   onPress={close}
                   styles={style({
                     position: 'absolute',
-                    top: 8,
+                    top: {
+                      default: 16,
+                      [smallTouchScreen]: 16
+                    },
                     insetEnd: 16,
                     zIndex: 1
                   })}
@@ -371,10 +384,12 @@ export const LightboxPicker = (forwardRef as forwardRefType)(function LightboxPi
   let selectedKey = state?.selectedKey;
   let manager = state?.selectionManager;
   let focusedKey = manager?.focusedKey;
+  let isHidden = state != null && state.collection.size <= 1;
 
   useLayoutEffect(() => {
     let tabList = domRef.current;
     if (!tabList || selectedKey == null || !manager) {
+    if (isHidden || !tabList || selectedKey == null || !manager) {
       return;
     }
 
@@ -408,7 +423,11 @@ export const LightboxPicker = (forwardRef as forwardRefType)(function LightboxPi
     }
 
     scrollIntoView(tabList, selectedTab, {inline: 'center'});
-  }, [selectedKey, focusedKey, manager, ctx?.isOpen, domRef]);
+  }, [isHidden, selectedKey, focusedKey, manager, ctx?.isOpen]);
+
+  if (isHidden) {
+    return null;
+  }
 
   return (
     <div className={style({display: 'flex', justifyContent: 'center', order: 1})}>
@@ -681,20 +700,24 @@ function FiniteLightboxItems(props: FiniteLightboxItemsProps) {
           }}
         />
       </div>
-      <CarouselNavButton
-        onPress={() => {
-          selectIndex(selectedIndex - 1);
-        }}
-        side="start"
-        aria-disabled={selectedIndex === 0}
-      />
-      <CarouselNavButton
-        onPress={() => {
-          selectIndex(selectedIndex + 1);
-        }}
-        side="end"
-        aria-disabled={selectedIndex === size - 1}
-      />
+      {size > 1 && (
+        <>
+          <CarouselNavButton
+            onPress={() => {
+              selectIndex(selectedIndex - 1);
+            }}
+            side="start"
+            aria-disabled={selectedIndex === 0}
+          />
+          <CarouselNavButton
+            onPress={() => {
+              selectIndex(selectedIndex + 1);
+            }}
+            side="end"
+            aria-disabled={selectedIndex === size - 1}
+          />
+        </>
+      )}
     </>
   );
 }
