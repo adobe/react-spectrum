@@ -30,8 +30,6 @@ export type {
   WizardStepRenderProps,
   WizardPanelsProps,
   WizardPanelProps,
-  WizardStepAria,
-  WizardState,
-  WizardStateOptions
+  WizardState
 } from '../src/Wizard';
 export type {Key} from '@react-types/shared';

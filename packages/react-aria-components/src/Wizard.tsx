@@ -138,7 +138,7 @@ interface WizardInnerProps {
   tabsRef: ForwardedRef<HTMLDivElement>;
 }
 
-export interface WizardStateOptions<T> {
+interface WizardStateOptions<T> {
   /** The collection of steps, in order. */
   collection: ICollection<Node<T>>;
   /** The currently selected step (controlled). */
@@ -192,7 +192,7 @@ export interface WizardState<T> {
  * last completed step, and the selected step, are navigable; the steps after those are upcoming,
  * and are not navigable unless random access is allowed.
  */
-export function useWizardState<T>(props: WizardStateOptions<T>): WizardState<T> {
+function useWizardState<T>(props: WizardStateOptions<T>): WizardState<T> {
   let {
     collection,
     allowsSelectingIncompleteSteps = false,
@@ -479,7 +479,7 @@ export interface WizardStepProps
   className?: ClassNameOrFunction<WizardStepRenderProps>;
 }
 
-export interface WizardStepAria {
+interface WizardStepAria {
   /** Props for the step element. */
   stepProps: DOMAttributes;
   /** Whether this step is the current (selected) step. */
@@ -500,7 +500,7 @@ interface AriaWizardStepProps {
  * whether it is completed, and its position. The current step is focused when `state.isFocused`
  * becomes true.
  */
-export function useWizardStep<T>(
+function useWizardStep<T>(
   props: AriaWizardStepProps,
   state: WizardState<T>,
   ref: RefObject<FocusableElement | null>

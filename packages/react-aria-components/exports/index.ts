@@ -587,9 +587,7 @@ export type {
   WizardStepRenderProps,
   WizardPanelsProps,
   WizardPanelProps,
-  WizardStepAria,
-  WizardState,
-  WizardStateOptions
+  WizardState
 } from '../src/Wizard';
 export type {DragOptions, DragResult} from 'react-aria/useDrag';
 export type {
