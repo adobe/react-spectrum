@@ -11,12 +11,15 @@
  */
 import {ButtonContext} from './Button';
 import {
+  ChildrenOrFunction,
   ClassNameOrFunction,
   ContextValue,
   DEFAULT_SLOT,
+  DOMRenderFunction,
   PossibleLinkDOMRenderProps,
   Provider,
   RenderProps,
+  StyleOrFunction,
   useContextProps
 } from './utils';
 import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
@@ -26,7 +29,7 @@ import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScroll
 import {getActiveElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {getInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
 import {getScrollParent} from 'react-aria/private/utils/getScrollParent';
-import {Collection as ICollection, Key, Node} from '@react-types/shared';
+import {Collection as ICollection, Key, Node, Orientation} from '@react-types/shared';
 import intlMessages from '../intl/*.json';
 import React, {
   createContext,
@@ -51,8 +54,7 @@ import {
   TabProps,
   TabRenderProps,
   TabsInner,
-  TabsProps,
-  TabsRenderProps
+  TabsProps
 } from './Tabs';
 import {useControlledState} from 'react-stately/useControlledState';
 import {useId} from 'react-aria/useId';
@@ -61,10 +63,10 @@ import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatte
 import {useObjectRef} from 'react-aria/useObjectRef';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
 
-export interface WizardProps extends Omit<
-  TabsProps,
-  'children' | 'selectedKey' | 'keyboardActivation' | 'shouldFocusWrap'
-> {
+export interface WizardProps
+  extends
+    Omit<TabsProps, 'children' | 'selectedKey' | 'keyboardActivation' | 'shouldFocusWrap'>,
+    RenderProps<WizardRenderProps> {
   /**
    * The children of the component (a `WizardStepList` and optional `WizardPanels`). Buttons with
    * `slot="previous"` and `slot="next"` move to the previous and next steps.
@@ -76,7 +78,26 @@ export interface WizardProps extends Omit<
    *
    * @default 'react-aria-Wizard'
    */
-  className?: ClassNameOrFunction<TabsRenderProps>;
+  className?: ClassNameOrFunction<WizardRenderProps>;
+  /**
+   * The inline [style](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/style) for the
+   * element. A function may be provided to compute the style based on component state.
+   */
+  style?: StyleOrFunction<WizardRenderProps>;
+  /**
+   * Overrides the default DOM element with a custom render function.
+   * This allows rendering existing components with built-in styles and behaviors
+   * such as router links, animation libraries, and pre-styled components.
+   *
+   * Requirements:
+   *
+   * - You must render the expected element type (e.g. if `<button>` is expected, you cannot render an
+   *   `<a>`).
+   * - Only a single root DOM element can be rendered (no fragments).
+   * - You must pass through props and ref to the underlying DOM element, merging with your own prop
+   *   as appropriate.
+   */
+  render?: DOMRenderFunction<'div', WizardRenderProps>;
   /** The currently selected step (controlled). */
   selectedKey?: Key | null;
   /** The initially selected step (uncontrolled). */
@@ -97,6 +118,25 @@ export interface WizardProps extends Omit<
    * steps up to and including the one after the last completed step.
    */
   allowsSelectingIncompleteSteps?: boolean;
+  /**
+   * The orientation of the wizard.
+   *
+   * @default 'horizontal'
+   */
+  orientation?: Orientation;
+  /**
+   * Whether the wizard step list is disabled.
+   */
+  isDisabled?: boolean;
+}
+
+export interface WizardRenderProps {
+  /**
+   * The orientation of the wizard.
+   *
+   * @selector [data-orientation="horizontal | vertical"]
+   */
+  orientation: Orientation;
 }
 
 export const WizardContext = createContext<ContextValue<WizardProps, HTMLDivElement>>(null);
@@ -429,7 +469,37 @@ export interface WizardStepListProps<T> extends TabListProps<T> {
    *
    * @default 'react-aria-WizardStepList'
    */
-  className?: ClassNameOrFunction<TabListRenderProps>;
+  className?: ClassNameOrFunction<WizardStepListRenderProps>;
+  /**
+   * The inline [style](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/style) for the
+   * element. A function may be provided to compute the style based on component state.
+   */
+  style?: StyleOrFunction<WizardStepListRenderProps>;
+  /**
+   * Overrides the default DOM element with a custom render function.
+   * This allows rendering existing components with built-in styles and behaviors
+   * such as router links, animation libraries, and pre-styled components.
+   *
+   * Requirements:
+   *
+   * - You must render the expected element type (e.g. if `<button>` is expected, you cannot render an
+   *   `<a>`).
+   * - Only a single root DOM element can be rendered (no fragments).
+   * - You must pass through props and ref to the underlying DOM element, merging with your own prop
+   *   as appropriate.
+   */
+  render?: DOMRenderFunction<'div', WizardStepListRenderProps>;
+}
+
+export interface WizardStepListRenderProps extends TabListRenderProps {
+  /**
+   * The orientation of the wizard step list.
+   *
+   * @selector [data-orientation="horizontal | vertical"]
+   */
+  orientation: Orientation;
+  /** State of the wizard step list. */
+  state: TabListRenderProps['state'];
 }
 
 /**
@@ -449,6 +519,42 @@ export const WizardStepList = /*#__PURE__*/ (forwardRef as forwardRefType)(funct
 });
 
 export interface WizardStepRenderProps extends TabRenderProps {
+  /**
+   * Whether the step is currently hovered with a mouse.
+   *
+   * @selector [data-hovered]
+   */
+  isHovered: boolean;
+  /**
+   * Whether the step is currently in a pressed state.
+   *
+   * @selector [data-pressed]
+   */
+  isPressed: boolean;
+  /**
+   * Whether the step is currently selected.
+   *
+   * @selector [data-selected]
+   */
+  isSelected: boolean;
+  /**
+   * Whether the step is currently focused.
+   *
+   * @selector [data-focused]
+   */
+  isFocused: boolean;
+  /**
+   * Whether the step is currently keyboard focused.
+   *
+   * @selector [data-focus-visible]
+   */
+  isFocusVisible: boolean;
+  /**
+   * Whether the step is disabled.
+   *
+   * @selector [data-disabled]
+   */
+  isDisabled: boolean;
   /**
    * Whether the step is the current step.
    *
@@ -477,6 +583,20 @@ export interface WizardStepProps
    * @default 'react-aria-WizardStep'
    */
   className?: ClassNameOrFunction<WizardStepRenderProps>;
+  /**
+   * The inline [style](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/style) for the
+   * element. A function may be provided to compute the style based on component state.
+   */
+  style?: StyleOrFunction<WizardStepRenderProps>;
+  /**
+   * The children of the component. A function may be provided to alter the children based on
+   * component state.
+   */
+  children?: ChildrenOrFunction<WizardStepRenderProps>;
+  /** The unique id of the step. */
+  id?: Key;
+  /** Whether the step is disabled. */
+  isDisabled?: boolean;
 }
 
 interface WizardStepAria {
@@ -659,7 +779,77 @@ export interface WizardPanelProps extends TabPanelProps {
    *
    * @default 'react-aria-WizardPanel'
    */
-  className?: ClassNameOrFunction<TabPanelRenderProps>;
+  className?: ClassNameOrFunction<WizardPanelRenderProps>;
+  /**
+   * The inline [style](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/style) for the
+   * element. A function may be provided to compute the style based on component state.
+   */
+  style?: StyleOrFunction<WizardPanelRenderProps>;
+  /**
+   * The children of the component. A function may be provided to alter the children based on
+   * component state.
+   */
+  children?: ChildrenOrFunction<WizardPanelRenderProps>;
+  /**
+   * Overrides the default DOM element with a custom render function.
+   * This allows rendering existing components with built-in styles and behaviors
+   * such as router links, animation libraries, and pre-styled components.
+   *
+   * Requirements:
+   *
+   * - You must render the expected element type (e.g. if `<button>` is expected, you cannot render an
+   *   `<a>`).
+   * - Only a single root DOM element can be rendered (no fragments).
+   * - You must pass through props and ref to the underlying DOM element, merging with your own prop
+   *   as appropriate.
+   */
+  render?: DOMRenderFunction<'div', WizardPanelRenderProps>;
+  /** The unique id of the corresponding step. */
+  id?: Key;
+  /**
+   * Whether to mount the wizard panel in the DOM even when it is not currently selected. Inactive
+   * panels are inert and cannot be interacted with. They must be styled appropriately so this is
+   * clear to the user visually.
+   *
+   * @default false
+   */
+  shouldForceMount?: boolean;
+}
+
+export interface WizardPanelRenderProps extends TabPanelRenderProps {
+  /**
+   * Whether the wizard panel is currently focused.
+   *
+   * @selector [data-focused]
+   */
+  isFocused: boolean;
+  /**
+   * Whether the wizard panel is currently keyboard focused.
+   *
+   * @selector [data-focus-visible]
+   */
+  isFocusVisible: boolean;
+  /**
+   * Whether the wizard panel is currently non-interactive. This occurs when the
+   * `shouldForceMount` prop is true, and the corresponding step is not selected.
+   *
+   * @selector [data-inert]
+   */
+  isInert: boolean;
+  /**
+   * Whether the wizard panel is currently entering. Use this to apply animations.
+   *
+   * @selector [data-entering]
+   */
+  isEntering: boolean;
+  /**
+   * Whether the wizard panel is currently exiting. Use this to apply animations.
+   *
+   * @selector [data-exiting]
+   */
+  isExiting: boolean;
+  /** State of the wizard step list. */
+  state: TabPanelRenderProps['state'];
 }
 
 /**

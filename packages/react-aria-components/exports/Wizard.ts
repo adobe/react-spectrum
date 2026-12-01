@@ -25,11 +25,14 @@ export {
 } from '../src/Wizard';
 export type {
   WizardProps,
+  WizardRenderProps,
   WizardStepListProps,
+  WizardStepListRenderProps,
   WizardStepProps,
   WizardStepRenderProps,
   WizardPanelsProps,
   WizardPanelProps,
+  WizardPanelRenderProps,
   WizardState
 } from '../src/Wizard';
 export type {Key} from '@react-types/shared';

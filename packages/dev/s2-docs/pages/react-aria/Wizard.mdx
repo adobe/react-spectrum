@@ -166,18 +166,14 @@ export const description = 'Guides users through a multi-step process one step a
 
 </ExampleSwitcher>
 
-By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form) containing its navigation buttons. Advance in the form's `action` callback rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` and `type="button"` to navigate without submitting. Focus stays on Back when it is still enabled, and moves to the current step in the step list when Back becomes disabled.
-
-This example collects project details in the first two steps and submits the project from the review step. Each form's action saves its values from `FormData` into state before advancing. Panels are unmounted when their step is not current, so `defaultValue` restores the saved values when navigating back. Edits are saved when submitting a step, not when navigating away with the Back button or step list. The example controls `selectedKey` while leaving completion uncontrolled.
-
 <InlineAlert variant="notice">
   <Heading>Wizard vs. ProgressList</Heading>
-  <Content>Use a `Wizard` if any of the steps need to be interactive. Otherwise, use a `ProgressList` to show the user's progress through steps.</Content>
+  <Content>Use a `Wizard` if any of the steps need to be interactive. Otherwise, use a [ProgressList](ProgressList) to show the user's progress through steps.</Content>
 </InlineAlert>
 
 ## Content
 
-`WizardStepList` and `WizardPanels` follow the [Collection Components API](collections?component=WizardStepList), accepting both static and dynamic collections. This example shows a dynamic collection, passing a list of objects to the `items` prop, and a function to render the children.
+`WizardStepList` and `WizardPanels` follow the [Collection Components API](collections), accepting both static and dynamic collections. This example shows a dynamic collection, passing a list of objects to the `items` prop, and a function to render the children.
 
 ```tsx render
 "use client";
@@ -208,9 +204,12 @@ let steps = [
 </Wizard>
 ```
 
+Buttons with `slot="previous"` and `slot="next"` move to the previous and next steps, skipping disabled steps. 
+They can be placed anywhere inside the `Wizard`, and are disabled when there is no previous or next step.
+
 <InlineAlert variant="notice">
   <Heading>Accessibility</Heading>
-  <Content>Provide an `aria-label` or `aria-labelledby` on the `WizardStepList` that describes the process, such as "Sign up". Each step announces whether it is completed, so hide visual indicators such as step numbers and checkmarks with `aria-hidden`. Steps are selected with the <Keyboard>Enter</Keyboard> or <Keyboard>Space</Keyboard> key rather than when they receive focus, so users can review the steps without leaving the current one.</Content>
+  <Content>Provide an `aria-label` or `aria-labelledby` on the `WizardStepList` that describes the process, such as "Sign up". Each step announces whether it is completed, so hide visual indicators such as step numbers and checkmarks with `aria-hidden`.</Content>
 </InlineAlert>
 
 ## Current step
@@ -252,20 +251,14 @@ function Example() {
 }
 ```
 
-Buttons with `slot="previous"` and `slot="next"` move to the previous and next steps, skipping disabled steps. 
-They can be placed anywhere inside the `Wizard`, and are disabled when there is no previous or next step.
-
 ## Completed steps
 
-Wizards can work in two different ways, sequentially, where steps must be completed in order, although you can visit previous steps. 
-In this mode, users cannot skip ahead to incomplete steps and any steps after the last completed step plus one are disabled. 
-Or non-sequentially, where users can navigate freely between steps at any time and you are responsible for tracking which steps are completed and disabled.
+Wizards can be sequential or non-sequential. Sequential wizards must be completed in order and 
+steps after the last completed step are disabled. Non-sequential wizards allow users to navigate to any step.
 
-### Controlled Sequential Navigation
+### Sequential
 
 Set `completedKeys` to decide which steps are completed, for example once a step's fields are valid, or to restore saved progress. 
-Users can select the steps up to and including the one after the last completed step, and the next button is disabled until the current step is completed. 
-Completed steps stay completed when users go back. Complete steps in order, so that users can't skip ahead of a step that isn't completed.
 
 ```tsx render files={["packages/dev/s2-docs/pages/react-aria/ProjectFields.tsx"]}
 "use client";
@@ -332,11 +325,11 @@ function Example() {
 }
 ```
 
-### Controlled any order
+### Non-sequential
 
 Set `allowsSelectingIncompleteSteps` to let users select any step, in any order. 
 Steps are only completed when they are in `completedKeys`, so users can see which steps still need their attention. 
-Users can reach the last step at any time, so check that every step is completed before creating the project.
+Users can reach the last step at any time, so check that every step is completed before submitting.
 
 ```tsx render files={["packages/dev/s2-docs/pages/react-aria/ProjectFields.tsx"]}
 "use client";
