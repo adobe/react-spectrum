@@ -17,11 +17,19 @@ import {
   HTMLAttributes,
   InputHTMLAttributes
 } from 'react';
-import {AriaLabelingProps, DOMAttributes, Key, Orientation, RefObject} from '@react-types/shared';
+import {
+  AriaLabelingProps,
+  DOMAttributes,
+  FocusableElement,
+  Key,
+  Orientation,
+  RefObject
+} from '@react-types/shared';
 import {AriaToggleButtonProps, ToggleButtonAria, useToggleButton} from './useToggleButton';
+import {getFocusableTreeWalker} from '../focus/FocusScope';
 import {ToggleGroupProps, ToggleGroupState} from 'react-stately/useToggleGroupState';
 import {ToggleState} from 'react-stately/useToggleState';
-import {useToolbar} from '../toolbar/useToolbar';
+import {useToolbarInternal} from '../toolbar/useToolbar';
 
 export interface AriaToggleButtonGroupProps extends ToggleGroupProps, AriaLabelingProps {
   /**
@@ -53,7 +61,23 @@ export function useToggleButtonGroup(
   ref: RefObject<HTMLElement | null>
 ): ToggleButtonGroupAria {
   let {isDisabled} = props;
-  let {toolbarProps} = useToolbar(props, ref);
+  let {toolbarProps} = useToolbarInternal(props, ref, {
+    getInitialFocusTarget:
+      state.selectionMode === 'single'
+        ? () => {
+            if (state.selectedKeys.size === 0 || !ref.current) {
+              return null;
+            }
+            let walker = getFocusableTreeWalker(ref.current, {
+              accept: node =>
+                node.getAttribute('role') === 'radio' &&
+                node.getAttribute('aria-checked') === 'true' &&
+                node.getAttribute('aria-disabled') !== 'true'
+            });
+            return walker.nextNode() as FocusableElement | null;
+          }
+        : undefined
+  });
 
   return {
     groupProps: {
