@@ -10,16 +10,28 @@
  * governing permissions and limitations under the License.
  */
 
-import {baseColor, focusRing, style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import {
+  baseColor,
+  focusRing,
+  style,
+  StyleString
+} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {Button, ButtonProps, ButtonRenderProps} from 'react-aria-components/Button';
 import {chain} from 'react-aria/chain';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
 import ChevronRight from '@react-spectrum/s2/icons/ChevronRight';
-import {Children, ReactNode, useCallback, useContext, useRef} from 'react';
+import {Children, forwardRef, ReactNode, useCallback, useContext, useRef} from 'react';
 import {CloseButton} from '@react-spectrum/s2/CloseButton';
 import {Dialog, Modal, ModalOverlay} from 'react-aria-components/Modal';
+import {
+  DOMRef,
+  FocusableElement,
+  forwardRefType,
+  GlobalDOMAttributes,
+  Key
+} from '@react-types/shared';
+import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {flushSync} from 'react-dom';
-import {FocusableElement, Key, LinkDOMProps} from '@react-types/shared';
 import {focusSafely} from 'react-aria/private/interactions/focusSafely';
 import {FocusScope} from 'react-aria/FocusScope';
 import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
@@ -28,8 +40,10 @@ import {getFocusableTreeWalker} from 'react-aria/private/focus/FocusScope';
 import {getOwnerDocument} from 'react-aria/private/utils/domHelpers';
 import {ImageContext} from '@react-spectrum/s2/Image';
 import intlMessages from '../intl/*.json';
+import {isChrome, isWebKit} from 'react-aria/private/utils/platform';
 import type {KeyboardEvent} from 'react';
 import {LightboxTriggerContext} from './LightboxTrigger';
+import {mergeStyles} from '@react-spectrum/s2/mergeStyles';
 import {pressScale} from '@react-spectrum/s2/pressScale';
 import {
   Tab as RACTab,
@@ -44,6 +58,7 @@ import {
 } from 'react-aria-components/Tabs';
 import {scrollFade} from './style/style-macro' with {type: 'macro'};
 import {scrollIntoView} from 'react-aria/private/utils/scrollIntoView';
+import {useDOMRef} from './useDOMRef';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {useLabels} from 'react-aria/private/utils/useLabels';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
@@ -56,40 +71,60 @@ export interface LightboxCarouselProps extends Omit<
   | 'style'
   | 'render'
   | 'children'
+  | 'slot'
   | 'orientation'
   | 'keyboardActivation'
+  | 'shouldFocusWrap'
   | 'isDisabled'
   | 'disabledKeys'
   // TODO: Expose selection props when LightboxTrigger supports controlled selection and opening.
   | 'selectedKey'
   | 'defaultSelectedKey'
+  | keyof GlobalDOMAttributes
 > {
   /**
    * The children of the component.
    */
   children: ReactNode;
+  /**
+   * Spectrum-defined styles, returned by the `style()` macro.
+   */
+  styles?: StyleString;
   // TODO: Support infinite carousel
   // isInfinite?: boolean;
 }
 
 export interface LightboxPickerProps<T> extends Omit<
   TabListProps<T>,
-  'className' | 'style' | 'render'
-> {}
-export interface LightboxPickerItemProps extends Omit<
+  'className' | 'style' | 'render' | keyof GlobalDOMAttributes
+> {
+  /**
+   * Spectrum-defined styles, returned by the `style()` macro.
+   */
+  styles?: StyleString;
+}
+export interface LightboxPickerItemProps extends Pick<
   TabProps,
-  'className' | 'style' | 'render' | 'children' | 'isDisabled' | keyof LinkDOMProps
+  'id' | 'aria-label' | 'aria-labelledby' | 'aria-describedby' | 'aria-details'
 > {
   /**
    * The children of the component.
    */
   children: ReactNode;
+  /**
+   * Spectrum-defined styles, returned by the `style()` macro.
+   */
+  styles?: StyleString;
 }
 export interface LightboxItemsProps {
   /**
    * The children of the component.
    */
   children: ReactNode;
+  /**
+   * Spectrum-defined styles, returned by the `style()` macro.
+   */
+  styles?: StyleString;
 }
 export interface LightboxItemProps extends Pick<
   TabPanelProps,
@@ -99,6 +134,10 @@ export interface LightboxItemProps extends Pick<
    * The children of the component.
    */
   children: ReactNode;
+  /**
+   * Spectrum-defined styles, returned by the `style()` macro.
+   */
+  styles?: StyleString;
 }
 
 const smallTouchScreen = '@media (not ((hover: hover) and (pointer: fine))) and (width < 40rem)';
@@ -196,14 +235,30 @@ const itemStyles = style({
   outlineStyle: 'none'
 });
 
+const itemsContainerStyles = style({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  containerType: 'size',
+  flexGrow: 1,
+  minWidth: 0,
+  minHeight: 0,
+  gap: 16
+});
+
 /**
  * Displays content in a carousel, either inline or in a modal when used within a LightboxTrigger.
  */
-export function LightboxCarousel(props: LightboxCarouselProps) {
+export const LightboxCarousel = forwardRef(function LightboxCarousel(
+  props: LightboxCarouselProps,
+  ref: DOMRef
+) {
+  let {styles, ...otherProps} = props;
+  let domRef = useDOMRef(ref);
   let ctx = useContext(LightboxTriggerContext);
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-spectrum/ai');
   let {locale, direction} = useLocale();
-  let labelProps = useLabels(props, stringFormatter.format('lightbox.label'));
+  let labelProps = useLabels(otherProps, stringFormatter.format('lightbox.label'));
 
   // This pattern is borrowed from S2 Modal and used to handle RTL
   let modalRef = useCallback(
@@ -243,6 +298,7 @@ export function LightboxCarousel(props: LightboxCarouselProps) {
         <Modal ref={modalRef} className={style({width: 'full', height: 'full'})}>
           <Dialog
             {...labelProps}
+            ref={domRef}
             className={style({
               position: 'relative',
               boxSizing: 'border-box',
@@ -256,26 +312,31 @@ export function LightboxCarousel(props: LightboxCarouselProps) {
                 [smallTouchScreen]: 48
               },
               paddingBottom: 24,
-              color: 'white'
+              color: 'white',
+              outlineStyle: 'none'
             })}>
             {({close}) => (
               <>
+                <RACTabs
+                  {...otherProps}
+                  id={undefined}
+                  shouldFocusWrap={false}
+                  selectedKey={ctx?.activeKey}
+                  onSelectionChange={chain(otherProps.onSelectionChange, ctx?.setActiveKey)}
+                  className={mergeStyles(carouselStyles, styles)}
+                />
                 <CloseButton
                   staticColor="white"
                   onPress={close}
                   styles={style({
                     position: 'absolute',
-                    top: 8,
+                    top: {
+                      default: 16,
+                      [smallTouchScreen]: 16
+                    },
                     insetEnd: 16,
                     zIndex: 1
                   })}
-                />
-                <RACTabs
-                  {...props}
-                  id={undefined}
-                  selectedKey={ctx?.activeKey}
-                  onSelectionChange={chain(props.onSelectionChange, ctx?.setActiveKey)}
-                  className={carouselStyles}
                 />
               </>
             )}
@@ -286,31 +347,44 @@ export function LightboxCarousel(props: LightboxCarouselProps) {
   }
 
   return (
-    <div
-      role="region"
-      {...labelProps}
-      aria-roledescription={stringFormatter.format('lightbox.carousel')}
-      style={{width: '100%', height: '100%'}}>
-      <RACTabs {...props} id={undefined} className={carouselStyles} />
-    </div>
+    <RACTabs
+      {...otherProps}
+      ref={domRef as any}
+      id={undefined}
+      shouldFocusWrap={false}
+      className={mergeStyles(carouselStyles, styles)}
+      render={domProps => (
+        <div
+          {...domProps}
+          role="region"
+          {...labelProps}
+          aria-roledescription={stringFormatter.format('lightbox.carousel')}
+        />
+      )}
+    />
   );
-}
+});
 
 /**
  * Displays a list of thumbnails for selecting an item in a lightbox carousel.
  */
-export function LightboxPicker<T>(props: LightboxPickerProps<T>) {
+export const LightboxPicker = (forwardRef as forwardRefType)(function LightboxPicker<T>(
+  props: LightboxPickerProps<T>,
+  ref: DOMRef<HTMLDivElement>
+) {
+  let {styles, ...otherProps} = props;
   let ctx = useContext(LightboxTriggerContext);
   let state = useContext(TabListStateContext);
-  let ref = useRef<HTMLDivElement | null>(null);
+  let domRef = useDOMRef(ref);
   let previousSelectedKey = useRef<Key | null>(null);
   let selectedKey = state?.selectedKey;
   let manager = state?.selectionManager;
   let focusedKey = manager?.focusedKey;
+  let isHidden = state != null && state.collection.size <= 1;
 
   useLayoutEffect(() => {
-    let tabList = ref.current;
-    if (!tabList || selectedKey == null || !manager) {
+    let tabList = domRef.current;
+    if (isHidden || !tabList || selectedKey == null || !manager) {
       return;
     }
 
@@ -344,14 +418,35 @@ export function LightboxPicker<T>(props: LightboxPickerProps<T>) {
     }
 
     scrollIntoView(tabList, selectedTab, {inline: 'center'});
-  }, [selectedKey, focusedKey, manager, ctx?.isOpen]);
+  }, [isHidden, selectedKey, focusedKey, manager, ctx?.isOpen, domRef]);
+
+  // With shouldFocusWrap={false}, useSelectableCollection leaves ArrowLeft/ArrowRight
+  // unhandled at the first and last thumbnails. Prevent the browser's default arrow-key
+  // scroll so Safari 26 doesn't snap the slide strip back a slide.
+  let {keyboardProps} = useKeyboard({
+    allowRepeats: true,
+    shortcuts: {
+      ArrowLeft: () => {},
+      ArrowRight: () => {}
+    }
+  });
+
+  if (isHidden) {
+    return null;
+  }
 
   return (
-    <div className={style({display: 'flex', justifyContent: 'center', order: 1})}>
-      <RACTabList {...props} ref={ref} className={pickerStyles + ' ' + scrollFade({x: 16})} />
+    <div
+      {...keyboardProps}
+      className={style({display: 'flex', justifyContent: 'center', order: 1})}>
+      <RACTabList
+        {...otherProps}
+        ref={domRef}
+        className={mergeStyles(pickerStyles, styles) + ' ' + scrollFade({x: 16})}
+      />
     </div>
   );
-}
+});
 
 const thumbnailStyles = style({
   width: 64,
@@ -371,26 +466,39 @@ const thumbnailStyles = style({
 /**
  * A thumbnail that selects its corresponding item in a lightbox carousel.
  */
-export function LightboxPickerItem(props: LightboxPickerItemProps) {
+export const LightboxPickerItem = forwardRef(function LightboxPickerItem(
+  props: LightboxPickerItemProps,
+  ref: DOMRef<HTMLDivElement>
+) {
+  let {styles, children, ...otherProps} = props;
+  let domRef = useDOMRef(ref);
   let isInModal = useContext(LightboxTriggerContext) != null;
 
   return (
-    <RACTab {...props} className={renderProps => pickerItemStyles({...renderProps, isInModal})}>
+    <RACTab
+      {...otherProps}
+      ref={domRef}
+      className={renderProps => mergeStyles(pickerItemStyles({...renderProps, isInModal}), styles)}>
       {({isSelected}) => (
         <ImageContext.Provider value={{styles: thumbnailStyles({isSelected})}}>
-          {props.children}
+          {children}
         </ImageContext.Provider>
       )}
     </RACTab>
   );
-}
+});
 
 /**
  * Contains the items displayed in a lightbox carousel.
  */
-export function LightboxItems(props: LightboxItemsProps) {
+export const LightboxItems = forwardRef(function LightboxItems(
+  props: LightboxItemsProps,
+  ref: DOMRef<HTMLDivElement>
+) {
+  let {styles, children} = props;
+  let domRef = useDOMRef(ref);
   let state = useContext(TabListStateContext)!;
-  let slides = Children.toArray(props.children);
+  let slides = Children.toArray(children);
 
   if (state?.selectedItem == null) {
     return null;
@@ -403,23 +511,13 @@ export function LightboxItems(props: LightboxItemsProps) {
   );
 
   return (
-    <div
-      className={style({
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        containerType: 'size',
-        flexGrow: 1,
-        minWidth: 0,
-        minHeight: 0,
-        gap: 16
-      })}>
+    <div ref={domRef} className={mergeStyles(itemsContainerStyles, styles)}>
       {wrapper}
     </div>
   );
-}
+});
 
-interface FiniteLightboxItemsProps extends Omit<LightboxItemsProps, 'children'> {
+interface FiniteLightboxItemsProps {
   children: (page: number) => ReactNode;
 }
 
@@ -528,16 +626,28 @@ function FiniteLightboxItems(props: FiniteLightboxItemsProps) {
 
   let onScrollEnd = () => {
     let el = ref.current;
-    // When a jump interrupts a smooth scroll (i.e. going from the last tab to the first tab), Chrome adds the smooth scroll's last few pixels
-    // after the jump and doesn't re-snap causing the slide to be incorrectly aligned.
-    // https://issues.chromium.org/issues/40722572
     if (isProgrammaticScroll.current && el && selectedIndex != null) {
-      el.scrollTo({
-        left: getScrollLeft(el, selectedIndex, isRTL),
-        // Instant, so the correction doesn't start another smooth scroll.
-        // In Safari 26, that smooth scroll could land on the wrong slide.
-        behavior: 'instant'
-      });
+      if (isWebKit()) {
+        // Safari can fire scrollend before a programmatic scroll reaches selectedIndex
+        // when updating the mounted slides inside a `container-type: size` wrapper.
+        // Keep scroll-driven selection suppressed until the viewport reaches selectedIndex
+        // so mid-scroll events don't flip selectedKey back.
+        // https://bugs.webkit.org/show_bug.cgi?id=333652
+        if (
+          el.offsetWidth > 0 &&
+          Math.round(Math.abs(el.scrollLeft) / el.offsetWidth) !== selectedIndex
+        ) {
+          return;
+        }
+      } else if (isChrome()) {
+        // When a jump interrupts a smooth scroll (i.e. going from the last tab to the first tab), Chrome adds the smooth scroll's last few pixels
+        // after the jump and doesn't re-snap causing the slide to be incorrectly aligned.
+        // https://issues.chromium.org/issues/40722572
+        el.scrollTo({
+          left: getScrollLeft(el, selectedIndex, isRTL),
+          behavior: 'instant'
+        });
+      }
     }
 
     isProgrammaticScroll.current = false;
@@ -610,20 +720,24 @@ function FiniteLightboxItems(props: FiniteLightboxItemsProps) {
           }}
         />
       </div>
-      <CarouselNavButton
-        onPress={() => {
-          selectIndex(selectedIndex - 1);
-        }}
-        side="start"
-        aria-disabled={selectedIndex === 0}
-      />
-      <CarouselNavButton
-        onPress={() => {
-          selectIndex(selectedIndex + 1);
-        }}
-        side="end"
-        aria-disabled={selectedIndex === size - 1}
-      />
+      {size > 1 && (
+        <>
+          <CarouselNavButton
+            onPress={() => {
+              selectIndex(selectedIndex - 1);
+            }}
+            side="start"
+            aria-disabled={selectedIndex === 0}
+          />
+          <CarouselNavButton
+            onPress={() => {
+              selectIndex(selectedIndex + 1);
+            }}
+            side="end"
+            aria-disabled={selectedIndex === size - 1}
+          />
+        </>
+      )}
     </>
   );
 }
@@ -753,15 +867,41 @@ const innerImageStyles = style({
 /**
  * Displays the content for an individual item in a lightbox carousel.
  */
-export function LightboxItem(props: LightboxItemProps) {
+export const LightboxItem = forwardRef(function LightboxItem(
+  props: LightboxItemProps,
+  ref: DOMRef<HTMLDivElement>
+) {
+  let {styles, children, ...otherProps} = props;
+  let domRef = useDOMRef(ref);
+  let state = useContext(TabListStateContext);
+
+  if (state && state.collection.size <= 1) {
+    let DOMProps = filterDOMProps({...otherProps, id: undefined}, {labelable: true, global: true});
+    return (
+      <div {...DOMProps} ref={domRef} className={mergeStyles(itemStyles, styles)}>
+        <ImageContext.Provider
+          value={{
+            styles: imageStyles({isFocusVisible: false}),
+            UNSTABLE_imgStyles: innerImageStyles
+          }}>
+          {children}
+        </ImageContext.Provider>
+      </div>
+    );
+  }
+
   return (
-    <RACTabPanel {...props} shouldForceMount className={itemStyles}>
+    <RACTabPanel
+      {...otherProps}
+      ref={domRef}
+      shouldForceMount
+      className={mergeStyles(itemStyles, styles)}>
       {renderProps => (
         <ImageContext.Provider
           value={{styles: imageStyles({...renderProps}), UNSTABLE_imgStyles: innerImageStyles}}>
-          {props.children}
+          {children}
         </ImageContext.Provider>
       )}
     </RACTabPanel>
   );
-}
+});

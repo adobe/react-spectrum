@@ -192,11 +192,11 @@ const bg = css(`
         to bottom,
         light-dark(
           rgb(0 0 0 / 8%),
-          color-mix(rgb(255 255 255 / 20%), rgb(0 0 0 / 64%))
+          color-mix(in oklab, rgb(255 255 255 / 20%), rgb(0 0 0 / 64%))
         ),
         light-dark(
           rgb(0 0 0 / 2%),
-          color-mix(rgb(255 255 255 / 20%), rgb(0 0 0 / 56%))
+          color-mix(in oklab, rgb(255 255 255 / 20%), rgb(0 0 0 / 56%))
         )
       );
   }
