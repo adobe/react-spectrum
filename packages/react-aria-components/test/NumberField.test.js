@@ -450,6 +450,37 @@ describe('NumberField', () => {
     expect(onChange).toHaveBeenLastCalledWith(1024);
   });
 
+  it('should support pageSize with PageUp and PageDown', async () => {
+    let onChange = jest.fn();
+    let {getByRole} = render(
+      <TestNumberField
+        defaultValue={20}
+        minValue={0}
+        maxValue={35}
+        step={5}
+        pageSize={10}
+        onChange={onChange}
+      />
+    );
+    let input = getByRole('textbox');
+
+    await user.tab();
+    expect(input).toHaveFocus();
+
+    await user.keyboard('{PageUp}');
+    expect(input).toHaveValue('30');
+    expect(onChange).toHaveBeenLastCalledWith(30);
+
+    // Clamps to maxValue
+    await user.keyboard('{PageUp}');
+    expect(input).toHaveValue('35');
+    expect(onChange).toHaveBeenLastCalledWith(35);
+
+    await user.keyboard('{PageDown}');
+    expect(input).toHaveValue('25');
+    expect(onChange).toHaveBeenLastCalledWith(25);
+  });
+
   it('should not type the grouping characters when useGrouping is false', async () => {
     let {getByRole} = render(<TestNumberField formatOptions={{useGrouping: false}} />);
     let input = getByRole('textbox');

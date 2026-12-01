@@ -191,6 +191,7 @@ export const Slider = /*#__PURE__*/ (forwardRef as forwardRefType)(function Slid
     minValue: state.getThumbMinValue(index),
     maxValue: state.getThumbMaxValue(index),
     step: state.step,
+    pageSize: state.pageSize,
     formatOptions: props.formatOptions,
     value: state.values[index],
     // A thumb can be individually disabled via SliderThumb's isDisabled.
