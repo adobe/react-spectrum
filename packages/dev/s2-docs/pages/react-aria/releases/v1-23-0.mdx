@@ -91,11 +91,6 @@ As always, many thanks to all of our contributors!
 ### General Changes
 - Declare `@types/react` as an optional peer dependency for better TypeScript resolution in pnpm workspaces - [@Sophran-fbj](https://github.com/Sophran-fbj) - [PR](https://github.com/adobe/react-spectrum/pull/10953)
 - Fix `optimizeLocales.turbopack()` return types so rules can be spread into Next.js `NextConfig` - [@costajohnt](https://github.com/costajohnt) - [PR](https://github.com/adobe/react-spectrum/pull/10889)
-- Remove the `signDisplay` polyfill from `NumberFormatter` to support all native `Intl.NumberFormat` options - [@UditDewan](https://github.com/UditDewan) - [PR](https://github.com/adobe/react-spectrum/pull/10780)
-- Fix duplicate click events in `usePress` when pressing <Keyboard>Space</Keyboard> or <Keyboard>Enter</Keyboard> on native buttons and inputs - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10840)
-- Prevent default <Keyboard>Enter</Keyboard> behavior on macOS in `usePress` (except <Keyboard>Control</Keyboard> + <Keyboard>Enter</Keyboard>) so menus like Select don't reopen on selection - [@jsabutis](https://github.com/jsabutis) - [PR](https://github.com/adobe/react-spectrum/pull/10820)
-- Fix `useHover` getting stuck after touch interactions on hybrid touch/mouse devices - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/10824)
-- Allow `getTargetRect` in `useOverlayPosition` to return read-only rectangles without mutating them - [@minwookshin](https://github.com/minwookshin) - [PR](https://github.com/adobe/react-spectrum/pull/10716)
 - Avoid an extra render on mount in `useDescription` for shared descriptions - [@tabedzki](https://github.com/tabedzki) - [PR](https://github.com/adobe/react-spectrum/pull/10754)
 - Fix memory leak in `runAfterTransition` when CSS transitions are cancelled - [@ali-idrizi](https://github.com/ali-idrizi) - [PR](https://github.com/adobe/react-spectrum/pull/10730)
 - Prevent import errors in environments where `window.screen` is unavailable - [@jkugsiya](https://github.com/jkugsiya) - [PR](https://github.com/adobe/react-spectrum/pull/10774)
@@ -149,6 +144,11 @@ As always, many thanks to all of our contributors!
 - Support handle-only pointer dragging via `pointerDragSource: 'handle'` - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/10738)
 - Preserve focus tracking when items load into a focused empty GridList - [@minwookshin](https://github.com/minwookshin) - [PR](https://github.com/adobe/react-spectrum/pull/10689)
 
+### Interactions
+- Fix `useHover` getting stuck after touch interactions on hybrid touch/mouse devices - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/10824)
+- Prevent default <Keyboard>Enter</Keyboard> behavior on macOS in `usePress` (except <Keyboard>Control</Keyboard> + <Keyboard>Enter</Keyboard>) so menus like Select don't reopen on selection - [@jsabutis](https://github.com/jsabutis) - [PR](https://github.com/adobe/react-spectrum/pull/10820)
+- Fix duplicate click events in `usePress` when pressing <Keyboard>Space</Keyboard> or <Keyboard>Enter</Keyboard> on native buttons and inputs - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10840)
+
 ### Menu
 - Fix `onKeyDown` and `onKeyUp` event propagation in `useMenu` - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10745)
 
@@ -156,10 +156,12 @@ As always, many thanks to all of our contributors!
 - Add `restoreFocus` prop to Modal and ModalOverlay to customize or disable focus restoration - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10962)
 
 ### NumberField
+- Remove the `signDisplay` polyfill from `NumberFormatter` to support all native `Intl.NumberFormat` options - [@UditDewan](https://github.com/UditDewan) - [PR](https://github.com/adobe/react-spectrum/pull/10780)
 - Preserve the numbering system in `NumberParser` for separator-only input - [@adobe-ddavidso](https://github.com/adobe-ddavidso) - [PR](https://github.com/adobe/react-spectrum/pull/10876)
 - Fix native decimal and grouping separators in `NumberParser` for Sindhi and Arabic-digit locales - [@itsrayeedscodespace](https://github.com/itsrayeedscodespace) - [PR](https://github.com/adobe/react-spectrum/pull/10939)
 
 ### Popover
+- Allow `getTargetRect` in `useOverlayPosition` to return read-only rectangles without mutating them - [@minwookshin](https://github.com/minwookshin) - [PR](https://github.com/adobe/react-spectrum/pull/10716)
 - Add `restoreFocus` prop to customize or disable focus restoration - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10962)
 - Let a standalone Popover's `aria-label` override its trigger label - [@UditDewan](https://github.com/UditDewan) - [PR](https://github.com/adobe/react-spectrum/pull/10789)
 
