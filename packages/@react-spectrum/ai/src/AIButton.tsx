@@ -26,8 +26,15 @@ export interface AIButtonProps extends Omit<
   | 'isPending'
   | keyof GlobalDOMAttributes
 > {
+  /**
+   * The size of the AIButton.
+   *
+   * @default 'M'
+   */
   size?: 'S' | 'M' | 'L' | 'XL';
+  /** @private */
   brandColor?: string;
+  /** The label to display in the AIButton. */
   children?: string;
 }
 
@@ -218,7 +225,7 @@ const bg = css(`
 `);
 
 /**
- * An AIButton triggers an AI-powered action with a customizable branded appearance.
+ * An AIButton triggers an AI-powered action.
  */
 export function AIButton({size = 'M', brandColor, children, ...otherProps}: AIButtonProps) {
   let ref = useRef<HTMLButtonElement | null>(null);

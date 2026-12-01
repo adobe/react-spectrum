@@ -5,6 +5,7 @@ import {VersionBadge} from '../../src/VersionBadge';
 import {AIIconsPageSearch} from '../../src/AIIconSearchView';
 export default Layout;
 
+import {AIButton} from './ai-component-helpers/client';
 import docs from 'docs:@react-spectrum/ai';
 
 export const section = 'Guides';
@@ -789,6 +790,37 @@ function GeneratingPrompt() {
 
 <AIIconsPageSearch />
 
+## AI buttons
+
+`AIButton` triggers an AI-powered action, such as opening an assistant or generating content. It displays an AI icon alongside an optional label.
+
+<VisualExample
+  component={AIButton}
+  docs={docs.exports.AIButton}
+  props={['children', 'size', 'isDisabled']}
+  initialProps={{children: 'Ask AI'}}
+  importSource="@react-spectrum/ai"
+  type="s2" />
+
+### Icon only
+
+When space is limited, omit the label to display only the icon. Use the `aria-label` prop to give the button an accessible name.
+
+```tsx render type="s2"
+"use client";
+import {AIButton} from '@react-spectrum/ai';
+
+function IconOnlyAIButton() {
+  return (
+    <AIButton
+      /*- begin highlight -*/
+      aria-label="Ask AI"
+      /*- end highlight -*/
+      onPress={() => alert('Opening assistant')} />
+  );
+}
+```
+
 ## API
 
 ```tsx links={{Chat: '#chat', Thread: '#thread', ThreadItem: '#threaditem', PromptField: '#promptfield'}}
@@ -1059,3 +1091,7 @@ thumbnails within a `UserMessage`. Unlike `PromptFieldAttachmentList`, it does n
 ## PixelLoader
 
 <PropTable component={docs.exports.PixelLoader} links={docs.links} showDescription />
+
+## AIButton
+
+<PropTable component={docs.exports.AIButton} links={docs.links} showDescription />
