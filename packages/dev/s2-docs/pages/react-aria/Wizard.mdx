@@ -1,0 +1,440 @@
+import {Layout} from '../../src/Layout';
+export default Layout;
+
+import docs from 'docs:react-aria-components';
+import '../../tailwind/tailwind.css';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+
+export const tags = ['stepper', 'steps', 'multi-step', 'form', 'flow'];
+export const version = 'alpha';
+export const description = 'Guides users through a multi-step process one step at a time.';
+
+# Wizard
+
+<PageDescription>{docs.exports.Wizard.description}</PageDescription>
+
+<ExampleSwitcher>
+  ```tsx render docs={docs.exports.Wizard} links={docs.links} props={['allowsSelectingIncompleteSteps']} type="vanilla" files={["starters/docs/src/Wizard.tsx", "starters/docs/src/Wizard.css", "packages/dev/s2-docs/pages/react-aria/ProjectFields.tsx"]}
+  "use client";
+  import type {Key} from 'react-aria-components/Wizard';
+  import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
+  import {Button} from 'vanilla-starter/Button';
+  import {Form} from 'vanilla-starter/Form';
+  import {NameField, EmailField, Summary} from './ProjectFields';
+  import {useState} from 'react';
+
+  function Example(props) {
+    let [step, setStep] = useState<Key>('details');
+    let [name, setName] = useState('');
+    let [email, setEmail] = useState('');
+    // Next focuses the new step's content. Back restores focus to the Back button if enabled.
+    let [focusTarget, setFocusTarget] = useState<'content' | 'back' | null>(null);
+
+    function advanceToStep(key: Key) {
+      setStep(key);
+      setFocusTarget('content');
+    }
+
+    return (
+      /*- begin highlight -*/
+      <Wizard
+        selectedKey={step}
+        onSelectionChange={key => {
+          setStep(key);
+          setFocusTarget(null);
+        }} {...props}/* PROPS */>
+        <WizardStepList aria-label="Create project">
+          <WizardStep id="details">Details</WizardStep>
+          <WizardStep id="members">Members</WizardStep>
+          <WizardStep id="review">Review</WizardStep>
+        </WizardStepList>
+        {/*- end highlight -*/}
+        <WizardPanels>
+          <WizardPanel id="details">
+            <Form action={formData => {
+              setName(formData.get('name') as string);
+              advanceToStep('members');
+            }}>
+              <NameField defaultValue={name} />
+              <div className="wizard-buttons">
+                <Button slot="previous" type="button" variant="secondary">Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
+          </WizardPanel>
+          <WizardPanel id="members">
+            <Form action={formData => {
+              setEmail(formData.get('email') as string);
+              advanceToStep('review');
+            }}>
+              <EmailField defaultValue={email} autoFocus={focusTarget === 'content'} />
+              <div className="wizard-buttons">
+                <Button slot="previous" type="button" variant="secondary" autoFocus={focusTarget === 'back'}>Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
+          </WizardPanel>
+          <WizardPanel id="review">
+            <Form action={() => alert(`Created ${name}!\nEmail: ${email}`)}>
+              <Summary name={name} email={email} />
+              <div className="wizard-buttons">
+                <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusTarget('back')}>Back</Button>
+                <Button type="submit" autoFocus={focusTarget === 'content'}>Create project</Button>
+              </div>
+            </Form>
+          </WizardPanel>
+        </WizardPanels>
+      </Wizard>
+    );
+  }
+  ```
+
+  ```tsx render docs={docs.exports.Wizard} links={docs.links} props={['allowsSelectingIncompleteSteps']} type="tailwind" files={["starters/tailwind/src/Wizard.tsx", "packages/dev/s2-docs/pages/react-aria/TailwindProjectFields.tsx"]}
+  "use client";
+  import type {Key} from 'react-aria-components/Wizard';
+  import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'tailwind-starter/Wizard';
+  import {Button} from 'tailwind-starter/Button';
+  import {Form} from 'tailwind-starter/Form';
+  import {NameField, EmailField, Summary} from './TailwindProjectFields';
+  import {useState} from 'react';
+
+  function Example(props) {
+    let [step, setStep] = useState<Key>('details');
+    let [name, setName] = useState('');
+    let [email, setEmail] = useState('');
+    // Next focuses the new step's content. Back restores focus to the Back button if enabled.
+    let [focusTarget, setFocusTarget] = useState<'content' | 'back' | null>(null);
+
+    function advanceToStep(key: Key) {
+      setStep(key);
+      setFocusTarget('content');
+    }
+
+    return (
+      /*- begin highlight -*/
+      <Wizard
+        selectedKey={step}
+        onSelectionChange={key => {
+          setStep(key);
+          setFocusTarget(null);
+        }} {...props}/* PROPS */>
+        <WizardStepList aria-label="Create project">
+          <WizardStep id="details">Details</WizardStep>
+          <WizardStep id="members">Members</WizardStep>
+          <WizardStep id="review">Review</WizardStep>
+        </WizardStepList>
+        {/*- end highlight -*/}
+        <WizardPanels>
+          <WizardPanel id="details">
+            <Form action={formData => {
+              setName(formData.get('name') as string);
+              advanceToStep('members');
+            }}>
+              <NameField defaultValue={name} />
+              <div className="flex justify-between">
+                <Button slot="previous" type="button" variant="secondary">Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
+          </WizardPanel>
+          <WizardPanel id="members">
+            <Form action={formData => {
+              setEmail(formData.get('email') as string);
+              advanceToStep('review');
+            }}>
+              <EmailField defaultValue={email} autoFocus={focusTarget === 'content'} />
+              <div className="flex justify-between">
+                <Button slot="previous" type="button" variant="secondary" autoFocus={focusTarget === 'back'}>Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
+          </WizardPanel>
+          <WizardPanel id="review">
+            <Form action={() => alert(`Created ${name}!\nEmail: ${email}`)}>
+              <Summary name={name} email={email} />
+              <div className="flex justify-between">
+                <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusTarget('back')}>Back</Button>
+                <Button type="submit" autoFocus={focusTarget === 'content'}>Create project</Button>
+              </div>
+            </Form>
+          </WizardPanel>
+        </WizardPanels>
+      </Wizard>
+    );
+  }
+  ```
+
+</ExampleSwitcher>
+
+<InlineAlert variant="notice">
+  <Heading>Wizard vs. ProgressList</Heading>
+  <Content>Use a `Wizard` if any of the steps need to be interactive. Otherwise, use a [ProgressList](ProgressList) to show the user's progress through steps.</Content>
+</InlineAlert>
+
+## Content
+
+`WizardStepList` and `WizardPanels` follow the [Collection Components API](collections), accepting both static and dynamic collections. This example shows a dynamic collection, passing a list of objects to the `items` prop, and a function to render the children.
+
+```tsx render
+"use client";
+import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel, WizardButtons} from 'vanilla-starter/Wizard';
+
+let steps = [
+  {id: 'account', label: 'Account', content: 'Choose a username and password.'},
+  {id: 'profile', label: 'Profile', content: 'Add a photo and a short bio.'},
+  {id: 'settings', label: 'Settings', content: 'Choose which notifications you receive.'},
+  {id: 'confirm', label: 'Confirm', content: 'Check your details, then create your account.'}
+];
+
+<Wizard>
+  <WizardStepList
+    aria-label="Sign up"
+    /*- begin highlight -*/
+    items={steps}>
+    {/*- end highlight -*/}
+    {step => <WizardStep>{step.label}</WizardStep>}
+  </WizardStepList>
+  <WizardPanels
+    /*- begin highlight -*/
+    items={steps}>
+    {/*- end highlight -*/}
+    {step => <WizardPanel>{step.content}</WizardPanel>}
+  </WizardPanels>
+  <WizardButtons />
+</Wizard>
+```
+
+Buttons with `slot="previous"` and `slot="next"` move to the previous and next steps, skipping disabled steps. 
+They can be placed anywhere inside the `Wizard`, and are disabled when there is no previous or next step.
+
+<InlineAlert variant="notice">
+  <Heading>Accessibility</Heading>
+  <Content>Provide an `aria-label` or `aria-labelledby` on the `WizardStepList` that describes the process, such as "Sign up". Each step announces whether it is completed, so hide visual indicators such as step numbers and checkmarks with `aria-hidden`.</Content>
+</InlineAlert>
+
+## Current step
+
+Use the `defaultSelectedKey` or `selectedKey` prop to set the current step. The selected key corresponds to the `id` prop of a `<WizardStep>`. By default, steps before the current step are marked as completed, and steps after it are disabled. Use the `data-current` and `data-completed` attributes to style them.
+
+```tsx render
+"use client";
+import type {Key} from 'react-aria-components/Wizard';
+import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel, WizardButtons} from 'vanilla-starter/Wizard';
+import {useState} from 'react';
+
+function Example() {
+  let [step, setStep] = useState<Key>('members');
+
+  return (
+    <div style={{maxWidth: '100%'}}>
+      <Wizard
+        ///- begin highlight -///
+        selectedKey={step}
+        onSelectionChange={setStep}
+        ///- end highlight -///
+      >
+        <WizardStepList aria-label="Create project">
+          <WizardStep id="details">Details</WizardStep>
+          <WizardStep id="members">Members</WizardStep>
+          <WizardStep id="review">Review</WizardStep>
+        </WizardStepList>
+        <WizardPanels>
+          <WizardPanel id="details">Name your project and choose who can see it.</WizardPanel>
+          <WizardPanel id="members">Invite people to work on the project with you.</WizardPanel>
+          <WizardPanel id="review">Check the details, then create the project.</WizardPanel>
+        </WizardPanels>
+        <WizardButtons />
+      </Wizard>
+      <p>Current step: {step}</p>
+    </div>
+  );
+}
+```
+
+## Completed steps
+
+Wizards can be sequential or non-sequential. Sequential wizards must be completed in order and 
+steps after the last completed step are disabled. Non-sequential wizards allow users to navigate to any step.
+
+### Sequential
+
+Set `completedKeys` to decide which steps are completed, for example once a step's fields are valid, or to restore saved progress. 
+
+```tsx render files={["packages/dev/s2-docs/pages/react-aria/ProjectFields.tsx"]}
+"use client";
+import type {Key} from 'react-aria-components/Wizard';
+import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
+import {Button} from 'vanilla-starter/Button';
+import {NameField, EmailField, Summary} from './ProjectFields';
+import {isValidName, isValidEmail} from './projectValidation';
+import {useState} from 'react';
+
+function Example() {
+  let [step, setStep] = useState<Key>('details');
+  let [name, setName] = useState('');
+  let [email, setEmail] = useState('');
+  // Only focus the field when Next changes the step.
+  let [focusField, setFocusField] = useState(false);
+
+  /*- begin highlight -*/
+  // A step is completed once its field is valid, and the steps before it are completed.
+  let completedKeys: Key[] = [];
+  if (isValidName(name)) {
+    completedKeys.push('details');
+    if (isValidEmail(email)) {
+      completedKeys.push('members');
+    }
+  }
+  /*- end highlight -*/
+
+  return (
+    <Wizard
+      selectedKey={step}
+      onSelectionChange={key => {
+        setStep(key);
+        setFocusField(false);
+      }}
+      ///- begin highlight -///
+      completedKeys={completedKeys}
+      ///- end highlight -///
+    >
+      <WizardStepList aria-label="Create project">
+        <WizardStep id="details">Details</WizardStep>
+        <WizardStep id="members">Members</WizardStep>
+        <WizardStep id="review">Review</WizardStep>
+      </WizardStepList>
+      <WizardPanels>
+        <WizardPanel id="details">
+          <NameField value={name} onChange={setName} autoFocus={focusField} />
+        </WizardPanel>
+        <WizardPanel id="members">
+          <EmailField value={email} onChange={setEmail} autoFocus={focusField} />
+        </WizardPanel>
+        <WizardPanel id="review">
+          <Summary name={name} email={email} />
+        </WizardPanel>
+      </WizardPanels>
+      <div className="wizard-buttons">
+        <Button slot="previous" variant="secondary">Back</Button>
+        {step === 'review'
+          ? <Button onPress={() => alert(`Created ${name}!\nEmail: ${email}`)}>Create project</Button>
+          : <Button slot="next" onPress={() => setFocusField(true)}>Next</Button>}
+      </div>
+    </Wizard>
+  );
+}
+```
+
+### Non-sequential
+
+Set `allowsSelectingIncompleteSteps` to let users select any step, in any order. 
+Steps are only completed when they are in `completedKeys`, so users can see which steps still need their attention. 
+Users can reach the last step at any time, so check that every step is completed before submitting.
+
+```tsx render files={["packages/dev/s2-docs/pages/react-aria/ProjectFields.tsx"]}
+"use client";
+import type {Key} from 'react-aria-components/Wizard';
+import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
+import {Button} from 'vanilla-starter/Button';
+import {NameField, EmailField, Summary} from './ProjectFields';
+import {isValidName, isValidEmail} from './projectValidation';
+import {useState} from 'react';
+
+function Example() {
+  let [step, setStep] = useState<Key>('details');
+  let [name, setName] = useState('');
+  let [email, setEmail] = useState('');
+  // Only focus the field when Save advances to the next step.
+  let [focusField, setFocusField] = useState(false);
+
+  /*- begin highlight -*/
+  // Each step is completed once its field is valid, in any order.
+  let completedKeys: Key[] = [];
+  if (isValidName(name)) {
+    completedKeys.push('details');
+  }
+  if (isValidEmail(email)) {
+    completedKeys.push('members');
+  }
+  /*- end highlight -*/
+
+  return (
+    <Wizard
+      selectedKey={step}
+      onSelectionChange={key => {
+        setStep(key);
+        setFocusField(false);
+      }}
+      ///- begin highlight -///
+      allowsSelectingIncompleteSteps
+      completedKeys={completedKeys}
+      ///- end highlight -///
+    >
+      <WizardStepList aria-label="Create project">
+        <WizardStep id="details">Details</WizardStep>
+        <WizardStep id="members">Members</WizardStep>
+        <WizardStep id="review">Review</WizardStep>
+      </WizardStepList>
+      <WizardPanels>
+        <WizardPanel id="details">
+          <NameField value={name} onChange={setName} autoFocus={focusField} />
+        </WizardPanel>
+        <WizardPanel id="members">
+          <EmailField value={email} onChange={setEmail} autoFocus={focusField} />
+        </WizardPanel>
+        <WizardPanel id="review">
+          <Summary name={name} email={email} />
+        </WizardPanel>
+      </WizardPanels>
+      <div className="wizard-buttons">
+        <Button slot="previous" variant="secondary">Back</Button>
+        {step === 'review'
+          ? <Button isDisabled={completedKeys.length < 2} onPress={() => alert(`Created ${name}!\nEmail: ${email}`)}>Create project</Button>
+          : <Button slot="next" onPress={() => setFocusField(true)}>Next</Button>}
+      </div>
+    </Wizard>
+  );
+}
+```
+
+## API
+
+```tsx links={{Wizard: '#wizard', Button: 'Button', WizardStepList: '#wizardsteplist', WizardStep: '#wizardstep', WizardPanels: '#wizardpanels', WizardPanel: '#wizardpanel'}}
+<Wizard>
+  <WizardStepList>
+    <WizardStep />
+  </WizardStepList>
+  <WizardPanels>
+    <WizardPanel />
+  </WizardPanels>
+  <Button slot="previous" />
+  <Button slot="next" />
+</Wizard>
+```
+
+### Wizard
+
+<PropTable component={docs.exports.Wizard} links={docs.links} showDescription />
+
+### WizardStepList
+
+<PropTable component={docs.exports.WizardStepList} links={docs.links} showDescription />
+
+### WizardStep
+
+<PropTable component={docs.exports.WizardStep} links={docs.links} showDescription />
+
+### WizardPanels
+
+<PropTable
+  component={docs.exports.WizardPanels}
+  links={docs.links}
+  showDescription
+  cssVariables={{
+    '--tab-panel-width': 'The width of the active panel in pixels. Useful for animations. Set when width, inline-size, or all is used in the CSS transition.',
+    '--tab-panel-height': 'The height of the active panel in pixels. Useful for animations. Set when height, block-size, or all is used in the CSS transition.'
+  }} />
+
+### WizardPanel
+
+<PropTable component={docs.exports.WizardPanel} links={docs.links} showDescription />
