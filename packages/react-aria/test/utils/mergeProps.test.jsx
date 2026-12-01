@@ -13,7 +13,7 @@
 import clsx from 'clsx';
 import {createRef} from 'react';
 import {mergeIds, useId} from '../../src/utils/useId';
-import {mergeProps} from 'react-aria/mergeProps';
+import {mergeProps} from '../../src/utils/mergeProps';
 import {render} from '@react-spectrum/test-utils-internal';
 
 describe('mergeProps', function () {
