@@ -40,6 +40,7 @@ import {getFocusableTreeWalker} from 'react-aria/private/focus/FocusScope';
 import {getOwnerDocument} from 'react-aria/private/utils/domHelpers';
 import {ImageContext} from '@react-spectrum/s2/Image';
 import intlMessages from '../intl/*.json';
+import {isChrome, isWebKit} from 'react-aria/private/utils/platform';
 import type {KeyboardEvent} from 'react';
 import {LightboxTriggerContext} from './LightboxTrigger';
 import {mergeStyles} from '@react-spectrum/s2/mergeStyles';
@@ -311,17 +312,18 @@ export const LightboxCarousel = forwardRef(function LightboxCarousel(
                 [smallTouchScreen]: 48
               },
               paddingBottom: 24,
-              color: 'white'
+              color: 'white',
+              outlineStyle: 'none'
             })}>
             {({close}) => (
               <>
                 <RACTabs
-                  {...props}
+                  {...otherProps}
                   id={undefined}
                   shouldFocusWrap={false}
                   selectedKey={ctx?.activeKey}
-                  onSelectionChange={chain(props.onSelectionChange, ctx?.setActiveKey)}
-                  className={carouselStyles}
+                  onSelectionChange={chain(otherProps.onSelectionChange, ctx?.setActiveKey)}
+                  className={mergeStyles(carouselStyles, styles)}
                 />
                 <CloseButton
                   staticColor="white"
@@ -336,13 +338,6 @@ export const LightboxCarousel = forwardRef(function LightboxCarousel(
                     zIndex: 1
                   })}
                 />
-                <RACTabs
-                  {...otherProps}
-                  id={undefined}
-                  selectedKey={ctx?.activeKey}
-                  onSelectionChange={chain(otherProps.onSelectionChange, ctx?.setActiveKey)}
-                  className={mergeStyles(carouselStyles, styles)}
-                />
               </>
             )}
           </Dialog>
@@ -356,6 +351,7 @@ export const LightboxCarousel = forwardRef(function LightboxCarousel(
       {...otherProps}
       ref={domRef as any}
       id={undefined}
+      shouldFocusWrap={false}
       className={mergeStyles(carouselStyles, styles)}
       render={domProps => (
         <div
@@ -388,7 +384,6 @@ export const LightboxPicker = (forwardRef as forwardRefType)(function LightboxPi
 
   useLayoutEffect(() => {
     let tabList = domRef.current;
-    if (!tabList || selectedKey == null || !manager) {
     if (isHidden || !tabList || selectedKey == null || !manager) {
       return;
     }
@@ -423,14 +418,27 @@ export const LightboxPicker = (forwardRef as forwardRefType)(function LightboxPi
     }
 
     scrollIntoView(tabList, selectedTab, {inline: 'center'});
-  }, [isHidden, selectedKey, focusedKey, manager, ctx?.isOpen]);
+  }, [isHidden, selectedKey, focusedKey, manager, ctx?.isOpen, domRef]);
+
+  // With shouldFocusWrap={false}, useSelectableCollection leaves ArrowLeft/ArrowRight
+  // unhandled at the first and last thumbnails. Prevent the browser's default arrow-key
+  // scroll so Safari 26 doesn't snap the slide strip back a slide.
+  let {keyboardProps} = useKeyboard({
+    allowRepeats: true,
+    shortcuts: {
+      ArrowLeft: () => {},
+      ArrowRight: () => {}
+    }
+  });
 
   if (isHidden) {
     return null;
   }
 
   return (
-    <div className={style({display: 'flex', justifyContent: 'center', order: 1})}>
+    <div
+      {...keyboardProps}
+      className={style({display: 'flex', justifyContent: 'center', order: 1})}>
       <RACTabList
         {...otherProps}
         ref={domRef}
@@ -618,16 +626,28 @@ function FiniteLightboxItems(props: FiniteLightboxItemsProps) {
 
   let onScrollEnd = () => {
     let el = ref.current;
-    // When a jump interrupts a smooth scroll (i.e. going from the last tab to the first tab), Chrome adds the smooth scroll's last few pixels
-    // after the jump and doesn't re-snap causing the slide to be incorrectly aligned.
-    // https://issues.chromium.org/issues/40722572
     if (isProgrammaticScroll.current && el && selectedIndex != null) {
-      el.scrollTo({
-        left: getScrollLeft(el, selectedIndex, isRTL),
-        // Instant, so the correction doesn't start another smooth scroll.
-        // In Safari 26, that smooth scroll could land on the wrong slide.
-        behavior: 'instant'
-      });
+      if (isWebKit()) {
+        // Safari can fire scrollend before a programmatic scroll reaches selectedIndex
+        // when updating the mounted slides inside a `container-type: size` wrapper.
+        // Keep scroll-driven selection suppressed until the viewport reaches selectedIndex
+        // so mid-scroll events don't flip selectedKey back.
+        // https://bugs.webkit.org/show_bug.cgi?id=333652
+        if (
+          el.offsetWidth > 0 &&
+          Math.round(Math.abs(el.scrollLeft) / el.offsetWidth) !== selectedIndex
+        ) {
+          return;
+        }
+      } else if (isChrome()) {
+        // When a jump interrupts a smooth scroll (i.e. going from the last tab to the first tab), Chrome adds the smooth scroll's last few pixels
+        // after the jump and doesn't re-snap causing the slide to be incorrectly aligned.
+        // https://issues.chromium.org/issues/40722572
+        el.scrollTo({
+          left: getScrollLeft(el, selectedIndex, isRTL),
+          behavior: 'instant'
+        });
+      }
     }
 
     isProgrammaticScroll.current = false;
@@ -853,6 +873,22 @@ export const LightboxItem = forwardRef(function LightboxItem(
 ) {
   let {styles, children, ...otherProps} = props;
   let domRef = useDOMRef(ref);
+  let state = useContext(TabListStateContext);
+
+  if (state && state.collection.size <= 1) {
+    let DOMProps = filterDOMProps({...otherProps, id: undefined}, {labelable: true, global: true});
+    return (
+      <div {...DOMProps} ref={domRef} className={mergeStyles(itemStyles, styles)}>
+        <ImageContext.Provider
+          value={{
+            styles: imageStyles({isFocusVisible: false}),
+            UNSTABLE_imgStyles: innerImageStyles
+          }}>
+          {children}
+        </ImageContext.Provider>
+      </div>
+    );
+  }
 
   return (
     <RACTabPanel
