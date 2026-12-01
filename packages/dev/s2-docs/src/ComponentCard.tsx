@@ -62,6 +62,8 @@ import ColorWheelLight from 'url:../assets/component-illustrations/light/ColorWh
 import ComboBoxDark from 'url:../assets/component-illustrations/dark/ComboBox.avif';
 import ComboBoxLight from 'url:../assets/component-illustrations/light/ComboBox.avif';
 import {ComponentCardClient} from './ComponentCardClient';
+import ContextMenuDark from 'url:../assets/component-illustrations/dark/ContextMenu.avif';
+import ContextMenuLight from 'url:../assets/component-illustrations/light/ContextMenu.avif';
 import ContextualHelpDark from 'url:../assets/component-illustrations/dark/ContextualHelp.avif';
 import ContextualHelpLight from 'url:../assets/component-illustrations/light/ContextualHelp.avif';
 import DateFieldDark from 'url:../assets/component-illustrations/dark/DateField.avif';
@@ -78,15 +80,29 @@ import DividerDark from 'url:../assets/component-illustrations/dark/Divider.avif
 import DividerLight from 'url:../assets/component-illustrations/light/Divider.avif';
 import DragAndDropDark from 'url:../assets/component-illustrations/dark/DragAndDrop.avif';
 import DragAndDropLight from 'url:../assets/component-illustrations/light/DragAndDrop.avif';
+import DragDark from 'url:../assets/component-illustrations/dark/Drag.avif';
+import DraggableCollectionDark from 'url:../assets/component-illustrations/dark/DraggableCollection.avif';
+import DraggableCollectionLight from 'url:../assets/component-illustrations/light/DraggableCollection.avif';
+import DragLight from 'url:../assets/component-illustrations/light/Drag.avif';
+import DropDark from 'url:../assets/component-illustrations/dark/Drop.avif';
+import DropLight from 'url:../assets/component-illustrations/light/Drop.avif';
+import DroppableCollectionDark from 'url:../assets/component-illustrations/dark/DroppableCollection.avif';
+import DroppableCollectionLight from 'url:../assets/component-illustrations/light/DroppableCollection.avif';
 import DropZoneDark from 'url:../assets/component-illustrations/dark/DropZone.avif';
 import DropZoneLight from 'url:../assets/component-illustrations/light/DropZone.avif';
 import {ExampleImage, images as exampleImages} from './ExampleList';
 import FileTriggerDark from 'url:../assets/component-illustrations/dark/FileTrigger.avif';
 import FileTriggerLight from 'url:../assets/component-illustrations/light/FileTrigger.avif';
+import FocusDark from 'url:../assets/component-illustrations/dark/Focus.avif';
+import FocusLight from 'url:../assets/component-illustrations/light/Focus.avif';
 import FocusRingDark from 'url:../assets/component-illustrations/dark/FocusRing.avif';
 import FocusRingLight from 'url:../assets/component-illustrations/light/FocusRing.avif';
 import FocusScopeDark from 'url:../assets/component-illustrations/dark/FocusScope.avif';
 import FocusScopeLight from 'url:../assets/component-illustrations/light/FocusScope.avif';
+import FocusVisibleDark from 'url:../assets/component-illustrations/dark/FocusVisible.avif';
+import FocusVisibleLight from 'url:../assets/component-illustrations/light/FocusVisible.avif';
+import FocusWithinDark from 'url:../assets/component-illustrations/dark/FocusWithin.avif';
+import FocusWithinLight from 'url:../assets/component-illustrations/light/FocusWithin.avif';
 import FormsDark from 'url:../assets/component-illustrations/dark/Forms.avif';
 import FormsLight from 'url:../assets/component-illustrations/light/Forms.avif';
 import FrameworksDark from 'url:../assets/component-illustrations/dark/Frameworks.avif';
@@ -129,8 +145,6 @@ import MeterDark from 'url:../assets/component-illustrations/dark/Meter.avif';
 import MeterLight from 'url:../assets/component-illustrations/light/Meter.avif';
 import MigratingDark from 'url:../assets/component-illustrations/dark/Migrating.avif';
 import MigratingLight from 'url:../assets/component-illustrations/light/Migrating.avif';
-import ModalDark from 'url:../assets/component-illustrations/dark/Modal.avif';
-import ModalLight from 'url:../assets/component-illustrations/light/Modal.avif';
 import MoveDark from 'url:../assets/component-illustrations/dark/Move.avif';
 import MoveLight from 'url:../assets/component-illustrations/light/Move.avif';
 import NavigationTreeDark from 'url:../assets/component-illustrations/dark/NavigationTree.avif';
@@ -296,7 +310,7 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   Menu: [MenuLight, MenuDark],
   Meter: [MeterLight, MeterDark],
   'Migrating to Spectrum 2': [MigratingLight, MigratingDark],
-  Modal: [ModalLight, ModalDark],
+  Modal: [DialogLight, DialogDark],
   NavigationTree: [NavigationTreeLight, NavigationTreeDark],
   NumberField: [NumberFieldLight, NumberFieldDark],
   Picker: [PickerLight, PickerDark],
@@ -356,12 +370,13 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   Testing: [TestingLight, TestingDark],
   // Hooks - interaction hooks
   useClipboard: [ClipboardLight, ClipboardDark],
-  useDrag: [DragAndDropLight, DragAndDropDark],
-  useDrop: [DragAndDropLight, DragAndDropDark],
-  useFocus: [FocusRingLight, FocusRingDark],
+  useContextMenu: [ContextMenuLight, ContextMenuDark],
+  useDrag: [DragLight, DragDark],
+  useDrop: [DropLight, DropDark],
+  useFocus: [FocusLight, FocusDark],
   useFocusRing: [FocusRingLight, FocusRingDark],
-  useFocusVisible: [FocusRingLight, FocusRingDark],
-  useFocusWithin: [FocusRingLight, FocusRingDark],
+  useFocusVisible: [FocusVisibleLight, FocusVisibleDark],
+  useFocusWithin: [FocusWithinLight, FocusWithinDark],
   useHover: [HoverLight, HoverDark],
   useKeyboard: [KeyboardLight, KeyboardDark],
   useLongPress: [PressLight, PressDark],
@@ -383,14 +398,14 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   useDatePicker: [DatePickerLight, DatePickerDark],
   useDateRangePicker: [DateRangePickerLight, DateRangePickerDark],
   useDisclosure: [DisclosureLight, DisclosureDark],
-  useDraggableCollection: [DragAndDropLight, DragAndDropDark],
-  useDroppableCollection: [DragAndDropLight, DragAndDropDark],
+  useDraggableCollection: [DraggableCollectionLight, DraggableCollectionDark],
+  useDroppableCollection: [DroppableCollectionLight, DroppableCollectionDark],
   useGridList: [GridListLight, GridListDark],
   useLink: [LinkLight, LinkDark],
   useListBox: [ListBoxLight, ListBoxDark],
   useMenu: [MenuLight, MenuDark],
   useMeter: [MeterLight, MeterDark],
-  useModalOverlay: [ModalLight, ModalDark],
+  useModalOverlay: [DialogLight, DialogDark],
   useNumberField: [NumberFieldLight, NumberFieldDark],
   usePopover: [PopoverLight, PopoverDark],
   useProgressBar: [ProgressBarLight, ProgressBarDark],

@@ -1,0 +1,145 @@
+<div class="stage-center">
+  <div style="position: relative; width: 576px; height: 392px">
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <mask id="drag-col-slot-cut">
+          <rect x="0" y="0" width="428" height="88" fill="white" />
+          <rect x="40" y="-22" width="450" height="96" rx="24" fill="black" />
+        </mask>
+      </defs>
+    </svg>
+    <div
+      class="glass-surface"
+      style="
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 480px;
+        height: 384px;
+        border-radius: 36px;
+        padding: 26px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      ">
+      <div
+        class="glass-panel"
+        data-no-shadow
+        style="
+          height: 88px;
+          border-radius: 20px;
+          padding: 0 24px;
+          display: flex;
+          align-items: center;
+          gap: 18px;
+        ">
+        <div class="glass-muted glass-pill" style="width: 240px; height: 22px"></div>
+      </div>
+      <div
+        class="glass-dashed"
+        style="
+          height: 88px;
+          border-radius: 20px;
+          --dash-width: 4px;
+          -webkit-mask: url(#drag-col-slot-cut);
+          mask: url(#drag-col-slot-cut);
+        "></div>
+      <div
+        class="glass-panel"
+        data-no-shadow
+        style="
+          height: 88px;
+          border-radius: 20px;
+          padding: 0 24px;
+          display: flex;
+          align-items: center;
+          gap: 18px;
+        ">
+        <div class="glass-muted glass-pill" style="width: 200px; height: 22px"></div>
+      </div>
+    </div>
+
+    <!-- Dragged collection item lifted out -->
+    <div
+      class="glass-active"
+      data-shadow="strong"
+      style="
+        position: absolute;
+        left: 68px;
+        top: 128px;
+        width: 446px;
+        height: 92px;
+        border-radius: 22px;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      ">
+      <div style="display: grid; grid-template-columns: repeat(2, 8px); gap: 6px">
+        <div
+          style="
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--glyph-color);
+            opacity: 0.7;
+          "></div>
+        <div
+          style="
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--glyph-color);
+            opacity: 0.7;
+          "></div>
+        <div
+          style="
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--glyph-color);
+            opacity: 0.7;
+          "></div>
+        <div
+          style="
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--glyph-color);
+            opacity: 0.7;
+          "></div>
+        <div
+          style="
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--glyph-color);
+            opacity: 0.7;
+          "></div>
+        <div
+          style="
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--glyph-color);
+            opacity: 0.7;
+          "></div>
+      </div>
+      <div
+        style="
+          width: 240px;
+          height: 22px;
+          border-radius: 99px;
+          background: var(--glyph-color);
+          opacity: 0.5;
+        "></div>
+    </div>
+
+    <span class="glass-hero glass-cursor" style="position: absolute; left: 478px; top: 184px">
+      <svg width="88" height="88" viewBox="0 0 20 20" fill="currentColor">
+        <path
+          d="m6.28125,18.54694c-.29199,0-.58887-.05762-.87646-.17676-.85547-.35547-1.38721-1.15137-1.38721-2.07812l-.00391-12.4707c-.00049-.92773.53223-1.72461,1.38965-2.08008.85498-.35352,1.79639-.16699,2.45312.48926l8.8916,8.91406c.65479.65527.84082,1.59473.48584,2.4502-.35547.85547-1.15186,1.3877-2.07861,1.3877h-4.07861c-.19629,0-.38965.08008-.52979.21973l-2.69092,2.68262c-.43555.43457-.99658.66211-1.57471.66211Zm-.00391-15.47852c-.1377,0-.24951.03809-.30029.05957-.10889.04492-.46338.22754-.46338.69336l.00391,12.4707c0,.46484.354.64746.4624.69238.10791.04492.48682.16699.81689-.16211l2.69141-2.68262c.42529-.42383.98926-.65723,1.58838-.65723h4.07861c.46484,0,.64795-.35449.69287-.46289s.16602-.4873-.16162-.81543L6.79492,3.2901c-.17432-.17383-.3623-.22168-.51758-.22168Z" />
+      </svg>
+    </span>
+  </div>
+</div>

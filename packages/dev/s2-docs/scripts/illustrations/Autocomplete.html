@@ -52,11 +52,50 @@
         </svg>
       </span>
     </div>
-    <div style="flex: 1; padding: 34px 36px; display: flex; flex-direction: column; gap: 26px">
-      <div class="glass-muted glass-pill" style="width: 290px; height: 22px"></div>
-      <div class="glass-muted glass-pill" style="width: 340px; height: 22px"></div>
-      <div class="glass-muted glass-pill" style="width: 240px; height: 22px"></div>
-      <div class="glass-muted glass-pill" style="width: 310px; height: 22px"></div>
+    <div
+      style="
+        flex: 1;
+        padding: 20px 22px 24px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      ">
+      <div style="padding: 10px 18px">
+        <div class="glass-muted glass-pill" style="width: 240px; height: 20px"></div>
+      </div>
+      <div
+        class="glass-active"
+        data-no-shadow
+        style="
+          height: 62px;
+          border-radius: 18px;
+          padding: 0 20px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        ">
+        <div
+          style="
+            width: 210px;
+            height: 20px;
+            border-radius: 99px;
+            background: var(--glyph-color);
+            opacity: 0.45;
+          "></div>
+        <span class="glass-glyph">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M5.5 12.5L10 17L18.5 7.5"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </span>
+      </div>
+      <div style="padding: 10px 18px">
+        <div class="glass-muted glass-pill" style="width: 290px; height: 20px"></div>
+      </div>
     </div>
   </div>
 </div>

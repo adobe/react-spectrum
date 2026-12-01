@@ -43,15 +43,47 @@
     class="glass-surface"
     style="
       width: 448px;
-      height: 262px;
-      border-radius: 34px;
-      padding: 34px 36px;
+      height: 264px;
+      border-radius: 32px;
+      padding: 24px;
       display: flex;
       flex-direction: column;
-      gap: 26px;
+      justify-content: space-between;
     ">
-    <div class="glass-muted glass-pill" style="width: 260px; height: 24px"></div>
-    <div class="glass-muted glass-pill" style="width: 330px; height: 24px"></div>
-    <div class="glass-muted glass-pill" style="width: 210px; height: 24px"></div>
+    <div style="padding: 12px 18px">
+      <div class="glass-muted glass-pill" style="width: 230px; height: 22px"></div>
+    </div>
+    <div
+      class="glass-active"
+      style="
+        height: 68px;
+        border-radius: 20px;
+        padding: 0 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      ">
+      <div
+        style="
+          width: 200px;
+          height: 20px;
+          border-radius: 99px;
+          background: var(--glyph-color);
+          opacity: 0.45;
+        "></div>
+      <span class="glass-glyph">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+          <path
+            d="M5.5 12.5L10 17L18.5 7.5"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round" />
+        </svg>
+      </span>
+    </div>
+    <div style="padding: 12px 18px">
+      <div class="glass-muted glass-pill" style="width: 280px; height: 22px"></div>
+    </div>
   </div>
 </div>

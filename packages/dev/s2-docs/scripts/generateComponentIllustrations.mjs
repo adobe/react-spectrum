@@ -84,7 +84,9 @@ const GLASS_CSS = `
     --divider-color: rgba(255, 255, 255, 0.18);
     --dashed-color: rgba(255, 255, 255, 0.42);
     --ring-color: rgba(255, 255, 255, 0.62);
-    --hero-color: rgba(255, 255, 255, 0.84);
+    --hero-color: rgba(255, 255, 255, 0.88);
+    --hero-grad-top: rgba(255, 255, 255, 0.96);
+    --hero-grad-bot: rgba(214, 232, 255, 0.68);
     --hero-shadow: drop-shadow(0 14px 24px rgba(20, 52, 110, 0.16));
     --svg-shadow: rgba(20, 52, 110, 0.14);
   }
@@ -121,7 +123,9 @@ const GLASS_CSS = `
     --divider-color: rgba(255, 255, 255, 0.16);
     --dashed-color: rgba(255, 255, 255, 0.4);
     --ring-color: rgba(255, 255, 255, 0.6);
-    --hero-color: rgba(255, 255, 255, 0.8);
+    --hero-color: rgba(255, 255, 255, 0.86);
+    --hero-grad-top: rgba(255, 255, 255, 0.95);
+    --hero-grad-bot: rgba(196, 208, 255, 0.58);
     --hero-shadow: drop-shadow(0 16px 28px rgba(4, 10, 44, 0.32));
     --svg-shadow: rgba(4, 10, 44, 0.3);
   }
@@ -329,9 +333,113 @@ const GLASS_CSS = `
 
 const SHADOW_SCRIPT = `
   (() => {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    let gradIdx = 0;
+    for (const svg of document.querySelectorAll('.glass-hero svg')) {
+      const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\\s,]+/).map(Number);
+      const y1 = vb.length === 4 ? vb[1] : 0;
+      const y2 = vb.length === 4 ? vb[1] + vb[3] : (Number(svg.getAttribute('height')) || 100);
+      const gradId = 'glass-hero-grad-' + (gradIdx++);
+      let defs = svg.querySelector('defs');
+      if (!defs) {
+        defs = document.createElementNS(svgNS, 'defs');
+        svg.insertBefore(defs, svg.firstChild);
+      }
+      const grad = document.createElementNS(svgNS, 'linearGradient');
+      grad.setAttribute('id', gradId);
+      grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+      grad.setAttribute('x1', '0');
+      grad.setAttribute('y1', String(y1));
+      grad.setAttribute('x2', '0');
+      grad.setAttribute('y2', String(y2));
+      const s1 = document.createElementNS(svgNS, 'stop');
+      s1.setAttribute('offset', '0%');
+      s1.setAttribute('stop-color', 'var(--hero-grad-top)');
+      const s2 = document.createElementNS(svgNS, 'stop');
+      s2.setAttribute('offset', '100%');
+      s2.setAttribute('stop-color', 'var(--hero-grad-bot)');
+      grad.appendChild(s1);
+      grad.appendChild(s2);
+      defs.appendChild(grad);
+      const url = 'url(#' + gradId + ')';
+      if (svg.getAttribute('fill') === 'currentColor') {
+        svg.setAttribute('fill', url);
+      }
+      if (svg.getAttribute('stroke') === 'currentColor') {
+        svg.setAttribute('stroke', url);
+      }
+      for (const el of svg.querySelectorAll('[fill="currentColor"]')) {
+        el.setAttribute('fill', url);
+      }
+      for (const el of svg.querySelectorAll('[stroke="currentColor"]')) {
+        el.setAttribute('stroke', url);
+      }
+    }
+
     const shadows = document.getElementById('shadows');
     const canvas = document.getElementById('canvas');
     const canvasRect = canvas.getBoundingClientRect();
+
+    // Occlude underlying surfaces inside hollow .glass-cursor silhouettes with the
+    // exact canvas backdrop so elements underneath never bleed through the cursor
+    // while preserving mix-blend-mode: plus-lighter on all glass layers beneath.
+    const bgUrl = canvas.dataset.bgUrl;
+    if (bgUrl) {
+      let cursorClipIdx = 0;
+      for (const el of document.querySelectorAll('.glass-cursor')) {
+        const svg = el.querySelector('svg');
+        const path = svg?.querySelector('path');
+        if (!svg || !path) continue;
+        const d = path.getAttribute('d') || '';
+        const zIdx = d.search(/[Zz]/);
+        if (zIdx === -1) continue;
+        const outerD = d.slice(0, zIdx + 1);
+        const r = svg.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const vb = (svg.getAttribute('viewBox') || '0 0 20 20').trim().split(/[\\s,]+/).map(Number);
+        const [vx, vy, vw, vh] = vb.length === 4 ? vb : [0, 0, 20, 20];
+        const sx = vw / r.width;
+        const sy = vh / r.height;
+        const dx = r.left - canvasRect.left;
+        const dy = r.top - canvasRect.top;
+        const clipId = 'glass-cursor-clip-' + cursorClipIdx++;
+
+        const backdrop = document.createElementNS(svgNS, 'svg');
+        backdrop.setAttribute('width', String(r.width));
+        backdrop.setAttribute('height', String(r.height));
+        backdrop.setAttribute('viewBox', [vx, vy, vw, vh].join(' '));
+        backdrop.style.position = 'fixed';
+        backdrop.style.left = dx + 'px';
+        backdrop.style.top = dy + 'px';
+        backdrop.style.pointerEvents = 'none';
+        backdrop.style.zIndex = getComputedStyle(el).zIndex !== 'auto' ? getComputedStyle(el).zIndex : '1';
+
+        const defs = document.createElementNS(svgNS, 'defs');
+        const clip = document.createElementNS(svgNS, 'clipPath');
+        clip.setAttribute('id', clipId);
+        const clipPath = document.createElementNS(svgNS, 'path');
+        clipPath.setAttribute('d', outerD);
+        clip.appendChild(clipPath);
+        defs.appendChild(clip);
+        backdrop.appendChild(defs);
+
+        const img = document.createElementNS(svgNS, 'image');
+        img.setAttribute('href', bgUrl);
+        img.setAttribute('x', String(vx - dx * sx));
+        img.setAttribute('y', String(vy - dy * sy));
+        img.setAttribute('width', String(960 * sx));
+        img.setAttribute('height', String(600 * sy));
+        img.setAttribute('preserveAspectRatio', 'none');
+        img.setAttribute('clip-path', 'url(#' + clipId + ')');
+        backdrop.appendChild(img);
+
+        el.parentElement.insertBefore(backdrop, el);
+        if (getComputedStyle(el).zIndex === 'auto') {
+          el.style.zIndex = '2';
+        }
+      }
+    }
+
     const elements = document.querySelectorAll('.glass-surface, .glass-panel, .glass-active, [data-shadow]');
 
     for (const el of elements) {
@@ -397,7 +505,7 @@ Options:
 Glass primitives available in every .html spec (960x600 canvas, auto light + dark):
   Layout:    .stage-center, .stage-col, .stage-row
   Surfaces:  .glass-surface (primary), .glass-panel (nested), .glass-active (bright), .glass-muted (subtle)
-  Accents:   .glass-dashed, .glass-ring, .glass-hero, .glass-fade-bar, .glass-status-dot
+  Accents:   .glass-dashed, .glass-ring, .glass-hero, .glass-cursor, .glass-fade-bar, .glass-status-dot
   Shapes:    .glass-pill, .glass-circle
   Icons:     .glass-glyph (dark tinted on active), .glass-glyph-light (bright on surface), .glass-divider
   Modifiers: data-no-shadow, data-shadow="soft"|"strong"|"none", data-rim="none"
@@ -519,7 +627,7 @@ function buildDocument(snippet, mode, bgDataUrl) {
     <style>${GLASS_CSS}</style>
   </head>
   <body>
-    <div id="canvas" data-theme="${mode}" style="background-image: url('${bgDataUrl}')">
+    <div id="canvas" data-theme="${mode}" data-bg-url="${bgDataUrl}" style="background-image: url('${bgDataUrl}')">
       <div id="shadows"></div>
       <div id="stage">${snippet}</div>
     </div>
