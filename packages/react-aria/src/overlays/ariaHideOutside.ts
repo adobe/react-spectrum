@@ -249,7 +249,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
   }
 
-  let observerWrapper: ObserverWrapper = {
+  let observersWrapper: ObserverWrapper = {
     visibleNodes,
     hiddenNodes,
     observe() {
@@ -266,11 +266,11 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
   };
 
-  observerWrapper.observe();
-  observerStack.push(observerWrapper);
+  observersWrapper.observe();
+  observerStack.push(observersWrapper);
 
   return (): void => {
-    observerWrapper.disconnect();
+    observersWrapper.disconnect();
 
     for (let node of hiddenNodes) {
       let count = refCountMap.get(node);
@@ -286,13 +286,13 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
 
     // Remove this observer from the stack, and start the previous one.
-    if (observerWrapper === observerStack[observerStack.length - 1]) {
+    if (observersWrapper === observerStack[observerStack.length - 1]) {
       observerStack.pop();
       if (observerStack.length) {
         observerStack[observerStack.length - 1].observe();
       }
     } else {
-      observerStack.splice(observerStack.indexOf(observerWrapper), 1);
+      observerStack.splice(observerStack.indexOf(observersWrapper), 1);
     }
   };
 }
