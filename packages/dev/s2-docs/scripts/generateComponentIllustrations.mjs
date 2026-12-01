@@ -323,12 +323,6 @@ const GLASS_CSS = `
     background: linear-gradient(90deg, var(--active-fill-top) 0%, var(--surface-fill-top) 62%, rgba(255, 255, 255, 0) 100%);
     mix-blend-mode: plus-lighter;
   }
-
-  .glass-status-dot {
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #7ae7ff 0%, #1ea7fd 48%, #0272e3 100%);
-    box-shadow: 0 0 28px rgba(38, 178, 255, 0.65), 0 10px 22px rgba(10, 48, 120, 0.25);
-  }
 `;
 
 const SHADOW_SCRIPT = `
@@ -505,7 +499,7 @@ Options:
 Glass primitives available in every .html spec (960x600 canvas, auto light + dark):
   Layout:    .stage-center, .stage-col, .stage-row
   Surfaces:  .glass-surface (primary), .glass-panel (nested), .glass-active (bright), .glass-muted (subtle)
-  Accents:   .glass-dashed, .glass-ring, .glass-hero, .glass-cursor, .glass-fade-bar, .glass-status-dot
+  Accents:   .glass-dashed, .glass-ring, .glass-hero, .glass-cursor, .glass-fade-bar
   Shapes:    .glass-pill, .glass-circle
   Icons:     .glass-glyph (dark tinted on active), .glass-glyph-light (bright on surface), .glass-divider
   Modifiers: data-no-shadow, data-shadow="soft"|"strong"|"none", data-rim="none"

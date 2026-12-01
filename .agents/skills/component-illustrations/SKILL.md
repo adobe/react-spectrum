@@ -40,7 +40,7 @@ Specs are HTML fragments injected inside `#stage` on a fixed `960×600` canvas. 
 | --- | --- | --- |
 | Layout | `.stage-center`, `.stage-col`, `.stage-row` | Full-bleed `960×600` flex containers centered on both axes |
 | Surfaces | `.glass-surface`, `.glass-panel`, `.glass-active`, `.glass-muted` | Frosted glass tiers: primary container, nested panel, bright active/selected element, subtle placeholder bar |
-| Accents | `.glass-dashed`, `.glass-ring`, `.glass-hero`, `.glass-cursor`, `.glass-fade-bar`, `.glass-status-dot` | Dashed outline (`--dash-width`), bright ring (`--ring-width`), hero icon/glyph (auto vertical gradient on `currentColor` SVGs), cursor backdrop occluder (pair with `.glass-hero`), fading skeleton bar, blue status dot |
+| Accents | `.glass-dashed`, `.glass-ring`, `.glass-hero`, `.glass-cursor`, `.glass-fade-bar` | Dashed outline (`--dash-width`), bright ring (`--ring-width`), hero icon/glyph (auto vertical gradient on `currentColor` SVGs), cursor backdrop occluder (pair with `.glass-hero`), fading skeleton bar |
 | Shapes | `.glass-pill`, `.glass-circle` | `border-radius: 999px` and `50%` |
 | Glyphs & rules | `.glass-glyph`, `.glass-glyph-light`, `.glass-divider` | `.glass-glyph` = tinted dark icon/text for use **on `.glass-active`**; `.glass-glyph-light` = bright icon/text for use **on `.glass-surface`/`.glass-panel` or canvas** |
 | Modifiers | `data-no-shadow`, `data-shadow="soft"\|"strong"\|"none"`, `data-rim="none"` | Control auto-generated cast shadows and 2px glass rim stroke |
