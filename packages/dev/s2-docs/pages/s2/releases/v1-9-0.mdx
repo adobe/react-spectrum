@@ -24,7 +24,7 @@ export const isSubpage = true;
 
 # v1.9.0
 
-This release introduces editable value support for [Slider](../Slider#editable) and [RangeSlider](../RangeSlider#editable) via the new SliderInput component.
+For more precise input, [Slider](../Slider#editable) and [RangeSlider](../RangeSlider#editable) now support editable values via the new SliderInput component.
 
 ```tsx render hideCode
 "use client";
@@ -40,7 +40,7 @@ import {Slider, SliderInput} from '@react-spectrum/s2/Slider';
 </Slider>
 ```
 
-It also adds handle-only pointer dragging via `pointerDragSource: 'handle'` in [drag and drop](../dnd#drag-handle) for [ListView](../ListView#drag-and-drop), [TableView](../TableView#drag-and-drop), and [TreeView](../TreeView#drag-and-drop)!
+[ListView](../ListView#drag-and-drop), [TableView](../TableView#drag-and-drop), and [TreeView](../TreeView#drag-and-drop) now support handle-only pointer dragging via `pointerDragSource: 'handle'` in [drag and drop](../dnd#drag-handle), leaving the rest of each item available for other interactions.
 
 <ExampleSwitcher type="component" examples={['ListView', 'TableView', 'TreeView']}>
 
@@ -84,7 +84,7 @@ As always, many thanks to all of our contributors!
 
 ## AI Components
 
-This release introduces the [LightboxCarousel](../ai-components#attachments-and-actions) component for previewing image attachments in full view.
+For a closer look at image attachments, the new [LightboxCarousel](../ai-components#attachments-and-actions) component lets users browse images in full view.
 
 ```tsx render hideCode
 "use client";
@@ -145,7 +145,19 @@ let attachments = [
 </LightboxTrigger>
 ```
 
-And also updates AIButton styling, improves Chat scroll anchoring, and fixes card attachment widths and `prose()` macro packaging.
+[AIButton](../ai-components#ai-buttons) gives users a dedicated way to trigger AI-powered actions.
+
+```tsx render hideCode
+"use client";
+import {AIButton} from '@react-spectrum/ai';
+
+<div style={{display: 'flex', gap: 8}}>
+  <AIButton>Ask AI</AIButton>
+  <AIButton aria-label="Ask AI" />
+</div>
+```
+
+Other improvements include more stable Chat scroll anchoring and fixes for card attachment widths and `prose()` macro packaging.
 
 ## Changelog
 

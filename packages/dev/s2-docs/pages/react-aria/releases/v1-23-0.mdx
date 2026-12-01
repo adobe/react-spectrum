@@ -24,16 +24,47 @@ export const isSubpage = true;
 
 # v1.23.0
 
-This release adds two new components to the library for multi-step processes: ProgressList and Wizard! 
+This release adds two new components to the library for multi-step processes: [ProgressList](../ProgressList) and [Wizard](../Wizard)!
 
-[ProgressList](../ProgressList) shows users where they are in a process and which steps they’ve completed. Its steps are non-interactive.
+For a non-interactive overview, ProgressList shows users where they are in a process and which steps they’ve completed.
 
+```tsx render hideCode
+"use client";
+import {ProgressList, ProgressListItem} from 'vanilla-starter/ProgressList';
 
-[Wizard](../Wizard) adds navigation, allowing users to move between steps they’ve already reached.
+<ProgressList aria-label="Checkout" selectedKey="payment">
+  <ProgressListItem id="cart">Cart</ProgressListItem>
+  <ProgressListItem id="shipping">Shipping</ProgressListItem>
+  <ProgressListItem id="payment">Payment</ProgressListItem>
+  <ProgressListItem id="review">Review</ProgressListItem>
+</ProgressList>
+```
 
+When steps need to be interactive, Wizard lets users navigate between steps they’ve already reached.
 
+```tsx render hideCode
+"use client";
+import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel, WizardButtons} from 'vanilla-starter/Wizard';
 
-We also now support editable [Slider](../Slider#editable) values via a slotted NumberField.
+let steps = [
+  {id: 'account', label: 'Account', content: 'Choose a username and password.'},
+  {id: 'profile', label: 'Profile', content: 'Add a photo and a short bio.'},
+  {id: 'settings', label: 'Settings', content: 'Choose which notifications you receive.'},
+  {id: 'confirm', label: 'Confirm', content: 'Check your details, then create your account.'}
+];
+
+<Wizard>
+  <WizardStepList aria-label="Sign up" items={steps}>
+    {step => <WizardStep>{step.label}</WizardStep>}
+  </WizardStepList>
+  <WizardPanels items={steps}>
+    {step => <WizardPanel>{step.content}</WizardPanel>}
+  </WizardPanels>
+  <WizardButtons />
+</Wizard>
+```
+
+For more precise input, [Slider](../Slider#editable) now supports editable values via a slotted NumberField.
 
 ```tsx render hideCode
 "use client";
@@ -59,7 +90,7 @@ import 'vanilla-starter/Slider.css';
 </Slider>
 ```
 
-It also adds handle-only pointer dragging via `pointerDragSource: 'handle'` in [drag and drop](../dnd#drag-handle) for [GridList](../GridList#drag-and-drop), [Table](../Table#drag-and-drop), and [Tree](../Tree#drag-and-drop).
+[GridList](../GridList#drag-and-drop), [Table](../Table#drag-and-drop), and [Tree](../Tree#drag-and-drop) now support handle-only pointer dragging via `pointerDragSource: 'handle'` in [drag and drop](../dnd#drag-handle), leaving the rest of each item available for other interactions.
 
 <ExampleSwitcher type="component" examples={['GridList', 'Table', 'Tree']}>
 
