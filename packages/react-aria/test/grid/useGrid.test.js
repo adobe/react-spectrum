@@ -178,4 +178,39 @@ describe('useGrid', () => {
 
     expect(document.activeElement).toBe(switches[1]);
   });
+
+  it('should cycle through matching rows on repeated character typeahead in row focus mode', async () => {
+    let tree = renderGrid({gridFocusMode: 'row', cellFocusMode: 'cell'});
+    let rows = tree.getAllByRole('row');
+
+    await user.tab();
+    expect(document.activeElement).toBe(rows[0]);
+
+    await user.keyboard('i');
+    expect(document.activeElement).toBe(rows[1]);
+
+    await user.keyboard('i');
+    expect(document.activeElement).toBe(rows[2]);
+
+    await user.keyboard('i');
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it('should cycle through matching rows on repeated character typeahead in cell focus mode', async () => {
+    let tree = renderGrid({gridFocusMode: 'cell', cellFocusMode: 'cell'});
+    let cells = tree.getAllByRole('gridcell');
+
+    await user.tab();
+    expect(document.activeElement).toBe(cells[0]);
+
+    await user.keyboard('i');
+    expect(document.activeElement).toBe(cells[1]);
+
+    await user.keyboard('i');
+    expect(document.activeElement).toBe(cells[2]);
+
+    // Wrap around from the last row back to the first row's cell.
+    await user.keyboard('i');
+    expect(document.activeElement).toBe(cells[0]);
+  });
 });
