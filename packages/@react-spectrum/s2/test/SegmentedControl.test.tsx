@@ -18,8 +18,28 @@ import userEvent from '@testing-library/user-event';
 
 describe('SegmentedControl', () => {
   let user;
+  let originalGetAnimations: typeof Element.prototype.getAnimations;
   beforeAll(() => {
+    jest.useFakeTimers();
     user = userEvent.setup({delay: null, pointerMap});
+    originalGetAnimations = Element.prototype.getAnimations;
+    Element.prototype.getAnimations = jest.fn().mockImplementation(() => []);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    act(() => jest.runAllTimers());
+  });
+
+  afterAll(() => {
+    if (originalGetAnimations) {
+      Element.prototype.getAnimations = originalGetAnimations;
+    } else {
+      delete (Element.prototype as {getAnimations?: typeof Element.prototype.getAnimations})
+        .getAnimations;
+    }
+    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   it('focuses the selected item when tabbing into the control', async () => {
