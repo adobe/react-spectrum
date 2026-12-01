@@ -372,10 +372,10 @@ describe('Wizard', () => {
     let tabs = tree.getAllByRole('tab');
 
     expect(tabs.map(tab => tab.textContent)).toEqual([
-      'CompletedDomain',
-      'CompletedDNS',
+      'Completed Domain',
+      'Completed DNS',
       'Advanced',
-      'Not completedReview'
+      'Not completed Review'
     ]);
     expect(tabs[0]).toHaveAttribute('data-completed');
     expect(tabs[1]).toHaveAttribute('data-completed');
@@ -389,9 +389,9 @@ describe('Wizard', () => {
     await user.click(tabs[0]);
     expect(tabs.map(tab => tab.textContent)).toEqual([
       'Domain',
-      'Not completedDNS',
-      'Not completedAdvanced',
-      'Not completedReview'
+      'Not completed DNS',
+      'Not completed Advanced',
+      'Not completed Review'
     ]);
     expect(tabs[0]).toHaveAttribute('data-current');
     expect(tabs[0]).not.toHaveAttribute('data-completed');
@@ -427,10 +427,10 @@ describe('Wizard', () => {
     let tabs = tree.getAllByRole('tab');
     expect(tabs.map(tab => tab.className)).toEqual(['completed', 'completed', 'current', 'locked']);
     expect(tabs.map(tab => tab.textContent)).toEqual([
-      'Completed1. Domain',
-      'Completed2. DNS',
+      'Completed 1. Domain',
+      'Completed 2. DNS',
       '3. Advanced',
-      'Not completed4. Review'
+      'Not completed 4. Review'
     ]);
     expect(tabs.map(tab => tab.style.fontWeight)).toEqual(['normal', 'normal', 'bold', 'normal']);
     expect(tabs.map(tab => tab.dataset.step)).toEqual(['1', '2', '3', '4']);
@@ -537,7 +537,7 @@ describe('Wizard', () => {
 
     let tabs = tree.getAllByRole('tab');
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs.map(tab => tab.textContent)).toEqual(['Step 1', 'Not completedStep 2']);
+    expect(tabs.map(tab => tab.textContent)).toEqual(['Step 1', 'Not completed Step 2']);
     expect(tabs[0]).toHaveAttribute('aria-current', 'step');
   });
 
