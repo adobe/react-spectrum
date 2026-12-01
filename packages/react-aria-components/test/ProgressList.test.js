@@ -217,22 +217,61 @@ describe('ProgressList', () => {
     }
   });
 
-  it('should label ProgressListItemContent with the step state and a custom aria-labelledby', () => {
+  it.each([
+    [{'aria-label': 'Custom'}, 'Current Custom'],
+    [{'aria-labelledby': 'step-label step-detail'}, 'Current External Details'],
+    [
+      {'aria-label': 'Custom', 'aria-labelledby': 'step-label step-detail'},
+      'Current Custom External Details'
+    ]
+  ])('should label ProgressListItemContent with the step state and %j', (props, name) => {
     let {getByRole} = render(
       <>
-        <span id="step-label">Custom step</span>
+        <span id="step-label">External</span>
         <span id="step-detail">Details</span>
         <ProgressList selectedKey="a" aria-label="Setup">
           <ProgressListItem id="a">
-            <ProgressListItemContent aria-labelledby="step-label step-detail">
-              Step A
-            </ProgressListItemContent>
+            <ProgressListItemContent {...props}>Step A</ProgressListItemContent>
           </ProgressListItem>
         </ProgressList>
       </>
     );
 
-    expect(getByRole('img')).toHaveAccessibleName('Current Custom step Details');
+    expect(getByRole('img')).toHaveAccessibleName(name);
+  });
+
+  it('should preserve the ProgressListItemContent id when labelling with its contents', () => {
+    let {getByRole} = render(
+      <ProgressList selectedKey="a" aria-label="Setup">
+        <ProgressListItem id="a">
+          <ProgressListItemContent id="step-content">Step A</ProgressListItemContent>
+        </ProgressListItem>
+      </ProgressList>
+    );
+
+    let content = getByRole('img');
+    expect(content).toHaveAttribute('id', 'step-content');
+    expect(content).toHaveAccessibleName('Current Step A');
+  });
+
+  it.each([
+    [{}, 'Step A'],
+    [{'aria-label': 'Custom step'}, 'Custom step'],
+    [{'aria-labelledby': 'step-label'}, 'External step'],
+    [{'aria-label': 'Custom step', 'aria-labelledby': 'step-label'}, 'Custom step External step']
+  ])('should label ProgressListItemContent outside an item with %j', (props, name) => {
+    let {getByRole} = render(
+      <>
+        <span id="step-label">External step</span>
+        <ProgressListItemContent {...props}>Step A</ProgressListItemContent>
+      </>
+    );
+
+    let content = getByRole('img');
+    expect(content).toHaveAccessibleName(name);
+    if (content.hasAttribute('aria-labelledby')) {
+      expect(content.getAttribute('aria-labelledby').split(' ')).not.toContain('undefined');
+    }
   });
 
   it('should apply the default class, replaced by a custom className, and style to ProgressListItemContent', () => {

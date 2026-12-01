@@ -300,7 +300,8 @@
         "packages/dev/s2-docs/**",
         "starters/**",
         "packages/react-aria-components/stories/Sheet.css",
-        "packages/react-aria-components/stories/ProgressList.css"
+        "packages/react-aria-components/stories/ProgressList.css",
+        "packages/react-aria-components/stories/Wizard.css"
       ]
     },
     "drafts": {

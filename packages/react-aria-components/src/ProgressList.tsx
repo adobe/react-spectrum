@@ -38,6 +38,7 @@ import intlMessages from '../intl/*.json';
 import {mergeProps} from 'react-aria/mergeProps';
 import React, {createContext, ForwardedRef, forwardRef, useContext} from 'react';
 import {useId} from 'react-aria/useId';
+import {useLabels} from 'react-aria/private/utils/useLabels';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
 
 export interface ProgressListProps<T>
@@ -221,13 +222,12 @@ export const ProgressListItemContent = /*#__PURE__*/ (forwardRef as forwardRefTy
   ) {
     let context = useContext(ProgressListItemContext);
     let stringFormatter = useLocalizedStringFormatter(intlMessages, 'react-aria-components');
-    let id = useId();
     let DOMProps = filterDOMProps(props, {global: true, labelable: true});
-    delete DOMProps.id;
 
-    let ariaLabeledBy = props['aria-labelledby']
-      ? `${context?.hiddenId} ${props['aria-labelledby']}`
-      : `${context?.hiddenId} ${id}`;
+    // useLabels merges aria-label into aria-labelledby. Without aria-labelledby, self-reference `id`
+    // since role="img" doesn't compute its name from its contents.
+    let {id, 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy} = useLabels(props);
+    ariaLabelledBy = [context?.hiddenId, ariaLabelledBy || id].filter(Boolean).join(' ');
     let roleDescription = stringFormatter.format('progressListItemRoleDescription');
 
     return (
@@ -240,7 +240,8 @@ export const ProgressListItemContent = /*#__PURE__*/ (forwardRef as forwardRefTy
         id={id}
         style={props.style}
         className={props.className ?? 'react-aria-ProgressListItemContent'}
-        aria-labelledby={ariaLabeledBy}>
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}>
         {props.children}
       </dom.div>
     );

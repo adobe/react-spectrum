@@ -390,7 +390,7 @@ function Example() {
         <Button slot="previous" variant="secondary">Back</Button>
         {step === 'review'
           ? <Button isDisabled={completedKeys.length < 2} onPress={() => alert(`Created ${name}!\nEmail: ${email}`)}>Create project</Button>
-          : <Button slot="next" onPress={() => setFocusField(true)}>Save</Button>}
+          : <Button slot="next" onPress={() => setFocusField(true)}>Next</Button>}
       </div>
     </Wizard>
   );

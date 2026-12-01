@@ -737,9 +737,9 @@ export const WizardStep = /*#__PURE__*/ createLeafComponent(
       'data-completed': isCompleted || undefined,
       children: renderProps => (
         <>
-          {!isCurrent && (
+          {!isCurrent && !props['aria-label'] && (
             <VisuallyHidden elementType="span" id={stateTextId}>
-              {stateText}
+              {stateText}{' '}
             </VisuallyHidden>
           )}
           {typeof children === 'function' ? children(getRenderProps(renderProps)) : children}
