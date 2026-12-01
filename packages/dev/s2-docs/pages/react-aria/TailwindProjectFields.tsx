@@ -6,28 +6,26 @@ import {TextField} from 'tailwind-starter/TextField';
 
 interface ProjectFormProps {
   id: string;
-  onSubmit: () => void;
+  action: (formData: FormData) => void;
   children: ReactNode;
 }
 
-export function ProjectForm({id, onSubmit, children}: ProjectFormProps) {
+export function ProjectForm({id, action, children}: ProjectFormProps) {
   return (
     <Form
       id={id}
       // Reserve space for validation messages so the wizard footer doesn't move.
       className="min-h-32"
-      onSubmit={e => {
-        e.preventDefault();
-        onSubmit();
-      }}>
+      action={action}>
       {children}
     </Form>
   );
 }
 
 interface FieldProps {
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
   autoFocus?: boolean;
 }
 
@@ -35,6 +33,7 @@ export function NameField(props: FieldProps) {
   return (
     <TextField
       {...props}
+      name="name"
       label="Name"
       isRequired
       validate={name => (isValidName(name) ? null : 'Enter a name for the project.')}
@@ -46,6 +45,7 @@ export function EmailField(props: FieldProps) {
   return (
     <TextField
       {...props}
+      name="email"
       label="Email"
       description="Invite someone to work on the project with you."
       isRequired

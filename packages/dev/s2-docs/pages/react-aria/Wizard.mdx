@@ -51,17 +51,23 @@ export const description = 'Guides users through a multi-step process one step a
         {/*- end highlight -*/}
         <WizardPanels>
           <WizardPanel id="details">
-            <ProjectForm id={`${formId}-details`} onSubmit={() => goToStep('members')}>
-              <NameField value={name} onChange={setName} autoFocus={focusField} />
+            <ProjectForm id={`${formId}-details`} action={formData => {
+              setName(formData.get('name') as string);
+              goToStep('members');
+            }}>
+              <NameField defaultValue={name} autoFocus={focusField} />
             </ProjectForm>
           </WizardPanel>
           <WizardPanel id="members">
-            <ProjectForm id={`${formId}-members`} onSubmit={() => goToStep('review')}>
-              <EmailField value={email} onChange={setEmail} autoFocus={focusField} />
+            <ProjectForm id={`${formId}-members`} action={formData => {
+              setEmail(formData.get('email') as string);
+              goToStep('review');
+            }}>
+              <EmailField defaultValue={email} autoFocus={focusField} />
             </ProjectForm>
           </WizardPanel>
           <WizardPanel id="review">
-            <ProjectForm id={`${formId}-review`} onSubmit={() => alert(`Created ${name}!`)}>
+            <ProjectForm id={`${formId}-review`} action={() => alert(`Created ${name}!`)}>
               <Summary name={name} email={email} />
             </ProjectForm>
           </WizardPanel>
@@ -112,17 +118,23 @@ export const description = 'Guides users through a multi-step process one step a
         {/*- end highlight -*/}
         <WizardPanels>
           <WizardPanel id="details">
-            <ProjectForm id={`${formId}-details`} onSubmit={() => goToStep('members')}>
-              <NameField value={name} onChange={setName} autoFocus={focusField} />
+            <ProjectForm id={`${formId}-details`} action={formData => {
+              setName(formData.get('name') as string);
+              goToStep('members');
+            }}>
+              <NameField defaultValue={name} autoFocus={focusField} />
             </ProjectForm>
           </WizardPanel>
           <WizardPanel id="members">
-            <ProjectForm id={`${formId}-members`} onSubmit={() => goToStep('review')}>
-              <EmailField value={email} onChange={setEmail} autoFocus={focusField} />
+            <ProjectForm id={`${formId}-members`} action={formData => {
+              setEmail(formData.get('email') as string);
+              goToStep('review');
+            }}>
+              <EmailField defaultValue={email} autoFocus={focusField} />
             </ProjectForm>
           </WizardPanel>
           <WizardPanel id="review">
-            <ProjectForm id={`${formId}-review`} onSubmit={() => alert(`Created ${name}!`)}>
+            <ProjectForm id={`${formId}-review`} action={() => alert(`Created ${name}!`)}>
               <Summary name={name} email={email} />
             </ProjectForm>
           </WizardPanel>
@@ -138,9 +150,9 @@ export const description = 'Guides users through a multi-step process one step a
 
 </ExampleSwitcher>
 
-By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form) with a unique `id`, even if only one panel is mounted at a time. Keep the submit button outside the panels and set its `form` prop to the current form's `id`. Advance in the form's `onSubmit` handler rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` to navigate without submitting.
+By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form) with a unique `id`, even if only one panel is mounted at a time. Keep the submit button outside the panels and set its `form` prop to the current form's `id`. Advance in the form's `action` callback rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` to navigate without submitting.
 
-This example collects project details in the first two steps and submits the project from the review step. Panels are unmounted when their step is not current, so the values are stored in state. The example controls `selectedKey` while leaving completion uncontrolled.
+This example collects project details in the first two steps and submits the project from the review step. Each form's action saves its values from `FormData` into state before advancing. Panels are unmounted when their step is not current, so `defaultValue` restores the saved values when navigating back. Edits are saved when submitting a step, not when navigating away with the Back button or step list. The example controls `selectedKey` while leaving completion uncontrolled.
 
 <InlineAlert variant="notice">
   <Heading>Wizard vs. ProgressList</Heading>
