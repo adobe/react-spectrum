@@ -1,26 +1,9 @@
 'use client';
-import {Form} from 'tailwind-starter/Form';
 import {isValidEmail, isValidName} from './projectValidation';
-import type {ReactNode} from 'react';
 import {TextField} from 'tailwind-starter/TextField';
 
-interface ProjectFormProps {
-  id: string;
-  action: (formData: FormData) => void;
-  children: ReactNode;
-}
-
-export function ProjectForm({id, action, children}: ProjectFormProps) {
-  return (
-    <Form
-      id={id}
-      // Reserve space for validation messages so the wizard footer doesn't move.
-      className="min-h-32"
-      action={action}>
-      {children}
-    </Form>
-  );
-}
+// Reserve space for the error message so the buttons below don't move when it appears.
+const fieldClassName = 'pb-5 data-invalid:pb-0';
 
 interface FieldProps {
   value?: string;
@@ -36,6 +19,7 @@ export function NameField(props: FieldProps) {
       name="name"
       label="Name"
       isRequired
+      className={fieldClassName}
       validate={name => (isValidName(name) ? null : 'Enter a name for the project.')}
     />
   );
@@ -49,6 +33,7 @@ export function EmailField(props: FieldProps) {
       label="Email"
       description="Invite someone to work on the project with you."
       isRequired
+      className={fieldClassName}
       validate={email => (isValidEmail(email) ? null : 'Enter a valid email address.')}
     />
   );

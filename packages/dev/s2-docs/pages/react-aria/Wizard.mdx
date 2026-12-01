@@ -19,20 +19,20 @@ export const description = 'Guides users through a multi-step process one step a
   import type {Key} from 'react-aria-components/Wizard';
   import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'vanilla-starter/Wizard';
   import {Button} from 'vanilla-starter/Button';
-  import {ProjectForm, NameField, EmailField, Summary} from './ProjectFields';
-  import {useId, useState} from 'react';
+  import {Form} from 'vanilla-starter/Form';
+  import {NameField, EmailField, Summary} from './ProjectFields';
+  import {useState} from 'react';
 
   function Example(props) {
     let [step, setStep] = useState<Key>('details');
     let [name, setName] = useState('');
     let [email, setEmail] = useState('');
-    let formId = useId();
-    // Only focus the field when the back or next button changes the step.
-    let [focusField, setFocusField] = useState(false);
+    // Next focuses the new step's content. Back restores focus to the Back button if enabled.
+    let [focusTarget, setFocusTarget] = useState<'content' | 'back' | null>(null);
 
-    function goToStep(key: Key) {
+    function advanceToStep(key: Key) {
       setStep(key);
-      setFocusField(true);
+      setFocusTarget('content');
     }
 
     return (
@@ -41,7 +41,7 @@ export const description = 'Guides users through a multi-step process one step a
         selectedKey={step}
         onSelectionChange={key => {
           setStep(key);
-          setFocusField(false);
+          setFocusTarget(null);
         }} {...props}/* PROPS */>
         <WizardStepList aria-label="Create project">
           <WizardStep id="details">Details</WizardStep>
@@ -51,31 +51,39 @@ export const description = 'Guides users through a multi-step process one step a
         {/*- end highlight -*/}
         <WizardPanels>
           <WizardPanel id="details">
-            <ProjectForm id={`${formId}-details`} action={formData => {
+            <Form action={formData => {
               setName(formData.get('name') as string);
-              goToStep('members');
+              advanceToStep('members');
             }}>
-              <NameField defaultValue={name} autoFocus={focusField} />
-            </ProjectForm>
+              <NameField defaultValue={name} />
+              <div className="wizard-buttons">
+                <Button slot="previous" type="button" variant="secondary">Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
           </WizardPanel>
           <WizardPanel id="members">
-            <ProjectForm id={`${formId}-members`} action={formData => {
+            <Form action={formData => {
               setEmail(formData.get('email') as string);
-              goToStep('review');
+              advanceToStep('review');
             }}>
-              <EmailField defaultValue={email} autoFocus={focusField} />
-            </ProjectForm>
+              <EmailField defaultValue={email} autoFocus={focusTarget === 'content'} />
+              <div className="wizard-buttons">
+                <Button slot="previous" type="button" variant="secondary" autoFocus={focusTarget === 'back'}>Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
           </WizardPanel>
           <WizardPanel id="review">
-            <ProjectForm id={`${formId}-review`} action={() => alert(`Created ${name}!`)}>
+            <Form action={() => alert(`Created ${name}!\nEmail: ${email}`)}>
               <Summary name={name} email={email} />
-            </ProjectForm>
+              <div className="wizard-buttons">
+                <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusTarget('back')}>Back</Button>
+                <Button type="submit" autoFocus={focusTarget === 'content'}>Create project</Button>
+              </div>
+            </Form>
           </WizardPanel>
         </WizardPanels>
-        <div className="wizard-buttons">
-          <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
-          <Button type="submit" form={`${formId}-${step}`}>{step === 'review' ? 'Create project' : 'Next'}</Button>
-        </div>
       </Wizard>
     );
   }
@@ -86,20 +94,20 @@ export const description = 'Guides users through a multi-step process one step a
   import type {Key} from 'react-aria-components/Wizard';
   import {Wizard, WizardStepList, WizardStep, WizardPanels, WizardPanel} from 'tailwind-starter/Wizard';
   import {Button} from 'tailwind-starter/Button';
-  import {ProjectForm, NameField, EmailField, Summary} from './TailwindProjectFields';
-  import {useId, useState} from 'react';
+  import {Form} from 'tailwind-starter/Form';
+  import {NameField, EmailField, Summary} from './TailwindProjectFields';
+  import {useState} from 'react';
 
   function Example(props) {
     let [step, setStep] = useState<Key>('details');
     let [name, setName] = useState('');
     let [email, setEmail] = useState('');
-    let formId = useId();
-    // Only focus the field when the back or next button changes the step.
-    let [focusField, setFocusField] = useState(false);
+    // Next focuses the new step's content. Back restores focus to the Back button if enabled.
+    let [focusTarget, setFocusTarget] = useState<'content' | 'back' | null>(null);
 
-    function goToStep(key: Key) {
+    function advanceToStep(key: Key) {
       setStep(key);
-      setFocusField(true);
+      setFocusTarget('content');
     }
 
     return (
@@ -108,7 +116,7 @@ export const description = 'Guides users through a multi-step process one step a
         selectedKey={step}
         onSelectionChange={key => {
           setStep(key);
-          setFocusField(false);
+          setFocusTarget(null);
         }} {...props}/* PROPS */>
         <WizardStepList aria-label="Create project">
           <WizardStep id="details">Details</WizardStep>
@@ -118,31 +126,39 @@ export const description = 'Guides users through a multi-step process one step a
         {/*- end highlight -*/}
         <WizardPanels>
           <WizardPanel id="details">
-            <ProjectForm id={`${formId}-details`} action={formData => {
+            <Form action={formData => {
               setName(formData.get('name') as string);
-              goToStep('members');
+              advanceToStep('members');
             }}>
-              <NameField defaultValue={name} autoFocus={focusField} />
-            </ProjectForm>
+              <NameField defaultValue={name} />
+              <div className="flex justify-between">
+                <Button slot="previous" type="button" variant="secondary">Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
           </WizardPanel>
           <WizardPanel id="members">
-            <ProjectForm id={`${formId}-members`} action={formData => {
+            <Form action={formData => {
               setEmail(formData.get('email') as string);
-              goToStep('review');
+              advanceToStep('review');
             }}>
-              <EmailField defaultValue={email} autoFocus={focusField} />
-            </ProjectForm>
+              <EmailField defaultValue={email} autoFocus={focusTarget === 'content'} />
+              <div className="flex justify-between">
+                <Button slot="previous" type="button" variant="secondary" autoFocus={focusTarget === 'back'}>Back</Button>
+                <Button type="submit">Next</Button>
+              </div>
+            </Form>
           </WizardPanel>
           <WizardPanel id="review">
-            <ProjectForm id={`${formId}-review`} action={() => alert(`Created ${name}!`)}>
+            <Form action={() => alert(`Created ${name}!\nEmail: ${email}`)}>
               <Summary name={name} email={email} />
-            </ProjectForm>
+              <div className="flex justify-between">
+                <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusTarget('back')}>Back</Button>
+                <Button type="submit" autoFocus={focusTarget === 'content'}>Create project</Button>
+              </div>
+            </Form>
           </WizardPanel>
         </WizardPanels>
-        <div className="flex justify-between">
-          <Button slot="previous" type="button" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
-          <Button type="submit" form={`${formId}-${step}`}>{step === 'review' ? 'Create project' : 'Next'}</Button>
-        </div>
       </Wizard>
     );
   }
@@ -150,7 +166,7 @@ export const description = 'Guides users through a multi-step process one step a
 
 </ExampleSwitcher>
 
-By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form) with a unique `id`, even if only one panel is mounted at a time. Keep the submit button outside the panels and set its `form` prop to the current form's `id`. Advance in the form's `action` callback rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` to navigate without submitting.
+By default, the steps before the current step are completed. Users move forward with the next button, and can go back to a completed step, which marks the steps after it as not completed. To validate each step before moving forward, give each panel its own [Form](Form) containing its navigation buttons. Advance in the form's `action` callback rather than using `slot="next"`, so the browser validates the current step first. If validation fails, the form displays the errors and focuses the first invalid field. The Back button uses `slot="previous"` and `type="button"` to navigate without submitting. Focus stays on Back when it is still enabled, and moves to the current step in the step list when Back becomes disabled.
 
 This example collects project details in the first two steps and submits the project from the review step. Each form's action saves its values from `FormData` into state before advancing. Panels are unmounted when their step is not current, so `defaultValue` restores the saved values when navigating back. Edits are saved when submitting a step, not when navigating away with the Back button or step list. The example controls `selectedKey` while leaving completion uncontrolled.
 
@@ -264,7 +280,7 @@ function Example() {
   let [step, setStep] = useState<Key>('details');
   let [name, setName] = useState('');
   let [email, setEmail] = useState('');
-  // Only focus the field when the back or next button changes the step.
+  // Only focus the field when Next changes the step.
   let [focusField, setFocusField] = useState(false);
 
   /*- begin highlight -*/
@@ -306,9 +322,9 @@ function Example() {
         </WizardPanel>
       </WizardPanels>
       <div className="wizard-buttons">
-        <Button slot="previous" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
+        <Button slot="previous" variant="secondary">Back</Button>
         {step === 'review'
-          ? <Button onPress={() => alert(`Created ${name}!`)}>Create project</Button>
+          ? <Button onPress={() => alert(`Created ${name}!\nEmail: ${email}`)}>Create project</Button>
           : <Button slot="next" onPress={() => setFocusField(true)}>Next</Button>}
       </div>
     </Wizard>
@@ -335,7 +351,7 @@ function Example() {
   let [step, setStep] = useState<Key>('details');
   let [name, setName] = useState('');
   let [email, setEmail] = useState('');
-  // Only focus the field when the back or next button changes the step.
+  // Only focus the field when Save advances to the next step.
   let [focusField, setFocusField] = useState(false);
 
   /*- begin highlight -*/
@@ -378,9 +394,9 @@ function Example() {
         </WizardPanel>
       </WizardPanels>
       <div className="wizard-buttons">
-        <Button slot="previous" variant="secondary" onPress={() => setFocusField(true)}>Back</Button>
+        <Button slot="previous" variant="secondary">Back</Button>
         {step === 'review'
-          ? <Button isDisabled={completedKeys.length < 2} onPress={() => alert(`Created ${name}!`)}>Create project</Button>
+          ? <Button isDisabled={completedKeys.length < 2} onPress={() => alert(`Created ${name}!\nEmail: ${email}`)}>Create project</Button>
           : <Button slot="next" onPress={() => setFocusField(true)}>Save</Button>}
       </div>
     </Wizard>
