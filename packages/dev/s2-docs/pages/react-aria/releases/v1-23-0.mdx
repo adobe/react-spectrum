@@ -24,7 +24,16 @@ export const isSubpage = true;
 
 # v1.23.0
 
-This release adds support for editable [Slider](../Slider#editable) values via a slotted NumberField.
+This release adds two new components to the library for multi-step processes: ProgressList and Wizard! 
+
+[ProgressList](../ProgressList) shows users where they are in a process and which steps they’ve completed. Its steps are non-interactive.
+
+
+[Wizard](../Wizard) adds navigation, allowing users to move between steps they’ve already reached.
+
+
+
+We also now support editable [Slider](../Slider#editable) values via a slotted NumberField.
 
 ```tsx render hideCode
 "use client";
@@ -168,6 +177,9 @@ As always, many thanks to all of our contributors!
 ### PreviewTrigger
 - Allow <Keyboard>Escape</Keyboard> to close parent dialogs when the preview is closed - [@arba-octo](https://github.com/arba-octo) - [PR](https://github.com/adobe/react-spectrum/pull/10921)
 
+### ProgressList
+- Add ProgressList component - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10794)
+
 ### Select
 - Restore default selection on form reset for large lists (300+ items) without a `name` prop - [@Bhavani2016](https://github.com/Bhavani2016) - [PR](https://github.com/adobe/react-spectrum/pull/10695)
 - Remove unsupported `excludeFromTabOrder` prop from `AriaSelectProps` - [@UditDewan](https://github.com/UditDewan) - [PR](https://github.com/adobe/react-spectrum/pull/10790)
@@ -181,12 +193,13 @@ As always, many thanks to all of our contributors!
 - Fix stacked Sheet backdrops flashing in Firefox when nested sheets open or close - [@dagemawinegash](https://github.com/dagemawinegash) - [PR](https://github.com/adobe/react-spectrum/pull/10933)
 
 ### Slider
-- Support editable Sliders - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/10978)
+- Support editable Sliders - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/10978), [PR](https://github.com/adobe/react-spectrum/pull/11066)
 - Avoid duplicate `onChange` calls while dragging a controlled thumb within the same step - [@isihussain](https://github.com/isihussain) - [PR](https://github.com/adobe/react-spectrum/pull/10952)
 
 ### Table
 - Add `onFocus`, `onBlur`, and `onFocusChange` props to Row - [@dagemawinegash](https://github.com/dagemawinegash) - [PR](https://github.com/adobe/react-spectrum/pull/10857)
 - Support handle-only pointer dragging via `pointerDragSource: 'handle'` - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/10738)
+- Allow repeated-letter type-ahead to cycle through matching rows and wrap around at the end - [@reidbarber](https://github.com/reidbarber) - [PR](https://github.com/adobe/react-spectrum/pull/11057)
 
 ### Tabs
 - Fix TabPanel size measurement for nested content and stop size CSS variables from leaking into nested TabPanels - [@jsabutis](https://github.com/jsabutis) - [PR](https://github.com/adobe/react-spectrum/pull/10819)
@@ -207,6 +220,9 @@ As always, many thanks to all of our contributors!
 - Allow TreeItem with `hasChildItems` to expand before child rows are rendered - [@SimenB](https://github.com/SimenB) - [PR](https://github.com/adobe/react-spectrum/pull/10799)
 - Preserve focus tracking when items load into a focused empty Tree - [@minwookshin](https://github.com/minwookshin) - [PR](https://github.com/adobe/react-spectrum/pull/10689)
 - Support falsy parent keys (such as `0` and `""`) in `useTreeData` updates - [@raunakpandey1](https://github.com/raunakpandey1) - [PR](https://github.com/adobe/react-spectrum/pull/10908)
+
+### Wizard
+- Add Wizard component - [@snowystinger](https://github.com/snowystinger) - [PR](https://github.com/adobe/react-spectrum/pull/10794)
 
 ## Released packages
 
