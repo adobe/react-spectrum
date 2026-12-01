@@ -151,6 +151,8 @@ import ProgressBarDark from 'url:../assets/component-illustrations/dark/Progress
 import ProgressBarLight from 'url:../assets/component-illustrations/light/ProgressBar.avif';
 import ProgressCircleDark from 'url:../assets/component-illustrations/dark/ProgressCircle.avif';
 import ProgressCircleLight from 'url:../assets/component-illustrations/light/ProgressCircle.avif';
+import ProgressListDark from 'url:../assets/component-illustrations/dark/ProgressList.avif';
+import ProgressListLight from 'url:../assets/component-illustrations/light/ProgressList.avif';
 import ProviderDark from 'url:../assets/component-illustrations/dark/Provider.avif';
 import ProviderLight from 'url:../assets/component-illustrations/light/Provider.avif';
 import RadioGroupDark from 'url:../assets/component-illustrations/dark/RadioGroup.avif';
@@ -221,6 +223,8 @@ import VirtualizerDark from 'url:../assets/component-illustrations/dark/Virtuali
 import VirtualizerLight from 'url:../assets/component-illustrations/light/Virtualizer.avif';
 import VisuallyHiddenDark from 'url:../assets/component-illustrations/dark/VisuallyHidden.avif';
 import VisuallyHiddenLight from 'url:../assets/component-illustrations/light/VisuallyHidden.avif';
+import WizardDark from 'url:../assets/component-illustrations/dark/Wizard.avif';
+import WizardLight from 'url:../assets/component-illustrations/light/Wizard.avif';
 import WorkingWithAIDark from 'url:../assets/component-illustrations/dark/WorkingWithAI.avif';
 import WorkingWithAILight from 'url:../assets/component-illustrations/light/WorkingWithAI.avif';
 
@@ -300,6 +304,7 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   PreviewTrigger: [PreviewTriggerLight, PreviewTriggerDark],
   ProgressBar: [ProgressBarLight, ProgressBarDark],
   ProgressCircle: [ProgressCircleLight, ProgressCircleDark],
+  ProgressList: [ProgressListLight, ProgressListDark],
   Provider: [ProviderLight, ProviderDark],
   RadioGroup: [RadioGroupLight, RadioGroupDark],
   RangeCalendar: [RangeCalendarLight, RangeCalendarDark],
@@ -333,6 +338,7 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   TreeView: [TreeLight, TreeDark],
   Virtualizer: [VirtualizerLight, VirtualizerDark],
   VisuallyHidden: [VisuallyHiddenLight, VisuallyHiddenDark],
+  Wizard: [WizardLight, WizardDark],
   // Guides
   'AI Components': [AIComponentsLight, AIComponentsDark],
   Collections: [CollectionLight, CollectionDark],
