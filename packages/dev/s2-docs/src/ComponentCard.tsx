@@ -62,6 +62,8 @@ import ColorWheelLight from 'url:../assets/component-illustrations/light/ColorWh
 import ComboBoxDark from 'url:../assets/component-illustrations/dark/ComboBox.avif';
 import ComboBoxLight from 'url:../assets/component-illustrations/light/ComboBox.avif';
 import {ComponentCardClient} from './ComponentCardClient';
+import ContextMenuDark from 'url:../assets/component-illustrations/dark/ContextMenu.avif';
+import ContextMenuLight from 'url:../assets/component-illustrations/light/ContextMenu.avif';
 import ContextualHelpDark from 'url:../assets/component-illustrations/dark/ContextualHelp.avif';
 import ContextualHelpLight from 'url:../assets/component-illustrations/light/ContextualHelp.avif';
 import DateFieldDark from 'url:../assets/component-illustrations/dark/DateField.avif';
@@ -78,21 +80,37 @@ import DividerDark from 'url:../assets/component-illustrations/dark/Divider.avif
 import DividerLight from 'url:../assets/component-illustrations/light/Divider.avif';
 import DragAndDropDark from 'url:../assets/component-illustrations/dark/DragAndDrop.avif';
 import DragAndDropLight from 'url:../assets/component-illustrations/light/DragAndDrop.avif';
+import DragDark from 'url:../assets/component-illustrations/dark/Drag.avif';
+import DraggableCollectionDark from 'url:../assets/component-illustrations/dark/DraggableCollection.avif';
+import DraggableCollectionLight from 'url:../assets/component-illustrations/light/DraggableCollection.avif';
+import DragLight from 'url:../assets/component-illustrations/light/Drag.avif';
+import DropDark from 'url:../assets/component-illustrations/dark/Drop.avif';
+import DropLight from 'url:../assets/component-illustrations/light/Drop.avif';
+import DroppableCollectionDark from 'url:../assets/component-illustrations/dark/DroppableCollection.avif';
+import DroppableCollectionLight from 'url:../assets/component-illustrations/light/DroppableCollection.avif';
 import DropZoneDark from 'url:../assets/component-illustrations/dark/DropZone.avif';
 import DropZoneLight from 'url:../assets/component-illustrations/light/DropZone.avif';
 import {ExampleImage, images as exampleImages} from './ExampleList';
 import FileTriggerDark from 'url:../assets/component-illustrations/dark/FileTrigger.avif';
 import FileTriggerLight from 'url:../assets/component-illustrations/light/FileTrigger.avif';
+import FocusDark from 'url:../assets/component-illustrations/dark/Focus.avif';
+import FocusLight from 'url:../assets/component-illustrations/light/Focus.avif';
 import FocusRingDark from 'url:../assets/component-illustrations/dark/FocusRing.avif';
 import FocusRingLight from 'url:../assets/component-illustrations/light/FocusRing.avif';
 import FocusScopeDark from 'url:../assets/component-illustrations/dark/FocusScope.avif';
 import FocusScopeLight from 'url:../assets/component-illustrations/light/FocusScope.avif';
+import FocusVisibleDark from 'url:../assets/component-illustrations/dark/FocusVisible.avif';
+import FocusVisibleLight from 'url:../assets/component-illustrations/light/FocusVisible.avif';
+import FocusWithinDark from 'url:../assets/component-illustrations/dark/FocusWithin.avif';
+import FocusWithinLight from 'url:../assets/component-illustrations/light/FocusWithin.avif';
 import FormsDark from 'url:../assets/component-illustrations/dark/Forms.avif';
 import FormsLight from 'url:../assets/component-illustrations/light/Forms.avif';
 import FrameworksDark from 'url:../assets/component-illustrations/dark/Frameworks.avif';
 import FrameworksLight from 'url:../assets/component-illustrations/light/Frameworks.avif';
 import GettingStartedDark from 'url:../assets/component-illustrations/dark/GettingStarted.avif';
 import GettingStartedLight from 'url:../assets/component-illustrations/light/GettingStarted.avif';
+import GridListDark from 'url:../assets/component-illustrations/dark/GridList.avif';
+import GridListLight from 'url:../assets/component-illustrations/light/GridList.avif';
 import GroupDark from 'url:../assets/component-illustrations/dark/Group.avif';
 import GroupLight from 'url:../assets/component-illustrations/light/Group.avif';
 import HoverDark from 'url:../assets/component-illustrations/dark/Hover.avif';
@@ -115,6 +133,8 @@ import LinkButtonDark from 'url:../assets/component-illustrations/dark/LinkButto
 import LinkButtonLight from 'url:../assets/component-illustrations/light/LinkButton.avif';
 import LinkDark from 'url:../assets/component-illustrations/dark/Link.avif';
 import LinkLight from 'url:../assets/component-illustrations/light/Link.avif';
+import ListBoxDark from 'url:../assets/component-illustrations/dark/ListBox.avif';
+import ListBoxLight from 'url:../assets/component-illustrations/light/ListBox.avif';
 import ListViewDark from 'url:../assets/component-illustrations/dark/ListView.avif';
 import ListViewLight from 'url:../assets/component-illustrations/light/ListView.avif';
 import McpServerDark from 'url:../assets/component-illustrations/dark/McpServer.avif';
@@ -127,6 +147,8 @@ import MigratingDark from 'url:../assets/component-illustrations/dark/Migrating.
 import MigratingLight from 'url:../assets/component-illustrations/light/Migrating.avif';
 import MoveDark from 'url:../assets/component-illustrations/dark/Move.avif';
 import MoveLight from 'url:../assets/component-illustrations/light/Move.avif';
+import NavigationTreeDark from 'url:../assets/component-illustrations/dark/NavigationTree.avif';
+import NavigationTreeLight from 'url:../assets/component-illustrations/light/NavigationTree.avif';
 import NumberFieldDark from 'url:../assets/component-illustrations/dark/NumberField.avif';
 import NumberFieldLight from 'url:../assets/component-illustrations/light/NumberField.avif';
 import {Page} from '@parcel/rsc';
@@ -137,10 +159,14 @@ import PopoverLight from 'url:../assets/component-illustrations/light/Popover.av
 import {preload} from 'react-dom';
 import PressDark from 'url:../assets/component-illustrations/dark/Press.avif';
 import PressLight from 'url:../assets/component-illustrations/light/Press.avif';
+import PreviewTriggerDark from 'url:../assets/component-illustrations/dark/PreviewTrigger.avif';
+import PreviewTriggerLight from 'url:../assets/component-illustrations/light/PreviewTrigger.avif';
 import ProgressBarDark from 'url:../assets/component-illustrations/dark/ProgressBar.avif';
 import ProgressBarLight from 'url:../assets/component-illustrations/light/ProgressBar.avif';
 import ProgressCircleDark from 'url:../assets/component-illustrations/dark/ProgressCircle.avif';
 import ProgressCircleLight from 'url:../assets/component-illustrations/light/ProgressCircle.avif';
+import ProgressListDark from 'url:../assets/component-illustrations/dark/ProgressList.avif';
+import ProgressListLight from 'url:../assets/component-illustrations/light/ProgressList.avif';
 import ProviderDark from 'url:../assets/component-illustrations/dark/Provider.avif';
 import ProviderLight from 'url:../assets/component-illustrations/light/Provider.avif';
 import RadioGroupDark from 'url:../assets/component-illustrations/dark/RadioGroup.avif';
@@ -162,6 +188,8 @@ import SheetDark from 'url:../assets/component-illustrations/dark/Sheet.avif';
 import SheetLight from 'url:../assets/component-illustrations/light/Sheet.avif';
 import SideNavDark from 'url:../assets/component-illustrations/dark/SideNav.avif';
 import SideNavLight from 'url:../assets/component-illustrations/light/SideNav.avif';
+import SideNavPanelDark from 'url:../assets/component-illustrations/dark/SideNavPanel.avif';
+import SideNavPanelLight from 'url:../assets/component-illustrations/light/SideNavPanel.avif';
 import SkeletonDark from 'url:../assets/component-illustrations/dark/Skeleton.avif';
 import SkeletonLight from 'url:../assets/component-illustrations/light/Skeleton.avif';
 import SliderDark from 'url:../assets/component-illustrations/dark/Slider.avif';
@@ -197,12 +225,22 @@ import ToggleButtonGroupLight from 'url:../assets/component-illustrations/light/
 import ToggleButtonLight from 'url:../assets/component-illustrations/light/ToggleButton.avif';
 import TokenFieldDark from 'url:../assets/component-illustrations/dark/TokenField.avif';
 import TokenFieldLight from 'url:../assets/component-illustrations/light/TokenField.avif';
+import ToolbarDark from 'url:../assets/component-illustrations/dark/Toolbar.avif';
+import ToolbarLight from 'url:../assets/component-illustrations/light/Toolbar.avif';
 import TooltipDark from 'url:../assets/component-illustrations/dark/Tooltip.avif';
 import TooltipLight from 'url:../assets/component-illustrations/light/Tooltip.avif';
 import TreeDark from 'url:../assets/component-illustrations/dark/Tree.avif';
 import TreeLight from 'url:../assets/component-illustrations/light/Tree.avif';
 import UtilityDark from 'url:../assets/component-illustrations/dark/Utility.avif';
 import UtilityLight from 'url:../assets/component-illustrations/light/Utility.avif';
+import VirtualizerDark from 'url:../assets/component-illustrations/dark/Virtualizer.avif';
+import VirtualizerLight from 'url:../assets/component-illustrations/light/Virtualizer.avif';
+import VisuallyHiddenDark from 'url:../assets/component-illustrations/dark/VisuallyHidden.avif';
+import VisuallyHiddenLight from 'url:../assets/component-illustrations/light/VisuallyHidden.avif';
+import WizardDark from 'url:../assets/component-illustrations/dark/Wizard.avif';
+import WizardLight from 'url:../assets/component-illustrations/light/Wizard.avif';
+import WorkingWithAIDark from 'url:../assets/component-illustrations/dark/WorkingWithAI.avif';
+import WorkingWithAILight from 'url:../assets/component-illustrations/light/WorkingWithAI.avif';
 
 export interface ComponentCardItem {
   id: string;
@@ -211,9 +249,12 @@ export interface ComponentCardItem {
 }
 
 // Mapping from component names to their illustration [light, dark] tuple
-// to add new illustrations run `node scripts/processComponentImages.mjs <source-dir>` where source dir needs the
-// "Light" and "Dark" folders containing the component illustrations (make sure they are the bluish gradient not gray)
-// then add imports above and entries below.
+// To add new illustrations, either:
+// - generate them directly with `yarn workspace @react-spectrum/s2-docs generate:illustrations <Name>`
+//   from a spec in `packages/dev/s2-docs/scripts/illustrations/<Name>.html`, or
+// - import PNG exports via `node scripts/processComponentImages.mjs <source-dir>` where source dir has
+//   "Light" and "Dark" folders containing the bluish gradient illustrations.
+// Then add imports above and entries below.
 const componentIllustrations: Record<string, [string, string] | undefined> = {
   // Components
   Accordion: [AccordionLight, AccordionDark],
@@ -254,7 +295,7 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   FocusRing: [FocusRingLight, FocusRingDark],
   FocusScope: [FocusScopeLight, FocusScopeDark],
   Form: [FormsLight, FormsDark],
-  GridList: [CardViewLight, CardViewDark],
+  GridList: [GridListLight, GridListDark],
   Group: [GroupLight, GroupDark],
   Icons: [IconsLight, IconsDark],
   IllustratedMessage: [IllustratedMessageLight, IllustratedMessageDark],
@@ -264,19 +305,20 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   LabeledValue: [LabeledValueLight, LabeledValueDark],
   Link: [LinkLight, LinkDark],
   LinkButton: [LinkButtonLight, LinkButtonDark],
-  ListBox: [SelectionLight, SelectionDark],
+  ListBox: [ListBoxLight, ListBoxDark],
   ListView: [ListViewLight, ListViewDark],
   Menu: [MenuLight, MenuDark],
   Meter: [MeterLight, MeterDark],
   'Migrating to Spectrum 2': [MigratingLight, MigratingDark],
   Modal: [DialogLight, DialogDark],
-  NavigationTree: [SideNavLight, SideNavDark],
+  NavigationTree: [NavigationTreeLight, NavigationTreeDark],
   NumberField: [NumberFieldLight, NumberFieldDark],
   Picker: [PickerLight, PickerDark],
   Popover: [PopoverLight, PopoverDark],
-  PreviewTrigger: [PopoverLight, PopoverDark],
+  PreviewTrigger: [PreviewTriggerLight, PreviewTriggerDark],
   ProgressBar: [ProgressBarLight, ProgressBarDark],
   ProgressCircle: [ProgressCircleLight, ProgressCircleDark],
+  ProgressList: [ProgressListLight, ProgressListDark],
   Provider: [ProviderLight, ProviderDark],
   RadioGroup: [RadioGroupLight, RadioGroupDark],
   RangeCalendar: [RangeCalendarLight, RangeCalendarDark],
@@ -288,7 +330,7 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   Separator: [DividerLight, DividerDark],
   Sheet: [SheetLight, SheetDark],
   SideNav: [SideNavLight, SideNavDark],
-  SideNavPanel: [SideNavLight, SideNavDark],
+  SideNavPanel: [SideNavPanelLight, SideNavPanelDark],
   Skeleton: [SkeletonLight, SkeletonDark],
   Slider: [SliderLight, SliderDark],
   StatusLight: [StatusLightLight, StatusLightDark],
@@ -304,12 +346,13 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   ToggleButton: [ToggleButtonLight, ToggleButtonDark],
   ToggleButtonGroup: [ToggleButtonGroupLight, ToggleButtonGroupDark],
   TokenField: [TokenFieldLight, TokenFieldDark],
-  Toolbar: [ActionGroupLight, ActionGroupDark],
+  Toolbar: [ToolbarLight, ToolbarDark],
   Tooltip: [TooltipLight, TooltipDark],
   Tree: [TreeLight, TreeDark],
   TreeView: [TreeLight, TreeDark],
-  Virtualizer: [CollectionLight, CollectionDark],
-  VisuallyHidden: [AccessibilityLight, AccessibilityDark],
+  Virtualizer: [VirtualizerLight, VirtualizerDark],
+  VisuallyHidden: [VisuallyHiddenLight, VisuallyHiddenDark],
+  Wizard: [WizardLight, WizardDark],
   // Guides
   'AI Components': [AIComponentsLight, AIComponentsDark],
   Collections: [CollectionLight, CollectionDark],
@@ -320,19 +363,20 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   'Getting started': [GettingStartedLight, GettingStartedDark],
   'MCP Server': [McpServerLight, McpServerDark],
   Quality: [AccessibilityLight, AccessibilityDark],
-  'Working with AI': [AIComponentsLight, AIComponentsDark],
+  'Working with AI': [WorkingWithAILight, WorkingWithAIDark],
   Selection: [SelectionLight, SelectionDark],
   'Style Macro': [StyleMacroLight, StyleMacroDark],
   Styling: [StyleLight, StyleDark],
   Testing: [TestingLight, TestingDark],
   // Hooks - interaction hooks
   useClipboard: [ClipboardLight, ClipboardDark],
-  useDrag: [DragAndDropLight, DragAndDropDark],
-  useDrop: [DragAndDropLight, DragAndDropDark],
-  useFocus: [FocusRingLight, FocusRingDark],
+  useContextMenu: [ContextMenuLight, ContextMenuDark],
+  useDrag: [DragLight, DragDark],
+  useDrop: [DropLight, DropDark],
+  useFocus: [FocusLight, FocusDark],
   useFocusRing: [FocusRingLight, FocusRingDark],
-  useFocusVisible: [FocusRingLight, FocusRingDark],
-  useFocusWithin: [FocusRingLight, FocusRingDark],
+  useFocusVisible: [FocusVisibleLight, FocusVisibleDark],
+  useFocusWithin: [FocusWithinLight, FocusWithinDark],
   useHover: [HoverLight, HoverDark],
   useKeyboard: [KeyboardLight, KeyboardDark],
   useLongPress: [PressLight, PressDark],
@@ -354,11 +398,11 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   useDatePicker: [DatePickerLight, DatePickerDark],
   useDateRangePicker: [DateRangePickerLight, DateRangePickerDark],
   useDisclosure: [DisclosureLight, DisclosureDark],
-  useDraggableCollection: [DragAndDropLight, DragAndDropDark],
-  useDroppableCollection: [DragAndDropLight, DragAndDropDark],
-  useGridList: [CardViewLight, CardViewDark],
+  useDraggableCollection: [DraggableCollectionLight, DraggableCollectionDark],
+  useDroppableCollection: [DroppableCollectionLight, DroppableCollectionDark],
+  useGridList: [GridListLight, GridListDark],
   useLink: [LinkLight, LinkDark],
-  useListBox: [SelectionLight, SelectionDark],
+  useListBox: [ListBoxLight, ListBoxDark],
   useMenu: [MenuLight, MenuDark],
   useMeter: [MeterLight, MeterDark],
   useModalOverlay: [DialogLight, DialogDark],
@@ -380,7 +424,7 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   useToast: [ToastLight, ToastDark],
   useToggleButton: [ToggleButtonLight, ToggleButtonDark],
   useToggleButtonGroup: [ToggleButtonGroupLight, ToggleButtonGroupDark],
-  useToolbar: [ActionGroupLight, ActionGroupDark],
+  useToolbar: [ToolbarLight, ToolbarDark],
   useTooltipTrigger: [TooltipLight, TooltipDark],
   // Hooks - utility hooks
   I18nProvider: [UtilityLight, UtilityDark],

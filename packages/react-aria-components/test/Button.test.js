@@ -49,29 +49,23 @@ describe('Button', () => {
     expect(button).toHaveAttribute('data-foo', 'bar');
   });
 
-  it('should support native drag props', () => {
+  it('should not pass native drag props through from props', () => {
     let onDragStart = jest.fn();
-    let onDrag = jest.fn();
-    let onDragEnd = jest.fn();
     let {getByRole} = render(
-      <Button draggable onDragStart={onDragStart} onDrag={onDrag} onDragEnd={onDragEnd}>
+      <Button draggable onDragStart={onDragStart}>
         Test
       </Button>
     );
     let button = getByRole('button');
-    expect(button).toHaveAttribute('draggable', 'true');
+    expect(button).not.toHaveAttribute('draggable');
     fireEvent.dragStart(button);
-    expect(onDragStart).toHaveBeenCalledTimes(1);
-    fireEvent.drag(button);
-    expect(onDrag).toHaveBeenCalledTimes(1);
-    fireEvent.dragEnd(button);
-    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    expect(onDragStart).not.toHaveBeenCalled();
   });
 
   it('should support native drag props from context', () => {
     let onDragStart = jest.fn();
     let {getByRole} = render(
-      <ButtonContext.Provider value={{draggable: true, onDragStart}}>
+      <ButtonContext.Provider value={{nativeDragProps: {draggable: true, onDragStart}}}>
         <Button>Test</Button>
       </ButtonContext.Provider>
     );
