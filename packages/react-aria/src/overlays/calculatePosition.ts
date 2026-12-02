@@ -123,7 +123,7 @@ function getContainerDimensions(
 
   // In the case where the container is `html` or `body` and the container doesn't have something like `position: relative`,
   // then position absolute will be positioned relative to the viewport, also known as the `initial containing block`.
-  // That's why we use the visual viewport instead.
+  // That's why the visual viewport is used instead.
 
   if (containerNode.tagName === 'BODY' || containerNode.tagName === 'HTML') {
     let documentElement = document.documentElement;
@@ -330,7 +330,8 @@ function getMaxHeight(
   heightGrowthDirection: HeightGrowthDirection,
   containerDimensions: Dimensions,
   isContainerDescendentOfBoundary: boolean,
-  visualViewport: VisualViewport | null
+  visualViewport: VisualViewport | null,
+  containerViewportTop: number
 ) {
   // For cases where position is set via "bottom" instead of "top", we need to calculate the true overlay top
   // with respect to the container.
@@ -354,7 +355,7 @@ function getMaxHeight(
     ),
     bottom: Math.min(
       boundaryDimensions.top + boundaryDimensions.height + boundaryToContainerTransformOffset,
-      (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? 0)
+      (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? 0) - containerViewportTop
     )
   };
   let maxHeight =
@@ -433,7 +434,8 @@ export function calculatePositionInternal(
   arrowSize: number,
   arrowBoundaryOffset: number,
   isContainerDescendentOfBoundary: boolean,
-  visualViewport: VisualViewport | null
+  visualViewport: VisualViewport | null,
+  containerViewportTop: number
 ): PositionResult {
   let placementInfo = parsePlacement(placementInput);
   let {size, crossAxis, crossSize, placement, crossPlacement} = placementInfo;
@@ -538,7 +540,8 @@ export function calculatePositionInternal(
     heightGrowthDirection,
     containerDimensions,
     isContainerDescendentOfBoundary,
-    visualViewport
+    visualViewport,
+    containerViewportTop
   );
 
   if (userSetMaxHeight && userSetMaxHeight < maxHeight) {
@@ -724,6 +727,14 @@ export function calculatePosition(opts: PositionOpts): PositionResult {
     containerOffsetWithBoundary = getPosition(boundaryElement, container, false);
   }
 
+  // Used to convert the bottom of the visual viewport to container coordinates when calculating the max height.
+  // containerOffsetWithBoundary can't be used for this because it includes the page scroll when the container is
+  // the body, which getMaxHeight already subtracts, and the visual viewport's offset when pinch zoomed.
+  let containerViewportTop =
+    container.tagName === 'BODY' || container.tagName === 'HTML'
+      ? 0
+      : getRect(container, false).top;
+
   let isContainerDescendentOfBoundary = nodeContains(boundaryElement, container);
   return calculatePositionInternal(
     placement,
@@ -743,7 +754,8 @@ export function calculatePosition(opts: PositionOpts): PositionResult {
     arrowSize,
     arrowBoundaryOffset,
     isContainerDescendentOfBoundary,
-    visualViewport
+    visualViewport,
+    containerViewportTop
   );
 }
 
