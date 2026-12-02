@@ -86,7 +86,8 @@ export const Dialog: Story = {
     chromaticProvider: {
       colorSchemes: ['light'],
       locales: ['en-US']
-    }
+    },
+    chromatic: {delay: 300}
   },
   render: () => (
     <LightboxTrigger>
