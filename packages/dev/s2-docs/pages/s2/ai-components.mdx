@@ -802,24 +802,6 @@ function GeneratingPrompt() {
   importSource="@react-spectrum/ai"
   type="s2" />
 
-### Icon only
-
-When space is limited, omit the label to display only the icon. Use the `aria-label` prop to give the button an accessible name.
-
-```tsx render type="s2"
-"use client";
-import {AIButton} from '@react-spectrum/ai';
-
-function IconOnlyAIButton() {
-  return (
-    <AIButton
-      /*- begin highlight -*/
-      aria-label="Ask AI"
-      /*- end highlight -*/
-      onPress={() => alert('Opening assistant')} />
-  );
-}
-```
 
 ## API
 
