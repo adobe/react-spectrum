@@ -139,6 +139,41 @@ function Example() {
 }
 ```
 
+## Restoring focus
+
+By default, a popover restores focus to the trigger element when it closes. Use the `restoreFocus` prop to restore focus to a specific `ref` instead, or pass a function to choose a target dynamically. See [FocusScope](FocusScope#restoring-focus) for more details.
+
+```tsx render
+"use client";
+import {useRef} from 'react';
+import {DialogTrigger} from 'react-aria-components/Popover';
+import {Popover} from 'vanilla-starter/Popover';
+import {TextField} from 'vanilla-starter/TextField';
+import {Button} from 'vanilla-starter/Button';
+import {Switch} from 'vanilla-starter/Switch';
+
+function Example() {
+  let inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <div style={{display: 'flex', gap: 8, alignItems: 'end'}}>
+      <TextField label="Search" placeholder="Search products" inputRef={inputRef} />
+      <DialogTrigger>
+        <Button>Filters</Button>
+        {/*- begin highlight -*/}
+        <Popover restoreFocus={inputRef} style={{padding: 16}}>
+        {/*- end highlight -*/}
+          <div style={{display: 'flex', flexDirection: 'column', gap: 12}}>
+            <Switch defaultSelected>In stock</Switch>
+            <Switch>On sale</Switch>
+          </div>
+        </Popover>
+      </DialogTrigger>
+    </div>
+  );
+}
+```
+
 ## Examples
 
 <ExampleList tag="popover" pages={props.pages} />

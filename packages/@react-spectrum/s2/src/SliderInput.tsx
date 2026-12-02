@@ -33,10 +33,7 @@ export interface SliderInputProps extends DOMProps, StyleProps {}
 const wrapperStyles = style({flexShrink: 0}, getAllowedOverrides());
 
 const editableFieldGroup = style({
-  contain: {
-    default: 'none',
-    '@supports (contain-intrinsic-width: 1px)': 'none'
-  },
+  contain: 'none',
   width: 'auto',
   minWidth: {
     default: 48,
@@ -58,9 +55,11 @@ const editableFieldGroup = style({
 
 // Hidden pseudo-elements in the same grid cell reserve the widest formatted min/max value so
 // the field doesn't resize as the slider moves.
+const editableInputSizerStyles = style({
+  display: 'inline-grid',
+  flexGrow: 1
+});
 const editableInputSizer = css(`
-  display: inline-grid;
-  flex-grow: 1;
   font-variant-numeric: tabular-nums;
   &::before, &::after {
     grid-area: 1 / 1;
@@ -81,8 +80,6 @@ const editableInputSizer = css(`
 
 // Sizes each range input to its current text so the range separator stays flush against it.
 const autoWidthInputSizer = css(`
-  display: inline-grid;
-  min-width: 0;
   &::after {
     content: attr(data-value);
     grid-area: 1 / 1;
@@ -102,7 +99,9 @@ const inputStyle = {fontVariantNumeric: 'tabular-nums'};
 function RangeAutoWidthInput(): ReactNode {
   let state = useContext(NumberFieldStateContext);
   return (
-    <div className={autoWidthInputSizer} data-value={state?.inputValue || '0'}>
+    <div
+      className={style({display: 'inline-grid', minWidth: 0}) + ' ' + autoWidthInputSizer}
+      data-value={state?.inputValue || '0'}>
       <Input
         UNSAFE_style={inputStyle}
         styles={style({
@@ -168,7 +167,10 @@ export const SliderInput = /*#__PURE__*/ forwardRef(function SliderInput(
           isDisabled={state.isDisabled}
           size={size}
           styles={editableFieldGroup({size, isRange: false})}>
-          <div className={editableInputSizer} data-min={minSizer} data-max={maxSizer}>
+          <div
+            className={editableInputSizerStyles + ' ' + editableInputSizer}
+            data-min={minSizer}
+            data-max={maxSizer}>
             <Input
               UNSAFE_style={inputStyle}
               styles={style({
@@ -231,7 +233,10 @@ export const SliderInput = /*#__PURE__*/ forwardRef(function SliderInput(
             focusClosestRangeInput(e.currentTarget, touch.clientX);
           }
         }}>
-        <div className={editableInputSizer} data-min={rangeMinSizer} data-max={rangeMaxSizer}>
+        <div
+          className={editableInputSizerStyles + ' ' + editableInputSizer}
+          data-min={rangeMinSizer}
+          data-max={rangeMaxSizer}>
           <div
             className={style({
               gridColumnStart: 1,

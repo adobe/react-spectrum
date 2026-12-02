@@ -75,6 +75,7 @@ import {
   DOMProps,
   DOMRef,
   DOMRefValue,
+  FocusEvents,
   forwardRefType,
   GlobalDOMAttributes,
   ItemDropTarget,
@@ -2235,7 +2236,8 @@ export interface RowProps<T>
       | 'dependencies'
       | keyof GlobalDOMAttributes
     >,
-    LinkDOMProps {}
+    LinkDOMProps,
+    FocusEvents<HTMLTableRowElement | HTMLDivElement> {}
 
 /**
  * A row within a `<Table>`.

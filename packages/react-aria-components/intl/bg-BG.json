@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Цветови мостри",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Completed",
+  "progressListItemCurrent": "Current",
+  "progressListItemNotCompleted": "Not completed",
+  "progressListItemRoleDescription": "step",
   "selectPlaceholder": "Изберете предмет",
   "tableResizer": "Преоразмерител"
 }
