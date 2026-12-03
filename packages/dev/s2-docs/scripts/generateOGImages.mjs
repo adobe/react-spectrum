@@ -23,6 +23,7 @@ const gradientBgPath = path.resolve(
   __dirname,
   '../assets/component-illustrations/dark/gradient-bg.avif'
 );
+const s2HomeBgPath = path.resolve(pagesDir, 's2/home/bg.svg');
 
 const OG_W = 1200;
 const OG_H = 630;
@@ -377,29 +378,32 @@ function buildOgDocument({
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 28px;
-    padding: 64px;
+    gap: 36px;
+    padding: 56px 64px 72px;
     color: #ffffff;
   }
   .root-brand {
     display: flex;
     align-items: center;
-    gap: 36px;
+    gap: 28px;
+  }
+  .root-brand svg {
+    filter: drop-shadow(0 4px 24px rgba(4, 10, 44, 0.36));
   }
   .root-title {
-    font-size: 92px;
+    font-size: 96px;
     font-weight: 700;
     line-height: 1.05;
     letter-spacing: -0.025em;
     text-shadow: 0 4px 24px rgba(4, 10, 44, 0.36);
   }
   .root-desc {
-    max-width: 860px;
+    max-width: 960px;
     text-align: center;
-    font-size: 36px;
+    font-size: 44px;
     font-weight: 400;
-    line-height: 1.35;
-    text-wrap: pretty;
+    line-height: 1.3;
+    text-wrap: balance;
     color: rgba(255, 255, 255, 0.9);
     text-shadow: 0 2px 12px rgba(4, 10, 44, 0.3);
   }
@@ -408,7 +412,7 @@ function buildOgDocument({
 <body>
   <div id="canvas">
     <div class="root-brand">
-      ${getLibraryLogoHTML(subtitle, 128)}
+      ${getLibraryLogoHTML(subtitle, 104)}
       <div class="root-title">${escapeHtml(subtitle)}</div>
     </div>
     ${description ? `<div class="root-desc">${escapeHtml(description)}</div>` : ''}
@@ -578,9 +582,27 @@ function buildOgDocument({
 </html>`;
 }
 
+async function renderS2BgUrl(browser, homeBgSvg) {
+  let homeBgDataUrl = `data:image/svg+xml;base64,${Buffer.from(homeBgSvg).toString('base64')}`;
+  let page = await browser.newPage({
+    viewport: {width: OG_W, height: OG_H},
+    deviceScaleFactor: 1
+  });
+  try {
+    await page.setContent(
+      `<!doctype html><html><body style="margin:0;overflow:hidden"><div style="width:${OG_W}px;height:${OG_H}px;background-image:linear-gradient(125deg,rgba(16,10,38,0.56) 0%,rgba(16,10,38,0.22) 55%,rgba(16,10,38,0.35) 100%),url(${homeBgDataUrl}),linear-gradient(15deg,#4b2fd6 0%,#9821a8 45%,#d91808 100%);background-size:cover,105% auto,cover;background-position:center,center 22%,center;"></div></body></html>`,
+      {waitUntil: 'load'}
+    );
+    let buf = await page.screenshot({type: 'png'});
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  } finally {
+    await page.close();
+  }
+}
+
 const filters = process.argv.slice(2).map(arg => arg.replace(/\.mdx?$/, ''));
 
-const [adobeCleanRegularB64, adobeCleanBoldB64, bgPng, specs] = await Promise.all([
+const [adobeCleanRegularB64, adobeCleanBoldB64, bgPng, s2HomeBgSvg, specs] = await Promise.all([
   loadFontBase64(
     'https://use.typekit.net/af/cb695f/000000000000000000017701/27/d?primer=7cdcb44be4a7db8877ffa5c0007b8dd865b3bbc383831fe2ea177f62257a9191&fvd=n4&v=3'
   ),
@@ -588,10 +610,11 @@ const [adobeCleanRegularB64, adobeCleanBoldB64, bgPng, specs] = await Promise.al
     'https://use.typekit.net/af/eaf09c/000000000000000000017703/27/d?primer=7cdcb44be4a7db8877ffa5c0007b8dd865b3bbc383831fe2ea177f62257a9191&fvd=n7&v=3'
   ),
   sharp(gradientBgPath).resize(OG_W, OG_H, {fit: 'cover'}).png().toBuffer(),
+  fs.readFile(s2HomeBgPath, 'utf8'),
   loadSpecs()
 ]);
 
-const bgUrl = `data:image/png;base64,${bgPng.toString('base64')}`;
+const reactAriaBgUrl = `data:image/png;base64,${bgPng.toString('base64')}`;
 
 await fs.mkdir(outputDir, {recursive: true});
 
@@ -622,6 +645,7 @@ let nextIndex = 0;
 let generatedCount = 0;
 
 try {
+  const s2BgUrl = await renderS2BgUrl(browser, s2HomeBgSvg);
   const workers = Array.from({length: concurrency}, async () => {
     const page = await browser.newPage({
       viewport: {width: OG_W, height: OG_H},
@@ -651,7 +675,7 @@ try {
           isRootIndex,
           specHtml,
           exampleImageUrl,
-          bgUrl,
+          bgUrl: subtitle === 'React Spectrum' ? s2BgUrl : reactAriaBgUrl,
           adobeCleanRegularB64,
           adobeCleanBoldB64
         });
