@@ -4,8 +4,13 @@ import {fileURLToPath} from 'url';
 import fs from 'fs/promises';
 import {GLASS_CSS, SHADOW_SCRIPT} from './generateComponentIllustrations.mjs';
 import matter from 'gray-matter';
+import {parse as parseJs} from '@babel/parser';
 import path from 'path';
+import remarkMdx from 'remark-mdx';
+import remarkParse from 'remark-parse';
 import sharp from 'sharp';
+import {unified} from 'unified';
+import {visit} from 'unist-util-visit';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,63 +31,113 @@ const ILLUSTRATION_ALIASES = JSON.parse(
   await fs.readFile(path.resolve(__dirname, '../src/illustrationAliases.json'), 'utf8')
 );
 
+const mdParser = unified().use(remarkParse);
+const mdxParser = unified().use(remarkParse).use(remarkMdx);
+
 function escapeHtml(str) {
   return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
-function unescapeJsString(str) {
-  return str.replace(/\\(['"`\\])/g, '$1').replace(/\\n/g, ' ');
+function extractPlainText(node) {
+  let parts = [];
+  visit(node, child => {
+    if (child.type === 'mdxJsxFlowElement' || child.type === 'mdxJsxTextElement') {
+      return 'skip';
+    }
+    if (child.type === 'text' || child.type === 'inlineCode') {
+      parts.push(child.value);
+    }
+  });
+  return parts.join('').replaceAll(/\s+/g, ' ').trim();
 }
 
 function stripMarkdown(str) {
-  return str
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim();
+  if (!str) {
+    return '';
+  }
+  return extractPlainText(mdParser.parse(str));
+}
+
+function extractStringExports(source) {
+  let exports = {};
+  let ast;
+  try {
+    ast = parseJs(source, {sourceType: 'module', plugins: ['jsx', 'typescript']});
+  } catch {
+    return exports;
+  }
+  for (let stmt of ast.program.body) {
+    if (
+      stmt.type !== 'ExportNamedDeclaration' ||
+      stmt.declaration?.type !== 'VariableDeclaration'
+    ) {
+      continue;
+    }
+    for (let decl of stmt.declaration.declarations) {
+      if (decl.id?.type !== 'Identifier' || !decl.init) {
+        continue;
+      }
+      if (decl.init.type === 'StringLiteral') {
+        exports[decl.id.name] = decl.init.value;
+      } else if (decl.init.type === 'TemplateLiteral' && decl.init.expressions.length === 0) {
+        exports[decl.id.name] = decl.init.quasis.map(q => q.value.cooked ?? '').join('');
+      }
+    }
+  }
+  return exports;
 }
 
 async function parsePageMeta(filePath) {
   let raw = await fs.readFile(filePath, 'utf8');
   let parsed = matter(raw);
 
-  let title = parsed.data?.title;
-  if (!title) {
-    let match = parsed.content.match(/^#\s+(.+)$/m);
-    if (match) {
-      title = match[1].trim();
-      // Strip out any React components (like <VersionBadge />)
-      title = title.replace(/<[A-Z]\w*[^>]*\/>/g, '').trim();
-      title = title.replace(/<[A-Z]\w*[^>]*>.*?<\/[A-Z]\w*>/g, '').trim();
-    } else {
-      let exportTitle = parsed.content.match(
-        /^export const title\s*=\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/m
+  let headingTitle = '';
+  let exportedTitle = '';
+  let exportedDescription = '';
+  let isRedirect = false;
+
+  let tree = mdxParser.parse(parsed.content);
+  visit(tree, node => {
+    if (node.type === 'heading' && node.depth === 1 && !headingTitle) {
+      headingTitle = extractPlainText(node);
+    } else if (node.type === 'mdxjsEsm') {
+      let exported = extractStringExports(node.value);
+      if (exported.title && !exportedTitle) {
+        exportedTitle = exported.title;
+      }
+      if (exported.description && !exportedDescription) {
+        exportedDescription = exported.description;
+      }
+    } else if (
+      (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') &&
+      node.name === 'meta'
+    ) {
+      let hasRefresh = node.attributes?.some(
+        attr =>
+          attr.type === 'mdxJsxAttribute' &&
+          attr.name.toLowerCase() === 'http-equiv' &&
+          typeof attr.value === 'string' &&
+          attr.value.toLowerCase() === 'refresh'
       );
-      title = exportTitle
-        ? unescapeJsString(exportTitle[2])
-        : path.basename(filePath, path.extname(filePath));
+      if (hasRefresh) {
+        isRedirect = true;
+      }
     }
-  }
+  });
 
-  let description = parsed.data?.description || '';
-  if (!description) {
-    let exportDesc = parsed.content.match(
-      /^export const description\s*=\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/m
-    );
-    if (exportDesc) {
-      description = unescapeJsString(exportDesc[2]).trim();
-    }
-  }
+  let title =
+    parsed.data?.title ||
+    headingTitle ||
+    exportedTitle ||
+    path.basename(filePath, path.extname(filePath));
+  let description = parsed.data?.description || exportedDescription || '';
 
-  let isRedirect = /<meta\s+http-equiv=["']refresh["']/i.test(raw);
-  return {title, description: stripMarkdown(description), isRedirect};
+  return {title: title.trim(), description: stripMarkdown(description), isRedirect};
 }
 
 function getSubtitle(slug) {
@@ -141,19 +196,18 @@ async function loadSpecs() {
     files
       .filter(f => f.endsWith('.html'))
       .map(async f => {
-        let name = f.replace(/\.html$/, '');
-        specs.set(name, await fs.readFile(path.join(specsDir, f), 'utf8'));
+        specs.set(path.basename(f, '.html'), await fs.readFile(path.join(specsDir, f), 'utf8'));
       })
   );
   return specs;
 }
 
 async function resolveExampleImageUrl(slug) {
-  let match = slug.match(/^react-aria\/examples\/([^/]+)$/);
-  if (!match) {
+  let parts = slug.split('/');
+  if (parts.length !== 3 || parts[0] !== 'react-aria' || parts[1] !== 'examples') {
     return null;
   }
-  let name = match[1];
+  let name = parts[2];
   for (let filename of [`${name}-dark.png`, `${name}.png`]) {
     let imgPath = path.join(examplesDir, filename);
     try {
@@ -562,7 +616,15 @@ for (let file of files) {
   tasks.push({fullPath, slug});
 }
 
-const browser = await chromium.launch();
+async function launchBrowser() {
+  try {
+    return await chromium.launch({channel: 'chrome'});
+  } catch {
+    return await chromium.launch();
+  }
+}
+
+const browser = await launchBrowser();
 const concurrency = Math.min(4, Math.max(1, tasks.length));
 let nextIndex = 0;
 let generatedCount = 0;
