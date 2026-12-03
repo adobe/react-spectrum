@@ -563,6 +563,38 @@ describe('NumberField', () => {
     expect(input).toHaveValue('200');
   });
 
+  it('should keep the new value when onChange disables the focused field', async () => {
+    function Example() {
+      let [value, setValue] = useState(25);
+      let [disabled, setDisabled] = useState(false);
+
+      let onChange = val => {
+        if (disabled) {
+          return;
+        }
+        setValue(val);
+        setDisabled(true);
+      };
+
+      return (
+        <NumberField value={value} onChange={onChange} isDisabled={disabled}>
+          <Label>Cookies to buy</Label>
+          <Group>
+            <Input />
+            <Button slot="decrement">-</Button>
+            <Button slot="increment">+</Button>
+          </Group>
+        </NumberField>
+      );
+    }
+
+    let {getByRole} = render(<Example />);
+    let input = getByRole('textbox');
+    await user.click(getByRole('button', {name: 'Increase Cookies to buy'}));
+    expect(input).toHaveValue('26');
+    expect(input).toBeDisabled();
+  });
+
   it('should not reset validation errors on blur when value has not changed', async () => {
     let {getByRole} = render(
       <Form validationErrors={{testNumber: 'This field has an error.'}}>
