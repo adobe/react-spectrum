@@ -29,6 +29,7 @@ interface Dimensions {
   totalHeight: number;
   top: number;
   left: number;
+  viewportTop: number;
   scroll: Position;
 }
 
@@ -117,13 +118,14 @@ function getContainerDimensions(
     totalWidth = 0,
     totalHeight = 0,
     top = 0,
-    left = 0;
+    left = 0,
+    viewportTop = 0;
   let scroll: Position = {};
   let isPinchZoomedIn = (visualViewport?.scale ?? 1) > 1;
 
   // In the case where the container is `html` or `body` and the container doesn't have something like `position: relative`,
   // then position absolute will be positioned relative to the viewport, also known as the `initial containing block`.
-  // That's why the visual viewport is used instead.
+  // That's why we use the visual viewport instead.
 
   if (containerNode.tagName === 'BODY' || containerNode.tagName === 'HTML') {
     let documentElement = document.documentElement;
@@ -144,6 +146,8 @@ function getContainerDimensions(
     }
   } else {
     ({width, height, top, left} = getOffset(containerNode, false));
+    // Unlike top, this doesn't include the page scroll. It is 0 for BODY/HTML, where scroll already accounts for it.
+    viewportTop = getRect(containerNode, false).top;
     scroll.top = containerNode.scrollTop;
     scroll.left = containerNode.scrollLeft;
     totalWidth = width;
@@ -165,7 +169,7 @@ function getContainerDimensions(
     left = visualViewport?.pageLeft ?? 0;
   }
 
-  return {width, height, totalWidth, totalHeight, scroll, top, left};
+  return {width, height, totalWidth, totalHeight, scroll, top, left, viewportTop};
 }
 
 function getScroll(node: Element): Offset {
@@ -330,8 +334,7 @@ function getMaxHeight(
   heightGrowthDirection: HeightGrowthDirection,
   containerDimensions: Dimensions,
   isContainerDescendentOfBoundary: boolean,
-  visualViewport: VisualViewport | null,
-  containerViewportTop: number
+  visualViewport: VisualViewport | null
 ) {
   // For cases where position is set via "bottom" instead of "top", we need to calculate the true overlay top
   // with respect to the container.
@@ -355,7 +358,9 @@ function getMaxHeight(
     ),
     bottom: Math.min(
       boundaryDimensions.top + boundaryDimensions.height + boundaryToContainerTransformOffset,
-      (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? 0) - containerViewportTop
+      (visualViewport?.offsetTop ?? 0) +
+        (visualViewport?.height ?? 0) -
+        containerDimensions.viewportTop
     )
   };
   let maxHeight =
@@ -434,8 +439,7 @@ export function calculatePositionInternal(
   arrowSize: number,
   arrowBoundaryOffset: number,
   isContainerDescendentOfBoundary: boolean,
-  visualViewport: VisualViewport | null,
-  containerViewportTop: number
+  visualViewport: VisualViewport | null
 ): PositionResult {
   let placementInfo = parsePlacement(placementInput);
   let {size, crossAxis, crossSize, placement, crossPlacement} = placementInfo;
@@ -540,8 +544,7 @@ export function calculatePositionInternal(
     heightGrowthDirection,
     containerDimensions,
     isContainerDescendentOfBoundary,
-    visualViewport,
-    containerViewportTop
+    visualViewport
   );
 
   if (userSetMaxHeight && userSetMaxHeight < maxHeight) {
@@ -727,14 +730,6 @@ export function calculatePosition(opts: PositionOpts): PositionResult {
     containerOffsetWithBoundary = getPosition(boundaryElement, container, false);
   }
 
-  // Used to convert the bottom of the visual viewport to container coordinates when calculating the max height.
-  // containerOffsetWithBoundary can't be used for this because it includes the page scroll when the container is
-  // the body, which getMaxHeight already subtracts, and the visual viewport's offset when pinch zoomed.
-  let containerViewportTop =
-    container.tagName === 'BODY' || container.tagName === 'HTML'
-      ? 0
-      : getRect(container, false).top;
-
   let isContainerDescendentOfBoundary = nodeContains(boundaryElement, container);
   return calculatePositionInternal(
     placement,
@@ -754,8 +749,7 @@ export function calculatePosition(opts: PositionOpts): PositionResult {
     arrowSize,
     arrowBoundaryOffset,
     isContainerDescendentOfBoundary,
-    visualViewport,
-    containerViewportTop
+    visualViewport
   );
 }
 
