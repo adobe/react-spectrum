@@ -329,3 +329,21 @@ export function isCtrlKeyPressed(event: KeyPressEvent): boolean {
 export function isKeyboardOpen(): boolean {
   return state.isOpen;
 }
+
+interface ComposingKeyboardEvent {
+  isComposing?: boolean;
+  keyCode?: number;
+  nativeEvent?: {
+    isComposing?: boolean;
+    keyCode?: number;
+  };
+}
+
+/**
+ * Returns whether a keyboard event is part of IME composition, including Safari's
+ * composition-ending keydown event which fires with `isComposing: false` and `keyCode: 229`.
+ */
+export function isEventComposing(event: ComposingKeyboardEvent): boolean {
+  let e = event.nativeEvent ?? event;
+  return Boolean(e.isComposing || e.keyCode === 229);
+}

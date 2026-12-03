@@ -108,7 +108,7 @@ export default function SearchMenuTrigger({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) {
+      if (e.isComposing || e.keyCode === 229) {
         // avoid intercepting IME input
         return;
       }
