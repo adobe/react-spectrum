@@ -616,15 +616,7 @@ for (let file of files) {
   tasks.push({fullPath, slug});
 }
 
-async function launchBrowser() {
-  try {
-    return await chromium.launch({channel: 'chrome'});
-  } catch {
-    return await chromium.launch();
-  }
-}
-
-const browser = await launchBrowser();
+const browser = await chromium.launch();
 const concurrency = Math.min(4, Math.max(1, tasks.length));
 let nextIndex = 0;
 let generatedCount = 0;
