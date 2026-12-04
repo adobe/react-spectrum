@@ -288,6 +288,49 @@ file and its published `.d.ts` get the same id. See `src/link_ids.rs`.
 | Output modes | Terminal + partial CI markdown | Terminal, CI markdown, JSON |
 | External types | Flattened (HTMLAttributes inlined) | Preserved as `extends` |
 
+## Testing
+
+```sh
+cargo test
+```
+
+API tests use the in-memory harness in `tests/common`. It runs `.d.ts`
+sources through the ts-doc crate and the real differ, so these tests need no
+`node_modules` or build output. Only `extract_integration` runs the Parcel 3
+extractor, and it skips its cases when `parcel3` isn't installed.
+
+A regression test is one macro call in a `tests/*.rs` file that declares
+`#[macro_use] mod common;`. Leave the snapshot empty: `cargo test` fails with
+the actual report, and `cargo insta review` writes it in.
+
+```rust
+#[test]
+fn optional_prop_becomes_required() {
+    assert_api_diff!(
+        base: "export interface A { a?: string }",
+        branch: "export interface A { a: string }",
+        @""
+    );
+}
+```
+
+`assert_api_diff!` also fails when nothing changed; without the snapshot, it
+checks only that. `assert_no_api_diff!(base: "...", branch: "...")` asserts
+that a change doesn't show up in the report. For multi-file packages, build
+each side with `api(&[(path, source), ...])`, or `api_with` to map bare
+specifiers to files, and compare them with `diff`.
+
+```sh
+cargo install cargo-insta  # once
+cargo insta review         # accept or reject snapshot changes from `cargo test`
+```
+
+`INSTA_UPDATE=always cargo test` writes changed snapshot files without review.
+Inline snapshots (`@"..."`) are still saved as pending changes for
+`cargo insta review` or `cargo insta accept`. `tests/snapshots/render.snap` is
+not an insta snapshot; re-record it with
+`UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots`.
+
 ## Releasing
 
 `scripts/build-npm-packages.mjs` stages the publishable tree under `npm/`. It

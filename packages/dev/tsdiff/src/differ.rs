@@ -27,6 +27,7 @@ pub struct InterfaceDiff {
 }
 
 /// Result of diffing one package pair.
+#[derive(Debug)]
 pub struct PackageDiff {
     /// Display name like `@react-aria/button`
     pub package_name: String,
