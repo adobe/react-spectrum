@@ -209,15 +209,18 @@ tsdiff compare
 ### All-in-one (main branch vs local)
 
 To compare against another branch, tag or commit, build that ref in its own
-checkout and point `--repo-root` at it. In react-spectrum,
-`scripts/build-ref-api.sh` does that: it checks the ref out in a temporary git
-worktree, installs and builds it there, and runs `get-local-api` on it with
-`packages/dev/tsdiff/target/release/tsdiff` (or `$TSDIFF`).
+checkout and point `--repo-root` at it, with `--config tsdiff.json` so both
+sides are extracted with the same config (otherwise config differences show up
+as added or removed packages). In react-spectrum, `scripts/build-ref-api.sh`
+does that: it checks the ref out in a temporary git worktree, installs and
+builds it there, and runs `get-local-api` on it with
+`packages/dev/tsdiff/target/release/tsdiff` (or `$TSDIFF`), passing on any
+arguments after `--`.
 
 ```sh
 # On your branch, after `yarn build`:
 tsdiff get-local-api --repo-root . --output dist/branch-api
-scripts/build-ref-api.sh main dist/base-api
+scripts/build-ref-api.sh main dist/base-api -- --config tsdiff.json
 tsdiff compare
 ```
 

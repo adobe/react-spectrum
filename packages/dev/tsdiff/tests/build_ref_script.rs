@@ -55,6 +55,8 @@ fn describe(out: &Output) -> String {
 struct Fixture {
     _dir: TempDir,
     base: PathBuf,
+    /// `HOME` for git and the script; outside the repo's parent chain.
+    home: PathBuf,
     /// Repo with two commits; the first is tagged `v1`.
     repo: PathBuf,
     /// The script's `TMPDIR`, where it creates its worktree.
@@ -69,8 +71,10 @@ impl Fixture {
         // Canonical, so paths compare equal to what git and the script report
         // (macOS temp dirs sit behind the /var -> /private/var symlink).
         let base = dir.path().canonicalize().unwrap();
+        let home = base.join("home");
         let repo = base.join("repo");
         let tmp = base.join("tmp");
+        fs::create_dir_all(&home).unwrap();
         fs::create_dir_all(&repo).unwrap();
         fs::create_dir_all(&tmp).unwrap();
         let stub = base.join("tsdiff-stub");
@@ -80,6 +84,7 @@ impl Fixture {
             _dir: dir,
             log: base.join("stub-argv"),
             base,
+            home,
             repo,
             tmp,
             stub,
@@ -98,7 +103,7 @@ impl Fixture {
     }
 
     fn git(&self, args: &[&str]) -> String {
-        let out = isolate(Command::new("git").args(args), &self.base)
+        let out = isolate(Command::new("git").args(args), &self.home)
             .current_dir(&self.repo)
             .output()
             .unwrap();
@@ -109,7 +114,7 @@ impl Fixture {
     /// Run the script from `cwd`. Install leaves an `installed` marker in the
     /// worktree; `build` is the build command.
     fn run(&self, cwd: &Path, args: &[&str], build: &str) -> Output {
-        isolate(Command::new(script()).args(args), &self.base)
+        isolate(Command::new(script()).args(args), &self.home)
             .current_dir(cwd)
             .env("TSDIFF", &self.stub)
             .env("TSDIFF_REF_INSTALL", "touch installed")
@@ -250,16 +255,46 @@ fn fetch_runs_before_the_ref_is_resolved() {
 }
 
 #[test]
-fn failed_build_still_removes_the_worktree() {
+fn failed_build_removes_the_old_output_and_the_worktree() {
     let f = Fixture::new();
+    // An earlier run's output must not survive as a stale baseline that a
+    // later `tsdiff compare` would silently use.
+    let output = f.repo.join("api-out");
+    fs::create_dir(&output).unwrap();
+    fs::write(output.join("sentinel"), "").unwrap();
 
     let out = f.run(&f.repo, &["v1", "api-out"], "false");
 
     assert_eq!(out.status.code(), Some(1), "{}", describe(&out));
     assert!(f.stub_argv().is_none(), "tsdiff must not run");
-    assert!(!f.repo.join("api-out").exists());
+    assert!(!output.exists(), "the old output survived");
     assert_eq!(f.worktrees(), vec![f.repo.clone()]);
     assert!(f.tmp_entries().is_empty(), "{:?}", f.tmp_entries());
+}
+
+#[test]
+fn refuses_an_output_dir_whose_removal_would_take_the_repo_or_home() {
+    let f = Fixture::new();
+    fs::write(f.home.join("sentinel"), "").unwrap();
+    // The repo, a parent of it, and `$HOME` spelled with a leading `//`, which
+    // a string comparison would miss.
+    let home = format!("/{}", f.home.display());
+
+    for output in [".", "..", home.as_str()] {
+        let out = f.run(&f.repo, &["v1", output], "touch built");
+
+        assert_eq!(out.status.code(), Some(2), "{output}\n{}", describe(&out));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("refusing to remove"),
+            "{output}\n{}",
+            describe(&out)
+        );
+        assert!(f.stub_argv().is_none(), "{output}: tsdiff must not run");
+        assert!(f.repo.join("package.json").exists());
+        assert!(f.home.join("sentinel").exists());
+        assert_eq!(f.worktrees(), vec![f.repo.clone()]);
+        assert!(f.tmp_entries().is_empty(), "{:?}", f.tmp_entries());
+    }
 }
 
 #[test]

@@ -550,7 +550,9 @@ jobs:
   # scripts/build-ref-api.sh checks the fork point out in a temporary git
   # worktree, yarn installs + builds it there, and extracts its API into
   # dist/base-api with the tsdiff binary attached from ts-build-binary (its
-  # default TSDIFF path); tsdiff itself never builds.
+  # default TSDIFF path); tsdiff itself never builds. `--config tsdiff.json`
+  # extracts the fork point with this branch's config, so both sides select the
+  # same packages.
   ts-build-branch:
     executor: rsp-2xlarge
     steps:
@@ -568,7 +570,7 @@ jobs:
             ssh-keyscan -t rsa,ed25519 github.com >> ~/.ssh/known_hosts
             git -c core.sshCommand="ssh -o BatchMode=yes" fetch --quiet origin || true
             BASE_REF=$(git merge-base HEAD origin/main)
-            scripts/build-ref-api.sh "$BASE_REF" dist/base-api
+            scripts/build-ref-api.sh "$BASE_REF" dist/base-api -- --config tsdiff.json
       - store_artifacts:
           path: dist/base-api
           destination: base-api

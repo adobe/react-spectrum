@@ -44,13 +44,15 @@ packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root . --output d
 Resolve the last react-aria-components minor/major release commit and build its
 API. tsdiff never builds, so `scripts/build-ref-api.sh` checks that commit out in
 a temporary git worktree, installs and builds it there, and extracts into
-dist/base-api:
+dist/base-api. `-- --config tsdiff.json` extracts it with the current checkout's
+config, so both sides select the same packages; otherwise config differences
+would show up as added or removed packages:
 
 ```bash
 cd $HOME/dev/react-spectrum
 BASELINE_REF=$(git rev-list -n 1 $(git tag -l 'react-aria-components@*' | grep -E '@[0-9]+\.[0-9]+\.0$' | sort -V | tail -1))
 echo "Baseline ref: $BASELINE_REF"
-scripts/build-ref-api.sh "$BASELINE_REF" dist/base-api
+scripts/build-ref-api.sh "$BASELINE_REF" dist/base-api -- --config tsdiff.json
 ```
 
 This also takes 10-30 minutes.
@@ -96,11 +98,11 @@ cat $HOME/dev/react-spectrum-api-snapshots/last-main-hash.txt 2>/dev/null   # PR
 
 - If PREV_MAIN is empty (first run since switching to commit-based deltas): set WEEKLY_DELTA to "(seeding main hash this run, no delta)".
 - Else if PREV_MAIN == CURRENT_MAIN (main unchanged since last run): set WEEKLY_DELTA to "" (empty).
-- Else: build last week's main API and diff the current main against it:
+- Else: build last week's main API (with the current config, as in Step 4) and diff the current main against it:
 
 ```bash
 cd $HOME/dev/react-spectrum
-scripts/build-ref-api.sh "$PREV_MAIN" dist/last-week-api
+scripts/build-ref-api.sh "$PREV_MAIN" dist/last-week-api -- --config tsdiff.json
 packages/dev/tsdiff/target/release/tsdiff compare \
   --base-api-dir dist/last-week-api \
   --branch-api-dir dist/branch-api \

@@ -6,7 +6,7 @@
 # built ahead of time. This script does the building for a ref other than the
 # current checkout, e.g. to produce a baseline for `tsdiff compare`:
 #
-#   scripts/build-ref-api.sh --fetch origin/main dist/base-api
+#   scripts/build-ref-api.sh --fetch origin/main dist/base-api -- --config tsdiff.json
 #
 # Usage:
 #   scripts/build-ref-api.sh [--fetch] [--keep] <ref> [output-dir] [-- <get-local-api args>]
@@ -14,17 +14,22 @@
 #   <ref>        Branch, tag or SHA in the git repo containing the current
 #                directory.
 #   output-dir   Where to write the api.json tree, relative to the current
-#                directory. Default: dist/base-api
+#                directory. Default: dist/base-api. It's removed once the ref
+#                resolves, so a failed install or build can't leave a stale API
+#                behind; for safety it can't be $HOME, the repo or a parent of
+#                the repo.
 #   --fetch      Run `git fetch` first so e.g. origin/main is current. A failed
 #                fetch only warns.
 #   --keep       Keep the worktree afterwards (e.g. to debug a failed build) and
 #                print its path.
 #   -- <args>    Passed on to `tsdiff get-local-api`, e.g. `-- --allow-failures`.
 #
-# The ref is installed and built from its own lockfile and scripts, and then
-# extracted with its own tsdiff.json and node_modules toolchain. To extract it
-# with the current checkout's config instead, pass `-- --config tsdiff.json`;
-# paths in the passed-on args are relative to the current directory.
+# The ref is installed and built from its own lockfile and scripts, and
+# extracted with its own node_modules toolchain. When comparing it against the
+# current checkout, pass `-- --config tsdiff.json` so both sides are extracted
+# with the same config. Otherwise tsdiff uses the ref's tsdiff.json, if it has
+# one, and config differences show up as added or removed packages. Paths in
+# the passed-on args are relative to the current directory.
 #
 # Environment:
 #   TSDIFF              tsdiff binary.
@@ -93,6 +98,28 @@ case $out in
 esac
 
 toplevel=$(git rev-parse --show-toplevel)
+
+# The output dir gets removed below, so refuse one whose removal would take
+# $HOME or the repo with it. `-ef` compares inodes, so it matches any spelling
+# of a dir; comparing `pwd -P` strings misses e.g. a leading // or, on macOS, a
+# different letter case.
+refuse_output() {
+  echo "error: refusing to remove $out: the output dir can't be \$HOME, the repo or a parent of the repo" >&2
+  exit 2
+}
+if [ -n "${HOME:-}" ] && [ "$out" -ef "$HOME" ]; then
+  refuse_output
+fi
+dir=$toplevel
+while :; do
+  if [ "$out" -ef "$dir" ]; then
+    refuse_output
+  fi
+  parent=$(dirname "$dir")
+  [ "$parent" != "$dir" ] || break
+  dir=$parent
+done
+
 tsdiff=${TSDIFF:-$toplevel/packages/dev/tsdiff/target/release/tsdiff}
 if ! command -v "$tsdiff" > /dev/null 2>&1; then
   echo "error: tsdiff binary not found: $tsdiff" >&2
@@ -120,6 +147,10 @@ if ! sha=$(git -C "$toplevel" rev-parse --verify --quiet "$ref^{commit}"); then
 fi
 label=$ref
 [ "$ref" = "$sha" ] || label="$ref ($sha)"
+
+# Clear the previous output before the checkout, so a failed install or build
+# can't leave a stale API behind for a later `tsdiff compare` to pick up.
+rm -rf "$out"
 
 tmp=${TMPDIR:-/tmp}
 wt=$(mktemp -d "${tmp%/}/build-ref-api.XXXXXX")
