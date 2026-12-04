@@ -10,6 +10,7 @@ use crate::extract::{
     extract_packages, resolve_toolchain_root, resolve_types_entry_or_convention, ExtractOpts,
     PackageEntry,
 };
+use crate::output_dir::clear_output_dir;
 use crate::workspaces::discover;
 
 #[derive(Debug)]
@@ -72,9 +73,7 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
         );
     }
 
-    if opts.output_dir.exists() {
-        std::fs::remove_dir_all(&opts.output_dir).context("removing existing output directory")?;
-    }
+    clear_output_dir(&opts.output_dir, &[&opts.repo_root, &toolchain_root])?;
     std::fs::create_dir_all(&opts.output_dir).context("creating output directory")?;
 
     // check_build_freshness = true: fail loudly if any package's sources are

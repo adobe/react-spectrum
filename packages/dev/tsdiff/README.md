@@ -153,6 +153,10 @@ below behaves as it always has.
 All commands default to `--repo-root .`, so run them from the repo you want to
 diff (or pass `--repo-root` explicitly).
 
+`get-published-api` and `get-local-api` replace their `--output` dir on every
+run. They refuse to delete a dir that is, or contains, the repo root, the
+current directory or `$HOME`.
+
 ### 1. Extract the published (baseline) API
 
 ```sh

@@ -9,6 +9,7 @@ use tempfile::TempDir;
 use crate::config::RepoConfig;
 use crate::extract::{extract_packages, resolve_toolchain_root, ExtractOpts, PackageEntry};
 use crate::npm::get_published_packages;
+use crate::output_dir::clear_output_dir;
 use crate::workspace::{run_npm_install, write_package_json};
 use crate::workspaces::discover_names;
 
@@ -71,9 +72,7 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     let toolchain_root = resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
 
     // Clean output directory
-    if opts.output_dir.exists() {
-        std::fs::remove_dir_all(&opts.output_dir).context("removing existing output directory")?;
-    }
+    clear_output_dir(&opts.output_dir, &[&opts.repo_root, &toolchain_root])?;
 
     // 1. Discover the repo's publishable workspace package names.
     let t_discover = std::time::Instant::now();
