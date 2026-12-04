@@ -88,20 +88,31 @@ function Example() {
 }
 ```
 
-## Behavior
+Try resizing your browser window to watch the viewport dimensions and aspect-ratio preview update.
 
-`useViewportSize` measures the usable viewport `{ width, height }` in pixels and subscribes to viewport resize updates across desktop and mobile browsers.
+## Responding to virtual keyboards and zoom
 
-- **Visual viewport & scrollbar exclusion:** When `window.visualViewport` is available, `useViewportSize` listens to its `resize` event and multiplies by `visualViewport.scale` to compute the natural unzoomed size, clamping width to `Math.min(visualViewport.width * visualViewport.scale, document.documentElement.clientWidth)` so scrollbars are never included. When `visualViewport` is unavailable, it falls back to `document.documentElement.clientWidth` / `clientHeight` and `window` `resize` events.
-- **iOS virtual keyboard tracking:** On iOS WebKit, `visualViewport` tracks available height when the on-screen keyboard opens. Because WebKit delays firing `visualViewport` `resize` until the keyboard dismiss animation finishes, `useViewportSize` also listens to capture-phase `blur` events on keyboard-opening elements to anticipate dismissal and update early.
-- **Pinch-zoom resilience:** Resize updates while `visualViewport.scale > 1` are ignored so pinch-zooming does not trigger layout recalculations.
-- **SSR & render stability:** Returns `{ width: 0, height: 0 }` during SSR (via [useIsSSR](useIsSSR)) to prevent hydration mismatches, then syncs on mount and skips state updates when `width` and `height` are unchanged.
+`useViewportSize` listens to `window.visualViewport` (excluding scrollbars and ignoring pinch-zoom updates) so overlays can track the available height when mobile software keyboards open—including anticipating early dismissal on iOS Safari. During server rendering it returns `{width: 0, height: 0}` via [`useIsSSR`](useIsSSR) to avoid hydration mismatches, then syncs on mount.
 
-## Composition & requirements
+```tsx
+import {useViewportSize} from 'react-aria/private/utils/useViewportSize';
 
-- **Prefer CSS for static responsive layout:** Use CSS media queries or container queries for layout breakpoints whenever possible. Reserve `useViewportSize` for JavaScript measurements such as overlay sizing, full-viewport modals/trays, or virtualized lists.
-- **Use [useResizeObserver](useResizeObserver) for element dimensions:** `useViewportSize` only observes the browser viewport, not individual containers or scrollable panes.
-- **Guard against `0` on initial SSR render:** Because `width` and `height` are `0` during server rendering, guard division or aspect-ratio calculations when `width === 0 || height === 0`.
+function MobileSheet({children}: {children: React.ReactNode}) {
+  let viewport = useViewportSize();
+
+  return (
+    <div
+      style={{
+        maxHeight: viewport.height > 0 ? viewport.height - 32 : undefined,
+        overflow: 'auto'
+      }}>
+      {children}
+    </div>
+  );
+}
+```
+
+Guard against `0` on initial SSR render when computing ratios or offsets, and use CSS media queries for static responsive layouts or [`useResizeObserver`](useResizeObserver) when measuring an individual container.
 
 ## API
 

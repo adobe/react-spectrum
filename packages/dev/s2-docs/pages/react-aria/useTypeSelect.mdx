@@ -11,7 +11,6 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
-import {StaticTable} from '../../src/StaticTable';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/private/selection/useTypeSelect';
 
@@ -113,9 +112,6 @@ function CountryTypeSelect() {
 
   return (
     <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 320}}>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-        Focus the list below, then type (for example <code>&quot;united s&quot;</code> or press <code>s</code> repeatedly).
-      </div>
       <ul
         {...mergeProps(typeSelectProps, focusProps)}
         ref={listRef}
@@ -174,33 +170,48 @@ function CountryTypeSelect() {
 <CountryTypeSelect />
 ```
 
-## Behavior
+Focus the list, then type `"united s"` to match a multi-word prefix or press `s` repeatedly to cycle through countries starting with S.
 
-`useTypeSelect` listens for printable key presses, buffers a prefix query, looks up matching items via `keyboardDelegate.getKeyForSearch`, and updates `selectionManager.setFocusedKey(key)`. It does **not** handle arrow navigation, mutate selection, move DOM focus directly, or scroll items into view.
+## Matching items with a collator
 
-[`useSelectableCollection`](useSelectableCollection) already calls `useTypeSelect` internally unless `disallowTypeAhead` is set. Use `useTypeSelect` directly when building custom widgets that do not use `useSelectableCollection`—for example, a collapsed `Select` trigger button that lets users jump to an option by typing without opening the popup.
+`useTypeSelect` buffers printable keys, asks your keyboard delegate for the next matching item via `getKeyForSearch`, and updates the focused key in the selection manager. Built-in delegates like `ListKeyboardDelegate` and `GridKeyboardDelegate` match against each item's `textValue` and require an `Intl.Collator`—without `getKeyForSearch` or a collator, typeahead does nothing.
 
-<StaticTable
-  headers={['Input', 'Behavior']}
-  rows={[
-    ['First printable character', 'Starts a new search buffer from the current selectionManager.focusedKey, searches forward via getKeyForSearch(search, startKey), and wraps to the top with getKeyForSearch(search) if needed.'],
-    ['Different character within 1 second', 'Appends to the active search buffer to match multi-character prefixes (e.g. "un" → "United Kingdom").'],
-    ['Same character pressed repeatedly', 'Cycles through items starting with that single character rather than searching for repeated letters (e.g. "s", "s", "s" cycles through Singapore → South Korea → Spain).'],
-    [<><Keyboard>Space</Keyboard> during an active search</>, 'Intercepted in onKeyDownCapture to append a space to the buffer (e.g. "united s") and prevent Space from triggering item selection.'],
-    [<><Keyboard>Space</Keyboard> with an empty buffer</>, 'Ignored so Space can perform its normal selection or activation role.'],
-    [<><Keyboard>Ctrl</Keyboard> / <Keyboard>Meta</Keyboard> / <Keyboard>Alt</Keyboard> held</>, 'Ignored so browser and application keyboard shortcuts still work.'],
-    ['No matching item or 1 second idle', 'Resets the search buffer and clears the debounce timer.']
-  ]}
-/>
+```tsx
+let collator = useCollator({usage: 'search', sensitivity: 'base'});
+let keyboardDelegate = useMemo(
+  () => new ListKeyboardDelegate({collection, ref: listRef, collator}),
+  [collection, collator]
+);
 
-## Composition & requirements
+let {typeSelectProps} = useTypeSelect({
+  keyboardDelegate,
+  selectionManager
+});
 
-* **`getKeyForSearch` is required** — If `keyboardDelegate.getKeyForSearch` is undefined, `typeSelectProps` returns `{onKeyDownCapture: undefined, onKeyDown: undefined}` and performs no work.
-* **Pass a `collator` to built-in delegates** — `ListKeyboardDelegate` and `GridKeyboardDelegate` return `null` from `getKeyForSearch` unless constructed with an `Intl.Collator` (typically `useCollator({usage: 'search', sensitivity: 'base'})` for case- and diacritic-insensitive matching).
-* **Provide `textValue` on items** — Built-in keyboard delegates match the typed buffer against each collection node's `textValue`.
-* **Spread on a focusable container or ancestor** — `useTypeSelect` checks that the keyboard event target is contained within `e.currentTarget`, ignoring events that bubble through React portals.
-* **Updating selection via `onTypeSelect`** — By default, `useTypeSelect` only calls `selectionManager.setFocusedKey(key)`. Pass `onTypeSelect(key)` when typing should also change selection (such as on a closed select trigger) or trigger custom announcements/scrolling.
-* **Avoid double registration** — Do not combine standalone `useTypeSelect` with `useSelectableCollection` on the same element unless `disallowTypeAhead: true` is passed to `useSelectableCollection`.
+<ul {...typeSelectProps} ref={listRef} tabIndex={0}>...</ul>
+```
+
+Pressing the same letter repeatedly cycles through items starting with that character, and pressing Space mid-search extends multi-word queries without triggering item selection. Modifier shortcuts are ignored, the buffer clears after a brief pause, and events bubbled through React portals outside the container are skipped.
+
+## Reacting to matches without changing selection
+
+By default, `useTypeSelect` only moves focus—it does not mutate selection, handle arrow navigation, or scroll items into view. Pass `onTypeSelect` when typing should also update selection directly, such as on a closed Select trigger button, or announce and scroll the matched item.
+
+```tsx
+let {typeSelectProps} = useTypeSelect({
+  keyboardDelegate,
+  selectionManager,
+  onTypeSelect(key) {
+    selectionManager.replaceSelection(key);
+  }
+});
+
+<button {...mergeProps(buttonProps, typeSelectProps)}>
+  {selectedItem?.textValue ?? 'Choose a country'}
+</button>
+```
+
+[`useSelectableCollection`](useSelectableCollection) already includes `useTypeSelect` by default, so use it directly only on custom widgets—or pass `disallowTypeAhead: true` to `useSelectableCollection` to avoid handling keys twice.
 
 ## API
 

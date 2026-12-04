@@ -141,13 +141,11 @@ function Example() {
 <Example />
 ```
 
-## Behavior
+Try submitting an empty value, entering `"admin"` or special characters, or pressing Reset to restore the initial value.
 
-Form validation in React Aria splits state management from DOM event wiring across three companion hooks:
+## Native vs. ARIA validation
 
-- **`useFormValidationState`** tracks `realtimeValidation` (updated as the user edits) and `displayValidation` (what the UI renders), combining controlled `isInvalid`, server errors from `FormValidationContext`, custom `validate(value)` functions, and built-in/native validity in that priority order.
-- **`useFormValidation`** binds a native `<input>`, `<textarea>`, or `<select>` element to `FormValidationState`: syncing custom validity via `setCustomValidity`, reading native `ValidityState` snapshots, preventing default browser error tooltips, focusing the first invalid control on submit, and committing or resetting validation on `invalid`, `change`, and `reset` events.
-- **`useFormReset`** listens for the containing `<form>`'s `reset` event (unless prevented) and invokes `onReset(initialValue)` so React state resets alongside native form controls.
+`useFormValidationState` tracks both realtime and displayed validation results—combining controlled `isInvalid`, server errors, custom validators, and built-in constraints—while `useFormValidation` binds that state to a native `<input>`, `<textarea>`, or `<select>` element, suppressing default browser tooltips and focusing the first invalid control on submit. Built-in field hooks like [useTextField](TextField/useTextField), [useSelect](Select/useSelect), and [useCheckbox](Checkbox/useCheckbox) already wire these hooks internally, so reach for them when building custom controls.
 
 <StaticTable
   headers={['validationBehavior', 'When errors display', 'Native form submission']}
@@ -158,16 +156,41 @@ Form validation in React Aria splits state management from DOM event wiring acro
   ]}
 />
 
-- **Server errors:** Provide a `Record<string, string | string[]>` map via `FormValidationContext` (matching each field's `name`, or an array of names). Server errors display immediately when a new `FormValidationContext` object reference is provided and clear when the user edits the field (`commitValidation`) or resets the form (`resetValidation`).
-- **React form actions:** `useFormValidation` detects and ignores programmatic `form.reset()` calls triggered outside a user event (such as React's automatic post-action reset) so server validation errors returned by a form action are not immediately cleared.
+```tsx
+// Native validation blocks submit and shows errors on submit/change.
+let validation = useFormValidationState({name, value, validationBehavior: 'native'});
+useFormValidation({validationBehavior: 'native', focus: () => triggerRef.current?.focus()}, validation, hiddenInputRef);
 
-## Composition & requirements
+// ARIA validation updates immediately as the user edits without blocking submit.
+let ariaValidation = useFormValidationState({name, value, validationBehavior: 'aria', validate});
+let {isInvalid, validationErrors} = ariaValidation.displayValidation;
+```
 
-- **Validatable DOM element required:** `useFormValidation` expects a ref to an `HTMLInputElement`, `HTMLTextAreaElement`, or `HTMLSelectElement` that implements `setCustomValidity`. For composite widgets backed by a hidden input, pass `props.focus` so the visible control receives focus instead of the hidden input when validation fails.
-- **Pair with `useFormReset` for controlled state:** `useFormValidation` resets displayed validation state on `<form>` reset, but does not reset your component's React value state. Call `useFormReset(ref, defaultValue, setValue)` to keep them synchronized.
-- **Combine multiple results with `mergeValidation`:** When a composite field validates more than one underlying input, pass their `ValidationResult` objects to `mergeValidation(...results)` to merge `isInvalid`, `validationErrors`, and `validationDetails`.
-- **Do not duplicate on built-in field hooks:** Hooks like [useTextField](TextField/useTextField), [useSelect](Select/useSelect), and [useCheckbox](Checkbox/useCheckbox) already integrate `useFormValidationState`, `useFormValidation`, and `useFormReset` internally.
-- **Server error identity:** Pass a new object reference to `FormValidationContext.Provider` on each failed submission if you want identical server error messages to re-appear after the user previously edited the field.
+For composite controls backed by a hidden input, pass a `focus` callback to `useFormValidation` so the visible control receives focus on submit, and use `mergeValidation` when combining validation results from multiple underlying inputs.
+
+## Custom validators and server errors
+
+Pass a `validate` callback returning a message string or array of strings for custom client-side rules, and provide server-side field errors keyed by field `name` through `FormValidationContext`. Pair `useFormValidation` with `useFormReset` so your React value state resets alongside native `<form>` reset events.
+
+```tsx
+let [serverErrors, setServerErrors] = useState<Record<string, string | string[]>>({});
+let validation = useFormValidationState({
+  name: 'username',
+  value,
+  validationBehavior: 'native',
+  validate: v => (v.length < 4 ? ['Must be at least 4 characters.'] : null)
+});
+
+useFormValidation({validationBehavior: 'native'}, validation, inputRef);
+useFormReset(inputRef, defaultValue, setValue);
+
+// Wrap the form to surface server errors immediately by field name:
+<FormValidationContext.Provider value={serverErrors}>
+  <form onSubmit={handleSubmit}>...</form>
+</FormValidationContext.Provider>
+```
+
+Pass a fresh object reference to `FormValidationContext` on each failed submit so identical server errors re-appear after earlier edits. Programmatic `form.reset()` calls outside user events (such as React form actions) are automatically ignored so returned server errors stay visible.
 
 ## API
 

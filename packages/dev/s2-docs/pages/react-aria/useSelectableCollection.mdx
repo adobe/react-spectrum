@@ -126,9 +126,6 @@ function TilePicker() {
         <strong>Selected ({selectedLabels.length}):</strong>{' '}
         {selectedLabels.length > 0 ? selectedLabels.join(', ') : 'None'}
       </div>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-        Use arrow keys to navigate, Shift + arrows to extend, Cmd/Ctrl + A to select all, or type to jump.
-      </div>
     </div>
   );
 }
@@ -185,43 +182,306 @@ function Tile({item, state}: {item: Node<TileItem>, state: ReturnType<typeof use
 <TilePicker />
 ```
 
-## Behavior
+*Click a tile or tab into the grid, then use arrow keys to move, Shift + arrows to extend selection, Cmd/Ctrl + A to select all, or type to jump.*
 
-`useSelectableCollection` is the shared interaction engine behind React Aria's collection hooks (`useListBox`, `useMenu`, `useGrid`, `useTable`, `useGridList`, `useTree`). It handles keyboard focus navigation, roving `tabIndex`, scroll restoration, scroll-into-view, typeahead (via [`useTypeSelect`](useTypeSelect)), and collection-level selection shortcuts. It does **not** render ARIA roles (`role="listbox"`, `aria-selected`, etc.), manage selection state, or apply layout or styling—pair it with [`useMultipleSelectionState`](useMultipleSelectionState) (or `useListState`) and add the appropriate ARIA attributes for your widget role.
+## Keyboard and pointer interactions
+
+`useSelectableCollection` and `useSelectableItem` work together to manage roving `tabIndex`, keyboard navigation, typeahead (via [`useTypeSelect`](useTypeSelect)), pointer and range selection, item actions, and automatic scroll-into-view. They leave state management, ARIA roles (`listbox`, `option`, `aria-selected`), and styling up to you—pair them with `useListState` or [`useMultipleSelectionState`](useMultipleSelectionState).
 
 <StaticTable
   headers={['Key / Interaction', 'Behavior']}
   rows={[
-    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus via the keyboardDelegate. Wraps at boundaries when shouldFocusWrap is true. With selectOnFocus, also replaces selection unless the non-contiguous modifier is held.'],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus via the keyboardDelegate (wrapping when shouldFocusWrap is true). Replaces selection when selectOnFocus is active.'],
     [<><Keyboard>Shift</Keyboard> + Arrow / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Extends the selected range in multiple selection mode.'],
-    [<><Keyboard>Alt</Keyboard> (macOS) / <Keyboard>Ctrl</Keyboard> (Windows/Linux) + Arrow</>, 'Moves focus without replacing selection when selectOnFocus is active, enabling non-contiguous keyboard selection.'],
-    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last key returned by the delegate. Add Cmd/Ctrl to jump globally across rows in 2D collections, and Shift to extend selection.'],
-    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus by one visible page using the delegate and LayoutDelegate measurements.'],
+    [<><Keyboard>Alt</Keyboard> (macOS) / <Keyboard>Ctrl</Keyboard> (Windows/Linux) + Arrow</>, 'Moves focus without changing selection when selectOnFocus is active.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to the first or last item. Add Cmd/Ctrl for global jumps in 2D collections, or Shift to extend selection.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus by one visible page using the delegate and LayoutDelegate.'],
     [<><Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard></>, 'Selects all items in multiple selection mode unless disallowSelectAll is true.'],
-    [<Keyboard>Escape</Keyboard>, 'Clears selection when escapeKeyBehavior is "clearSelection" (default) and disallowEmptySelection is false.'],
+    [<Keyboard>Escape</Keyboard>, 'Clears selection when escapeKeyBehavior is "clearSelection" and disallowEmptySelection is false.'],
     [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Handled by useSelectableItem: Space selects; Enter triggers onAction (or selects if there is no action).'],
     ['Printable characters', 'Jumps focus via built-in typeahead unless disallowTypeAhead is true.'],
-    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Treats the entire collection as a single tab stop unless allowsTabNavigation is true.']
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Treats the collection as a single tab stop unless allowsTabNavigation is true.']
   ]}
 />
 
-### Companion hooks and delegates
+## Building a simple list with useSelectableList
 
-* **`useSelectableItem`** — Wires an individual item into the collection: manages roving `tabIndex`, focuses the item DOM node (or dispatches virtual focus) when `selectionManager.focusedKey` matches `key`, handles mouse/touch/keyboard selection (`toggle`, `replace`, `Shift` range extension, `Cmd/Ctrl` toggle), supports `onAction` (single-click primary action in `toggle` mode when empty, double-click secondary action in `replace` mode, touch long-press to enter `toggle` mode), controls link clicks via `linkBehavior`, and ignores presses originating from tabbable child controls or nested collections.
-* **`useSelectableList`** — Convenience wrapper over `useSelectableCollection` that constructs a memoized `ListKeyboardDelegate` with `useCollator({usage: 'search', sensitivity: 'base'})` for standard 1D vertical or horizontal lists.
-* **`ListKeyboardDelegate`** — Implements `KeyboardDelegate` for flat or sectioned collections in `'stack'` or `'grid'` layouts (`'vertical'` or `'horizontal'` orientation). Automatically mirrors left/right keys in RTL (`direction: 'rtl'`), skips disabled items when `disabledBehavior === 'all'`, handles CSS `flex-direction: column-reverse`, supports `PageUp`/`PageDown` via a `LayoutDelegate`, and implements `getKeyForSearch` when given a `collator`.
-* **`DOMLayoutDelegate`** — Default `LayoutDelegate` used by `ListKeyboardDelegate` and `GridKeyboardDelegate`. Queries item bounding rectangles relative to the collection container using `[data-collection]` and `[data-key]` attributes.
+For standard vertical or horizontal lists, you don't need to construct a `ListKeyboardDelegate` manually. `useSelectableList` creates a memoized delegate with search-friendly typeahead for you, leaving you to wire each row with `useSelectableItem`.
 
-## Composition & requirements
+```tsx
+let listRef = useRef<HTMLUListElement>(null);
+let state = useListState({items, selectionMode: 'single', children: item => <Item>{item.name}</Item>});
+let {listProps} = useSelectableList({
+  ref: listRef,
+  collection: state.collection,
+  disabledKeys: state.disabledKeys,
+  selectionManager: state.selectionManager
+});
 
-* **Do not overwrite `data-key` or `data-collection`** — `useSelectableCollection` sets `data-collection` and `useSelectableItem` sets both `data-collection` and `data-key`. `DOMLayoutDelegate` and automatic scroll-into-view query items by these attributes.
-* **Provide ARIA roles and state** — Apply your widget's container role (such as `listbox`, `menu`, or `grid`), accessible label (`aria-label` or `aria-labelledby`), `aria-multiselectable`, and item roles/states (`role="option"`, `aria-selected`, `aria-disabled`).
-* **Merge props carefully** — Combine `itemProps` with `useFocusRing().focusProps` (and any drag/hover props) using `mergeProps` so focus and press handlers are chained rather than overwritten.
-* **Virtual focus (`shouldUseVirtualFocus`)** — Set on both `useSelectableCollection` and `useSelectableItem` for widgets like ComboBox or Autocomplete where real DOM focus remains in an input; `tabIndex` is omitted and virtual focus events are dispatched instead.
-* **Custom scroll containers (`scrollRef`)** — If the scrollable region is a different element from the collection container `ref`, pass `scrollRef` so scroll restoration and scroll-into-view target the correct element.
-* **Virtualization** — Pass `isVirtualized: true` and provide a custom `LayoutDelegate` to `ListKeyboardDelegate` so `PageUp`/`PageDown` and grid row calculations work for unmounted items.
-* **Press-up selection** — Pass `shouldSelectOnPressUp` (and `allowsDifferentPressOrigin` for menu drag-to-select) to `useSelectableItem` when selecting on pointer down would dismiss an overlay too early.
-* **Grid keyboard alignment** — When using `ListKeyboardDelegate` with `layout: 'grid'` and `DOMLayoutDelegate`, columns should align cleanly on the same `x` coordinate so `ArrowUp`/`ArrowDown` locate the item directly above or below.
+function ListRow({item, state}) {
+  let ref = useRef<HTMLLIElement>(null);
+  let {itemProps, isSelected} = useSelectableItem({key: item.key, ref, selectionManager: state.selectionManager});
+  return <li {...itemProps} ref={ref} role="option" aria-selected={isSelected}>{item.rendered}</li>;
+}
+```
+
+## Virtual focus for search and comboboxes
+
+When real DOM focus needs to stay inside a text input—such as a command filter or combobox—pass `shouldUseVirtualFocus: true` to both `useSelectableList` (or `useSelectableCollection`) and `useSelectableItem`. Items omit `tabIndex` and prevent mouse-down focus theft, while the input forwards arrow keys to `listProps.onKeyDown` and sets `aria-activedescendant` to the focused option's `id`.
+
+```tsx render
+"use client";
+import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {useSelectableList} from 'react-aria/private/selection/useSelectableList';
+import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+import 'vanilla-starter/theme.css';
+
+interface Command {
+  id: string;
+  label: string;
+  shortcut: string;
+}
+
+const COMMANDS: Command[] = [
+  {id: 'new-file', label: 'New file', shortcut: '⌘N'},
+  {id: 'open-settings', label: 'Open settings', shortcut: '⌘,'},
+  {id: 'toggle-theme', label: 'Toggle theme', shortcut: '⌘⇧T'},
+  {id: 'format-doc', label: 'Format document', shortcut: '⇧⌥F'},
+  {id: 'run-tests', label: 'Run tests', shortcut: '⌘⇧R'},
+  {id: 'clear-cache', label: 'Clear cache', shortcut: '⌘⇧K'}
+];
+
+function QuickCommandFilter() {
+  let [query, setQuery] = useState('');
+  let [lastRun, setLastRun] = useState<string | null>(null);
+  let listId = useId();
+  let listRef = useRef<HTMLUListElement>(null);
+  let {isFocusVisible, focusProps} = useFocusRing({isTextInput: true});
+
+  let filtered = useMemo(
+    () => COMMANDS.filter(cmd => cmd.label.toLowerCase().includes(query.trim().toLowerCase())),
+    [query]
+  );
+
+  let state = useListState<Command>({
+    items: filtered,
+    selectionMode: 'none',
+    children: item => <Item key={item.id} textValue={item.label}>{item.label}</Item>
+  });
+
+  let {listProps} = useSelectableList({
+    ref: listRef,
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    selectionManager: state.selectionManager,
+    shouldUseVirtualFocus: true,
+    shouldFocusWrap: true,
+    disallowTypeAhead: true,
+    disallowSelectAll: true
+  });
+
+  // Re-focus the first matching command when results reappear after filtering.
+  useEffect(() => {
+    if (state.selectionManager.isFocused && state.selectionManager.focusedKey == null) {
+      state.selectionManager.setFocusedKey(state.collection.getFirstKey());
+    }
+  }, [state.collection, state.selectionManager]);
+
+  let runCommand = (cmd: Command) => setLastRun(cmd.label);
+
+  let focusedKey = state.selectionManager.isFocused ? state.selectionManager.focusedKey : null;
+  let activeDescendant = focusedKey != null ? `${listId}-${focusedKey}` : undefined;
+
+  let onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') {
+      state.selectionManager.setFocused(true);
+      listProps.onKeyDown?.(e);
+    } else if (e.key === 'Enter') {
+      let item = focusedKey != null ? state.collection.getItem(focusedKey) : null;
+      if (item?.value) {
+        e.preventDefault();
+        runCommand(item.value);
+      }
+    } else if (e.key === 'Escape' && query) {
+      e.preventDefault();
+      setQuery('');
+    }
+  };
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 340}}>
+      <input
+        {...mergeProps(focusProps, {
+          onFocus: () => {
+            state.selectionManager.setFocused(true);
+            if (state.selectionManager.focusedKey == null) {
+              state.selectionManager.setFocusedKey(state.collection.getFirstKey());
+            }
+          },
+          onBlur: () => state.selectionManager.setFocused(false)
+        })}
+        type="text"
+        role="combobox"
+        aria-label="Filter commands"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-activedescendant={activeDescendant}
+        value={query}
+        placeholder="Filter commands..."
+        onChange={e => setQuery(e.target.value)}
+        onKeyDown={onInputKeyDown}
+        style={{
+          padding: '8px 10px',
+          fontSize: 'var(--font-size)',
+          borderRadius: 'var(--radius-sm)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          color: 'var(--field-text-color)',
+          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+          outlineOffset: 1
+        }}
+      />
+      <ul
+        {...listProps}
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label="Commands"
+        style={{
+          listStyle: 'none',
+          margin: 0,
+          padding: 4,
+          maxHeight: 200,
+          overflowY: 'auto',
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)'
+        }}>
+        {state.collection.size > 0 ? (
+          [...state.collection].map(item => (
+            <CommandOption
+              key={item.key}
+              id={`${listId}-${item.key}`}
+              item={item}
+              state={state}
+              onRun={runCommand}
+            />
+          ))
+        ) : (
+          <li style={{padding: '8px 10px', fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+            No matching commands
+          </li>
+        )}
+      </ul>
+      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+        <strong>Last run:</strong> {lastRun ?? 'None'}
+      </div>
+    </div>
+  );
+}
+
+function CommandOption({
+  id,
+  item,
+  state,
+  onRun
+}: {
+  id: string;
+  item: Node<Command>;
+  state: ReturnType<typeof useListState<Command>>;
+  onRun: (cmd: Command) => void;
+}) {
+  let ref = useRef<HTMLLIElement>(null);
+  let cmd = item.value!;
+  let {itemProps, isFocused} = useSelectableItem({
+    id,
+    key: item.key,
+    ref,
+    selectionManager: state.selectionManager,
+    shouldUseVirtualFocus: true,
+    onAction: () => onRun(cmd)
+  });
+
+  return (
+    <li
+      {...itemProps}
+      ref={ref}
+      role="option"
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: '6px 10px',
+        borderRadius: 'var(--radius-sm)',
+        cursor: 'pointer',
+        userSelect: 'none',
+        fontSize: 'var(--font-size-sm)',
+        background: isFocused ? 'var(--highlight-background)' : 'transparent',
+        color: isFocused ? 'var(--highlight-foreground)' : 'var(--field-text-color)'
+      }}>
+      <span>{cmd.label}</span>
+      <kbd style={{fontSize: 'var(--font-size-sm)', opacity: isFocused ? 0.9 : 0.65}}>{cmd.shortcut}</kbd>
+    </li>
+  );
+}
+
+<QuickCommandFilter />
+```
+
+*Focus the input and type to filter, then use ArrowUp / ArrowDown and Enter to run a command without leaving the field.*
+
+## Grids, scroll containers, and virtualization
+
+### 2D grids
+
+Pass `layout: 'grid'`, `direction`, and `collator` to `ListKeyboardDelegate` for two-dimensional arrow navigation and RTL mirroring. By default, it uses `DOMLayoutDelegate` to measure item rects from `[data-collection]` and `[data-key]` attributes, so grid columns should align cleanly along the same horizontal coordinates.
+
+```tsx
+let {direction} = useLocale();
+let collator = useCollator({usage: 'search', sensitivity: 'base'});
+let keyboardDelegate = useMemo(
+  () => new ListKeyboardDelegate({collection: state.collection, disabledKeys: state.disabledKeys, ref, layout: 'grid', direction, collator}),
+  [state.collection, state.disabledKeys, direction, collator]
+);
+```
+
+### Scroll containers and press-up selection
+
+When the scrollable wrapper is a different element from the collection container `ref`, pass `scrollRef` so scroll restoration and scroll-into-view target the right container. For menus or draggable rows where selecting on pointer down would fire too early, pass `shouldSelectOnPressUp` (and `allowsDifferentPressOrigin` for menu drag-to-select) to `useSelectableItem`.
+
+```tsx
+let {collectionProps} = useSelectableCollection({ref: gridRef, scrollRef, selectionManager, keyboardDelegate});
+let {itemProps} = useSelectableItem({key: item.key, ref: itemRef, selectionManager, shouldSelectOnPressUp: true, allowsDifferentPressOrigin: true});
+```
+
+### Virtualized collections
+
+When rendering items inside a virtualizer, pass `isVirtualized: true` and provide your Virtualizer `Layout` instance (such as `ListLayout`) as `layoutDelegate` so `PageUp`/`PageDown` and grid row lookups work for unmounted items.
+
+```tsx
+let layout = useMemo(() => new ListLayout({rowHeight: 40}), []);
+let {listProps} = useSelectableList({
+  ref,
+  collection: state.collection,
+  disabledKeys: state.disabledKeys,
+  selectionManager: state.selectionManager,
+  layoutDelegate: layout,
+  isVirtualized: true
+});
+```
+
+## Things to keep in mind
+
+* **Keep `data-key` and `data-collection` intact** — `useSelectableCollection` and `useSelectableItem` write these attributes so `DOMLayoutDelegate` and scroll-into-view can locate items in the DOM.
+* **Supply your own ARIA roles and states** — Add container attributes (`role="listbox"`, `aria-label`, `aria-multiselectable`) and item attributes (`role="option"`, `aria-selected`, `aria-disabled`) to match your widget pattern.
+* **Combine props with `mergeProps`** — Merge `itemProps` with `useFocusRing().focusProps` or drag/hover hooks so focus and press handlers chain instead of overwriting each other.
+* **Pass a `collator` for typeahead** — `useSelectableList` creates one automatically; when instantiating `ListKeyboardDelegate` directly, pass `useCollator({usage: 'search', sensitivity: 'base'})` so typing jumps to matching items.
 
 ## API
 

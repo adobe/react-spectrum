@@ -422,9 +422,11 @@ function Example() {
 }
 ```
 
+Switch between non-modal popover and modal dialog, open Quick edit, and dismiss with <Keyboard>Escape</Keyboard> or an outside click.
+
 ## Which hooks do you need?
 
-Not every overlay needs every primitive. Start with a high-level hook when one fits your pattern, and drop down to the individual low-level hooks when you need bespoke behavior (such as a slide-over drawer, command palette, or non-modal floating inspector).
+Not every overlay needs every primitive. Start with a high-level hook when one fits your pattern, and compose the low-level hooks below for custom layouts like slide-over drawers, command palettes, or floating inspectors.
 
 <StaticTable
   headers={['Archetype', 'State', 'Overlay portal', 'Positioning', 'Dismissal', 'Focus & DismissButton', 'ariaHideOutside', 'Scroll lock', 'High-level hook']}
@@ -490,58 +492,504 @@ Not every overlay needs every primitive. Start with a high-level hook when one f
   ]}
 />
 
-## Layering and stacking order
+## Portalling and stacking nested overlays
 
-Overlays often render inside scroll containers, `overflow: hidden` wrappers, or CSS stacking contexts that would clip them or trap their `z-index`.
+[Overlay](../useOverlay) portals floating content to `document.body` so clipping containers and stacking contexts never cut it off, while keeping React context intact. Each open [useOverlay](../useOverlay) instance joins a shared stack so <Keyboard>Escape</Keyboard> and outside clicks close only the topmost layer.
 
-* **Portalling with `<Overlay>`**: [`Overlay`](../useOverlay) renders its children into a React portal at `document.body` (returning `null` during SSR so hydration stays deterministic). Override the container per instance via `portalContainer` or app-wide with [`UNSAFE_PortalProvider`](../PortalProvider).
-* **Context isolation vs. React context**: Because `<Overlay>` uses `ReactDOM.createPortal`, React context still flows through the component tree, while `<Overlay>` deliberately clears surrounding `PressResponder` and `FocusableContext` so trigger interactions do not leak into portalled content.
-* **Topmost-only dismissal stack**: [`useOverlay`](../useOverlay) registers each open overlay `ref` in a module-level stack (`visibleOverlays`) on mount and removes it on unmount. Pressing <Keyboard>Escape</Keyboard> (unless `isKeyboardDismissDisabled` is set) or clicking outside (`isDismissable: true`) only calls `onClose` on the **topmost** overlay and stops propagation—so nested overlays like a `Select` or `DatePicker` inside a drawer close one layer at a time without dismissing parent layers.
-* **Filtering outside clicks and blur**: Pass `shouldCloseOnInteractOutside(element)` to exclude elements that shouldn't dismiss the overlay (such as a toggle trigger or companion toolbar). When `shouldCloseOnBlur` is enabled, `useOverlay` ignores blur events with `relatedTarget === null` (such as switching browser tabs) and focus moving into a nested [`FocusScope`](../FocusScope).
+```tsx render
+"use client";
+import React, {useRef, useState} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {useOverlayPosition} from 'react-aria/useOverlayPosition';
+import {FocusScope} from 'react-aria/FocusScope';
+import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {RotateCcw, SlidersHorizontal, X} from 'lucide-react';
+import 'vanilla-starter/theme.css';
 
-## Positioning and viewport collision
+function ConfirmResetCard({
+  triggerRef,
+  onConfirm,
+  onClose
+}: {
+  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
 
-[`useOverlayPosition`](../useOverlayPosition) anchors a floating overlay (`overlayRef`) to a trigger (`targetRef`) and keeps coordinates synchronized without an initial flash at `(0, 0)`:
+  /*- begin focus -*/
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: true,
+      onClose,
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+  /*- end focus -*/
 
-* **Collision flipping and clamping**: Resolves logical placements (`start`, `end`, `bottom start`, etc.) for the active locale direction, flips to the opposite side when `shouldFlip` is enabled and viewport space is tight, clamps within `boundaryElement` (default `document.body`) using `containerPadding`, and computes `maxHeight` for scrollable popovers.
-* **Arrows and dynamic updates**: Returns `arrowProps` (clamped by `arrowBoundaryOffset`), the resolved `placement` (always use this—not your requested prop—to orient arrows), and `triggerAnchorPoint` for transform-origin animations. Observes `targetRef` and `overlayRef` with `ResizeObserver`, adapts to `visualViewport` resizes (such as mobile virtual keyboards), and optionally calls `onClose` when an ancestor of `targetRef` scrolls.
-* **Wiring requirements**: Pass `isOpen` so resize and scroll listeners stay inactive while closed, attach both `targetRef` and `overlayRef`, merge `overlayProps.style` rather than overwriting positioning properties, and avoid CSS `transform` directly on `overlayRef` (animate an inner wrapper instead so bounding-box measurements stay accurate).
+  let {overlayProps: positionProps} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    placement: 'right top',
+    offset: 8,
+    containerPadding: 12,
+    isOpen: true
+  });
+
+  return (
+    <Overlay disableFocusManagement>
+      <FocusScope autoFocus restoreFocus>
+        <div
+          {...overlayProps}
+          {...positionProps}
+          ref={overlayRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Confirm reset"
+          style={{
+            ...positionProps.style,
+            zIndex: 100001,
+            width: 240,
+            padding: 14,
+            borderRadius: 'var(--radius)',
+            background: 'var(--overlay-background)',
+            color: 'var(--text-color)',
+            border: '1px solid var(--border-color)',
+            boxShadow: 'var(--popover-shadow)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            fontSize: 'var(--font-size)',
+            outline: 'none'
+          }}>
+          <DismissButton onDismiss={onClose} />
+          <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>
+            Reset preferences?
+          </div>
+          <div style={{fontSize: 'var(--font-size-sm)'}}>
+            Autosave will turn back on and custom view options will clear.
+          </div>
+          <div style={{display: 'flex', justifyContent: 'flex-end', gap: 6}}>
+            <Button variant="secondary" onPress={onClose}>Cancel</Button>
+            <Button
+              variant="primary"
+              onPress={() => {
+                onConfirm();
+                onClose();
+              }}>
+              Reset
+            </Button>
+          </div>
+          <DismissButton onDismiss={onClose} />
+        </div>
+      </FocusScope>
+    </Overlay>
+  );
+}
+
+function SettingsPanel({
+  state,
+  triggerRef,
+  triggerOverlayProps,
+  confirmState,
+  autosave,
+  onToggleAutosave,
+  onReset
+}: {
+  state: OverlayTriggerState;
+  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
+  confirmState: OverlayTriggerState;
+  autosave: boolean;
+  onToggleAutosave: () => void;
+  onReset: () => void;
+}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let resetTriggerRef = useRef<HTMLSpanElement>(null);
+
+  /*- begin focus -*/
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+  /*- end focus -*/
+
+  let {overlayProps: positionProps} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    placement: 'bottom start',
+    offset: 8,
+    containerPadding: 12,
+    isOpen: state.isOpen
+  });
+
+  return (
+    <Overlay disableFocusManagement>
+      <FocusScope autoFocus restoreFocus>
+        <div
+          {...triggerOverlayProps}
+          {...overlayProps}
+          {...positionProps}
+          ref={overlayRef}
+          role="dialog"
+          aria-label="Workspace settings"
+          style={{
+            ...positionProps.style,
+            zIndex: 100000,
+            width: 260,
+            padding: 14,
+            borderRadius: 'var(--radius)',
+            background: 'var(--overlay-background)',
+            color: 'var(--text-color)',
+            border: '1px solid var(--border-color)',
+            boxShadow: 'var(--popover-shadow)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            fontSize: 'var(--font-size)',
+            outline: 'none'
+          }}>
+          <DismissButton onDismiss={state.close} />
+          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+            <span style={{fontWeight: 600, color: 'var(--field-text-color)'}}>
+              Workspace settings
+            </span>
+            <Button
+              variant="quiet"
+              aria-label="Close settings"
+              onPress={() => {
+                confirmState.close();
+                state.close();
+              }}>
+              <X size={14} />
+            </Button>
+          </div>
+          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+            <span>Autosave</span>
+            <Button variant="secondary" onPress={onToggleAutosave}>
+              {autosave ? 'On' : 'Off'}
+            </Button>
+          </div>
+          <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, borderTop: '1px solid var(--border-color)'}}>
+            <span ref={resetTriggerRef} style={{display: 'inline-flex'}}>
+              <Button variant="secondary" onPress={confirmState.toggle}>
+                <RotateCcw size={14} />
+                Reset defaults…
+              </Button>
+            </span>
+          </div>
+          {confirmState.isOpen && (
+            <ConfirmResetCard
+              triggerRef={resetTriggerRef}
+              onConfirm={onReset}
+              onClose={confirmState.close}
+            />
+          )}
+          <DismissButton onDismiss={state.close} />
+        </div>
+      </FocusScope>
+    </Overlay>
+  );
+}
+
+function Example() {
+  let [autosave, setAutosave] = useState(true);
+  let panelState = useOverlayTriggerState({});
+  let confirmState = useOverlayTriggerState({});
+  let triggerRef = useRef<HTMLSpanElement>(null);
+  let {triggerProps, overlayProps} = useOverlayTrigger({type: 'dialog'}, panelState, triggerRef);
+
+  let stackLabel = !panelState.isOpen
+    ? 'Closed'
+    : confirmState.isOpen
+      ? '2 layers (Settings → Confirm)'
+      : '1 layer (Settings)';
+
+  return (
+    <div style={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12}}>
+      <span ref={triggerRef} style={{display: 'inline-flex'}}>
+        <Button {...triggerProps}>
+          <SlidersHorizontal size={14} />
+          Workspace settings
+        </Button>
+      </span>
+      <span
+        style={{
+          fontSize: 'var(--font-size-sm)',
+          padding: '4px 10px',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--gray-200)',
+          color: 'var(--field-text-color)'
+        }}>
+        Stack: {stackLabel}
+      </span>
+      {panelState.isOpen && (
+        <SettingsPanel
+          state={panelState}
+          triggerRef={triggerRef}
+          triggerOverlayProps={overlayProps}
+          confirmState={confirmState}
+          autosave={autosave}
+          onToggleAutosave={() => setAutosave(v => !v)}
+          onReset={() => setAutosave(true)}
+        />
+      )}
+    </div>
+  );
+}
+```
+
+Open Workspace settings, click Reset defaults…, and press <Keyboard>Escape</Keyboard> or click outside—only the confirmation card closes while the settings panel stays open.
+
+Override the portal container per overlay with `portalContainer` or across a subtree with [PortalProvider](../PortalProvider). Use `shouldCloseOnInteractOutside` to ignore clicks on a toggle trigger or companion toolbar.
+
+## Anchoring to a trigger
+
+[useOverlayPosition](../useOverlayPosition) anchors a floating overlay to a trigger element, flipping sides when viewport space is tight, clamping maximum height for scrollable content, and calculating arrow coordinates.
+
+```tsx
+let {overlayProps, arrowProps, placement} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  arrowRef,
+  placement: 'bottom start',
+  offset: 8,
+  containerPadding: 12,
+  isOpen: state.isOpen,
+  onClose: state.close
+});
+
+<div {...overlayProps} ref={overlayRef} style={{...overlayProps.style, zIndex: 100000}}>
+  <div ref={arrowRef} {...arrowProps} data-placement={placement} />
+  {children}
+</div>
+```
+
+Always orient arrows from the returned `placement` (which reflects any flip), merge `overlayProps.style` rather than overwriting it, and apply animation transforms to an inner element so measurements on `overlayRef` stay accurate.
 
 ## Focus, screen readers, and scroll locking
 
-Visual layering alone does not make an overlay accessible. Four primitives coordinate keyboard focus, assistive technology visibility, and document scrolling:
-
-* **[`FocusScope`](../FocusScope)**: Manages focus containment (`contain`), restoration (`restoreFocus`), and initial focus (`autoFocus`). Mount `FocusScope` **inside** `<Overlay>` so the portalled DOM tree is inside the scope. Note that `<Overlay>` already wraps its children in a `FocusScope` (`restoreFocus` on by default, `shouldContainFocus` optional, or enabled automatically by hooks like [`useModalOverlay`](../Modal/useModalOverlay) and [`useDialog`](../Modal/useModalOverlay#usedialog)); pass `disableFocusManagement` to `<Overlay>` if you supply your own `FocusScope` directly.
-* **`DismissButton`**: Renders a visually hidden `tabIndex={-1}` button with a localized `"Dismiss"` label. Place `<DismissButton onDismiss={state.close} />` at the start and/or end of non-modal popovers or chrome-less overlays so mobile and touch screen reader users—who cannot press <Keyboard>Escape</Keyboard>—always have a way to close the overlay.
-* **[`ariaHideOutside`](../ariaHideOutside)**: Modal overlays must hide background siblings from screen readers so virtual cursors cannot roam behind the dialog. Call `ariaHideOutside([overlayRef.current], {shouldUseInert: true})` inside `useEffect` (returning its cleanup function), deferring it while an enter animation is running so screen readers don't jump in prematurely. It uses reference counting and a `MutationObserver` for dynamic nodes, supports multiple target refs, and automatically exempts persistent regions marked with `data-react-aria-top-layer` (such as toasts) or `data-live-announcer="true"`.
-* **[`usePreventScroll`](../usePreventScroll)**: Locks scrolling on `document.documentElement` with reference counting across nested overlays and prevents scrollbar layout shift (`scrollbar-gutter: stable` or `padding-right` fallback). Inner containers with a bounded height and `overflow: auto` remain scrollable; on iOS Safari, `usePreventScroll` injects `overscroll-behavior: contain` and capture-phase touch handling to prevent background scroll chaining (add `touch-action: pan-x` on horizontal-only scrollers).
-
-## Animating enter and exit
-
-Because React unmounts conditional children immediately when `state.isOpen` becomes `false`, coordinate mount/unmount lifecycles with [`useEnterAnimation` and `useExitAnimation`](../animations) rather than hardcoding timers:
+Modal overlays isolate the background so keyboard focus, screen readers, and document scrolling remain inside the active layer. Compose [FocusScope](../FocusScope), [ariaHideOutside](../ariaHideOutside), [usePreventScroll](../usePreventScroll), and `DismissButton` inside `Overlay`:
 
 ```tsx
-function AnimatedOverlay({state, children}) {
-  let panelRef = useRef<HTMLDivElement>(null);
-  let isExiting = useExitAnimation(panelRef, state.isOpen);
+function ModalSurface({state, children}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let {overlayProps} = useOverlay({isOpen: state.isOpen, onClose: state.close, isDismissable: true}, overlayRef);
 
-  if (!state.isOpen && !isExiting) {
-    return null;
-  }
+  usePreventScroll({isDisabled: !state.isOpen});
+
+  useEffect(() => {
+    if (state.isOpen && overlayRef.current) {
+      return ariaHideOutside([overlayRef.current], {shouldUseInert: true});
+    }
+  }, [state.isOpen]);
 
   return (
-    <Overlay isExiting={isExiting}>
-      <OverlayContent panelRef={panelRef} isExiting={isExiting}>
-        {children}
-      </OverlayContent>
+    <Overlay disableFocusManagement>
+      <FocusScope contain restoreFocus autoFocus>
+        <div {...overlayProps} ref={overlayRef} role="dialog" aria-modal="true">
+          <DismissButton onDismiss={state.close} />
+          {children}
+          <DismissButton onDismiss={state.close} />
+        </div>
+      </FocusScope>
     </Overlay>
   );
 }
 ```
 
-* **Keep mounted while exiting**: Call `useExitAnimation(panelRef, state.isOpen)` in the parent wrapper that stays mounted, and pass `isExiting` to `<Overlay isExiting={isExiting}>` so focus containment releases immediately while the exit animation runs.
-* **Defer enter until ready**: Call `useEnterAnimation(panelRef, isReady)` inside the mounted child (passing `isReady = Boolean(placement)` for positioned overlays) and expose `data-entering` / `data-exiting` attributes on the element receiving `panelRef`.
-* **Prevent exit flash**: Apply `animation-fill-mode: forwards` on `[data-exiting]` `@keyframes` so the overlay holds its final frame until React unmounts it.
+Mount `FocusScope` inside `Overlay` so the portalled DOM tree is inside the scope (passing `disableFocusManagement` avoids a duplicate default scope). For non-modal panels, drop `contain`, `ariaHideOutside`, and `usePreventScroll` while keeping focus restoration and `DismissButton` so touch screen reader users always have a way to dismiss.
+
+## Animating enter and exit
+
+React unmounts conditional children immediately when an overlay closes. [useEnterAnimation and useExitAnimation](../animations) keep the overlay mounted until its CSS animation finishes, and passing `isExiting` to `Overlay` releases focus containment as soon as the exit begins.
+
+```tsx render
+"use client";
+import React, {useRef} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {useOverlayPosition} from 'react-aria/useOverlayPosition';
+import {FocusScope} from 'react-aria/FocusScope';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {Bell, X} from 'lucide-react';
+import 'vanilla-starter/theme.css';
+
+function AnimatedStatusPopover({
+  state,
+  isExiting,
+  triggerRef,
+  panelRef,
+  triggerOverlayProps
+}: {
+  state: OverlayTriggerState;
+  isExiting: boolean;
+  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  panelRef: React.RefObject<HTMLDivElement | null>;
+  triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
+}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+
+  let {overlayProps: positionProps, placement} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    placement: 'bottom',
+    offset: 8,
+    containerPadding: 12,
+    isOpen: state.isOpen
+  });
+
+  /*- begin focus -*/
+  let isEntering = useEnterAnimation(panelRef, Boolean(placement));
+  /*- end focus -*/
+
+  let phase = isExiting ? 'exiting' : isEntering ? 'entering' : 'open';
+
+  return (
+    /*- begin focus -*/
+    <Overlay isExiting={isExiting} disableFocusManagement>
+      <FocusScope restoreFocus autoFocus>
+        <div
+          {...triggerOverlayProps}
+          {...overlayProps}
+          {...positionProps}
+          ref={overlayRef}
+          role="dialog"
+          aria-label="Build status"
+          style={{...positionProps.style, zIndex: 100000, outline: 'none'}}>
+          <div
+            ref={panelRef}
+            className="ra-overlay-anim-card"
+            data-entering={isEntering || undefined}
+            data-exiting={isExiting || undefined}>
+            <DismissButton onDismiss={state.close} />
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+              <span style={{fontWeight: 600, color: 'var(--field-text-color)'}}>
+                Build #412 live
+              </span>
+              <span
+                style={{
+                  fontSize: 'var(--font-size-sm)',
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--gray-200)',
+                  color: 'var(--field-text-color)'
+                }}>
+                {phase}
+              </span>
+            </div>
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 'var(--font-size-sm)'}}>
+              <span>All 48 checks passed 2m ago.</span>
+              <Button variant="quiet" aria-label="Dismiss status" onPress={state.close}>
+                <X size={14} />
+              </Button>
+            </div>
+            <DismissButton onDismiss={state.close} />
+          </div>
+        </div>
+      </FocusScope>
+    </Overlay>
+    /*- end focus -*/
+  );
+}
+
+function Example() {
+  let state = useOverlayTriggerState({});
+  let triggerRef = useRef<HTMLSpanElement>(null);
+  let panelRef = useRef<HTMLDivElement>(null);
+  let {triggerProps, overlayProps} = useOverlayTrigger({type: 'dialog'}, state, triggerRef);
+
+  /*- begin focus -*/
+  let isExiting = useExitAnimation(panelRef, state.isOpen);
+  /*- end focus -*/
+
+  return (
+    <div style={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12}}>
+      <style>{`
+        @keyframes ra-overlay-anim-enter {
+          from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ra-overlay-anim-exit {
+          from { opacity: 1; transform: translateY(0) scale(1); }
+          to { opacity: 0; transform: translateY(-6px) scale(0.96); }
+        }
+        .ra-overlay-anim-card {
+          width: 260px;
+          padding: 12px 14px;
+          border-radius: var(--radius);
+          background: var(--overlay-background);
+          color: var(--text-color);
+          border: 1px solid var(--border-color);
+          box-shadow: var(--popover-shadow);
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          font-size: var(--font-size);
+        }
+        .ra-overlay-anim-card[data-entering] {
+          animation: ra-overlay-anim-enter 220ms ease-out;
+        }
+        .ra-overlay-anim-card[data-exiting] {
+          animation: ra-overlay-anim-exit 180ms ease-in forwards;
+        }
+      `}</style>
+      <span ref={triggerRef} style={{display: 'inline-flex'}}>
+        <Button {...triggerProps}>
+          <Bell size={14} />
+          {state.isOpen ? 'Hide status' : 'Show status'}
+        </Button>
+      </span>
+      <span
+        style={{
+          fontSize: 'var(--font-size-sm)',
+          padding: '4px 10px',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--gray-200)',
+          color: 'var(--field-text-color)'
+        }}>
+        {state.isOpen ? 'Open' : isExiting ? 'Exiting…' : 'Unmounted'}
+      </span>
+      {(state.isOpen || isExiting) && (
+        <AnimatedStatusPopover
+          state={state}
+          isExiting={isExiting}
+          triggerRef={triggerRef}
+          panelRef={panelRef}
+          triggerOverlayProps={overlayProps}
+        />
+      )}
+    </div>
+  );
+}
+```
+
+Toggle the status popover to watch it stay mounted through its exit transition before unmounting.
+
+Call `useExitAnimation` in the parent wrapper that stays mounted, wait for `Boolean(placement)` before starting enter animations on positioned overlays, and add `forwards` to `[data-exiting]` keyframes so the final frame holds until React unmounts the element.
 
 ## Hook reference
 

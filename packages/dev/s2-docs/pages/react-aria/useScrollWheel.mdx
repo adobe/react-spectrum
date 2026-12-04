@@ -10,7 +10,6 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
-import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/private/interactions/useScrollWheel';
@@ -166,25 +165,55 @@ function Example() {
 }
 ```
 
-## Behavior
+Click or tab into the timeline, then scroll with a mouse wheel or trackpad (or press Left/Right Arrow) to scrub.
 
-`useScrollWheel` attaches a native non-passive `wheel` listener to `ref.current` and forwards `{deltaX, deltaY}` to `onScroll`. React's built-in `onWheel` prop uses a passive listener in modern browsers, which cannot call `preventDefault()` to stop page scrolling. It does not normalize `deltaMode`, throttle events, or provide keyboard/touch alternatives.
+## Only intercepting when active
 
-<StaticTable
-  headers={['Event condition', 'Outcome']}
-  rows={[
-    ['Wheel event while enabled (ctrlKey is false)', 'Calls preventDefault() and stopPropagation(), then invokes onScroll({deltaX, deltaY}).'],
-    ['Wheel event with ctrlKey pressed (pinch-to-zoom)', 'Ignored — lets browser page zoom proceed normally without calling onScroll.'],
-    ['isDisabled is true', 'No wheel listener is attached; page and container scrolling behave normally.']
-  ]}
-/>
+`useScrollWheel` attaches a native non-passive `wheel` listener so it can call `preventDefault()` and stop page scrolling—something React's passive `onWheel` prop cannot do. Always disable it while the control is unfocused or inactive so passing the pointer over it never traps normal page scrolling.
 
-## Composition & requirements
+```tsx
+let [isFocused, setFocused] = useState(false);
+let ref = useRef<HTMLDivElement>(null);
 
-* **Gate activation with `isDisabled`.** Because `useScrollWheel` unconditionally cancels `wheel` events while active, always disable it when the control is unfocused or inactive (for example `isDisabled: !isFocused` or `!isFocusWithin`, as [useNumberField](NumberField/useNumberField) does). Otherwise scrolling the page will get trapped whenever the pointer passes over the element.
-* **Filter diagonal trackpad noise for single-axis controls.** Trackpads often emit small orthogonal deltas alongside the primary scroll direction. Compare `Math.abs(deltaY)` and `Math.abs(deltaX)` before stepping a single-axis value so horizontal swipes do not inadvertently step a vertical control.
-* **Provide keyboard and pointer alternatives.** Wheel input is unavailable on touch devices and for keyboard-only users. Pair `useScrollWheel` with [useKeyboard](useKeyboard), [useMove](useMove), or [useSpinButton](useSpinButton) so all users can operate the control.
-* **Do not** pass a ref to a non-DOM object or an element that swaps without re-rendering — the listener is attached to `ref.current` in an effect keyed on `ref` and `isDisabled`.
+useScrollWheel(
+  {
+    isDisabled: !isFocused,
+    onScroll: ({deltaX, deltaY}) => {
+      if (Math.abs(deltaY) > Math.abs(deltaX)) {
+        setValue(v => v + deltaY);
+      }
+    }
+  },
+  ref
+);
+```
+
+Comparing `deltaY` and `deltaX` filters out diagonal trackpad noise on single-axis controls, and passing `isDisabled` detaches the listener completely so page and container scrolling behave normally.
+
+## Providing a keyboard alternative
+
+Wheel input isn't available on touch screens or for keyboard-only users, so pair `useScrollWheel` with [useKeyboard](useKeyboard), [useMove](useMove), or [useSpinButton](useSpinButton) and combine their props with `mergeProps`.
+
+```tsx
+let {focusProps} = useFocusRing();
+let {keyboardProps} = useKeyboard({
+  allowRepeats: true,
+  shortcuts: {
+    ArrowRight: () => setValue(v => v + 1),
+    ArrowLeft: () => setValue(v => v - 1)
+  }
+});
+
+<div
+  {...mergeProps(focusProps, keyboardProps)}
+  ref={ref}
+  role="slider"
+  tabIndex={0}
+  onFocus={() => setFocused(true)}
+  onBlur={() => setFocused(false)} />
+```
+
+Wheel events with `ctrlKey` pressed (browser pinch-to-zoom) are ignored automatically so users can still zoom the page. For editable numeric inputs, [useNumberField](NumberField/useNumberField) already combines `useScrollWheel` with spinbutton controls.
 
 ## API
 

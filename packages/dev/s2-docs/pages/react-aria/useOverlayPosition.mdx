@@ -217,24 +217,81 @@ function Example() {
 }
 ```
 
-## Behavior
+Choose a placement, open the info card, and resize or scroll the page to watch automatic flipping and arrow clamping.
 
-`useOverlayPosition` computes viewport-aware coordinates, `maxHeight`, arrow offsets, and animation anchor points for an overlay anchored to a target element, keeping them synchronized as the window, target, or overlay resizes. It does **not** manage open state, dismissal (Escape / click outside), portals, focus containment, scroll locking, or hiding background DOM from screen readers — for a complete popover, use [usePopover](Popover/usePopover) instead.
+## Flipping, offsets, and max height
 
-* **Synchronous layout positioning**: Writes `top`, `bottom`, `left`, `right`, and `maxHeight` directly to `overlayRef.current.style` in a layout effect before returning them in `overlayProps.style`, avoiding an initial flash at `(0, 0)`.
-* **Flipping, clamping, and RTL support**: Translates logical placements (`start`, `end`, `bottom start`, `top end`, etc.) using the current locale direction, flips across axes when `shouldFlip` is `true`, constrains the overlay inside `boundaryElement` (default `document.body`) with `containerPadding`, and computes `maxHeight` so overflowing lists stay within the viewport.
-* **Dynamic resize & virtual keyboard tracking**: Observes both `targetRef` and `overlayRef` with `ResizeObserver`, listens to window and `visualViewport` resize events (adjusting cleanly when mobile virtual keyboards open), and freezes repositioning while the user is pinch-zoomed.
-* **Focused-item scroll preservation**: If focus is inside `scrollRef` (defaults to `overlayRef`) when the overlay's height changes, `useOverlayPosition` anchors the focused element's offset so the active item does not jump.
-* **Arrow placement & virtual targets**: Returns `arrowProps` (`aria-hidden="true"`, `role="presentation"`, and cross-axis `left`/`top` offsets clamped by `arrowBoundaryOffset`), `triggerAnchorPoint` for transform-origin animations, and supports `getTargetRect` to position relative to arbitrary coordinates such as a cursor or text selection.
-* **Close on ancestor scroll**: Calls `onClose` when an ancestor scrollable container of `targetRef` scrolls (ignoring scrolls inside `<input>`/`<textarea>` or during `visualViewport` resizes). Pass `onClose: null` to keep the overlay open on scroll.
+`useOverlayPosition` anchors an overlay to a target element, resolving logical placements like `bottom start` for RTL locales, flipping when viewport space runs out, and computing a `maxHeight` so overflowing content stays on screen. Render the overlay inside `<Overlay>` and merge `overlayProps.style` so positioning is never clipped or overwritten.
 
-## Composition & requirements
+```tsx
+let {overlayProps} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  placement: 'bottom start',
+  offset: 8,
+  crossOffset: 0,
+  shouldFlip: true,
+  containerPadding: 12,
+  maxHeight: 320,
+  isOpen,
+  onClose
+});
 
-* **Merge `overlayProps.style`**: Always spread `overlayProps.style` into your overlay's `style` object rather than overwriting `position`, `top`, `bottom`, `left`, `right`, `maxHeight`, or `zIndex`.
-* **Portal to the document root**: Render the overlay inside `<Overlay>` (from [useOverlay](useOverlay)) or directly under `document.body` so `position: absolute` coordinates align with `boundaryElement` and are not clipped by ancestor `overflow: hidden` or CSS transforms.
-* **Orient arrows using the returned `placement`**: Read the resolved `placement` returned by `useOverlayPosition` (not your requested prop) when rotating or anchoring the arrow element, since collision flipping may invert the side. Provide `arrowRef` or a numeric `arrowSize` so clamping accounts for the arrow's width.
-* **Do not set CSS `transform` on `overlayRef`**: Applying `transform` directly to the measured overlay element skews bounding-box calculations during subsequent updates. Animate a child wrapper instead, using `triggerAnchorPoint` (`${x}px ${y}px`) as its `transformOrigin`.
-* **Pass `isOpen` and call `updatePosition` when needed**: Passing `isOpen` keeps resize and scroll listeners inactive while closed. Call the returned `updatePosition()` function manually if the trigger moves via CSS animation or programmatic layout changes that do not resize the target.
+<div {...overlayProps} ref={overlayRef} style={{...overlayProps.style, overflow: 'auto'}}>
+  {children}
+</div>
+```
+
+When an ancestor container scrolls, `onClose` is called automatically (pass `onClose: null` to stay open). Apply CSS animation transforms to an inner element rather than `overlayRef`, using the returned `triggerAnchorPoint` as the transform origin, or use [usePopover](Popover/usePopover) when you want positioning, dismissal, and focus management wired together.
+
+## Positioning an arrow
+
+Pass `arrowRef` (or a numeric `arrowSize`) and `arrowBoundaryOffset` so the arrow stays clamped inside the overlay's corners. Always orient the arrow from the returned `placement` rather than your requested prop, since collision flipping can invert the side.
+
+```tsx
+let {overlayProps, arrowProps, placement} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  arrowRef,
+  arrowSize: 12,
+  arrowBoundaryOffset: 8,
+  placement: 'bottom',
+  offset: 10,
+  isOpen
+});
+
+let rotation = {top: 0, bottom: 180, left: -90, right: 90}[placement ?? 'bottom'] ?? 0;
+
+<div {...overlayProps} ref={overlayRef}>
+  <div {...arrowProps} ref={arrowRef} style={{...arrowProps.style, position: 'absolute'}}>
+    <svg width={12} height={12} viewBox="0 0 12 12" style={{transform: `rotate(${rotation}deg)`}}>
+      <path d="M0 0 L6 6 L12 0" />
+    </svg>
+  </div>
+  {children}
+</div>
+```
+
+## Updating position dynamically
+
+Target resizes, overlay resizes, window resizes, and mobile virtual keyboards are tracked automatically. Call the returned `updatePosition()` callback when overlay content changes asynchronously or the target moves without resizing.
+
+```tsx
+let {overlayProps, updatePosition} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  scrollRef,
+  isOpen
+});
+
+useEffect(() => {
+  if (isOpen) {
+    updatePosition();
+  }
+}, [isOpen, items.length, updatePosition]);
+```
+
+Passing `isOpen` keeps resize and scroll listeners inactive while closed, and passing `scrollRef` keeps the focused item anchored when a scrollable overlay changes height.
 
 ## API
 

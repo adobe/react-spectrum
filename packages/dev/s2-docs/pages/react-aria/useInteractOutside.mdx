@@ -10,7 +10,6 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
-import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
 import docs from 'docs:react-aria/useInteractOutside';
 
@@ -119,34 +118,54 @@ function Example() {
 }
 ```
 
-## Behavior
+Click Edit to start editing, then click or tap outside the card to commit your changes—dragging from inside the card to outside won't close it.
 
-`useInteractOutside` listens at the document capture phase and fires when a primary pointer interaction both starts (`pointerdown`) and completes (`click`) outside `ref.current`. It does not manage keyboard dismissal, focus restoration, or overlay stacking.
+## Ignoring clicks on triggers or portals
 
-<StaticTable
-  headers={['Interaction', 'Outcome']}
-  rows={[
-    ['Primary pointer down and click outside ref', 'Calls onInteractOutsideStart on pointerdown, then onInteractOutside on click.'],
-    ['Pointer down inside ref, released outside', 'Ignored — prevents text selection or drags inside the container from dismissing it.'],
-    ['Pointer down outside ref, released inside', 'Ignored — both start and end targets must be outside ref.'],
-    ['Secondary or auxiliary mouse button (button > 0)', 'Ignored — right-clicks and middle-clicks do not trigger dismissal.'],
-    ['Interaction inside an open Shadow DOM inside ref', 'Recognized as inside via event.composedPath().'],
-    ['Interaction inside [data-react-aria-top-layer]', 'Ignored — clicks on top-layer elements such as toasts will not dismiss the target.'],
-    ['Target unmounted before handler runs', 'Ignored — disconnected targets are skipped so dynamic DOM changes do not falsely dismiss.']
-  ]}
-/>
+Outside detection runs in the document capture phase before a separate toggle button's click handler, so clicking a trigger outside the panel would close and immediately reopen it. Guard your callback by checking whether the event target lives inside the trigger, or mark portaled surfaces like toasts with `data-react-aria-top-layer` so clicks inside them are ignored automatically.
 
-* Uses capture-phase `pointerdown` and `click` listeners on the ref's owner document (using `click` rather than `pointerup` avoids scroll/tap quirks on Android Chrome).
-* `onInteractOutsideStart` only fires when `onInteractOutside` is also provided.
-* Passing `isDisabled: true` detaches the document listeners completely.
+```tsx
+let panelRef = useRef<HTMLDivElement>(null);
+let triggerRef = useRef<HTMLButtonElement>(null);
 
-## Composition & requirements
+useInteractOutside({
+  ref: panelRef,
+  isDisabled: !isOpen,
+  onInteractOutside: (e) => {
+    if (triggerRef.current?.contains(e.target as Node)) {
+      return;
+    }
+    setOpen(false);
+  }
+});
+```
 
-* **Pair with overlay hooks for dialogs and popovers.** For menus, dialogs, or popovers that also need <Keyboard>Escape</Keyboard> dismissal, focus management, or nested overlay stacking, prefer [usePopover](Popover/usePopover) or [useModalOverlay](Modal/useModalOverlay) (which build on `useInteractOutside`).
-* **Exclude toggle triggers when needed.** If a separate trigger button outside `ref` toggles the panel open and closed, an outside click on that button will fire `onInteractOutside` in the capture phase before the button's own press handler runs. Check `!triggerRef.current?.contains(e.target as Node)` or wrap the trigger inside `ref` to avoid immediately reopening.
-* **Watch out for React portals.** Containment is checked against the DOM tree via `event.composedPath()`, not the React component tree. Interactions inside a portaled child (such as a nested select or date picker) appear outside `ref` unless you disable `useInteractOutside` while the nested overlay is open or mark the portal with `data-react-aria-top-layer`.
-* **Propagation is not stopped automatically.** If outside clicks should not activate elements behind a dismissed surface, call `e.stopPropagation()` inside `onInteractOutsideStart` and `onInteractOutside`.
-* **Do not** omit `isDisabled` when the target is hidden or closed — leaving listeners active unnecessarily runs hit-testing on every click in the document.
+If outside clicks should not also activate elements behind a dismissed surface, call `e.stopPropagation()` inside both `onInteractOutsideStart` and `onInteractOutside`.
+
+## Disabling outside detection
+
+Pass `isDisabled` whenever the surface is hidden or closed so the hook detaches its document listeners completely instead of running hit-testing on every click.
+
+```tsx
+let [isOpen, setOpen] = useState(false);
+let [hasNestedModal, setHasNestedModal] = useState(false);
+
+useInteractOutside({
+  ref: panelRef,
+  isDisabled: !isOpen || hasNestedModal,
+  onInteractOutsideStart: () => setClosing(true),
+  onInteractOutside: () => setOpen(false)
+});
+```
+
+Disabling the hook while a nested overlay is open also keeps clicks inside a portaled child (such as a select menu or date picker) from dismissing the parent surface.
+
+## Things to keep in mind
+
+* **Both press and release must be outside** — Only primary pointer interactions that start on `pointerdown` and finish on `click` outside the ref fire the callback, so dragging from inside to outside, right-clicks, and middle-clicks are ignored.
+* **Shadow DOM and portals** — Containment is checked against the DOM tree via `event.composedPath()`, so open Shadow DOM children inside the ref count as inside, while React portals outside the DOM subtree count as outside unless marked with `data-react-aria-top-layer`.
+* **`onInteractOutsideStart` requires `onInteractOutside`** — The start callback fires on `pointerdown` only when `onInteractOutside` is also provided.
+* **Pair with overlay hooks for dialogs and popovers** — For surfaces that also need Escape dismissal, focus management, or nested overlay stacking, prefer [usePopover](Popover/usePopover) or [useModalOverlay](Modal/useModalOverlay).
 
 ## API
 

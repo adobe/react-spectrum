@@ -221,31 +221,66 @@ const charles: Profile = {
 </p>
 ```
 
-## Behavior
+Try hovering, tabbing to, or long-pressing a mention above, then move into the card to toggle Follow or press Escape to dismiss.
 
-`usePreviewTrigger` bridges [useTooltipTrigger](../Tooltip/useTooltipTrigger) warmup/cooldown timing with interactive [usePopover](../Popover/usePopover) overlays. Because the preview can contain focusable controls (like buttons or links), it stays open while the pointer travels across a safe-area polygon between the trigger and the popover or while keyboard focus is inside the popover.
+## Hover, focus, and safe-area closing
+
+`usePreviewTrigger` combines [useTooltipTrigger](../Tooltip/useTooltipTrigger)'s shared warmup and cooldown timing with an interactive [usePopover](../Popover/usePopover) overlay. Unlike a tooltip, the preview can contain buttons or links and stays open while focus is inside or while the pointer travels into the card.
 
 <StaticTable
   headers={['Interaction', 'Behavior']}
   codeColumns={[0]}
   rows={[
-    ['Hover', 'Opens after delay (or immediately if another tooltip/preview recently closed during warmup). A safe-area bridge keeps the preview open while moving diagonally from the trigger into the popover.'],
-    ['Keyboard focus', 'Opens after the warmup delay when focus is keyboard-visible, so tabbing rapidly past links does not open previews unexpectedly.'],
-    ['Tab (while open)', 'Moves keyboard focus directly from the trigger to the first tabbable control inside the preview popover.'],
-    ['Escape', 'Immediately closes the preview and restores focus to the trigger without re-triggering open on focus.'],
-    ['Touch long press', 'Opens the preview immediately on touch devices and moves focus to the popover element so touch screen readers enter the preview.'],
-    ['Blur / pointer exit', 'Closes after closeDelay once the pointer leaves the safe area and focus leaves both the trigger and the popover.']
+    ['Hover', 'Opens after delay (or immediately during warmup). A safe-area bridge keeps the preview open while moving diagonally into the popover.'],
+    ['Keyboard focus', 'Opens after the warmup delay when focus is keyboard-visible, so tabbing quickly past links does not open previews unexpectedly.'],
+    ['Tab (while open)', 'Moves focus directly from the trigger to the first tabbable control inside the preview.'],
+    ['Touch long press', 'Opens immediately on touch devices and moves focus to the popover so touch screen readers enter the preview.'],
+    ['Escape', 'Closes immediately and restores focus to the trigger without reopening on focus.'],
+    ['Blur / pointer exit', 'Closes after closeDelay once the pointer leaves the safe area and focus leaves both trigger and popover.']
   ]}
 />
 
-## Composition & requirements
+Because `usePreviewTrigger` shares warmup state via `useTooltipTriggerState` while `usePopover` expects an `OverlayTriggerState`, wrap the tooltip state in a small memoized adapter.
 
-* **Adapt `TooltipTriggerState` for `usePopover`**: `usePreviewTrigger` uses `useTooltipTriggerState` so previews share global warmup and cooldown timers across the page. Because `usePopover` expects `OverlayTriggerState`, wrap `state` in a memoized `OverlayTriggerState` adapter as shown above.
-* **Recommended delays**: `useTooltipTriggerState` defaults to `delay: 1500` and `closeDelay: 500`. Pass `delay: 600` and `closeDelay: 200` for responsive interactive previews.
-* **Non-modal popover + `focusWithin`**: Pass `isNonModal: true` and spread `usePreviewTrigger`'s `popoverProps` into `usePopover` so `onFocusWithin` and `onBlurWithin` keep the preview open while focus is inside. Forward `id={popoverProps.id}` onto the popover DOM element so `aria-controls` and `aria-describedby` resolve.
-* **Dialog semantics & `tabIndex={-1}`**: Give the popover container `role="dialog"` and `tabIndex={-1}` so long-press can move focus onto the popover itself for touch screen readers.
-* **Focus restoration**: Render the popover inside `<Overlay>` and `<FocusScope restoreFocus>`. `usePreviewTrigger` listens for `react-aria-focus-scope-restore` on `triggerRef` to suppress reopening when <Keyboard>Escape</Keyboard> returns focus to the trigger.
-* **Preserve `triggerProps.style`**: Merge `triggerProps.style` (`WebkitTouchCallout: 'none'`, `WebkitUserDrag: 'none'`) onto the trigger so long-pressing a link on iOS opens the preview instead of the native callout menu.
+```tsx
+let state = useTooltipTriggerState({delay: 600, closeDelay: 200});
+let {triggerProps, popoverProps} = usePreviewTrigger({triggerRef, popoverRef}, state);
+
+let overlayState = useMemo<OverlayTriggerState>(() => ({
+  isOpen: state.isOpen,
+  open: () => state.open(),
+  close: () => state.close(),
+  setOpen: isOpen => (isOpen ? state.open() : state.close()),
+  toggle: () => (state.isOpen ? state.close() : state.open()),
+  point: null,
+  setPoint: () => {}
+}), [state]);
+```
+
+Passing shorter delays (`600` ms open, `200` ms close) feels more responsive than the tooltip defaults (`1500` ms / `500` ms), and merging `triggerProps.style` onto the trigger prevents iOS from showing its native callout menu on long press.
+
+## Keeping the preview open while moving into it
+
+`usePreviewTrigger` tracks a safe-area polygon between the trigger and popover automatically, and returns `popoverProps` containing `id`, `onFocusWithin`, and `onBlurWithin`. Spread those props into `usePopover` with `isNonModal: true` so moving the pointer or keyboard focus into the preview card keeps it open without flickering.
+
+```tsx
+let {popoverProps: overlayProps} = usePopover(
+  {...popoverProps, triggerRef, popoverRef, offset: 8, isNonModal: true},
+  overlayState
+);
+
+return (
+  <Overlay>
+    <FocusScope restoreFocus>
+      <div {...overlayProps} id={popoverProps.id} ref={popoverRef} role="dialog" tabIndex={-1}>
+        {children}
+      </div>
+    </FocusScope>
+  </Overlay>
+);
+```
+
+Forwarding `id={popoverProps.id}` wires `aria-controls` and `aria-describedby`, `tabIndex={-1}` lets touch screen readers enter the dialog on long press, and `<FocusScope restoreFocus>` coordinates with `usePreviewTrigger` so pressing <Keyboard>Escape</Keyboard> returns focus without reopening the preview.
 
 ## API
 

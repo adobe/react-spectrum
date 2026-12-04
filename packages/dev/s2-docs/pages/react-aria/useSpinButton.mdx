@@ -131,32 +131,57 @@ function Example() {
 }
 ```
 
-## Behavior
+Focus the temperature readout to step with the keyboard, or press and hold the stepper buttons to repeat.
 
-`useSpinButton` supplies ARIA `spinbutton` attributes, keyboard stepping with key repeat, press-and-hold button spinning, and assertive screen reader announcements when the value changes while focused. It does not manage value state, clamping, text input parsing, or number formatting.
+## Keyboard shortcuts
+
+`useSpinButton` wires up standard ARIA spinbutton keyboard shortcuts with key repeat while held, and disables all shortcuts automatically when `isDisabled` or `isReadOnly` is set.
 
 <StaticTable
-  headers={['Input', 'Behavior']}
+  headers={['Key', 'Behavior']}
   rows={[
-    ['ArrowUp / ArrowDown', 'Calls onIncrement / onDecrement (repeats while held).'],
-    ['PageUp / PageDown', 'Calls onIncrementPage / onDecrementPage, falling back to onIncrement / onDecrement when omitted.'],
-    ['Home / End', 'Calls onDecrementToMin / onIncrementToMax.'],
-    ['Mouse or pen press on stepper button', 'Steps once on press start; after 400ms, repeats every 60ms until released or min/max is reached.'],
-    ['Touch press on stepper button', 'Waits for press release to step once (cancels if the finger scrolls); holding for 600ms repeats every 60ms.']
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Steps by one via onIncrement / onDecrement (repeats while held).'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Steps by a page via onIncrementPage / onDecrementPage, falling back to single steps when omitted.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to bounds via onDecrementToMin / onIncrementToMax.']
   ]}
 />
 
-* **Accessible value formatting**: sets `role="spinbutton"`, `aria-valuenow` (omitted when `value` is `undefined` or `NaN`), `aria-valuetext`, `aria-valuemin`, `aria-valuemax`, `aria-disabled`, `aria-readonly`, and `aria-required` on `spinButtonProps`.
-* **VoiceOver normalization**: replaces ASCII hyphen (`-`) with the Unicode minus sign (`−`, U+2212) in `aria-valuetext` so macOS VoiceOver announces negative formatted values (such as currency) reliably, and replaces an empty `textValue` (`""`) with a localized `"Empty"` string so iOS VoiceOver does not read `"50%"`.
-* **Live announcements**: tracks focus across the spinbutton and both stepper buttons, announcing updated `aria-valuetext` values assertively whenever the value changes while focused.
-* **Disabled & read-only states**: disables all keyboard shortcuts when `isDisabled` or `isReadOnly` is `true`.
+## Formatting values for screen readers
 
-## Composition & requirements
+Pass a human-readable `textValue` alongside the numeric `value` so assistive technologies announce units or formatted text instead of raw numbers. Whenever the value changes while the spinbutton or either stepper button is focused, `useSpinButton` announces the updated text assertively.
 
-* **Pass stepper button props to `useButton` (or React Aria `<Button>`).** `incrementButtonProps` and `decrementButtonProps` are `AriaButtonProps` (`onPressStart`, `onPressUp`, `onPressEnd`, `onFocus`, `onBlur`), not raw DOM props — do **not** spread them directly onto a native `<button>` without [useButton](Button/useButton).
-* **Provide focusability and labeling.** `spinButtonProps` does not set `tabIndex`, `aria-label`, or `aria-labelledby`. Add `tabIndex={0}` (or spread onto an `<input>`) and an accessible label.
-* **Manage state, clamping, and button disabled states yourself.** `useSpinButton` stops press-and-hold repeats when `value <= minValue` or `value >= maxValue`, but you are responsible for clamping updates in your callbacks and setting `isDisabled` on the stepper buttons when bounds are reached.
-* **Consider higher-level hooks for numeric text inputs.** If you need editable number entry, locale-aware parsing/formatting, and wheel support together, use [useNumberField](NumberField/useNumberField) (which combines `useSpinButton` and [useScrollWheel](useScrollWheel)).
+```tsx
+let {spinButtonProps, incrementButtonProps, decrementButtonProps} = useSpinButton({
+  value: temp,
+  textValue: temp == null ? '' : `${temp}°F`,
+  minValue: -20,
+  maxValue: 120,
+  onIncrement: () => setTemp(v => Math.min(120, (v ?? 0) + 1)),
+  onDecrement: () => setTemp(v => Math.max(-20, (v ?? 0) - 1))
+});
+```
+
+The hook omits `aria-valuenow` when `value` is `undefined` or `NaN`, replaces ASCII hyphens with the Unicode minus sign (`−`) so macOS VoiceOver reads negative formatted values reliably, and substitutes a localized `"Empty"` string when `textValue` is empty so iOS VoiceOver doesn't read `"50%"`. Add your own `tabIndex={0}` (or an `<input>`) and accessible label to the spinbutton element.
+
+## Press-and-hold stepper buttons
+
+`incrementButtonProps` and `decrementButtonProps` are `AriaButtonProps` rather than raw DOM props, so pass them to [useButton](Button/useButton) (or a React Aria `<Button>`) instead of spreading them directly onto a native `<button>`.
+
+```tsx
+let decRef = useRef<HTMLButtonElement>(null);
+let incRef = useRef<HTMLButtonElement>(null);
+
+let {buttonProps: decProps} = useButton(
+  {...decrementButtonProps, isDisabled: temp <= MIN, 'aria-label': 'Decrease'},
+  decRef
+);
+let {buttonProps: incProps} = useButton(
+  {...incrementButtonProps, isDisabled: temp >= MAX, 'aria-label': 'Increase'},
+  incRef
+);
+```
+
+Holding either button repeats every 60ms after an initial delay (400ms for mouse or pen, 600ms for touch so accidental scrolls cancel cleanly) and stops automatically at `minValue` or `maxValue`—you still handle clamping in your callbacks and disabling buttons at the bounds. If you also need editable numeric input, locale formatting, and wheel support, use [useNumberField](NumberField/useNumberField).
 
 ## API
 

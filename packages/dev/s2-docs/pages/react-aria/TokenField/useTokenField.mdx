@@ -171,31 +171,75 @@ function Example() {
 }
 ```
 
-## Behavior
+Try typing text, pressing Backspace next to a token, dragging a selection across text and tokens, or clicking a chip below to insert at the caret.
 
-`useTokenField` intercepts `beforeinput`, keyboard, clipboard, drag-and-drop, and selection events on a `contentEditable` element, translating every edit into an immutable `TokenFieldValue` update rather than allowing browsers to mutate the DOM arbitrarily.
+## Working with TokenFieldValue
+
+`useTokenField` intercepts input, keyboard, clipboard, and drag events on a `contentEditable` container, translating every edit into an immutable `TokenFieldValue` update instead of letting the browser mutate the DOM freely. Each value holds interleaved text and token segments along with the current selection and linked-list undo history.
+
+```tsx
+let value = new TokenFieldValue([
+  {type: 'text', text: 'Assign '},
+  {type: 'token', text: '@maya'}
+]);
+
+// Insert a token and trailing space at the current selection (without undo coalescing)
+state.setValue(v =>
+  v.replaceRangeWithSegments(v.selectedRange.start, v.selectedRange.end, [
+    {type: 'token', text: '#urgent'},
+    {type: 'text', text: ' '}
+  ], false)
+);
+
+// Replace a range with plain text, remove it with '', or step through history
+let cleared = value.replaceRange(start, end, '');
+let undone = value.undo();
+```
+
+To auto-convert typed patterns like `@mentions` or `#tags` into tokens as the user types, subclass `TokenFieldValue` and override `tokenize` and `createFieldValue`.
+
+## Rendering tokens inside contentEditable
+
+Direct child nodes inside the `contentEditable` element must match `state.value.segments` in exact order, with each token wrapped in leading and trailing zero-width spaces so caret placement stays outside non-editable tokens. Wire each token element with `useToken` (which sets `contentEditable={false}` and tracks selection) and pause re-renders while `state.isComposing` is true so IME input is not disrupted.
+
+```tsx
+function TokenChip({children}: {children: ReactNode}) {
+  let ref = useRef<HTMLSpanElement>(null);
+  let {tokenProps, isSelected} = useToken({}, {}, ref);
+  return <span {...tokenProps} ref={ref} style={{...tokenProps.style}}>{children}</span>;
+}
+
+// Inside the contentEditable container (merging tokenFieldProps.style):
+<CompositionRenderBlocker isComposing={state.isComposing}>
+  {state.value.segments.map((seg, i) =>
+    seg.type === 'token' ? (
+      <span key={i}>{'\u200b'}<TokenChip>{seg.text}</TokenChip>{'\u200b'}</span>
+    ) : seg.text
+  )}
+  {state.value.segments.at(-1)?.text.endsWith('\n') && <br />}
+</CompositionRenderBlocker>
+
+// Anchor an autocomplete popover to a segment position:
+let range = tokenFieldPositionToDOMRange(fieldRef.current, state.value.caretPosition);
+let rect = range.getBoundingClientRect();
+```
+
+Preserve `tokenFieldProps.style` and `tokenProps.style` when adding custom styles, render the trailing `<br />` when `allowsNewlines` is enabled so empty trailing lines stay editable, and use `setTokenFieldSelection` to synchronize the DOM caret programmatically.
+
+## Keyboard and clipboard behavior
 
 <StaticTable
   headers={['Key / Interaction', 'Behavior']}
   codeColumns={[0]}
   rows={[
-    ['ArrowLeft / ArrowRight', 'Moves the caret through text grapheme by grapheme and steps atomically across non-editable tokens, announcing token text via live region.'],
-    ['Shift + Arrows', 'Extends or collapses the text selection across both text and tokens. useToken updates isSelected whenever the DOM selection intersects a token.'],
+    ['ArrowLeft / ArrowRight', 'Moves the caret through text grapheme by grapheme and steps atomically across tokens, announcing token text via a live region.'],
+    ['Shift + Arrows', 'Extends or collapses selection across text and tokens, updating isSelected on any intersected token.'],
     ['Backspace / Delete', 'Deletes characters or removes an adjacent token atomically when the caret is next to it.'],
-    ['Enter', 'Calls onSubmit when allowsNewlines is false; inserts a newline segment when allowsNewlines is true.'],
-    ['Mod + Z / Mod + Shift + Z', 'Undoes or redoes edits using the linked-list history built into TokenFieldValue.'],
-    ['Copy / Cut / Paste', 'Serializes both plain text and structured token segments (application/vnd.react-aria.tokens+json) so pasting preserves tokens.']
+    ['Enter', 'Calls onSubmit when allowsNewlines is false, or inserts a newline when allowsNewlines is true.'],
+    ['Mod + Z / Mod + Shift + Z', 'Undoes or redoes edits using the history built into TokenFieldValue.'],
+    ['Copy / Cut / Paste', 'Serializes both plain text and structured token segments so pasting preserves tokens.']
   ]}
 />
-
-## Composition & requirements
-
-* **1-to-1 DOM child mapping**: Direct child nodes inside the `contentEditable` container must match `state.value.segments` in exact order (plain text nodes for `'text'` segments and one wrapper `<span>` per `'token'` segment).
-* **Zero-width space wrapper around tokens**: Wrap every token element returned by `useToken` in a `<span>` containing leading and trailing `\u200b` zero-width spaces (`<span>{'\u200b'}<Token />{'\u200b'}</span>`). `useTokenField` relies on this three-child wrapper structure to map DOM ranges to `TokenFieldValue` positions and keep the caret outside non-editable tokens.
-* **Freeze renders during IME composition**: Browser composition events mutate the DOM directly before `compositionend`. Wrap the rendered segments in a `React.memo` guard that skips re-rendering while `state.isComposing` is `true`, so IME input is not interrupted.
-* **Trailing `<br />` for newlines**: When `allowsNewlines` is enabled and the last segment ends with `\n`, render a trailing `<br />` so the browser displays and places the caret on the empty trailing line.
-* **Preserve `tokenFieldProps.style`**: Merge `tokenFieldProps.style` (`{whiteSpace: 'pre-wrap'}`) into your container's style rather than replacing it, and do the same with `tokenProps.style` (`userSelect: 'all'`) on each token.
-* **Custom tokenization & popover positioning**: Subclass `TokenFieldValue` and override `tokenize` and `createFieldValue` to auto-convert typed patterns (like `@mentions` or `#tags`) into tokens. Use `tokenFieldPositionToDOMRange` to anchor an autocomplete popover to a segment position, and `setTokenFieldSelection` to synchronize the DOM caret programmatically.
 
 ## API
 

@@ -20,63 +20,44 @@ export const tags = ['mergeRefs', 'ref', 'callback ref', 'forwardRef', 'cleanup'
 
 <PageDescription>{docs.exports.mergeRefs.description}</PageDescription>
 
+## Combining a local ref with a forwarded ref
+
+`mergeRefs` accepts any mix of object refs, callback refs, `null`, and `undefined`, keeping all of them synchronized with the same DOM node. When only one truthy ref is passed, it returns that ref directly without wrapping.
+
 ```tsx
 import React from 'react';
 import {mergeRefs} from 'react-aria/mergeRefs';
 
-interface InputProps extends React.ComponentProps<'input'> {
-  ref?: React.Ref<HTMLInputElement>;
-}
-
-function AutoSelectInput({ref, ...props}: InputProps) {
-  let internalRef = React.useRef<HTMLInputElement>(null);
+function AutoSelectInput({ref, ...props}: React.ComponentProps<'input'>) {
+  let localRef = React.useRef<HTMLInputElement>(null);
 
   return (
     <input
       {...props}
-      ref={mergeRefs(internalRef, ref)}
-      onFocus={() => internalRef.current?.select()}
+      ref={mergeRefs(localRef, ref)}
+      onFocus={() => localRef.current?.select()}
     />
   );
 }
 ```
 
-### With React 19 ref cleanup functions
+## React 19 ref cleanup functions
 
-When any merged callback ref returns a cleanup function, `mergeRefs` returns a combined cleanup function that invokes each cleanup callback and resets object refs (and non-cleanup callback refs) to `null` on unmount.
+When any merged callback ref returns a cleanup function, `mergeRefs` returns a combined cleanup that runs each teardown callback and resets the remaining refs to `null` on unmount. Wrap `mergeRefs` in `useMemo` when merging callback refs with side effects so React does not re-run them on every render.
 
 ```tsx
-import React from 'react';
-import {mergeRefs} from 'react-aria/mergeRefs';
+let observeRef = React.useCallback((node: HTMLDivElement | null) => {
+  if (!node) return;
+  let observer = new IntersectionObserver(onIntersect);
+  observer.observe(node);
+  return () => observer.disconnect();
+}, [onIntersect]);
 
-function TrackedBox({ref}: {ref?: React.Ref<HTMLDivElement>}) {
-  let observeRef = React.useCallback((node: HTMLDivElement | null) => {
-    if (!node) {
-      return;
-    }
-    let observer = new IntersectionObserver(() => {
-      // Handle visibility changes...
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  return <div ref={mergeRefs(observeRef, ref)} />;
-}
+let mergedRef = React.useMemo(() => mergeRefs(observeRef, ref), [observeRef, ref]);
+return <div ref={mergedRef} />;
 ```
 
-## Behavior
-
-`mergeRefs` accepts any number of callback refs, `RefObject`s, `null`, or `undefined`, and returns a single `Ref<T>` that keeps all of them synchronized with the same DOM node or component instance.
-
-- **Single-ref fast path:** When called with a single truthy ref (`mergeRefs(ref)`), it returns that ref directly without allocating a wrapper callback.
-- **Mixed ref types:** Handles both function refs (`ref(value)`) and object refs (`ref.current = value`), safely skipping `null` and `undefined` entries.
-- **React 19 cleanup propagation:** If at least one callback ref returns a cleanup function, `mergeRefs` returns a teardown function that runs every returned cleanup and resets all remaining refs to `null`. When no ref returns a cleanup function, `mergeRefs` returns `undefined` so React 18's standard `ref(null)` unmount call works as expected.
-
-## Composition & requirements
-
-- **Prefer [useObjectRef](useObjectRef) when passing a ref to React Aria hooks:** Most React Aria hooks require a `RefObject` with a `.current` property rather than a callback ref. If you need to combine a consumer's forwarded ref with a `RefObject` for hooks like `useButton` or `useTextField`, use `useObjectRef(forwardedRef)` instead of `mergeRefs`.
-- **Memoize when merging expensive callback refs:** Because `mergeRefs` returns a new callback function on each render when given multiple refs, React will re-run callback refs on re-render. Wrap `mergeRefs(refA, refB)` in `useMemo` if any merged callback ref performs side effects such as setting up observers.
+When a React Aria hook requires a `RefObject` with a `.current` property (such as `useButton` or `useTextField`), use [`useObjectRef`](useObjectRef) instead of `mergeRefs`.
 
 ## API
 

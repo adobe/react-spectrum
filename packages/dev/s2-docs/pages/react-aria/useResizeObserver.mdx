@@ -103,20 +103,34 @@ function Example() {
 }
 ```
 
-## Behavior
+Try dragging the panel's bottom-right handle to switch between the wide and compact layouts.
 
-`useResizeObserver` observes an element ref and invokes `onResize` whenever the element's size changes, without requiring you to manage `ResizeObserver` instances or memoize callbacks.
+## Measuring an element's container
 
-- **Box model support:** Passes the optional `box` option (`'content-box'`, `'border-box'`, or `'device-pixel-content-box'`) directly to `ResizeObserver.prototype.observe(element, { box })`.
-- **Stable callback handling:** `onResize` is wrapped with an effect event internally, so inline callbacks always read the latest state and props without disconnecting and re-observing on every render.
-- **No arguments passed to `onResize`:** Unlike the raw DOM `ResizeObserver` callback, `onResize` receives no `ResizeObserverEntry[]` argument. Read the measurements you need directly from `ref.current` (for example `clientWidth`, `offsetWidth`, or `getBoundingClientRect()`).
-- **Graceful fallback:** If `window.ResizeObserver` is unavailable in the current environment, `useResizeObserver` falls back to listening for `window` `resize` events.
+`useResizeObserver` observes a DOM ref and calls `onResize` whenever the element's size changes, without requiring you to memoize the callback. Choose `box: 'border-box'` to include padding and borders, or leave the default `'content-box'` to observe inner content dimensions.
 
-## Composition & requirements
+```tsx
+import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
 
-- **Ensure `ref.current` is mounted when the effect runs:** The observer effect depends only on `[ref, box]`. If `ref.current` is `null` on mount and later attached conditionally without remounting the component or changing `ref`, the observer will not attach. Mount the component calling `useResizeObserver` alongside the element it observes.
-- **Avoid unnecessary state updates:** `ResizeObserver` fires on initial observation and on every pixel change during a drag resize. Compare against prior values or derive coarse breakpoints before calling `setState` to avoid extra renders.
-- **Prefer CSS container queries for pure styling:** If you only need layout or visual styles to adapt to a container's width, prefer CSS `@container` queries over JavaScript measurement. Use `useResizeObserver` when JavaScript logic (such as virtualized layouts, overflow calculation, or canvas sizing) depends on element size.
+function ToolbarContainer({children}: {children: React.ReactNode}) {
+  let ref = React.useRef<HTMLDivElement>(null);
+  let [isCompact, setCompact] = React.useState(false);
+
+  useResizeObserver({
+    ref,
+    box: 'border-box',
+    onResize() {
+      if (ref.current) {
+        setCompact(ref.current.offsetWidth < 400);
+      }
+    }
+  });
+
+  return <div ref={ref} data-compact={isCompact || undefined}>{children}</div>;
+}
+```
+
+`onResize` receives no arguments—read measurements directly from `ref.current` and update state only when a breakpoint or derived value actually changes. It fires once on mount via `ResizeObserver` (falling back to `window` resize events when `ResizeObserver` is unavailable), expects `ref.current` to exist when the component mounts, and is best reserved for JavaScript layout logic when CSS `@container` queries aren't enough.
 
 ## API
 

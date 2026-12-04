@@ -222,30 +222,71 @@ function Example() {
 }
 ```
 
-## Behavior
+Try typing to filter the command list, then use ArrowUp, ArrowDown, and Enter to run a command without leaving the search field.
 
-`useAutocomplete` coordinates a text input (such as `useSearchField` or `useTextField`) with a selectable collection (such as `useListBox` or `useMenu`). DOM focus stays in the input while virtual focus moves through collection items via `aria-activedescendant`.
+## Connecting an input to a collection
+
+`useAutocomplete` links a text input (such as [useSearchField](../SearchField/useSearchField) or [useTextField](../TextField/useTextField)) with a selectable collection (such as `useListBox` or `useMenu`). Real DOM focus remains in the input while virtual focus moves through matching items via `aria-activedescendant`.
+
+```tsx
+let state = useAutocompleteState({});
+let inputRef = useRef<HTMLInputElement>(null);
+let listRef = useRef<HTMLUListElement>(null);
+
+let {inputProps: acInputProps, collectionProps, collectionRef} = useAutocomplete(
+  {inputRef, collectionRef: listRef},
+  state
+);
+
+let searchProps = {...acInputProps, 'aria-label': 'Filter commands'};
+let searchState = useSearchFieldState(searchProps);
+let {inputProps} = useSearchField(searchProps, searchState, inputRef);
+
+let {listBoxProps} = useListBox(
+  {...collectionProps, 'aria-label': 'Commands', onAction},
+  listState,
+  collectionRef
+);
+```
+
+Always attach the returned `collectionRef` (rather than only your original ref) to both the collection hook and its DOM element—it includes an internal callback ref that tracks focus and checks whether the collection supports virtual focus.
+
+## Custom filtering
+
+Filter your items before creating collection state using `useFilter` and `state.inputValue`, or pass a custom `filter` callback to `useAutocomplete` and consume the returned predicate.
+
+```tsx
+let {contains} = useFilter({sensitivity: 'base'});
+let filtered = useMemo(
+  () => commands.filter(cmd => contains(cmd.name, state.inputValue)),
+  [contains, state.inputValue]
+);
+
+// Or delegate filtering through useAutocomplete:
+let {filter} = useAutocomplete(
+  {inputRef, collectionRef: listRef, filter: (text, input) => contains(text, input)},
+  state
+);
+```
+
+Pass `disableVirtualFocus` when users should tab directly into the collection instead of navigating via virtual focus (this fallback also activates automatically on iOS and Android screen readers, or when the wrapped collection keeps a root `tabindex`).
+
+## Keyboard navigation
+
+Keyboard events in the input are forwarded to the collection while preserving normal text editing.
 
 <StaticTable
   headers={['Key / Interaction', 'Behavior']}
   codeColumns={[0]}
   rows={[
-    ['Typing forward', 'Filters the collection and virtually focuses the first matching item (unless disableAutoFocusFirst is true). Delays updating aria-activedescendant briefly so screen readers finish announcing the typed character.'],
+    ['Typing forward', 'Filters the collection and virtually focuses the first match unless disableAutoFocusFirst is set, with a brief announcement delay for screen readers.'],
     ['Backspace / Delete / Paste', 'Updates the query and clears virtual focus so cursor edits are announced cleanly.'],
-    ['ArrowDown / ArrowUp / Home / End / PageUp / PageDown', 'Forwards navigation events to the collection and updates aria-activedescendant on the input.'],
-    ['ArrowLeft / ArrowRight', 'Moves the text caret when no item has virtual focus; otherwise forwards to the collection (e.g. for grids or submenus) and clears virtual focus if unhandled.'],
-    ['Enter', 'Triggers click/action on the virtually focused collection item without leaving the input.'],
-    ['Pointer down in input', 'Clears virtual focus when clicking back into the input with a mouse so caret positioning works normally.']
+    ['ArrowDown / ArrowUp / Home / End / PageUp / PageDown', 'Navigates collection items and updates aria-activedescendant on the input.'],
+    ['ArrowLeft / ArrowRight', 'Moves the text caret when no item has virtual focus; otherwise forwards to the collection for grids or submenus.'],
+    ['Enter', 'Triggers click or action on the virtually focused item without leaving the input.'],
+    ['Pointer down in input', 'Clears virtual focus when clicking back into the input so caret placement works normally.']
   ]}
 />
-
-## Composition & requirements
-
-* **Attach the returned `collectionRef`**: `useAutocomplete` returns a merged `collectionRef` containing an internal callback ref that listens for `focusin` events and detects whether the collection supports virtual focus. Pass and attach this returned `collectionRef` (not just your original ref) to both the collection hook and its DOM element.
-* **Spread `inputProps` into your field hook**: Pass `inputProps` into [useSearchField](../SearchField/useSearchField) or [useTextField](../TextField/useTextField) so `value`, `onChange`, `onKeyDown`, `aria-controls`, `aria-autocomplete`, and `aria-activedescendant` are merged in the right order.
-* **Spread `collectionProps` into your collection hook**: `collectionProps` supplies `id`, `shouldUseVirtualFocus`, `disallowTypeAhead`, and `autoFocus`. Collections that do not support virtual focus (those that keep a `tabindex` on the root element) automatically fall back to direct keyboard tabbing.
-* **Mobile screen readers & `disableVirtualFocus`**: Virtual focus is automatically disabled on iOS/Android screen readers (or whenever `disableVirtualFocus` is set), allowing users to navigate directly into the collection.
-* **Filtering**: Either filter items before building collection state (as in the example above with `useFilter`), or pass a `filter` callback to `useAutocomplete` and consume the returned `filter(nodeTextValue, node)` predicate.
 
 ## API
 

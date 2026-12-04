@@ -97,20 +97,31 @@ function Example() {
 }
 ```
 
-## Behavior
+Type into the passphrase field to watch the hidden description text and generated `aria-describedby` ID update.
 
-`useDescription` generates an off-screen description element in `document.body` and returns `{ 'aria-describedby': id }` so assistive technologies can read supplemental instructions without adding visible text to the layout.
+## Attaching dynamic descriptions
 
-- **Deduplication by text:** Identical description strings share a single hidden `<div style="display: none">` node via a reference-counted map, avoiding duplicate DOM nodes when many items share the same instruction (such as draggable items or long-press targets).
-- **Automatic cleanup:** When a component unmounts or its description changes, the reference count decrements and the hidden `<div>` is removed from `document.body` once no consumers remain.
-- **Empty descriptions:** Passing `undefined` or an empty string returns `{ 'aria-describedby': undefined }` and does not mount a DOM node.
-- **SSR-safe:** Nodes are created inside `useLayoutEffect`, avoiding server/client DOM mismatches during hydration.
+`useDescription` mounts a single hidden DOM node in `document.body` inside a layout effect (keeping SSR hydration safe) and returns an `aria-describedby` prop pointing to it. Identical description strings share one reference-counted node across all consumers—avoiding duplicate DOM nodes in large lists—and the node is removed automatically once the last consumer unmounts or passes an empty string.
 
-## Composition & requirements
+```tsx
+function DeleteButton({itemName, onDelete}: {itemName: string, onDelete: () => void}) {
+  let ref = useRef<HTMLButtonElement>(null);
+  let {buttonProps} = useButton({onPress: onDelete}, ref);
+  let descriptionProps = useDescription(`Permanently deletes ${itemName}.`);
 
-- **Use [useField](useField) for visible descriptions:** `useDescription` hides its node with `display: none` for screen-reader-only instructions. If the description should be visible on screen, use `useField` (or link a visible element with `aria-describedby`) instead.
-- **Combine with `mergeProps` when other descriptions exist:** Spreading `descriptionProps` directly overwrites an existing `aria-describedby` prop. Use [mergeProps](mergeProps) when combining `useDescription` with other ARIA hooks that may also set `aria-describedby`.
-- **Do not duplicate built-in hook descriptions:** Hooks such as [useLongPress](useLongPress) (`accessibilityDescription`) and [useDrag](useDrag) already call `useDescription` internally.
+  return (
+    <button {...mergeProps(buttonProps, descriptionProps)} ref={ref}>
+      Delete
+    </button>
+  );
+}
+```
+
+Combine `descriptionProps` with other ARIA hooks using [`mergeProps`](mergeProps) so existing `aria-describedby` references are preserved instead of overwritten. Hooks like [`useLongPress`](useLongPress) and [`useDrag`](useDrag) already call `useDescription` internally for their accessibility descriptions, so you do not need to wire it again when using them.
+
+## When to use useDescription vs. useField
+
+Use `useDescription` for supplemental screen-reader-only instructions that should stay hidden from visual layout, since its generated node uses `display: none`. When help text or error messages should be visible on screen—such as beneath a form input—use [`useField`](useField) (or link a visible element with `aria-describedby`) instead.
 
 ## API
 

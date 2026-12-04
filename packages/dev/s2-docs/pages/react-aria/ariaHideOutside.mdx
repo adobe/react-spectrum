@@ -190,23 +190,39 @@ function Example() {
 }
 ```
 
-## Behavior
+Toggle isolation and switch `shouldUseInert` on or off to see background siblings update while the spotlight panel and top-layer toast stay accessible.
 
-`ariaHideOutside` is an imperative DOM utility (not a React hook) that walks the tree under `root` and hides every element outside `targets` from assistive technologies, returning a cleanup function that reverts those changes. With default options (`aria-hidden="true"`), it does **not** trap keyboard focus, block pointer clicks, lock page scroll, or handle Escape dismissal — for standard overlays, use [useModalOverlay](Modal/useModalOverlay) or [usePopover](Popover/usePopover), which invoke `ariaHideOutside` with `{shouldUseInert: true}` automatically.
+## Hiding background content while a modal is open
 
-* **`aria-hidden` vs `inert`**: Applies `aria-hidden="true"` by default. When `options.shouldUseInert` is `true` and the browser supports native `HTMLElement.prototype.inert`, it sets `element.inert = true` on HTML elements (blocking both screen reader access and pointer/keyboard interaction) and falls back to `aria-hidden="true"` for SVG or unsupported browsers.
-* **Reference-counted & stack-aware**: Tracks per-element hide counts in a `WeakMap` and maintains an internal stack of active observers. Nested overlays can each call `ariaHideOutside`, elements are only restored when their ref count returns to zero, and nodes that were already hidden beforehand are never unhidden.
-* **Tracks dynamic DOM mutations**: Attaches a `MutationObserver` to `root` (and enclosing shadow roots when shadow DOM mode is enabled) so elements mounted outside `targets` while the overlay is open are automatically hidden too.
-* **Built-in exemptions**: Automatically keeps elements with `data-live-announcer="true"` (live region announcers) and `data-react-aria-top-layer` (such as toast regions) visible to assistive technologies. Also hides individual cells inside `role="row"` elements to work around an iOS VoiceOver bug.
+`ariaHideOutside` is an imperative utility that hides everything outside your target elements from assistive technologies and watches for newly mounted nodes until restored. Call it in `useEffect` once the overlay mounts (and after any entry animation finishes), returning its cleanup function directly so attributes and observers are cleaned up on close.
 
-## Composition & requirements
+```tsx
+useEffect(() => {
+  if (isOpen && overlayRef.current) {
+    return ariaHideOutside([overlayRef.current]);
+  }
+}, [isOpen]);
+```
 
-* **Call inside `useEffect` and return cleanup**: Invoke `ariaHideOutside([ref.current], ...)` after the target node mounts and return its cleanup function directly from `useEffect` so attributes are restored and `MutationObserver` instances disconnect on close or unmount.
-* **Move focus inside the target**: Never leave keyboard focus on an element that is about to receive `aria-hidden="true"`. Pair `ariaHideOutside` with [FocusScope](FocusScope) (or `<Overlay>` from [useOverlay](useOverlay)) to move focus into the overlay and restore it on close.
-* **Portal overlays near `root`**: Render overlays in a portal at `document.body` (the default `root`) so only top-level siblings need to be hidden rather than deeply nested ancestors' siblings.
-* **Defer during entry animations**: If an overlay animates in, wait until the entry animation completes before calling `ariaHideOutside` so screen readers do not jump into the overlay before it is ready (matching `isEntering` in [useModalOverlay](Modal/useModalOverlay)).
-* **Mark persistent floating regions**: Add `data-react-aria-top-layer` to toast containers or `data-live-announcer="true"` to live region announcers that must remain accessible while a modal is open.
-* **Do not leak the cleanup function**: Failing to invoke the returned restore function leaves the `MutationObserver` running and keeps hiding newly inserted DOM nodes outside `targets`.
+Portal overlays to `document.body` so only top-level siblings need to be hidden, and move focus inside with [FocusScope](FocusScope) so keyboard focus never remains on a hidden element.
+
+## Keeping multiple surfaces visible and using inert
+
+Pass multiple elements in the targets array when companion surfaces should remain accessible alongside a modal, and enable `shouldUseInert` to use native `inert` where supported—blocking pointer and keyboard interaction in addition to screen readers.
+
+```tsx
+useEffect(() => {
+  if (isOpen && overlayRef.current) {
+    let targets: Element[] = [overlayRef.current];
+    if (toastRef.current) {
+      targets.push(toastRef.current);
+    }
+    return ariaHideOutside(targets, {shouldUseInert: true});
+  }
+}, [isOpen]);
+```
+
+Elements marked with `data-react-aria-top-layer` or `data-live-announcer="true"` are skipped automatically, and hide counts are reference-counted across nested modals so elements that were already hidden are never unhidden. For standard overlays, [useModalOverlay](Modal/useModalOverlay) and [usePopover](Popover/usePopover) call `ariaHideOutside` with `shouldUseInert` automatically.
 
 ## API
 

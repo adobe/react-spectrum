@@ -120,30 +120,44 @@ function Example() {
 }
 ```
 
-## Behavior
+Trigger a polite or assertive announcement above, or clear the queue to see how messages are dispatched.
 
-`LiveAnnouncer` lazily injects a single visually hidden container (`data-live-announcer="true"`) into `document.body` containing two `role="log"` live regions (`assertive` and `polite`). It manages screen-reader announcements imperatively without rendering visible UI.
+## Choosing polite vs. assertive
+
+`LiveAnnouncer` lazily injects a single visually hidden container with two ARIA live regions into `document.body`, allowing imperative screen-reader announcements without rendering visible UI. Because `announce` defaults to `'assertive'`, pass `'polite'` explicitly for routine status updates so you do not interrupt current speech, and call it from event handlers or effects rather than during render.
 
 <StaticTable
   headers={['Assertiveness', 'Behavior', 'Typical use']}
   codeColumns={[0]}
   rows={[
-    ['assertive', 'Interrupts current screen-reader speech immediately. Default when omitted.', 'Urgent errors, drag-and-drop moves, connection loss.'],
-    ['polite', 'Waits for the screen reader to finish its current utterance before speaking.', 'Background saves, filter counts, non-urgent status updates.']
+    ['polite', 'Waits for the screen reader to finish its current utterance before speaking.', 'Background saves, filter counts, non-urgent status updates.'],
+    ['assertive', 'Interrupts current screen-reader speech immediately. Default when omitted.', 'Urgent errors, drag-and-drop moves, connection loss.']
   ]}
 />
 
-- **Safari compatibility:** On the very first `announce` call, the announcer waits 100ms before inserting the message so VoiceOver in Safari registers the newly attached live regions. In test environments (`IS_REACT_ACT_ENVIRONMENT` or `jest`), it announces synchronously.
-- **Automatic cleanup:** Each inserted message node is removed from the live region after `timeout` milliseconds (default `7000`, skipped for empty strings).
-- **Label references:** `message` can be either a plain string or an object `{ 'aria-labelledby': id }`, which creates a `role="img"` node referencing an existing element's accessible name.
-- **Vanilla DOM & Trusted Types:** Managed directly via DOM APIs (no React portal) and cleared with `replaceChildren()` so it works across React versions and under Trusted Types policies.
+```tsx
+announce('Changes saved.', 'polite');
+announce('Connection lost. Retrying.', 'assertive', 5000);
+announce({'aria-labelledby': statusHeadingId}, 'polite');
+```
 
-## Composition & requirements
+Each announcement is automatically removed from the live region after `timeout` milliseconds (default `7000`), and passing an `aria-labelledby` object lets you announce an existing element's accessible name. When a status message is already visible on screen, prefer a declarative component like [Toast](Toast) or a native `role="status"` region instead of duplicating announcements. On the first call, the announcer waits 100ms for Safari VoiceOver registration (or runs synchronously in test environments) and updates the DOM directly for Trusted Types compatibility.
 
-- **Prefer declarative regions when UI is visible:** If the status message is already rendered on screen (such as a toast or inline status banner), use a component like [Toast](Toast) or a native `role="status"` / `aria-live` element instead of duplicating announcements with `announce`.
-- **Use `polite` by default for routine updates:** Because `announce` defaults to `'assertive'`, pass `'polite'` explicitly for non-urgent updates so you do not interrupt the user's current screen-reader speech.
-- **Do not call `announce` during render:** Call `announce` inside event handlers or effects so repeated renders and React Strict Mode do not emit duplicate announcements.
-- **Clean up in tests:** Because the announcer is a module-level singleton attached to `document.body`, call `destroyAnnouncer()` in test teardown if you assert on DOM contents or isolate live-region state between tests.
+## Clearing stale announcements
+
+Call `clearAnnouncer` to drop queued announcements for a politeness level before starting a new interaction—such as a fresh drag session or filter search—so outdated messages do not read out. Because the announcer is a module-level singleton attached to `document.body`, call `destroyAnnouncer` in test teardown to remove the DOM node and keep tests isolated.
+
+```tsx
+function onSearchChange(query: string, count: number) {
+  clearAnnouncer('polite');
+  announce(`${count} results for ${query}.`, 'polite');
+}
+
+// In test teardown:
+afterEach(() => {
+  destroyAnnouncer();
+});
+```
 
 ## API
 

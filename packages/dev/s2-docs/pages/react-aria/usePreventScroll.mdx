@@ -133,33 +133,41 @@ function Example() {
 }
 ```
 
-## Behavior
+Lock page scroll, try scrolling the page versus the inner list, then press <Keyboard>Escape</Keyboard> or click Unlock scroll to release.
 
-`usePreventScroll` locks scrolling on the document root when mounted (or enabled) and restores the original styles when unmounted (or disabled), using a shared reference count so nested overlays do not unlock the page prematurely. It does **not** trap keyboard focus, hide background content from screen readers, block outside pointer clicks, or handle Escape dismissal — pair it with [useOverlay](useOverlay), [FocusScope](FocusScope), and [ariaHideOutside](ariaHideOutside), or use [useModalOverlay](Modal/useModalOverlay) / [usePopover](Popover/usePopover) which call it automatically.
+## Locking scroll while an overlay is open
 
-<StaticTable
-  headers={['Platform', 'Scroll lock strategy']}
-  rows={[
-    [
-      'Desktop & non-iOS browsers',
-      'Sets overflow: hidden on document.documentElement and prevents horizontal layout shift with scrollbar-gutter: stable (falling back to padding-right matching the scrollbar width).'
-    ],
-    [
-      'iOS WebKit (Mobile Safari)',
-      'Combines overflow: hidden, an injected @layer { * { overscroll-behavior: contain; } } style (respecting CSP nonces), capture-phase touchstart/touchmove filtering that preserves nested scrolling, pinch-zoom, range inputs, and text selection, and focus-scroll handling when the virtual keyboard opens.'
-    ]
-  ]}
-/>
+Call `usePreventScroll` in any modal or drawer that should freeze document scrolling while visible. When the overlay component stays mounted while closed, toggle the lock with `isDisabled`.
 
-* **Reference-counted nesting**: Multiple overlays can each invoke `usePreventScroll()` independently. The lock activates on the first active caller and only reverts when the last active caller unmounts or sets `isDisabled: true`.
-* **Layout-effect timing**: Styles and listeners apply in `useLayoutEffect` so scrollbars disappear synchronously with the overlay render without a visible layout jump.
+```tsx
+function Drawer({isOpen, children}: {isOpen: boolean; children: React.ReactNode}) {
+  usePreventScroll({isDisabled: !isOpen});
 
-## Composition & requirements
+  if (!isOpen) {
+    return null;
+  }
+  return <div role="dialog" aria-modal="true">{children}</div>;
+}
+```
 
-* **Disable when closed**: If your overlay component stays mounted while closed, pass `{isDisabled: !isOpen}` so page scrolling is only locked while visible.
-* **Keep inner regions scrollable**: Because `document.documentElement` is locked, any scrollable panel inside your overlay must define its own bounded height (e.g. `max-height`) and `overflow: auto` or `overflow: scroll`.
-* **Horizontal scrollers on iOS Safari**: If a nested container inside a locked overlay scrolls horizontally only and does not overflow vertically, add `touch-action: pan-x` to prevent vertical page scroll chaining.
-* **Do not mutate root `overflow` manually**: Avoid directly setting or clearing `document.documentElement.style.overflow` while `usePreventScroll` is active, as it can conflict with reference-counted restoration.
+Concurrent calls across nested overlays are reference-counted automatically, so the page only unlocks after the last active overlay closes. Avoid mutating `document.documentElement.style.overflow` directly while the lock is active.
+
+## Keeping scroll inside the overlay
+
+On desktop browsers, `usePreventScroll` hides root overflow and compensates for the scrollbar width so page content does not shift horizontally. On iOS Safari, it intercepts touch scrolling on the document while allowing inner scrollable regions, pinch-zoom, and text selection to work normally—give scrollable panels inside your overlay their own bounded height and `overflow: auto`.
+
+```tsx
+<div style={{position: 'fixed', inset: 0, display: 'grid', placeItems: 'center'}}>
+  <div
+    role="dialog"
+    aria-modal="true"
+    style={{maxHeight: '80vh', overflow: 'auto', padding: 20}}>
+    {children}
+  </div>
+</div>
+```
+
+For horizontal-only scrollers on iOS Safari, add `touch-action: pan-x` to prevent vertical scroll chaining. Pair `usePreventScroll` with [useOverlay](useOverlay), [FocusScope](FocusScope), and [ariaHideOutside](ariaHideOutside) when building custom modals, or use [useModalOverlay](Modal/useModalOverlay) / [usePopover](Popover/usePopover), which apply it automatically.
 
 ## API
 

@@ -106,21 +106,40 @@ function Example() {
 <Example />
 ```
 
-## Behavior
+Try stepping both counters or clicking Reset to 1 to compare uncontrolled and controlled behavior.
 
-`useControlledState` works like React's `useState`, but switches automatically between external (controlled) and internal (uncontrolled) state depending on whether `value` is `undefined`.
+## Supporting controlled and uncontrolled props
 
-- **Controlled vs. uncontrolled:** When `value !== undefined`, the returned value always reflects `value` and calling the setter invokes `onChange` without relying on internal state. When `value === undefined`, internal state is initialized from `defaultValue` and updated on each setter call (still invoking `onChange` if provided).
-- **Equality deduplication:** Updates are compared against the current value using `Object.is`. If the next value is identical, no state update occurs and `onChange` is not called.
-- **Functional updaters:** Calling `setValue(prev => next)` always receives the latest value—even when called multiple times within the same event handler—because an internal ref tracks pending updates and resets after every render via `useInsertionEffect` (or `useLayoutEffect`).
-- **Extra callback arguments:** Additional arguments passed to `setValue(nextValue, ...args)` are forwarded directly to `onChange(nextValue, ...args)`.
+`useControlledState` works like React's `useState`, but switches between external (`value` + `onChange`) and internal (`defaultValue`) state depending on whether `value` is `undefined`. Pass a non-`undefined` fallback for `defaultValue` so TypeScript infers a defined state type.
 
-## Composition & requirements
+```tsx
+import {useControlledState} from 'react-stately/useControlledState';
 
-- **Do not switch between controlled and uncontrolled:** Keep `value` consistently defined or consistently `undefined` for the lifetime of a component instance. Changing between the two logs a warning in development.
-- **Provide a non-`undefined` fallback for `defaultValue`:** When a component should always have a defined value (such as `''`, `false`, or `0`), supply a fallback `defaultValue` so TypeScript infers a non-optional state type.
-- **Do not store raw functions directly as the state value:** Because `setValue` treats any function argument as a `SetStateAction` updater (`typeof value === 'function'`), wrap function values in an object if you ever need to store a callback in state.
-- **Controlled rejection resets automatically:** If a controlled parent ignores an `onChange` call and passes back the previous `value`, `useControlledState` forces a render so the internal ref resets to the parent's `value` on the next interaction.
+function Counter(props: {value?: number; defaultValue?: number; onChange?: (v: number) => void}) {
+  let [count, setCount] = useControlledState(props.value, props.defaultValue ?? 0, props.onChange);
+
+  return (
+    <button onClick={() => setCount(prev => prev + 1)}>
+      Count: {count}
+    </button>
+  );
+}
+```
+
+Updates are compared with `Object.is`, so setting the current value again skips re-rendering and does not re-fire `onChange`. Functional updaters always receive the latest pending value—even across multiple calls in one event—and reset automatically if a controlled parent rejects an update.
+
+## Passing extra arguments to onChange
+
+Any additional arguments passed to the setter are forwarded straight to `onChange`, making it easy to include metadata like the interaction source alongside the next value.
+
+```tsx
+let [tab, setTab] = useControlledState(props.value, props.defaultValue ?? 'overview', props.onChange);
+
+// Calls props.onChange?.('billing', {source: 'keyboard'})
+setTab('billing', {source: 'keyboard'});
+```
+
+Keep `value` consistently defined or consistently `undefined` for the lifetime of a component instance (switching between controlled and uncontrolled logs a development warning), and wrap function values in an object since bare functions passed to the setter are treated as updater callbacks.
 
 ## API
 

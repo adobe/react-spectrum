@@ -20,63 +20,41 @@ export const tags = ['chain', 'callbacks', 'event handlers', 'compose', 'utiliti
 
 <PageDescription>{docs.exports.chain.description}</PageDescription>
 
+## Chaining event handlers
+
+`chain` invokes each callback left to right with the same arguments, skipping any `undefined`, `null`, or non-function values so optional props can be passed directly. Return values are discarded, and calling `event.preventDefault()` in an earlier handler does not stop later callbacks from running.
+
 ```tsx
-import React from 'react';
 import {chain} from 'react-aria/chain';
 
-interface TrackedButtonProps {
-  onClick?: React.MouseEventHandler<HTMLButtonElement>;
-  children: React.ReactNode;
-}
-
-function TrackedButton({onClick, children}: TrackedButtonProps) {
-  let trackClick = () => {
-    console.log('Button clicked');
+function FocusableInput({onFocus, ...props}: React.ComponentProps<'input'>) {
+  let onLocalFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.select();
   };
 
-  return (
-    <button onClick={chain(trackClick, onClick)}>
-      {children}
-    </button>
-  );
+  return <input {...props} onFocus={chain(onFocus, onLocalFocus)} />;
 }
 ```
 
-### Combining effect cleanups
+## Combining cleanup functions
 
-`chain` is also useful for combining multiple teardown callbacks returned from `useEffect` or `useLayoutEffect`:
+`chain` also works well for combining multiple unsubscribe or teardown callbacks returned from `useEffect`.
 
 ```tsx
-import React from 'react';
 import {chain} from 'react-aria/chain';
 
-function useWindowListeners(onResize: () => void, onScroll: () => void) {
-  React.useEffect(() => {
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onScroll);
+React.useEffect(() => {
+  window.addEventListener('resize', onResize);
+  window.addEventListener('scroll', onScroll);
 
-    return chain(
-      () => window.removeEventListener('resize', onResize),
-      () => window.removeEventListener('scroll', onScroll)
-    );
-  }, [onResize, onScroll]);
-}
+  return chain(
+    () => window.removeEventListener('resize', onResize),
+    () => window.removeEventListener('scroll', onScroll)
+  );
+}, [onResize, onScroll]);
 ```
 
-## Behavior
-
-`chain` returns a wrapper function that invokes every callable argument sequentially with the exact arguments passed to the wrapper.
-
-- **Order of execution:** Callbacks run left to right in the order they are passed to `chain(a, b, c)`.
-- **Nullish & non-function tolerance:** Any `undefined`, `null`, or non-function arguments are ignored, so optional handler props can be passed directly without manual checks.
-- **Void return value:** Return values from individual callbacks are discarded; the chained function always returns `void`.
-- **No short-circuiting:** Calling `event.preventDefault()` or `event.stopPropagation()` in an earlier callback does not prevent subsequent callbacks in the chain from running.
-
-## Composition & requirements
-
-- **Prefer [mergeProps](mergeProps) for full prop objects:** When combining complete prop objects returned by React Aria hooks (which may include `className`, `style`, `id`, and multiple event handlers), use `mergeProps`—it automatically uses `chain` for matching `on*` event handler props.
-- **Do not use `chain` when a return value is required:** Because `chain` ignores return values, do not use it for predicates, render props, or callbacks whose return value is inspected by the caller.
-- **Avoid chaining inside hot render paths if referential stability matters:** `chain(...)` creates a new function on every call; memoize the result with `useMemo` or `useCallback` if passing it to a `React.memo` child or an effect dependency array.
+When merging complete prop objects from React Aria hooks (including `className`, `style`, and multiple `on*` handlers), use [`mergeProps`](mergeProps) instead—it automatically chains matching event handlers for you.
 
 ## API
 

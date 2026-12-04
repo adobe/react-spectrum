@@ -198,10 +198,6 @@ function PresetStrip() {
         <span><strong>selectedKeys:</strong> <code>{selectedDisplay}</code></span>
         <span><strong>selectionBehavior:</strong> <code>{manager.selectionBehavior}</code></span>
       </div>
-
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-        Try Left/Right arrows, Shift + arrows to extend, Cmd/Ctrl + A to select all, Escape to clear, or type a preset name.
-      </div>
     </div>
   );
 }
@@ -262,73 +258,47 @@ function PresetCard({item, manager}: {item: Node<ExportPreset>, manager: Selecti
 <PresetStrip />
 ```
 
+Click a preset to select it, Shift-click or hold Shift with arrow keys for a range, or press Cmd/Ctrl+A to select all.
+
 ## Architecture overview
 
-Every React Aria collection component—from `ListBox` and `Menu` to `GridList`, `Table`, and `Tree`—is assembled from four decoupled layers. Data flows down into state and delegates, while user events flow back up into `SelectionManager` mutations:
+Every React Aria collection component—from ListBox and Menu to Table and Tree—is built from the same four decoupled layers. Data flows down into state and navigation delegates, while user interactions flow back up into selection and focus updates.
 
 <CollectionArchitecture role="img" aria-label="Four-layer React Aria collection architecture diagram. Plain data arrays or JSX children flow into Layer 1 (Collection data: ListCollection, GridCollection, TreeCollection, CollectionBuilder), then Layer 2 (Selection and focus state: useMultipleSelectionState feeding SelectionManager), then Layer 3 (KeyboardDelegate and LayoutDelegate interacting bidirectionally), and finally Layer 4 (DOM interaction hooks: useSelectableCollection, useSelectableItem, and useTypeSelect), with user interactions sending focus and selection mutations back up to SelectionManager." style={{width: '100%', maxWidth: 740, height: 'auto', display: 'block', margin: '24px auto'}} />
 
 <StaticTable
-  headers={['Layer', 'Hooks & Classes', 'Responsibilities']}
+  headers={['Layer', 'Key APIs', 'Responsibilities']}
   rows={[
     [
       '1. Collection data',
-      <><code>ListCollection</code>, <code>GridCollection</code>, <code>TreeCollection</code>, <code>useCollection</code>, <code>CollectionBuilder</code></>,
-      'Normalizes static JSX or dynamic arrays into an immutable, indexed tree of Node<T> objects with O(1) key lookup and traversal.'
+      <><code>ListCollection</code>, <code>GridCollection</code>, <code>CollectionBuilder</code></>,
+      'Turns JSX children or plain arrays into an immutable, indexed tree of items.'
     ],
     [
       '2. Selection & focus state',
-      <><code>useMultipleSelectionState</code>, <code>SelectionManager</code>, <code>useListState</code>, <code>useGridState</code></>,
-      'Tracks selectedKeys, focusedKey, isFocused, childFocusStrategy, selectionMode, selectionBehavior, and disabledKeys.'
+      <><code>useMultipleSelectionState</code>, <code>SelectionManager</code>, <code>useListState</code></>,
+      'Tracks selected keys, focused key, disabled items, and selection behavior.'
     ],
     [
       '3. Keyboard & layout delegates',
-      <><code>ListKeyboardDelegate</code>, <code>GridKeyboardDelegate</code>, <code>DOMLayoutDelegate</code>, Virtualizer <code>Layout</code></>,
-      'Translates directional keys, page jumps, and typeahead queries into target keys using collection order and item geometry.'
+      <><code>ListKeyboardDelegate</code>, <code>GridKeyboardDelegate</code>, <code>DOMLayoutDelegate</code></>,
+      'Maps arrow keys, page jumps, and typeahead queries to target item keys.'
     ],
     [
       '4. DOM interaction hooks',
-      <><code>useSelectableCollection</code>, <code>useSelectableItem</code>, <code>useTypeSelect</code>, <code>useGrid</code></>,
-      'Attaches keyboard, pointer, and focus handlers; manages roving tabIndex or virtual focus, scroll-into-view, and data-collection / data-key attributes.'
+      <><code>useSelectableCollection</code>, <code>useSelectableItem</code>, <code>useGrid</code></>,
+      'Attaches keyboard, pointer, and focus handlers, roving tabIndex, and scroll-into-view.'
     ]
   ]}
 />
 
-## 1. Building the collection
+## Building a collection
 
-Every selection and navigation hook consumes a readonly `Collection<Node<T>>` interface rather than raw arrays. Each entry is a `Node<T>`:
+Rather than reading raw arrays directly, React Aria hooks work against a readonly `Collection` of `Node` objects so lists, grids, and trees share the same lookup and traversal methods. Each node holds an item's key, type, original value, rendered content, and plain text for typeahead and accessibility.
 
-* **Identity & data** — `key` (unique `Key`), `type` (`'item'`, `'section'`, `'cell'`, etc.), `value` (original data object), `rendered` (ReactNode), `textValue` (plain string used for typeahead and accessibility).
-* **Structure & order** — `index`, `level`, `hasChildNodes`, `childNodes` (or `collection.getChildren(key)`), plus linked traversal pointers `parentKey`, `prevKey`, and `nextKey`.
+### From `<Item>` children with state hooks
 
-The `Collection<Node<T>>` interface exposes uniform O(1) lookups and traversal across lists, grids, and trees: `getItem(key)`, `getFirstKey()`, `getLastKey()`, `getKeyBefore(key)`, `getKeyAfter(key)`, `getChildren(key)`, and `Symbol.iterator`.
-
-There are three ways to construct a `Collection`, depending on how your component accepts data:
-
-<StaticTable
-  headers={['Approach', 'APIs', 'Best for']}
-  rows={[
-    [
-      'State hooks',
-      <><code>useListState</code>, <code>useTreeState</code>, <code>useGridState</code></>,
-      'Fastest setup when accepting <Item> / <Section> children; builds the collection, SelectionManager, and deleted-key focus recovery together.'
-    ],
-    [
-      'Direct collection classes',
-      <><code>ListCollection</code>, <code>GridCollection</code>, <code>TreeCollection</code></>,
-      'Custom widgets driven by plain data arrays where JSX collection parsing is unnecessary overhead.'
-    ],
-    [
-      'JSX CollectionBuilder',
-      <><code>CollectionBuilder</code>, <code>createLeafComponent</code>, <code>createBranchComponent</code></>,
-      'Reusable component libraries (like React Aria Components) that accept arbitrary custom JSX children with reactive per-item memoization.'
-    ]
-  ]}
-/>
-
-### State hooks (`useListState`, `useTreeState`, `useGridState`)
-
-Higher-level state hooks combine `useCollection`, `useMultipleSelectionState`, and `SelectionManager` in one call, and automatically move `focusedKey` to a neighboring item if the focused item is removed:
+When your component accepts declarative `<Item>` or `<Section>` children, a state hook like `useListState` builds the collection, selection manager, and focus recovery in one call.
 
 ```tsx
 import {useListState} from 'react-stately/useListState';
@@ -339,16 +309,39 @@ let state = useListState({
   selectionMode: 'multiple',
   children: item => <Item key={item.id} textValue={item.name}>{item.name}</Item>
 });
-// Exposes state.collection, state.selectionManager, and state.disabledKeys
 ```
 
-### Direct collection classes (`ListCollection`, `GridCollection`, `TreeCollection`)
+The returned state exposes `collection`, `selectionManager`, and `disabledKeys` ready for interaction hooks, with `useTreeState` and `useGridState` following the same pattern for trees and grids.
 
-When you already hold structured data (for example a matrix, timeline, or preset strip), construct a `ListCollection`, `GridCollection`, or `TreeCollection` directly inside `useMemo` and pair it with `useMultipleSelectionState` and `SelectionManager`—just as the interactive example above does. `ListCollection` automatically links `prevKey`/`nextKey`, assigns `index`, and flattens sections into its key map.
+### From plain data arrays
 
-### JSX `CollectionBuilder`
+For custom widgets driven directly by data arrays—like the preset strip above—you can construct a `ListCollection` inside `useMemo` without JSX collection parsing.
 
-`CollectionBuilder` (`react-aria/CollectionBuilder`) is the engine React Aria Components uses to turn arbitrary JSX—including wrappers, conditional items, and dynamic `<Collection items={...}>` renderers—into an immutable collection subscribed via `useSyncExternalStore`. Register custom item or section components with `createLeafComponent` and `createBranchComponent`:
+```tsx
+import {ListCollection} from 'react-stately/private/list/ListCollection';
+import type {Node} from '@react-types/shared';
+
+let collection = useMemo(
+  () => new ListCollection(presets.map((preset, index): Node<ExportPreset> => ({
+    key: preset.id,
+    type: 'item',
+    value: preset,
+    rendered: preset.name,
+    textValue: preset.name,
+    index,
+    level: 0,
+    hasChildNodes: false,
+    childNodes: []
+  }))),
+  [presets]
+);
+```
+
+`ListCollection` automatically links each node's previous and next keys and indexes the collection for constant-time lookup.
+
+### From custom JSX with CollectionBuilder
+
+When building a reusable component library that accepts arbitrary JSX—including wrappers, conditional items, and dynamic renderers—pair `CollectionBuilder` with `createLeafComponent` and `createBranchComponent`.
 
 ```tsx
 import {
@@ -357,16 +350,14 @@ import {
   createBranchComponent
 } from 'react-aria/CollectionBuilder';
 import {Collection} from 'react-aria/Collection';
-import type {Node} from '@react-types/shared';
 
-const PaletteItem = createLeafComponent('item', (props, ref, item: Node<any>) => {
-  // Runs in the real DOM tree when the parent renders the collection
-  return <div ref={ref}>{props.children}</div>;
-});
+const PaletteItem = createLeafComponent('item', (props, ref) => (
+  <div ref={ref}>{props.children}</div>
+));
 
-const PaletteSection = createBranchComponent('section', (props, ref, section: Node<any>) => {
-  return <section ref={ref}>{props.children}</section>;
-});
+const PaletteSection = createBranchComponent('section', (props, ref) => (
+  <section ref={ref}>{props.children}</section>
+));
 
 function Palette(props) {
   return (
@@ -377,51 +368,529 @@ function Palette(props) {
 }
 ```
 
-## 2. Selection state and data structures
+This is the same engine React Aria Components uses to subscribe to JSX collections with per-item memoization.
 
-Selection state is split between [`useMultipleSelectionState`](../useMultipleSelectionState) (collection-agnostic React state) and `SelectionManager` (collection-aware operations).
+## Managing selection
 
-### The `Selection` data structure (`Set<Key> | 'all'`)
+### Single, multiple, and range selection
 
-Rather than copying every key in a collection when the user presses <Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard>, `Selection` uses the string `'all'` as a sentinel:
+Selection is split between [`useMultipleSelectionState`](../useMultipleSelectionState), which stores controlled or uncontrolled React state, and `SelectionManager`, which runs collection-aware operations like `select`, `toggleSelection`, `extendSelection`, and `toggleSelectAll`. Rather than copying every key on select all, `Selection` stores the sentinel string `'all'` so large or virtualized lists never have to enumerate every item.
 
-* **Scalable for large or async collections** — Virtualized or paginated collections can represent "everything selected" without loading or enumerating every key up front.
-* **`rawSelection` vs. `selectedKeys`** — `manager.rawSelection` returns `'all'` or the underlying `Set<Key>` directly, while `manager.selectedKeys` materializes `'all'` into a `Set<Key>` of all selectable keys in the collection.
-* **Disabled items stay respected** — `manager.isSelected(key)` checks `canSelectItem(key)` when `rawSelection === 'all'`, so keys in `disabledKeys` are never reported as selected. Set `disabledBehavior="all"` (default) to block focus, selection, and actions on disabled items, or `disabledBehavior="selection"` to prevent selection while keeping items focusable and actionable.
+```tsx
+import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
+import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 
-### Modes, behaviors, and range selection
+let selectionState = useMultipleSelectionState({
+  selectionMode: 'multiple',
+  selectionBehavior: 'toggle'
+});
+let manager = useMemo(
+  () => new SelectionManager(collection, selectionState),
+  [collection, selectionState]
+);
 
-* **`selectionMode`** — `'none'` (focus only), `'single'` (at most one key), or `'multiple'` (arbitrary sets and ranges).
-* **`selectionBehavior`** — In `'toggle'` mode (default), clicking an item toggles it in the set without clearing others. In `'replace'` mode, a plain click calls `replaceSelection(key)`, while <Keyboard>Cmd</Keyboard>/<Keyboard>Ctrl</Keyboard>+Click toggles and touch/screen-reader input toggles automatically.
-* **`disallowEmptySelection`** — Prevents `toggleSelection` and `clearSelection` from leaving an empty set once at least one item is selected.
-* **Range extension (`anchorKey`)** — Internally, `SelectionManager` stores a `Selection` subclass of `Set<Key>` carrying `anchorKey` and `currentKey`. When the user <Keyboard>Shift</Keyboard>-clicks or presses <Keyboard>Shift</Keyboard> + Arrow, `extendSelection(toKey)` removes the previous range from `anchorKey` to `currentKey` and adds every selectable key between `anchorKey` and `toKey` by walking `collection.getKeyAfter` / `collection.getKeyBefore` (or calling `layoutDelegate.getKeyRange(from, to)` when a layout defines custom spatial ranges).
+manager.toggleSelectAll();    // rawSelection becomes 'all'
+manager.isSelected('vivid');  // true (false if disabled)
+manager.selectedKeys;         // Set of all selectable keys
+```
 
-## 3. How focus updates
+Set `selectionMode` to `'none'`, `'single'`, or `'multiple'`, and switch `selectionBehavior` to `'replace'` when plain clicks should replace the selection while Shift-clicks extend a range from the anchor item.
 
-Focus state (`isFocused`, `focusedKey`, `childFocusStrategy`) lives in `useMultipleSelectionState` and is backed by refs alongside React state so synchronous reads inside a single event handler always see the latest value. [`useSelectableCollection`](../useSelectableCollection) and `useSelectableItem` support two focus models:
+### Disabled items and non-empty selection
 
-### Roving `tabIndex` (default)
+Disabled keys are always skipped by selection, including select all. Setting `disabledBehavior="selection"` keeps locked items focusable while preventing selection, and `disallowEmptySelection` prevents clearing the last active item.
 
-1. **Entering the collection** — When `focusedKey == null`, `useSelectableCollection` gives the collection container `tabIndex={0}` so the user can tab into it. On focus, it detects tab direction and assigns `focusedKey` to `firstSelectedKey ?? getFirstKey()` (or `lastSelectedKey ?? getLastKey()` on backward <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard>).
-2. **Moving between items** — Once `focusedKey` is set, the container switches to `tabIndex={-1}`. `useSelectableItem` gives the matching item `tabIndex={0}` and all other items `tabIndex={-1}`, and calls `.focus()` inside an effect whenever `focusedKey` changes while `manager.isFocused` is `true`. Pressing <Keyboard>Tab</Keyboard> exits the collection as a single tab stop.
-3. **Focus recovery on deletion** — Higher-level state hooks (`useListState`, `useGridState`) watch collection updates: if the currently focused key disappears, they walk forward (`getKeyAfter`) then backward (`getKeyBefore`) in the previous collection to move `focusedKey` to the nearest remaining non-disabled item. If no items remain and `focusedKey` becomes `null` while focused, `useSelectableCollection` focuses the container itself so focus is never lost to `document.body`.
+```tsx render
+"use client";
+import React, {useRef, useState} from 'react';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {useSelectableList} from 'react-aria/private/selection/useSelectableList';
+import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import 'vanilla-starter/theme.css';
 
-### Virtual focus (`shouldUseVirtualFocus`)
+interface Permission {
+  id: string;
+  name: string;
+  description: string;
+}
 
-For composite widgets like ComboBox or Autocomplete where real DOM focus must stay on an `<input>`, pass `shouldUseVirtualFocus: true` to both `useSelectableCollection` and `useSelectableItem`. Neither the container nor items receive a `tabIndex`; instead, `useSelectableItem` dispatches virtual focus events (`moveVirtualFocus`) so the input can point `aria-activedescendant` at the active item's `id`.
+const PERMISSIONS: Permission[] = [
+  {id: 'read', name: 'Read files', description: 'View documents and folders'},
+  {id: 'comment', name: 'Comment', description: 'Leave feedback on drafts'},
+  {id: 'edit', name: 'Edit files', description: 'Create and update content'},
+  {id: 'publish', name: 'Publish', description: 'Ship changes to production'},
+  {id: 'billing', name: 'Manage billing', description: 'Locked by organization policy'}
+];
 
-### Delegates and typeahead
+const DISABLED_KEYS = ['billing'];
+const DEFAULT_SELECTED = ['read', 'comment'];
 
-* **`KeyboardDelegate`** — Decouples spatial navigation from selection logic. `ListKeyboardDelegate` handles 1D stacks and 2D CSS grids (including RTL mirroring via `useLocale().direction`), `GridKeyboardDelegate` handles row/cell matrices with `colSpan`, and custom widgets can implement `KeyboardDelegate` directly for radial menus, timelines, or canvases.
-* **`LayoutDelegate`** — Supplies item bounding rectangles (`getItemRect`, `getVisibleRect`, `getContentSize`) for `PageUp`/`PageDown` and grid column alignment. By default, `DOMLayoutDelegate` queries items inside the container using the `data-collection` and `data-key` attributes set by `useSelectableCollection` and `useSelectableItem`—never overwrite those attributes.
-* **Typeahead (`useTypeSelect`)** — `useSelectableCollection` wires [`useTypeSelect`](../useTypeSelect) automatically unless `disallowTypeAhead` is set. Built-in delegates return `null` from `getKeyForSearch` unless constructed with an `Intl.Collator` (typically `useCollator({usage: 'search', sensitivity: 'base'})`), and match against each node's `textValue`.
+function RolePermissions() {
+  let ref = useRef<HTMLDivElement>(null);
+  let [disallowEmpty, setDisallowEmpty] = useState(false);
 
-## 4. Extending with drag and drop and virtualization
+  /*- begin focus -*/
+  let state = useListState<Permission>({
+    items: PERMISSIONS,
+    selectionMode: 'multiple',
+    defaultSelectedKeys: DEFAULT_SELECTED,
+    disabledKeys: DISABLED_KEYS,
+    disabledBehavior: 'selection',
+    disallowEmptySelection: disallowEmpty,
+    children: item => <Item key={item.id} textValue={item.name}>{item.name}</Item>
+  });
 
-Because collection data, selection state, and navigation delegates share the same interfaces, drag and drop and virtualization compose cleanly onto any custom collection:
+  let {listProps} = useSelectableList({
+    ref,
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    selectionManager: state.selectionManager
+  });
+  /*- end focus -*/
 
-* **Drag and drop** — Pass the same `collection` and `selectionManager` into `useDraggableCollectionState` / [`useDraggableCollection`](../useDraggableCollection) and `useDroppableCollectionState` / [`useDroppableCollection`](../useDroppableCollection), along with your `keyboardDelegate` and a `DropTargetDelegate` (such as `ListDropTargetDelegate`). Merge `dragProps` / `dropProps` with `itemProps` using `mergeProps`, and pass `shouldSelectOnPressUp: true` to `useSelectableItem` so starting a drag does not discard an existing multi-selection on pointer down.
-* **Virtualization** — Pair your collection with [`useVirtualizerState`](../Virtualizer/useVirtualizer). Every virtualizer `Layout` subclass implements `LayoutDelegate`, so you can pass the `layout` instance directly to `ListKeyboardDelegate` (or `GridKeyboardDelegate`) and `SelectionManager`, and set `isVirtualized: true` on `useSelectableCollection` and `useSelectableItem`. That allows `PageUp`/`PageDown`, grid row navigation, and `Shift` range selection to operate accurately even when target items are not mounted in the DOM.
+  let manager = state.selectionManager;
+  let rawLabel =
+    manager.rawSelection === 'all'
+      ? "'all'"
+      : `Set(${manager.selectedKeys.size})`;
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
+      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
+        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
+          Team permissions
+        </span>
+        <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+          <label style={{display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--font-size-sm)', color: 'var(--text-color)', cursor: 'pointer'}}>
+            <input
+              type="checkbox"
+              checked={disallowEmpty}
+              onChange={e => {
+                let next = e.target.checked;
+                setDisallowEmpty(next);
+                if (next && manager.isEmpty) {
+                  manager.replaceSelection('read');
+                }
+              }}
+            />
+            Keep one selected
+          </label>
+          <button
+            type="button"
+            onClick={() => manager.toggleSelectAll()}
+            style={{
+              padding: '4px 10px',
+              fontSize: 'var(--font-size-sm)',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border-color)',
+              background: 'var(--field-background)',
+              color: 'var(--field-text-color)',
+              cursor: 'pointer'
+            }}>
+            {manager.isSelectAll ? 'Clear' : 'Select all'}
+          </button>
+        </div>
+      </div>
+
+      <div
+        {...listProps}
+        ref={ref}
+        role="listbox"
+        aria-label="Team permissions"
+        aria-multiselectable="true"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4,
+          padding: 6,
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          outline: 'none'
+        }}>
+        {[...state.collection].map(item => (
+          <PermissionRow key={item.key} item={item} manager={manager} />
+        ))}
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '6px 14px',
+          padding: '8px 12px',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--gray-100)',
+          border: '1px solid var(--border-color)',
+          fontSize: 'var(--font-size-sm)',
+          color: 'var(--text-color)'
+        }}>
+        <span><strong>rawSelection:</strong> <code>{rawLabel}</code></span>
+        <span><strong>focusedKey:</strong> <code>{manager.focusedKey ?? 'null'}</code></span>
+      </div>
+    </div>
+  );
+}
+
+function PermissionRow({item, manager}: {item: Node<Permission>, manager: SelectionManager}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected, allowsSelection} = useSelectableItem({
+    selectionManager: manager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let permission = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={!allowsSelection || undefined}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        padding: '7px 10px',
+        borderRadius: 'var(--radius-sm)',
+        cursor: allowsSelection ? 'pointer' : 'default',
+        userSelect: 'none',
+        background: isSelected ? 'var(--highlight-background)' : 'var(--gray-50)',
+        color: isSelected ? 'var(--highlight-foreground)' : allowsSelection ? 'var(--field-text-color)' : 'var(--gray-600)',
+        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-200)'}`,
+        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+        outlineOffset: 1
+      }}>
+      <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
+        <span
+          aria-hidden="true"
+          style={{
+            width: 16,
+            height: 16,
+            borderRadius: 4,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 11,
+            fontWeight: 700,
+            border: `1px solid ${isSelected ? 'var(--highlight-foreground)' : 'var(--gray-300)'}`,
+            background: isSelected ? 'rgba(255,255,255,0.2)' : 'transparent'
+          }}>
+          {isSelected ? '✓' : ''}
+        </span>
+        <div>
+          <div style={{fontSize: 'var(--font-size)', fontWeight: 500}}>{permission.name}</div>
+          <div style={{fontSize: 'var(--font-size-sm)', opacity: 0.8}}>{permission.description}</div>
+        </div>
+      </div>
+      {!allowsSelection && (
+        <span
+          style={{
+            fontSize: 'var(--font-size-sm)',
+            padding: '2px 7px',
+            borderRadius: 'var(--radius-sm)',
+            background: 'var(--gray-100)',
+            border: '1px solid var(--gray-300)',
+            color: 'var(--gray-1000)'
+          }}>
+          Locked
+        </span>
+      )}
+    </div>
+  );
+}
+
+<RolePermissions />
+```
+
+Click Select all or Clear to see Manage billing stay untouched, use arrow keys to focus the locked row anyway, or check Keep one selected to block clearing the last item.
+
+## How focus updates
+
+Focus state (`isFocused` and `focusedKey`) lives in `useMultipleSelectionState` alongside selection, backed by refs so synchronous reads inside a single event handler always see the latest value. Depending on your widget, [`useSelectableCollection`](../useSelectableCollection) supports either roving `tabIndex` or virtual focus.
+
+### Roving `tabIndex` and focus recovery
+
+By default, a collection behaves as a single tab stop: only the active item gets `tabIndex={0}` while every other item receives `tabIndex={-1}`. When the focused item is removed, state hooks like `useListState` walk forward then backward to move focus to the nearest neighbor—or onto the list container itself if no items remain.
+
+```tsx render
+"use client";
+import React, {useRef, useState} from 'react';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {useSelectableList} from 'react-aria/private/selection/useSelectableList';
+import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import 'vanilla-starter/theme.css';
+
+interface DraftFile {
+  id: string;
+  name: string;
+  size: string;
+}
+
+const INITIAL_FILES: DraftFile[] = [
+  {id: 'brief', name: 'Design brief.md', size: '12 KB'},
+  {id: 'tokens', name: 'Color tokens.json', size: '4 KB'},
+  {id: 'icons', name: 'App icons.svg', size: '38 KB'},
+  {id: 'notes', name: 'Release notes.md', size: '8 KB'},
+  {id: 'deck', name: 'Launch deck.pdf', size: '2.4 MB'}
+];
+
+function DeletableFileList() {
+  let [files, setFiles] = useState(INITIAL_FILES);
+  let ref = useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  let state = useListState<DraftFile>({
+    items: files,
+    selectionMode: 'single',
+    children: item => <Item key={item.id} textValue={item.name}>{item.name}</Item>
+  });
+
+  let {listProps} = useSelectableList({
+    ref,
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    selectionManager: state.selectionManager
+  });
+
+  let removeFocused = () => {
+    let key = state.selectionManager.focusedKey;
+    if (key != null) {
+      state.selectionManager.setFocused(true);
+      setFiles(prev => prev.filter(file => file.id !== key));
+    }
+  };
+  /*- end focus -*/
+
+  let onKeyDown = (e: React.KeyboardEvent) => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectionManager.focusedKey != null) {
+      e.preventDefault();
+      removeFocused();
+    }
+  };
+
+  let {isFocusVisible: isListFocusVisible, focusProps: listFocusProps} = useFocusRing();
+  let focusedKey = state.selectionManager.focusedKey;
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
+      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
+          Project files ({files.length})
+        </span>
+        <div style={{display: 'flex', gap: 6}}>
+          <button
+            type="button"
+            disabled={focusedKey == null}
+            onMouseDown={e => e.preventDefault()}
+            onClick={removeFocused}
+            style={{
+              padding: '4px 10px',
+              fontSize: 'var(--font-size-sm)',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border-color)',
+              background: 'var(--field-background)',
+              color: 'var(--field-text-color)',
+              opacity: focusedKey == null ? 0.5 : 1,
+              cursor: focusedKey == null ? 'not-allowed' : 'pointer'
+            }}>
+            Delete
+          </button>
+          {files.length < INITIAL_FILES.length && (
+            <button
+              type="button"
+              onClick={() => setFiles(INITIAL_FILES)}
+              style={{
+                padding: '4px 10px',
+                fontSize: 'var(--font-size-sm)',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-color)',
+                background: 'var(--gray-100)',
+                color: 'var(--field-text-color)',
+                cursor: 'pointer'
+              }}>
+              Restore
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        {...mergeProps(listProps, listFocusProps, {onKeyDown})}
+        ref={ref}
+        role="listbox"
+        aria-label="Project files"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4,
+          padding: 6,
+          minHeight: 56,
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          outline: isListFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+          outlineOffset: 2
+        }}>
+        {files.length > 0 ? (
+          [...state.collection].map(item => (
+            <FileRow key={item.key} item={item} manager={state.selectionManager} />
+          ))
+        ) : (
+          <div style={{padding: '12px 10px', fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)', textAlign: 'center'}}>
+            All files removed — focus fell back to the list container.
+          </div>
+        )}
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '6px 14px',
+          padding: '8px 12px',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--gray-100)',
+          border: '1px solid var(--border-color)',
+          fontSize: 'var(--font-size-sm)',
+          color: 'var(--text-color)'
+        }}>
+        <span><strong>isFocused:</strong> <code>{String(state.selectionManager.isFocused)}</code></span>
+        <span><strong>focusedKey:</strong> <code>{focusedKey ?? 'null'}</code></span>
+      </div>
+    </div>
+  );
+}
+
+function FileRow({item, manager}: {item: Node<DraftFile>, manager: SelectionManager}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected} = useSelectableItem({
+    selectionManager: manager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let file = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '7px 10px',
+        borderRadius: 'var(--radius-sm)',
+        cursor: 'pointer',
+        userSelect: 'none',
+        background: isSelected ? 'var(--highlight-background)' : 'var(--gray-50)',
+        color: isSelected ? 'var(--highlight-foreground)' : 'var(--field-text-color)',
+        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-200)'}`,
+        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+        outlineOffset: 1
+      }}>
+      <span style={{fontSize: 'var(--font-size)', fontWeight: isSelected ? 600 : 400}}>{file.name}</span>
+      <span style={{display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--font-size-sm)', opacity: 0.8}}>
+        <span>{file.size}</span>
+        <code>tabIndex={itemProps.tabIndex}</code>
+      </span>
+    </div>
+  );
+}
+
+<DeletableFileList />
+```
+
+Focus a file with the arrow keys or by clicking, then press <Keyboard>Delete</Keyboard> or <Keyboard>Backspace</Keyboard> (or click Delete) to watch focus recover to the next item—and to the container when empty.
+
+### Virtual focus for composite inputs
+
+In composite widgets like ComboBox or Autocomplete, real DOM focus must stay on the text input while the user navigates options. Pass `shouldUseVirtualFocus: true` to both `useSelectableCollection` and `useSelectableItem` so neither receives a `tabIndex` and active item changes flow through virtual focus events for `aria-activedescendant`.
+
+```tsx
+let {collectionProps} = useSelectableCollection({
+  ref: listRef,
+  selectionManager: state.selectionManager,
+  keyboardDelegate,
+  shouldUseVirtualFocus: true
+});
+
+let {itemProps} = useSelectableItem({
+  selectionManager: state.selectionManager,
+  key: item.key,
+  ref: itemRef,
+  shouldUseVirtualFocus: true
+});
+```
+
+Because DOM focus never leaves the input, users can continue typing to filter while arrow keys move the highlighted option.
+
+### Keyboard delegates and typeahead
+
+Navigation geometry is decoupled into a `KeyboardDelegate` so the same selection logic works for vertical stacks, 2D CSS grids, or custom layouts. Pass `direction` from `useLocale` for RTL mirroring and a `collator` from `useCollator` to enable built-in typeahead matching against each node's `textValue`.
+
+```tsx
+let {direction} = useLocale();
+let collator = useCollator({usage: 'search', sensitivity: 'base'});
+
+let keyboardDelegate = useMemo(
+  () => new ListKeyboardDelegate({
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    ref,
+    layout: 'grid',
+    direction,
+    collator
+  }),
+  [state.collection, state.disabledKeys, direction, collator]
+);
+```
+
+Typeahead is skipped unless a `collator` is provided, and because the default `DOMLayoutDelegate` locates items via the `data-collection` and `data-key` attributes set by the hooks, avoid overwriting those attributes on your elements.
+
+## Extending with drag and drop and virtualization
+
+Because every layer speaks the same collection, selection, and delegate interfaces, drag and drop and virtualization compose onto custom collections without rewriting focus or selection logic.
+
+### Drag and drop
+
+Pass your existing `collection` and `selectionManager` into `useDraggableCollectionState` and `useDroppableCollectionState`, then pair them with your `keyboardDelegate` and a drop target delegate. Set `shouldSelectOnPressUp: true` on `useSelectableItem` so starting a drag does not discard an existing multi-selection on pointer down.
+
+```tsx
+let dragState = useDraggableCollectionState({collection, selectionManager, getItems});
+let dropState = useDroppableCollectionState({collection, selectionManager, onReorder});
+useDraggableCollection({}, dragState, ref);
+
+let {collectionProps: dropProps} = useDroppableCollection({
+  keyboardDelegate,
+  dropTargetDelegate: new ListDropTargetDelegate(collection, ref),
+  onReorder
+}, dropState, ref);
+
+let {itemProps} = useSelectableItem({selectionManager, key: item.key, ref: itemRef, shouldSelectOnPressUp: true});
+```
+
+Multi-selected items drag together automatically, with full keyboard and screen-reader reordering support.
+
+### Virtualization
+
+Pair your collection with [`useVirtualizerState`](../Virtualizer/useVirtualizer) and pass its `Layout` instance as the `layoutDelegate` for `ListKeyboardDelegate` and `SelectionManager`. Setting `isVirtualized: true` on `useSelectableCollection` and `useSelectableItem` keeps page jumps, grid navigation, and Shift range selection accurate even when target items are not mounted in the DOM.
 
 ```tsx
 let layout = useMemo(() => new ListLayout(), []);
@@ -436,6 +905,8 @@ let {collectionProps} = useSelectableCollection({
   isVirtualized: true
 });
 ```
+
+Every built-in virtualizer layout implements `LayoutDelegate`, so custom layouts plug directly into the same keyboard and selection pipeline.
 
 ## Hook reference
 

@@ -10,7 +10,6 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
-import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
 import docs from 'docs:react-aria/useFocusable';
 import focusableDocs from 'docs:react-aria/Focusable';
@@ -101,12 +100,35 @@ function Example() {
 }
 ```
 
-## Focusable and Pressable wrappers
+Tab to the chip or hover over it to see the tooltip, then toggle `excludeFromTabOrder` to remove it from the Tab sequence while keeping it programmatically focusable.
 
-When you want to use a plain DOM element or third-party component as a trigger for React Aria Components without writing a custom hook wrapper, use `<Focusable>` or `<Pressable>`:
+## Wiring a custom focusable element
 
-* **`<Focusable>`** (`react-aria/Focusable`) wraps a single child with `useFocusable`, allowing focus-based triggers such as [Tooltip](Tooltip) (`TooltipTrigger`) to attach focus, hover, and ARIA props.
-* **`<Pressable>`** (`react-aria/Pressable`) wraps a single child with **both** [usePress](usePress) and `useFocusable`, allowing press-based triggers such as [Menu](Menu) (`MenuTrigger`), [Popover](Popover), and [Modal](Modal) (`DialogTrigger`) to work with custom elements.
+`useFocusable` combines focus events, keyboard events, safe initial auto-focus, normalized tab order, and context props from any ancestor `FocusableProvider`. Use it when building a custom widget that needs to participate in keyboard navigation and work inside React Aria triggers.
+
+```tsx
+function CustomControl({children, ...props}: FocusableOptions & {children: React.ReactNode}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {focusableProps} = useFocusable(props, ref);
+  let {focusProps, isFocusVisible} = useFocusRing(props);
+
+  return (
+    <div {...mergeProps(focusableProps, focusProps)} ref={ref} role="button">
+      {children}
+    </div>
+  );
+}
+
+// Focus on mount without scrolling, or exclude from the Tab sequence:
+<CustomControl autoFocus />
+<CustomControl excludeFromTabOrder />
+```
+
+The hook always sets `tabIndex` explicitly (`0` by default, `-1` when excluded from tab order, and omitted when disabled) so Safari allows focusing native buttons and inputs, while `autoFocus` runs once on mount without scrolling the page.
+
+## Wrapping triggers with Focusable and Pressable
+
+When adapting a plain DOM element or third-party component as a React Aria trigger without writing a custom hook, wrap it in `<Focusable>` for focus-based triggers like [Tooltip](Tooltip), or `<Pressable>` for press-based triggers like [Menu](Menu), [Popover](Popover), and [Modal](Modal). Because `<Pressable>` already includes `useFocusable` alongside [usePress](usePress), there is no need to nest both wrappers.
 
 ```tsx render
 "use client";
@@ -172,31 +194,14 @@ function Example() {
 }
 ```
 
-## Behavior
+Hover or focus the first chip to show its tooltip, and click or press Space on the second chip to open the menu.
 
-`useFocusable` combines [useFocus](useFocus), [useKeyboard](useKeyboard), safe initial `autoFocus`, normalized `tabIndex`, and context props from an ancestor `FocusableProvider`. It does not handle press interactions, hover interactions, or focus ring styling.
+## Things to keep in mind
 
-<StaticTable
-  headers={['API', 'Capabilities', 'Typical use']}
-  rows={[
-    ['useFocusable', 'Focus & keyboard events, autoFocus on mount, tabIndex, FocusableProvider context', 'Building custom focusable hook-based widgets'],
-    ['<Focusable>', 'Clones a single child with useFocusable props and merged ref', 'Custom trigger for TooltipTrigger or other focusable providers'],
-    ['<Pressable>', 'Clones a single child with usePress + useFocusable props and merged ref', 'Custom trigger for MenuTrigger, DialogTrigger, or standalone pressable elements']
-  ]}
-  codeColumns={[0]}
-/>
-
-* **Normalized `tabIndex`**: sets `tabIndex={0}` by default (including on native `<button>` and `<input>` elements so Safari permits focus reliably), `tabIndex={-1}` when `excludeFromTabOrder` is `true`, and `tabIndex={undefined}` when `isDisabled` is `true`.
-* **Safe `autoFocus`**: focuses `domRef.current` on initial mount without scrolling the page, and defers focus until after CSS transitions when a screen reader virtual cursor is active. Changing `autoFocus` after mount has no effect.
-* **Context integration**: merges DOM props from the nearest `FocusableProvider` (used internally by triggers such as `TooltipTrigger`) and syncs `domRef` with the provider's ref. Context props are omitted while `isDisabled` is `true`.
-
-## Composition & requirements
-
-* **Child must forward refs and spread DOM props.** Both `<Focusable>` and `<Pressable>` accept a single React element (`React.Children.only`) and clone `tabIndex`, event handlers, ARIA attributes, and `ref` onto it. Custom child components must forward their `ref` to a DOM element and pass through all props.
-* **Interactive ARIA role required for non-semantic elements.** In development mode, `<Focusable>` and `<Pressable>` warn if the rendered DOM element is not a native focusable HTML element (`button`, `input`, `select`, `textarea`, `a`, `area`, `summary`, plus `img`/`svg` for `<Focusable>`) and lacks an interactive widget ARIA `role` (such as `role="button"`).
-* **Do not** nest `<Focusable>` and `<Pressable>` together — `<Pressable>` already calls `useFocusable` internally, so a `<Pressable>` trigger works with both `MenuTrigger`/`DialogTrigger` and `TooltipTrigger`.
-* **Do not** rely on `useFocusable` alone for clickable elements — pair it with [usePress](usePress) (or use `<Pressable>`) and [useFocusRing](useFocusRing) for accessible activation and keyboard focus styling.
-* **FocusableProvider**: `FocusableProvider` is currently exported from the internal `react-aria/private/interactions/useFocusable` subpath and is used by React Aria Components triggers to forward DOM props and refs to the nearest `useFocusable` child.
+* **Forward refs and DOM props** — `<Focusable>` and `<Pressable>` clone props and a ref onto their single child element, so custom child components must forward their `ref` to a DOM node and spread incoming props.
+* **Use a semantic element or interactive ARIA role** — Non-native elements like `<span>` or `<div>` need an interactive widget role such as `role="button"`; in development mode, both wrappers warn when a role or `tabIndex` is missing.
+* **Pair with press and focus-ring hooks for clickable controls** — `useFocusable` handles focus and keyboard events only; combine it with [usePress](usePress) (or `<Pressable>`) and [useFocusRing](useFocusRing) for accessible activation and focus styling.
+* **`FocusableProvider` subpath** — `FocusableProvider` is currently exported from the internal `react-aria/private/interactions/useFocusable` subpath and is how React Aria triggers forward DOM props and refs to the nearest focusable child (omitted while disabled).
 
 ## API
 

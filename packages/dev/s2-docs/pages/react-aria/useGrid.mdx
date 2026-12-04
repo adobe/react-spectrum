@@ -191,9 +191,6 @@ function ScheduleGrid() {
         {' · '}
         <strong>Booked slots:</strong> {booked.size}
       </div>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-        Use arrow keys and Home/End to move in 2D. Press Enter or click a cell to toggle a booking; check a row to select it.
-      </div>
     </div>
   );
 }
@@ -312,40 +309,70 @@ function RowCheckbox({
 <ScheduleGrid />
 ```
 
-## Behavior
+Use arrow keys and Home/End to move in 2D, press Enter or click a cell to toggle a booking, or check a row to select it.
 
-The `useGrid` family implements the [WAI-ARIA Grid Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) on top of [`useSelectableCollection`](useSelectableCollection) and `useSelectableItem`. It handles 2D directional focus movement (`GridKeyboardDelegate`), row vs cell focus modes, focusable child navigation inside cells, row selection, live screen reader selection announcements, highlight-selection descriptions, `colSpan` indexing, and virtualized ARIA counts (`aria-rowcount`, `aria-colcount`, `aria-rowindex`, `aria-colindex`). It does **not** render visual layout or column header sorting—for data tables with sortable headers and column resizing, see [`useTable`](Table/useTable).
+## Keyboard navigation
+
+The `useGrid` family implements the [WAI-ARIA Grid Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) on top of [`useSelectableCollection`](useSelectableCollection), adding 2D arrow movement, screen-reader selection announcements, `colSpan` indexing, and virtualized row/column counts. For data tables with sortable headers and column resizing, use [`useTable`](Table/useTable) instead.
 
 <StaticTable
   headers={['Key', 'Behavior']}
   rows={[
-    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Moves focus to the row or same-column cell above or below, accounting for colSpan and skipping disabled rows.'],
-    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves between focusable elements inside a cell, then to the adjacent cell (mirrored in RTL). In focusMode="row", moving past the first or last cell returns focus to the parent row.'],
-    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves to the first or last cell in the current row (or first/last row when a row is focused).'],
-    [<><Keyboard>Cmd</Keyboard>/<Keyboard>Ctrl</Keyboard> + <Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves globally to the first cell in the first row or the last cell in the last row.'],
-    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves vertically by one visible page using the LayoutDelegate.'],
-    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Space toggles row selection (or activates a focused child control like a checkbox). Enter triggers onRowAction or onCellAction when provided.'],
-    [<><Keyboard>Cmd</Keyboard>/<Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Escape</Keyboard></>, 'Selects all rows in multiple selection mode, or clears selection unless escapeKeyBehavior is "none".'],
-    ['Printable characters', 'Typeahead jumps to rows matching textValue unless disallowTypeAhead is true.'],
-    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Exits the grid as a single tab stop by default. When keyboardNavigationBehavior="tab", Tab also steps across focusable children inside the active cell.']
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Moves focus vertically by row or same column, accounting for colSpan and skipping disabled rows.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Steps through focusable children in a cell, then moves to the adjacent cell (mirrored in RTL).'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to the first or last cell in the current row, or the first or last row in row focus mode.'],
+    [<><Keyboard>Cmd</Keyboard>/<Keyboard>Ctrl</Keyboard> + <Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to the first cell in the first row or the last cell in the last row.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves vertically by one visible page using the layout delegate.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Space toggles row selection (or activates a focused control); Enter runs row or cell actions.']
   ]}
 />
 
-### Focus modes & navigation behavior
+## Row focus vs. cell focus
 
-* **Grid `focusMode` (`'row'` | `'cell'`)** — Set on both `useGridState` and `useGrid` (or `GridKeyboardDelegate`). `'row'` (default) focuses whole rows first and enters cells with left/right arrows; `'cell'` focuses cells directly so arrow keys always move cell-to-cell in 2D.
-* **Cell `focusMode` (`'child'` | `'cell'`)** — Controls whether focusing a cell moves focus to its first/last focusable child (`'child'`, default in `'arrow'` mode) or keeps focus on the cell element itself (`'cell'`, default in `'tab'` mode).
-* **`keyboardNavigationBehavior` (`'arrow'` | `'tab'`)** — In `'arrow'` mode (default), `useGridCell` intercepts arrow keys in capture phase to step through focusable children and move across cells. In `'tab'` mode, arrow keys reach interactive child widgets directly and `Tab` navigates within the cell.
+Set `focusMode` to `'row'` (default) to focus whole rows first and enter cells with left or right arrows, or `'cell'` to move directly between cells in 2D. Pass the same `focusMode` and `state` object across `useGridState`, `useGrid`, `useGridRow`, `useGridCell`, and `useGridSelectionCheckbox`, and call `useGrid` before rendering rows so shared grid options are registered.
 
-## Composition & requirements
+```tsx
+let collection = new GridCollection({
+  columnCount: 2,
+  items: rows.map((row, index) => ({
+    key: row.id,
+    type: 'item', // Required so navigation and selection recognize rows.
+    index,
+    textValue: row.name,
+    childNodes: row.cells
+  }))
+});
 
-* **Accessible label required** — Pass `aria-label` or `aria-labelledby` to `useGrid` (a warning is logged in development if both are omitted).
-* **Call `useGrid` before rendering rows and cells** — `useGrid` registers the `keyboardDelegate`, `onRowAction`/`onCellAction`, `shouldSelectOnPressUp`, and `keyboardNavigationBehavior` in an internal `WeakMap` keyed by `state`. Always pass the exact same `state` object returned by `useGridState` to `useGrid`, `useGridRow`, `useGridCell`, and `useGridSelectionCheckbox`.
-* **Row nodes in `GridCollection` must use `type: 'item'`** — Although `GridCollection` defaults omitted row types to `'row'`, `GridKeyboardDelegate` and `SelectionManager` filter navigable and selectable rows by `type === 'item'`. Give each row `type: 'item'` and each cell `type: 'cell'`.
-* **Row vs cell selection** — `useGridState` creates a `SelectionManager` configured for row-level selection. Use `onCellAction` for cell-level activation, and `useGridSelectionCheckbox` to render a row selection checkbox (its returned `checkboxProps` are designed to be passed to `useCheckbox` + `useToggleState`, and always call `toggleSelection` regardless of `selectionBehavior`).
-* **`GridKeyboardDelegate` requirements** — Always pass `ref` (or the legacy `layout` option), even when providing a custom `layoutDelegate`, as the constructor validates `options.layout || options.ref`. Pass `collator` (from `useCollator({usage: 'search', sensitivity: 'base'})`) to enable typeahead.
-* **Virtualization** — Pass `isVirtualized: true` to `useGrid`, `useGridRow`, and `useGridCell`, and pass a custom `layoutDelegate` to `GridKeyboardDelegate`.
-* **Row deletion focus recovery** — `useGridState` automatically moves focus to the nearest remaining focusable row (and matching column cell index) if the currently focused row is removed from `collection`.
+let state = useGridState({collection, selectionMode: 'multiple', focusMode: 'row'});
+let {gridProps} = useGrid({'aria-label': 'Team schedule', focusMode: 'row'}, state, gridRef);
+let {rowProps} = useGridRow({node: row}, state, rowRef);
+let {gridCellProps} = useGridCell({node: cell}, state, cellRef);
+let {checkboxProps} = useGridSelectionCheckbox({key: row.key}, state);
+```
+
+Row selection lives at the row level—`useGridSelectionCheckbox` always toggles selection when passed to `useCheckbox` and `useToggleState`, and `useGridState` automatically moves focus to a neighboring row if the focused row is removed. Always provide an `aria-label` or `aria-labelledby` on `useGrid`, and use `onCellAction` for cell-level activation.
+
+## Interactive controls inside cells
+
+By default, focusing a cell moves focus to its first focusable child (such as a button or checkbox) and arrow keys step between controls before leaving the cell. When child widgets need arrow keys themselves, switch to `keyboardNavigationBehavior: 'tab'`, and set `shouldSelectOnPressUp` when selecting on pointer down would interfere with buttons or dragging.
+
+```tsx
+let keyboardDelegate = useMemo(
+  () => new GridKeyboardDelegate({collection: state.collection, disabledKeys: state.disabledKeys, ref: gridRef, direction, collator}),
+  [state.collection, state.disabledKeys, direction, collator]
+);
+
+let {gridProps} = useGrid(
+  {'aria-label': 'Files', keyboardDelegate, keyboardNavigationBehavior: 'tab', shouldSelectOnPressUp: true},
+  state,
+  gridRef
+);
+
+let {rowProps, isDisabled} = useGridRow({node: row}, state, rowRef);
+let {gridCellProps} = useGridCell({node: cell, focusMode: 'child'}, state, cellRef);
+```
+
+Always pass `ref` (or legacy `layout`) to `GridKeyboardDelegate`—even alongside a custom `layoutDelegate` when `isVirtualized: true`—and pass `collator` from `useCollator` to enable typeahead. Pass `disabledKeys` to `useGridState` to disable rows, and reflect `isDisabled` on any interactive controls inside those cells.
 
 ## API
 

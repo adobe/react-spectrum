@@ -232,38 +232,69 @@ function Example() {
 }
 ```
 
-## Behavior
+Open the activity inspector, open Filter rules, and press <Keyboard>Escape</Keyboard> or click outside to see only the topmost drawer dismiss.
 
-`useOverlay` provides the core dismissal lifecycle for custom overlays (Escape key, outside pointer interaction, and optional blur), while `Overlay`, `DismissButton`, `useOverlayTrigger`, and `useOverlayTriggerState` handle portalling, screen reader dismissal, ARIA trigger wiring, and open state. `useOverlay` does **not** lock page scroll, hide background DOM from screen readers, trap focus, position the overlay, or apply dialog ARIA roles.
+`useOverlay` handles dismissal for custom overlays, while its companion primitives cover portalling, screen reader dismissal, trigger wiring, and open state.
 
 <StaticTable
   headers={['Primitive', 'Package', 'Responsibility']}
   codeColumns={[0, 1]}
   rows={[
-    ['useOverlay', 'react-aria/useOverlay', 'Escape, click-outside, and blur dismissal with topmost-only stacking'],
-    ['Overlay', 'react-aria/Overlay', 'Portal to document.body (or custom container) with built-in FocusScope'],
-    ['DismissButton', 'react-aria/Overlay', 'Visually hidden screen-reader-only dismiss button with localized label'],
-    ['useOverlayTrigger', 'react-aria/useOverlayTrigger', 'Wires aria-expanded, aria-controls, aria-haspopup, and onPress on triggers'],
-    ['useOverlayTriggerState', 'react-stately/useOverlayTriggerState', 'Controlled or uncontrolled isOpen state and optional cursor point']
+    ['useOverlay', 'react-aria/useOverlay', 'Escape, outside-click, and blur dismissal with topmost-only stacking'],
+    ['Overlay', 'react-aria/Overlay', 'Portals into document.body (or a custom container) with a FocusScope'],
+    ['DismissButton', 'react-aria/Overlay', 'Visually hidden dismiss button with a localized label for screen readers'],
+    ['useOverlayTrigger', 'react-aria/useOverlayTrigger', 'Connects a trigger button to an overlay with press and ARIA props'],
+    ['useOverlayTriggerState', 'react-stately/useOverlayTriggerState', 'Manages controlled or uncontrolled open state']
   ]}
 />
 
-* **Topmost-only stack**: Open overlay refs are tracked in a global stack. Pressing <Keyboard>Escape</Keyboard> or interacting outside only invokes `onClose` on the topmost overlay, so nested drawers, popovers, and menus dismiss one layer at a time.
-* **Outside interaction filtering**: When `isDismissable` and `isOpen` are `true`, `useOverlay` stops propagation on the topmost overlay and calls `onClose`. Provide `shouldCloseOnInteractOutside(element)` to ignore clicks on elements that should keep the overlay open (such as a toolbar or external toggle).
-* **Safe blur dismissal**: When `shouldCloseOnBlur` is enabled, `useOverlay` ignores blur events where `relatedTarget` is `null` (such as switching browser tabs) or when focus moves into a nested [FocusScope](FocusScope) (such as a menu opened inside a dialog).
-* **Portal isolation**: `<Overlay>` returns `null` during SSR, clears surrounding press/focusable contexts so trigger interactions do not leak into portalled content, and respects [UNSAFE_PortalProvider](PortalProvider) when `portalContainer` is omitted.
-* **Localized screen reader dismissal**: `<DismissButton>` renders a `tabIndex={-1}` button inside `<VisuallyHidden>` with a localized default `"Dismiss"` label so touch screen reader users can exit overlays that have no visible close button.
+## Stacking nested overlays
 
-## Composition & requirements
+Open overlays register on a shared stack so pressing <Keyboard>Escape</Keyboard> or clicking outside closes only the topmost layer. Spread `overlayProps` onto the same element you pass to `ref`, and use `shouldCloseOnInteractOutside` to ignore clicks on controls that should keep the overlay open, such as a toggle button or companion toolbar.
 
-For standard modals and anchored popovers, prefer the higher-level hooks [useModalOverlay](Modal/useModalOverlay) and [usePopover](Popover/usePopover), which compose `useOverlay` with scroll locking, background hiding, and positioning automatically. Reach for `useOverlay` directly when building bespoke overlay patterns such as slide-over inspectors, command palettes, or custom lightboxes.
+```tsx
+let overlayRef = useRef<HTMLDivElement>(null);
+let {overlayProps} = useOverlay(
+  {
+    isOpen: state.isOpen,
+    onClose: state.close,
+    isDismissable: true,
+    shouldCloseOnInteractOutside: el => !toolbarRef.current?.contains(el)
+  },
+  overlayRef
+);
 
-* **Spread `overlayProps` onto the `ref` element**: `useOverlay` attaches keyboard and focus-within handlers to `overlayProps`. Focus must be inside the overlay container for <Keyboard>Escape</Keyboard> key presses to reach it.
-* **Compose full modal accessibility**: Pair `useOverlay` with `<Overlay>` (or [FocusScope](FocusScope)) for focus containment and restoration, [usePreventScroll](usePreventScroll) to lock background scrolling, [ariaHideOutside](ariaHideOutside) to hide background DOM from screen readers, and [useDialog](Modal/useModalOverlay#usedialog) for dialog semantics.
-* **Pair with positioning when anchored**: Combine `useOverlay` and `useOverlayTrigger` with [useOverlayPosition](useOverlayPosition) for floating overlays anchored to a trigger element.
-* **Exit animations**: Pass `isExiting` to `<Overlay>` while an exit transition runs so focus containment releases and focus can return cleanly.
-* **Trigger `aria-haspopup` behavior**: `useOverlayTrigger` only sets `aria-haspopup` for `type="menu"` (`true`) and `type="listbox"` (`"listbox"`). It intentionally omits `aria-haspopup` for `'dialog'`, `'tree'`, and `'grid'` because screen readers frequently announce those values as menus.
-* **Do not skip `DismissButton` on chrome-less overlays**: Place `<DismissButton onDismiss={state.close} />` at the start and/or end of non-closable popups so mobile screen reader users always have a dismissal affordance.
+<div {...overlayProps} ref={overlayRef} role="dialog" aria-label="Inspector">
+  {children}
+</div>
+```
+
+Focus must be inside the overlay container for <Keyboard>Escape</Keyboard> key events to reach `overlayProps`.
+
+## Closing on blur and screen reader dismissal
+
+Set `shouldCloseOnBlur` on non-modal panels that should close when focus moves away—switching browser tabs or moving focus into a nested [FocusScope](FocusScope) is ignored automatically. For chrome-less popups without a visible close button, place `DismissButton` at the start and end so touch screen reader users always have a way to exit.
+
+```tsx
+let {overlayProps} = useOverlay(
+  {isOpen: state.isOpen, onClose: state.close, shouldCloseOnBlur: true},
+  overlayRef
+);
+
+<Overlay isExiting={isExiting}>
+  <div {...overlayProps} ref={overlayRef} role="dialog" aria-label="Quick actions">
+    <DismissButton onDismiss={state.close} />
+    {children}
+    <DismissButton onDismiss={state.close} />
+  </div>
+</Overlay>
+```
+
+Pass `isExiting` to `<Overlay>` while an exit animation runs so focus containment releases and focus returns cleanly; override the portal target with `portalContainer` or [PortalProvider](PortalProvider).
+
+## Composing a full modal or popover
+
+`useOverlay` handles dismissal only—it does not lock scroll, hide background content, position the overlay, or add dialog semantics. Pair it with [FocusScope](FocusScope), [usePreventScroll](usePreventScroll), [ariaHideOutside](ariaHideOutside), [useOverlayPosition](useOverlayPosition), and [useDialog](Modal/useModalOverlay#usedialog) for custom patterns like slide-over drawers, or reach for [useModalOverlay](Modal/useModalOverlay) and [usePopover](Popover/usePopover) when a standard modal or popover fits.
 
 ## API
 

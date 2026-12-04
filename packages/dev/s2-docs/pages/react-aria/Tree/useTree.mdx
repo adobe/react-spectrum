@@ -164,31 +164,68 @@ function TreeRow<T>({node, state}: {node: Node<T>; state: TreeState<T>}) {
 </Tree>
 ```
 
-## Behavior
+Try clicking a chevron or pressing ArrowRight and ArrowLeft to expand and collapse folders, or click rows to select them.
 
-`useTree` and `useTreeItem` implement a single-column ARIA [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) on top of [useGridList](../GridList/useGridList) and `useTreeState`. Unlike a plain `tree` role, a `treegrid` allows rows to contain interactive controls such as selection checkboxes, action buttons, or menus while maintaining a single tab stop for the tree.
+## Keyboard navigation
+
+`useTree` and `useTreeItem` implement a single-column ARIA [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) built on [useGridList](../GridList/useGridList) and `useTreeState`. Unlike a plain `tree` role, rows can contain interactive controls such as checkboxes or action buttons while the tree stays a single tab stop.
 
 <StaticTable
   headers={['Key / Interaction', 'Behavior']}
   codeColumns={[0]}
   rows={[
     ['ArrowDown / ArrowUp', 'Moves focus to the next or previous visible row in depth-first order.'],
-    ['ArrowRight', 'Expands a collapsed parent row (or collapses in RTL). If already expanded and keyboardNavigationBehavior="arrow", moves focus into interactive controls inside the row.'],
+    ['ArrowRight', 'Expands a collapsed parent row (or collapses in RTL). On an already expanded row with arrow navigation, moves focus into interactive controls inside the row.'],
     ['ArrowLeft', 'Collapses an expanded parent row (or expands in RTL). On a collapsed or leaf row, moves focus to its parent row.'],
-    ['Home / End', 'Moves focus to the first or last visible row in the tree.'],
-    ['Space / Enter', 'Toggles selection or triggers row actions. When selectionMode="none" and no onAction is set, activating a parent row toggles expansion.'],
-    ['Type-to-select', 'Typing characters moves focus to the next visible row matching the typed prefix.']
+    ['Home / End', 'Moves focus to the first or last visible row.'],
+    ['Space / Enter', 'Toggles selection or triggers row actions. When selection is disabled and no action is set, activating a parent row toggles expansion.'],
+    ['Type-to-select', 'Typing characters jumps focus to the next visible row matching the typed prefix.']
   ]}
 />
 
-## Composition & requirements
+## Wiring rows and expand buttons
 
-* **ARIA structure**: Spread `gridProps` (`role="treegrid"`) onto the outer container, `rowProps` (`role="row"`) onto each row, and `gridCellProps` (`role="gridcell"`) onto the single cell inside each row.
-* **Accessible name**: Pass `aria-label` or `aria-labelledby` to `useTree` so assistive technology announces the tree.
-* **Flattened rendering**: Iterate `state.collection.getKeys()` to render all currently visible rows as direct siblings inside the `treegrid`. Hierarchy is exposed via `aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded` on `rowProps`, while visual indentation is driven by `node.level`.
-* **Provide `getChildren` and `hasChildItems`**: `useTreeItem` calls `state.collection.getChildren(key)` to compute `aria-posinset` and `aria-setsize` for nested rows. Because `useTreeState`'s default `TreeCollection` exposes `node.childNodes` without a `getChildren` method, attach `getChildren: key => collection.getItem(key)?.childNodes ?? []` to the collection passed into `useTree`/`useTreeItem`, and pass `hasChildItems: node.hasChildNodes` (or `true` for lazily loaded nodes) so `aria-expanded` and <Keyboard>ArrowRight</Keyboard>/<Keyboard>ArrowLeft</Keyboard> expansion are enabled.
-* **Wire `expandButtonProps` through `useButton`**: `expandButtonProps` returns `AriaButtonProps` (`onPress`, `excludeFromTabOrder`, `preventFocusOnPress`, and localized expand/collapse labels). Pass it to [useButton](../Button/useButton) rather than spreading it directly onto a `<button>`.
-* **Selection checkboxes**: For multi-select trees with checkboxes, combine `useTreeItem` with `useGridListSelectionCheckbox` from `react-aria/useGridList`.
+Render visible rows as a flat list by iterating `state.collection.getKeys()`—`useTreeItem` sets the ARIA hierarchy attributes (`aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded`) while you indent each row using `node.level`. Because `useTreeState`'s collection exposes `childNodes` without a `getChildren` method, attach `getChildren` before passing state into `useTree` and `useTreeItem`, and pass `expandButtonProps` to [useButton](../Button/useButton) rather than directly onto a `<button>`.
+
+```tsx
+let baseState = useTreeState(props);
+let state = useMemo(() => {
+  let collection = Object.assign(Object.create(baseState.collection), {
+    getChildren: (key: Key) => baseState.collection.getItem(key)?.childNodes ?? []
+  });
+  return {...baseState, collection};
+}, [baseState]);
+
+let {rowProps, gridCellProps, expandButtonProps} = useTreeItem(
+  {node, hasChildItems: node.hasChildNodes},
+  state,
+  rowRef
+);
+let {buttonProps} = useButton(expandButtonProps, expandRef);
+let isExpanded = rowProps['aria-expanded'] === true;
+```
+
+Always pass an `aria-label` or `aria-labelledby` to `useTree`, and set `hasChildItems: true` for lazily loaded folders so expand controls remain available before their children are fetched.
+
+## Selection and disabled items
+
+Pass `selectionMode` and `disabledKeys` to `useTreeState` to enable single or multiple row selection and prevent disabled rows from being selected or expanded. For multi-select trees with checkboxes, pair `useTreeItem` with `useGridListSelectionCheckbox` from `react-aria/useGridList`.
+
+```tsx
+let state = useTreeState({
+  selectionMode: 'multiple',
+  disabledKeys: ['archived']
+});
+
+// Inside your row component:
+let {rowProps, gridCellProps, isSelected, isDisabled} = useTreeItem(
+  {node, hasChildItems: node.hasChildNodes},
+  state,
+  rowRef
+);
+let {checkboxProps} = useGridListSelectionCheckbox({key: node.key}, state);
+let {inputProps} = useCheckbox(checkboxProps, useToggleState(checkboxProps), checkboxRef);
+```
 
 ## API
 
