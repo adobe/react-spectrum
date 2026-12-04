@@ -69,7 +69,7 @@ with symlinks.
   see [Toolchain resolution](#toolchain-resolution) for how one is chosen.
   **No Node/tsc/tsx is used directly.**
 - **npm** — only for the published-API workflow (installing published tarballs).
-- **Rust** (1.75+) — only to build the CLI from source.
+- **Rust** (1.86+) — only to build the CLI from source.
 
 ## Toolchain resolution
 
