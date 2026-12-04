@@ -41,10 +41,6 @@ export interface ToolbarAria {
   toolbarProps: HTMLAttributes<HTMLElement>;
 }
 
-interface ToolbarOptions {
-  getInitialFocusTarget?: () => FocusableElement | null;
-}
-
 /**
  * Provides the behavior and accessibility implementation for a toolbar.
  * A toolbar is a container for a set of interactive controls with arrow key navigation.
@@ -55,14 +51,6 @@ interface ToolbarOptions {
 export function useToolbar(
   props: AriaToolbarProps,
   ref: RefObject<HTMLElement | null>
-): ToolbarAria {
-  return useToolbarInternal(props, ref);
-}
-
-export function useToolbarInternal(
-  props: AriaToolbarProps,
-  ref: RefObject<HTMLElement | null>,
-  options?: ToolbarOptions
 ): ToolbarAria {
   const {
     'aria-label': ariaLabel,
@@ -146,14 +134,12 @@ export function useToolbarInternal(
   // or the last item in the last group will be focused, depending on direction.
   const onFocus: FocusEventHandler<HTMLElement> = e => {
     if (
+      lastFocused.current &&
       !nodeContains(e.currentTarget, e.relatedTarget) &&
       nodeContains(ref.current, getEventTarget(e))
     ) {
       if (getInteractionModality() === 'keyboard') {
-        let target = options?.getInitialFocusTarget?.() ?? lastFocused.current;
-        if (target && target !== getEventTarget(e)) {
-          target.focus();
-        }
+        lastFocused.current?.focus();
       }
       lastFocused.current = null;
     }
