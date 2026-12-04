@@ -182,59 +182,10 @@ export function useSelectableItem(options: SelectableItemOptions): SelectableIte
     }
   };
 
-  // Focus the associated DOM node when this item becomes the focusedKey
-  // TODO: can't make this useLayoutEffect bacause it breaks menus inside dialogs
-  // However, if this is a useEffect, it runs twice and dispatches two blur events and immediately sets
-  // aria-activeDescendant in useAutocomplete... I've worked around this for now
-  useEffect(() => {
-    let isFocused = key === manager.focusedKey;
-    if (isFocused && manager.isFocused) {
-      if (!shouldUseVirtualFocus) {
-        if (focus) {
-          focus();
-        } else if (getActiveElement() !== ref.current && ref.current) {
-          focusSafely(ref.current);
-        }
-      } else {
-        moveVirtualFocus(ref.current);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    ref,
-    key,
-    manager.focusedKey,
-    manager.childFocusStrategy,
-    manager.isFocused,
-    shouldUseVirtualFocus
-  ]);
-
   isDisabled = isDisabled || manager.isDisabled(key);
-  // Set tabIndex to 0 if the element is focused, or -1 otherwise so that only the last focused
-  // item is tabbable.  If using virtual focus, don't set a tabIndex at all so that VoiceOver
-  // on iOS 14 doesn't try to move real DOM focus to the item anyway.
-  let itemProps: SelectableItemAria['itemProps'] = {};
-  if (!shouldUseVirtualFocus && !isDisabled) {
-    itemProps = {
-      tabIndex: key === manager.focusedKey ? 0 : -1,
-      onFocus(e) {
-        if (getEventTarget(e) === ref.current) {
-          manager.setFocusedKey(key);
-        }
-      }
-    };
-  } else if (isDisabled) {
-    itemProps.onMouseDown = e => {
-      // Prevent focus going to the body when clicking on a disabled item.
-      e.preventDefault();
-    };
-  }
-
-  useEffect(() => {
-    if (isDisabled && manager.focusedKey === key) {
-      manager.setFocusedKey(null);
-    }
-  }, [manager, isDisabled, key]);
+  useCollectionItemFocusEffects(manager, key, ref, focus, shouldUseVirtualFocus, isDisabled);
+  // oxlint-disable-next-line react/react-compiler
+  let itemProps = getCollectionItemFocusProps(manager, key, ref, shouldUseVirtualFocus, isDisabled);
 
   // With checkbox selection, onAction (i.e. navigation) becomes primary, and occurs on a single click of the row.
   // Clicking the checkbox enters selection mode, after which clicking anywhere on any row toggles selection for that row.
@@ -366,8 +317,6 @@ export function useSelectableItem(options: SelectableItemOptions): SelectableIte
   }
 
   let collectionId = getCollectionId(manager.collection);
-  itemProps['data-collection'] = collectionId;
-  itemProps['data-key'] = key;
   // oxlint-disable-next-line react/react-compiler
   itemPressProps.preventFocusOnPress = shouldUseVirtualFocus;
 
@@ -464,6 +413,151 @@ export function useSelectableItem(options: SelectableItemOptions): SelectableIte
     shouldUseVirtualFocus ? {onMouseDown: e => e.preventDefault()} : undefined
   );
 
+  // oxlint-disable-next-line react/react-compiler
+  addChildInteractionGuard(mergedItemProps, ref, collectionId);
+
+  return {
+    itemProps: mergedItemProps,
+    isPressed,
+    isSelected: manager.isSelected(key),
+    isFocused: manager.isFocused && manager.focusedKey === key,
+    isDisabled,
+    allowsSelection,
+    hasAction
+  };
+}
+
+export interface CollectionItemFocusOptions extends DOMProps {
+  /** An interface for reading and updating multiple selection state. */
+  selectionManager: MultipleSelectionManager;
+  /** A unique key for the item. */
+  key: Key;
+  /** Ref to the item. */
+  ref: RefObject<FocusableElement | null>;
+  /** Function to focus the item. */
+  focus?: () => void;
+  /** Whether the item is disabled. */
+  isDisabled?: boolean;
+}
+
+export interface CollectionItemFocusAria {
+  /** Props to be spread on the item root node. */
+  itemProps: DOMAttributes;
+  /** Whether the item is non-interactive. */
+  isDisabled: boolean;
+}
+
+/**
+ * The focus management subset of `useSelectableItem`, without press, long press, selection,
+ * action or link handling. Intended for collection items whose presses are always handled by an
+ * ancestor item, e.g. table cells, where pressing a cell selects its row.
+ *
+ * The returned props match what `useSelectableItem` returns for an item that has no selection,
+ * no action and no link, and does not use virtual focus.
+ *
+ * @private
+ */
+export function useCollectionItemFocus(
+  options: CollectionItemFocusOptions
+): CollectionItemFocusAria {
+  let {selectionManager: manager, key, ref, focus} = options;
+  let id = useId(options.id);
+  let isDisabled = !!options.isDisabled || manager.isDisabled(key);
+  useCollectionItemFocusEffects(manager, key, ref, focus, false, isDisabled);
+  let itemProps: DOMAttributes = mergeProps(
+    // oxlint-disable-next-line react/react-compiler
+    getCollectionItemFocusProps(manager, key, ref, false, isDisabled),
+    {id}
+  );
+  // oxlint-disable-next-line react/react-compiler
+  addChildInteractionGuard(itemProps, ref, getCollectionId(manager.collection));
+  return {itemProps, isDisabled};
+}
+
+function useCollectionItemFocusEffects(
+  manager: MultipleSelectionManager,
+  key: Key,
+  ref: RefObject<FocusableElement | null>,
+  focus: (() => void) | undefined,
+  shouldUseVirtualFocus: boolean | undefined,
+  isDisabled: boolean
+) {
+  // Focus the associated DOM node when this item becomes the focusedKey
+  // TODO: can't make this useLayoutEffect bacause it breaks menus inside dialogs
+  // However, if this is a useEffect, it runs twice and dispatches two blur events and immediately sets
+  // aria-activeDescendant in useAutocomplete... I've worked around this for now
+  useEffect(() => {
+    let isFocused = key === manager.focusedKey;
+    if (isFocused && manager.isFocused) {
+      if (!shouldUseVirtualFocus) {
+        if (focus) {
+          focus();
+        } else if (getActiveElement() !== ref.current && ref.current) {
+          focusSafely(ref.current);
+        }
+      } else {
+        moveVirtualFocus(ref.current);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    ref,
+    key,
+    manager.focusedKey,
+    manager.childFocusStrategy,
+    manager.isFocused,
+    shouldUseVirtualFocus
+  ]);
+
+  useEffect(() => {
+    if (isDisabled && manager.focusedKey === key) {
+      manager.setFocusedKey(null);
+    }
+  }, [manager, isDisabled, key]);
+}
+
+function getCollectionItemFocusProps(
+  manager: MultipleSelectionManager,
+  key: Key,
+  ref: RefObject<FocusableElement | null>,
+  shouldUseVirtualFocus: boolean | undefined,
+  isDisabled: boolean
+): DOMAttributes {
+  // Set tabIndex to 0 if the element is focused, or -1 otherwise so that only the last focused
+  // item is tabbable.  If using virtual focus, don't set a tabIndex at all so that VoiceOver
+  // on iOS 14 doesn't try to move real DOM focus to the item anyway.
+  let itemProps: SelectableItemAria['itemProps'] = {};
+  if (!shouldUseVirtualFocus && !isDisabled) {
+    itemProps = {
+      tabIndex: key === manager.focusedKey ? 0 : -1,
+      onFocus(e) {
+        if (getEventTarget(e) === ref.current) {
+          manager.setFocusedKey(key);
+        }
+      }
+    };
+  } else if (isDisabled) {
+    itemProps.onMouseDown = e => {
+      // Prevent focus going to the body when clicking on a disabled item.
+      e.preventDefault();
+    };
+  }
+
+  itemProps['data-collection'] = getCollectionId(manager.collection);
+  itemProps['data-key'] = key;
+  return itemProps;
+}
+
+/**
+ * Wraps onPointerDown/onMouseDown in the given props (mutating them) so that presses on
+ * interactive children, or on items of a different (nested) collection, do not propagate
+ * to this item or its ancestors.
+ */
+function addChildInteractionGuard(
+  mergedItemProps: DOMAttributes,
+  ref: RefObject<FocusableElement | null>,
+  collectionId: string
+) {
   // Guard against presses triggering selection when they happen on interactive children or collection items from different collections
   // will need to trigger selection if the target is itself a collection item belonging to the same collection parent (aka a cell in a row) but
   // not if the target is a child of a different collections aka taggroup in table cell.
@@ -497,16 +591,6 @@ export function useSelectableItem(options: SelectableItemOptions): SelectableIte
       return;
     }
     baseOnMouseDown?.(e);
-  };
-
-  return {
-    itemProps: mergedItemProps,
-    isPressed,
-    isSelected: manager.isSelected(key),
-    isFocused: manager.isFocused && manager.focusedKey === key,
-    isDisabled,
-    allowsSelection,
-    hasAction
   };
 }
 
