@@ -1,0 +1,26 @@
+---
+source: tests/fixtures.rs
+description: "@fixture/a uses a type from a third-party package installed in node_modules, and the branch installs a version that changes it. Declarations under node_modules are followed, so the change shows as a referenced declaration with AProps as a dependent."
+input_file: tests/fixtures/third-party.txtar
+---
+base (local): @fixture/a
+branch (local): @fixture/a
+
+
+### Referenced (not exported)
+
+#### dep:DepOptions
+```diff
+ DepOptions {
++  color?: string
+   size: number
+ }
+```
+<details>
+  <summary>it changed (1 export in 1 package)</summary>
+   <ul>
+     <li>@fixture/a: AProps</li>
+   </ul>
+</details>
+
+-----------------------------------

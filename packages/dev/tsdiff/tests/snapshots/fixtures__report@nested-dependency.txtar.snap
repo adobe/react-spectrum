@@ -1,0 +1,26 @@
+---
+source: tests/fixtures.rs
+description: "On the base, @fixture/a needs dep 2, so it gets a nested packages/a/node_modules/dep that shadows the root's dep 1. Resolution walks up from the importing file, so the nested copy wins. The branch moves @fixture/a to dep 1 and drops the nested copy, so AProps loses dep 2's `color`."
+input_file: tests/fixtures/nested-dependency.txtar
+---
+base (local): @fixture/a
+branch (local): @fixture/a
+
+
+### Referenced (not exported)
+
+#### dep:DepOptions
+```diff
+ DepOptions {
+-  color: string
+   size: number
+ }
+```
+<details>
+  <summary>it changed (1 export in 1 package)</summary>
+   <ul>
+     <li>@fixture/a: AProps</li>
+   </ul>
+</details>
+
+-----------------------------------

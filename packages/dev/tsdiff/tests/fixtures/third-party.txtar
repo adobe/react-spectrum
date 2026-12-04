@@ -1,0 +1,41 @@
+@fixture/a uses a type from a third-party package installed in node_modules,
+and the branch installs a version that changes it. Declarations under
+node_modules are followed, so the change shows as a referenced declaration
+with AProps as a dependent.
+-- base/node_modules/dep/package.json --
+{"name": "dep", "version": "1.0.0", "types": "index.d.ts"}
+-- base/node_modules/dep/index.d.ts --
+export interface DepOptions {
+  size: number;
+}
+-- base/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"dep": "^1.0.0"}
+}
+-- base/packages/a/dist/types.d.ts --
+import {DepOptions} from 'dep';
+export interface AProps {
+  options: DepOptions;
+}
+-- branch/node_modules/dep/package.json --
+{"name": "dep", "version": "1.1.0", "types": "index.d.ts"}
+-- branch/node_modules/dep/index.d.ts --
+export interface DepOptions {
+  size: number;
+  color?: string;
+}
+-- branch/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"dep": "^1.0.0"}
+}
+-- branch/packages/a/dist/types.d.ts --
+import {DepOptions} from 'dep';
+export interface AProps {
+  options: DepOptions;
+}

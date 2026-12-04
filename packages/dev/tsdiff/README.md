@@ -352,6 +352,13 @@ Inline snapshots (`@"..."`) are still saved as pending changes for
 not an insta snapshot; re-record it with
 `UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots`.
 
+Each `tests/fixtures/<case>.txtar` file holds a base and a branch repo, and
+`tests/fixtures.rs` runs both through extraction and `compare`; its module doc
+describes the format. To add a case, write the `.txtar`, run
+`INSTA_UPDATE=always cargo test --test fixtures` (or `cargo test --test fixtures`
+then `cargo insta review`), and review and commit the new
+`tests/snapshots/fixtures__report@<case>.txtar.snap`.
+
 `tests/accuracy.rs` holds changes the report must get right. Its `#[ignore]`d
 tests are known bugs, and each reason names the fix; run them with
 `cargo test --test accuracy -- --ignored`. `tests/known_gaps.rs` pins what
