@@ -1,5 +1,5 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23, U25, U26), and
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23, U25–U27), and
 //! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -348,4 +348,19 @@ fn f38b_deprecated_interface_hides_its_properties() {
         "/** @deprecated */\nexport interface P {\n  a?: string;\n}",
     )]);
     assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
+}
+
+/// U27: a const typed by an interface takes over the interface's node
+/// (`VarDeclarator::to_type`, `ty.rs` ~597–608). The interface gets the
+/// const's id, so references to it render as the const, and the const's
+/// JSDoc applies to the interface too.
+#[test]
+fn f39_const_typed_by_an_interface_takes_its_node() {
+    let api = raw(&[(
+        ENTRY,
+        "export interface Options { a: string; }\n/** @private */\nexport declare const defaults: Options;",
+    )]);
+    let options = &api["exports"]["Options"];
+    assert_eq!(options["id"], "/index.d.ts:defaults");
+    assert_eq!(options["properties"]["a"]["access"], "private");
 }

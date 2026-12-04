@@ -1,14 +1,14 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27, f37–f38c); tests without an id
+//! the tsdiff accuracy review (f01–f27, f37–f39b); tests without an id
 //! come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
 //! that fixes the bug and removes the attribute. Run them with
 //! `cargo test --test accuracy -- --ignored`.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f38b) are tripwires
-//! in `known_gaps.rs`; the tests here for f37–f38c check tsdiff's workarounds
-//! for U25 and U26. f20 is the `f20-symmetry` fixture. Diagnostics for the
+//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39) are tripwires
+//! in `known_gaps.rs`; the tests here for f37–f39b check tsdiff's workarounds
+//! for U25–U27. f20 is the `f20-symmetry` fixture. Diagnostics for the
 //! exports dropped in f15 and f18 belong to `export-coverage`.
 
 #[macro_use]
@@ -788,4 +788,33 @@ fn f38c_changing_a_deprecated_member_is_reported() {
         "export interface P {\n  /** @deprecated */\n  a?: number;\n}",
     );
     assert!(has_diff_line(&report, '+', &["a?: number"]), "{report}");
+}
+
+/// Adding a const typed by an interface adds only the const; the types that
+/// reference the interface don't change (U27).
+#[test]
+#[ignore = "upstream-workarounds: U27"]
+fn f39_adding_a_const_typed_by_an_interface_adds_only_the_const() {
+    let base = "export interface Options { a: string; }\nexport interface P { o: Options; }";
+    let report = diff_dts(
+        base,
+        &format!("{base}\nexport declare const defaults: Options;"),
+    );
+    assert!(!report.contains("#### @test/pkg:P\n"), "{report}");
+    assert!(
+        has_diff_line(&report, '+', &["defaults", "Options"]),
+        "{report}"
+    );
+}
+
+/// A const's JSDoc doesn't apply to the interface it's typed by (U27).
+#[test]
+#[ignore = "upstream-workarounds: U27"]
+fn f39b_a_private_const_keeps_its_interface_visible() {
+    let options = "export interface Options { a: string; }";
+    let report = diff_dts(
+        &format!("{options}\nexport declare const defaults: Options;"),
+        &format!("{options}\n/** @private */\nexport declare const defaults: Options;"),
+    );
+    assert!(!has_diff_line(&report, '-', &["a: string"]), "{report}");
 }
