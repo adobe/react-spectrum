@@ -331,6 +331,12 @@ Inline snapshots (`@"..."`) are still saved as pending changes for
 not an insta snapshot; re-record it with
 `UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots`.
 
+`tests/accuracy.rs` holds changes the report must get right. Its `#[ignore]`d
+tests are known bugs, and each reason names the fix; run them with
+`cargo test --test accuracy -- --ignored`. `tests/known_gaps.rs` pins what
+ts-doc loses today. When a ts-doc update makes one of those tests fail, move
+the case to `accuracy.rs`.
+
 ## Releasing
 
 `scripts/build-npm-packages.mjs` stages the publishable tree under `npm/`. It

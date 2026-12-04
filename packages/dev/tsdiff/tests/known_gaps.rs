@@ -1,0 +1,136 @@
+//! Tripwires for information that ts-doc loses at the pinned rev. Each test
+//! pins today's lossy output, names the ts-doc gap (U1–U9), and starts with
+//! its id in the tsdiff accuracy review.
+//!
+//! When a ts-doc bump closes a gap, its test fails: move the case to
+//! `accuracy.rs` as a test of the report.
+
+mod common;
+
+use common::{raw, ENTRY};
+use serde_json::json;
+
+/// Asserts that ts-doc's output doesn't tell `base` and `branch` apart.
+#[track_caller]
+fn assert_same_raw(base: &str, branch: &str) {
+    let base = raw(&[(ENTRY, base)]);
+    assert_ne!(base["exports"], json!({}), "ts-doc found no exports");
+    assert_eq!(
+        base,
+        raw(&[(ENTRY, branch)]),
+        "ts-doc now tells these apart: move the case to accuracy.rs"
+    );
+}
+
+/// The names that ts-doc exports from `files`.
+fn export_names(files: &[(&str, &str)]) -> Vec<String> {
+    raw(files)["exports"]
+        .as_object()
+        .expect("exports")
+        .keys()
+        .cloned()
+        .collect()
+}
+
+/// U9: a type parameter of the export is replaced by its constraint.
+#[test]
+fn f08_generic_to_concrete_property_change_is_lost() {
+    assert_same_raw(
+        "export interface P<T extends object> { v: T; }",
+        "export interface P<T extends object> { v: object; }",
+    );
+}
+
+/// U3: type predicates become `any`.
+#[test]
+fn f09_type_predicate_change_is_lost() {
+    assert_same_raw(
+        "export declare function isA(x: unknown): x is string;",
+        "export declare function isA(x: unknown): x is number;",
+    );
+}
+
+/// U4: optional tuple elements become `any`.
+#[test]
+fn f10_tuple_optional_element_change_is_lost() {
+    assert_same_raw(
+        "export interface P { t: [string, number?]; }",
+        "export interface P { t: [string, boolean?]; }",
+    );
+}
+
+/// U4: rest tuple elements become `any`.
+#[test]
+fn f11_tuple_rest_element_change_is_lost() {
+    assert_same_raw(
+        "export interface P { t: [string, ...number[]]; }",
+        "export interface P { t: [string, ...boolean[]]; }",
+    );
+}
+
+/// U5: mapped types don't record the `?` modifier.
+#[test]
+fn f12_mapped_optional_modifier_change_is_lost() {
+    assert_same_raw(
+        "export interface P { m: { [K in 'a' | 'b']?: string }; }",
+        "export interface P { m: { [K in 'a' | 'b']: string }; }",
+    );
+}
+
+/// U6: properties don't record `readonly`.
+#[test]
+fn f13_readonly_property_change_is_lost() {
+    assert_same_raw(
+        "export interface P { readonly a: string; }",
+        "export interface P { a: string; }",
+    );
+}
+
+/// U7: `bigint` becomes `any`.
+#[test]
+fn f14a_bigint_becomes_any() {
+    let output = raw(&[(ENTRY, "export interface P { n: bigint; }")]);
+    assert_eq!(
+        output.pointer("/exports/P/properties/n/value"),
+        Some(&json!({ "type": "any" }))
+    );
+}
+
+/// U8: `infer U` becomes `any`.
+#[test]
+fn f14b_infer_becomes_any() {
+    let output = raw(&[(
+        ENTRY,
+        "export interface P<T> { r: T extends Promise<infer U> ? U : never; }",
+    )]);
+    assert_eq!(
+        output.pointer("/exports/P/properties/r/value/extendsType/typeParameters/0"),
+        Some(&json!({ "type": "any" }))
+    );
+}
+
+/// U1: a module that fails to parse loses its exports without an error.
+#[test]
+fn f15_module_with_a_syntax_error_loses_its_exports() {
+    let names = export_names(&[
+        (
+            ENTRY,
+            "export * from './a';\nexport interface Ok { a: string; }",
+        ),
+        (
+            "/a.d.ts",
+            "export interface Broken { a: string;\nexport declare const = ;",
+        ),
+    ]);
+    assert_eq!(names, ["Ok"]);
+}
+
+/// U2: enums are left out of the exports.
+#[test]
+fn f18_enum_export_is_dropped() {
+    let names = export_names(&[(
+        ENTRY,
+        "export declare enum E { A = 'a', B = 'b' }\nexport interface Ok { a: string; }",
+    )]);
+    assert_eq!(names, ["Ok"]);
+}
