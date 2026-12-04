@@ -629,6 +629,57 @@ describe('NumberField', () => {
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
+  it('announces the clamped value once when the input blurs twice before rendering', async () => {
+    let {getByRole} = render(
+      <>
+        <TestNumberField defaultValue={1} minValue={1} maxValue={8} />
+        <button>After</button>
+      </>
+    );
+    let input = getByRole('textbox');
+    let after = getByRole('button', {name: 'After'});
+    await user.click(input);
+    await user.clear(input);
+    await user.keyboard('9');
+    announce.mockClear();
+    await act(async () => {
+      after.focus();
+      input.focus();
+      after.focus();
+    });
+    expect(input).toHaveValue('8');
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith('8', 'assertive');
+  });
+
+  it('does not announce when the field unmounts before the value is checked', async () => {
+    let Example = () => {
+      let [isShown, setShown] = useState(true);
+      return (
+        <>
+          {isShown && (
+            <TestNumberField
+              defaultValue={1}
+              minValue={1}
+              maxValue={8}
+              onChange={() => setShown(false)}
+            />
+          )}
+          <button>After</button>
+        </>
+      );
+    };
+    let {getByRole, queryByRole} = render(<Example />);
+    let input = getByRole('textbox');
+    await user.click(input);
+    await user.clear(input);
+    await user.keyboard('9');
+    announce.mockClear();
+    await user.click(getByRole('button', {name: 'After'}));
+    expect(queryByRole('textbox')).toBeNull();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
   it('should not reset validation errors on blur when value has not changed', async () => {
     let {getByRole} = render(
       <Form validationErrors={{testNumber: 'This field has an error.'}}>
