@@ -183,6 +183,7 @@ export {
 export {SelectionIndicator, SelectionIndicatorContext} from '../src/SelectionIndicator';
 export {Separator, SeparatorContext} from '../src/Separator';
 export {SharedElementTransition, SharedElement} from '../src/SharedElementTransition';
+export {SheetTrigger, SheetOverlay, Sheet, SheetBackdrop, SheetContent} from '../src/Sheet';
 export {
   Slider,
   SliderOutput,
@@ -195,6 +196,12 @@ export {
   SliderFillContext,
   SliderStateContext
 } from '../src/Slider';
+export {
+  ProgressList,
+  ProgressListContext,
+  ProgressListItem,
+  ProgressListItemContent
+} from '../src/ProgressList';
 export {Switch, SwitchField, SwitchButton, SwitchContext, SwitchFieldContext} from '../src/Switch';
 export {
   TableLoadMoreItem,
@@ -262,6 +269,15 @@ export {
   TreeSection,
   TreeStateContext
 } from '../src/Tree';
+export {
+  Wizard,
+  WizardStepList,
+  WizardStep,
+  WizardPanels,
+  WizardPanel,
+  WizardContext,
+  WizardStateContext
+} from '../src/Wizard';
 export {useDrag} from 'react-aria/useDrag';
 export {
   useDrop,
@@ -453,6 +469,14 @@ export type {
 } from '../src/SharedElementTransition';
 export type {SeparatorProps} from '../src/Separator';
 export type {
+  SheetOverlayProps,
+  SheetProps,
+  SheetRenderProps,
+  SheetBackdropProps,
+  SheetContentProps,
+  SheetTriggerProps
+} from '../src/Sheet';
+export type {
   SliderOutputProps,
   SliderProps,
   SliderRenderProps,
@@ -463,6 +487,12 @@ export type {
   SliderFillRenderProps,
   SliderThumbRenderProps
 } from '../src/Slider';
+export type {
+  ProgressListProps,
+  ProgressListItemProps,
+  ProgressListItemRenderProps,
+  ProgressListItemContentProps
+} from '../src/ProgressList';
 export type {
   SwitchProps,
   SwitchRenderProps,
@@ -550,6 +580,18 @@ export type {
   TreeLoadMoreItemProps,
   TreeLoadMoreItemRenderProps
 } from '../src/Tree';
+export type {
+  WizardProps,
+  WizardStepListProps,
+  WizardStepListRenderProps,
+  WizardStepProps,
+  WizardStepRenderProps,
+  WizardPanelsProps,
+  WizardPanelProps,
+  WizardPanelRenderProps,
+  WizardRenderProps,
+  WizardState
+} from '../src/Wizard';
 export type {DragOptions, DragResult} from 'react-aria/useDrag';
 export type {
   DragAndDropHooks,

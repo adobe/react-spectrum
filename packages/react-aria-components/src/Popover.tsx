@@ -12,6 +12,7 @@
 
 import {
   AriaLabelingProps,
+  FocusableElement,
   forwardRefType,
   GlobalDOMAttributes,
   RefObject
@@ -32,6 +33,7 @@ import {focusSafely} from 'react-aria/private/interactions/focusSafely';
 import {getInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
 import {isFocusWithin} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {mergeProps} from 'react-aria/mergeProps';
+import {Modality} from 'react-aria/useFocusVisible';
 import {OverlayArrowContext} from './OverlayArrow';
 import {
   OverlayTriggerProps,
@@ -52,6 +54,7 @@ import React, {
   useRef,
   useState
 } from 'react';
+import {runAfterKeyboard} from 'react-aria/private/utils/runAfterKeyboard';
 import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
 import {useIsHidden} from 'react-aria/private/collections/Hidden';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
@@ -110,6 +113,19 @@ export interface PopoverProps
    */
   UNSTABLE_portalContainer?: Element;
   /**
+   * Where focus goes when the popover closes. By default, focus returns to the element that was
+   * focused when the popover opened. Pass a ref or a function to choose another element, for
+   * example when that element was removed while the popover was open. A function receives the
+   * current interaction modality and the element focus is about to return to by default, or
+   * `null` if there is none.
+   */
+  restoreFocus?:
+    | RefObject<FocusableElement | null>
+    | ((details: {
+        modality: Modality | null;
+        defaultTarget: FocusableElement | null;
+      }) => FocusableElement | null);
+  /**
    * The additional offset applied along the main axis between the element and its
    * anchor element.
    *
@@ -163,7 +179,13 @@ export const Popover = /*#__PURE__*/ (forwardRef as forwardRefType)(function Pop
   props: PopoverProps,
   ref: ForwardedRef<HTMLElement>
 ) {
+  let originalAriaLabelledby = props['aria-labelledby'];
   [props, ref] = useContextProps(props, ref, PopoverContext);
+  // aria-labelledby from context labels the popover by its trigger as a fallback.
+  // An aria-label passed via props should take precedence over it.
+  if (props['aria-label'] && !originalAriaLabelledby) {
+    props = {...props, 'aria-labelledby': undefined};
+  }
   let contextState = useContext(OverlayTriggerStateContext);
   let localState = useOverlayTriggerState(props);
   let state =
@@ -233,6 +255,8 @@ function PopoverInner({
   let groupCtx = useContext(PopoverGroupContext);
   let isSubPopover = groupCtx && props.trigger === 'SubmenuTrigger';
 
+  let [isOpen, setIsOpen] = useState(false);
+
   let {popoverProps, underlayProps, arrowProps, placement, triggerAnchorPoint} = usePopover(
     {
       ...props,
@@ -248,7 +272,7 @@ function PopoverInner({
   let ref = props.popoverRef as RefObject<HTMLDivElement | null>;
   // Skip the automatic entry animation when opening instantly (e.g. swapping between previews
   // during warmup). An explicitly provided isEntering prop still takes precedence.
-  let enterAnimation = useEnterAnimation(ref, !!placement);
+  let enterAnimation = useEnterAnimation(ref, !!placement && isOpen);
   // oxlint-disable-next-line react/react-compiler
   let isEntering = props.isEntering || (!props.shouldSkipAnimation && enterAnimation) || false;
   // oxlint-disable-next-line react/react-compiler
@@ -298,10 +322,8 @@ function PopoverInner({
 
   let children = useMemo(() => {
     let children = renderProps.children;
-    if (clearContexts) {
-      for (let Context of clearContexts) {
-        children = <Context.Provider value={null}>{children}</Context.Provider>;
-      }
+    for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
+      children = <Context.Provider value={null}>{children}</Context.Provider>;
     }
     return children;
   }, [renderProps.children, clearContexts]);
@@ -330,6 +352,9 @@ function PopoverInner({
     ...renderProps.style,
     '--trigger-width': renderProps.style?.['--trigger-width'] || triggerWidth
   };
+
+  // Since our trigger may open the OSK, we defer the reveal, as a courtesy, to avoid layout shift.
+  useLayoutEffect(() => runAfterKeyboard(() => setIsOpen(true)), []);
 
   // oxlint-disable react/react-compiler
   let overlay = (

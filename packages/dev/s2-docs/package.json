@@ -14,6 +14,7 @@
     "build:s2-parcel3": "LIBRARY=s2 parcel3 build ssg-s2.tsx --config .parcelrc-s2-docs-v3 --dist-dir dist/s2 --public-url $PUBLIC_URL && node dist/s2/server/ssg-s2.js && rm -rf dist/s2/server",
     "build:react-aria-parcel3": "LIBRARY=react-aria parcel3 build ssg-react-aria.tsx --config .parcelrc-s2-docs-v3 --dist-dir dist/react-aria --public-url $PUBLIC_URL && node dist/react-aria/server/ssg-react-aria.js && rm -rf dist/react-aria/server",
     "generate:og": "node scripts/generateOGImages.mjs",
+    "generate:illustrations": "node scripts/generateComponentIllustrations.mjs",
     "generate:md": "node scripts/generateMarkdownDocs.mjs",
     "generate:mcpb": "node scripts/generateMcpb.mjs"
   },
@@ -25,7 +26,7 @@
     "@react-aria/i18n": "^3.12.10",
     "@react-aria/interactions": "^3.25.1",
     "@react-aria/utils": "^3.29.0",
-    "@react-spectrum/ai": "^0.4.0",
+    "@react-spectrum/ai": "^0.6.0",
     "@react-spectrum/s2": "^1.0.0",
     "@react-spectrum/utils": "^3.12.6",
     "@react-types/shared": "^3.30.0",

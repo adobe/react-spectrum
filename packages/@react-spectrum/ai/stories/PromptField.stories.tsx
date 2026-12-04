@@ -46,7 +46,17 @@ import {Content} from '@react-spectrum/s2/Content';
 import Data from '@react-spectrum/s2/icons/Data';
 import * as data from '../src/loader/data';
 import type {FocusableRefValue} from '@react-types/shared';
+import {getMimeTypeLabel} from '../src/mimeType';
 import {iconStyle, style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import {Image} from '@react-spectrum/s2/Image';
+import {
+  LightboxCarousel,
+  LightboxItem,
+  LightboxItems,
+  LightboxPicker,
+  LightboxPickerItem
+} from '../src/Lightbox';
+import {LightboxTrigger} from '../src/LightboxTrigger';
 import LinkIcon from '@react-spectrum/s2/icons/Link';
 import {MessageSuggestion, MessageSuggestionList} from '../src/MessageSuggestion';
 import type {Meta, StoryObj} from '@storybook/react';
@@ -348,7 +358,7 @@ let prompts = [
 ];
 
 function EverythingRender(args) {
-  let {placeholder, menuWidth, ...otherArgs} = args;
+  let {placeholder, menuWidth = 200, ...otherArgs} = args;
   let [value, setValue] = useState<TokenFieldValue>(() => new PromptFieldValue([]));
   let promptFieldRef = useRef<FocusableRefValue<HTMLDivElement>>(null);
   let [attachments, setAttachments] = useState<PromptFieldAttachment[]>([]);
@@ -464,27 +474,86 @@ function EverythingRender(args) {
             return newState;
           });
         }}>
-        <PromptFieldAttachmentList
-          dependencies={[attachmentState, args.attachmentVariant, args.attachmentInvalid]}>
-          {attachment => {
-            let state = attachmentState.get(attachment.id);
-            return (
-              <Attachment
-                isInvalid={args.attachmentInvalid}
-                uploadProgress={state?.status === 'uploading' ? state?.progress : undefined}>
-                <AttachmentPreview mimeType={attachment.file.type} src={attachment.image} />
-                {args.attachmentVariant === 'card' && (
-                  <Content>
-                    <Text slot="title">{attachment.file.name}</Text>
-                    <Text slot="description">
-                      {attachment.file.type.split('/').pop()?.toUpperCase()}
-                    </Text>
-                  </Content>
+        {attachments.length > 0 && (
+          <LightboxTrigger>
+            <PromptFieldAttachmentList
+              dependencies={[attachmentState, args.attachmentVariant, args.attachmentInvalid]}>
+              {attachment => {
+                let state = attachmentState.get(attachment.id);
+                return (
+                  <Attachment
+                    id={attachment.id}
+                    textValue={attachment.file.name}
+                    aria-label={attachment.file.name}
+                    isInvalid={args.attachmentInvalid}
+                    uploadProgress={state?.status === 'uploading' ? state?.progress : undefined}>
+                    <AttachmentPreview mimeType={attachment.file.type} src={attachment.image} />
+                    {args.attachmentVariant === 'card' && (
+                      <Content>
+                        <Text slot="title">{attachment.file.name}</Text>
+                        <Text slot="description">{getMimeTypeLabel(attachment.file.type)}</Text>
+                      </Content>
+                    )}
+                  </Attachment>
+                );
+              }}
+            </PromptFieldAttachmentList>
+            <LightboxCarousel>
+              <LightboxPicker aria-label="Choose attachment" items={attachments}>
+                {attachment => (
+                  <LightboxPickerItem id={attachment.id} aria-label={attachment.file.name}>
+                    <div
+                      className={style({
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 64,
+                        height: 64,
+                        backgroundColor: 'gray-100',
+                        borderRadius: 'lg'
+                      })}>
+                      <AttachmentPreview
+                        mimeType={attachment.file.type}
+                        src={attachment.image}
+                        alt=""
+                      />
+                    </div>
+                  </LightboxPickerItem>
                 )}
-              </Attachment>
-            );
-          }}
-        </PromptFieldAttachmentList>
+              </LightboxPicker>
+              <LightboxItems>
+                {attachments.map(attachment => (
+                  <LightboxItem key={attachment.id} id={attachment.id}>
+                    {attachment.image ? (
+                      <Image src={attachment.image} alt={attachment.file.name} />
+                    ) : (
+                      <div
+                        className={style({
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 12,
+                          font: 'body',
+                          color: 'white'
+                        })}>
+                        <div
+                          className={style({
+                            backgroundColor: 'gray-100',
+                            borderRadius: 'lg',
+                            padding: 16
+                          })}>
+                          <AttachmentPreview mimeType={attachment.file.type} />
+                        </div>
+                        <span>{attachment.file.name}</span>
+                        <span>{getMimeTypeLabel(attachment.file.type)}</span>
+                      </div>
+                    )}
+                  </LightboxItem>
+                ))}
+              </LightboxItems>
+            </LightboxCarousel>
+          </LightboxTrigger>
+        )}
         <PromptTokenField
           completionTrigger={/(?<=^|\s)[@/]/}
           renderCompletions={(filterValue, valueType) => {
@@ -624,6 +693,7 @@ function BasicRender({placeholder, ...args}: any) {
     <PromptField {...args}>
       <div className={style({display: 'flex', gap: 16, alignItems: 'center'})}>
         <PromptTokenField placeholder={placeholder} shouldAnimatePixelLoader />
+        <PromptFieldVoiceButton onToggle={action('onToggle')} />
         <PromptFieldSubmitButton />
       </div>
     </PromptField>
@@ -634,27 +704,40 @@ export const Basic: Story = {
   render: args => <BasicRender {...args} />
 };
 
-export const AsyncCompletions = () => (
-  <PromptField>
-    <div className={style({display: 'flex', gap: 16, alignItems: 'center'})}>
-      <PromptTokenField
-        shouldAnimatePixelLoader
-        completionTrigger={/(?<=^|\s)[@/]/}
-        renderCompletions={async filterValue => {
-          await new Promise(resolve => setTimeout(resolve, 500));
-          return renderCompletions(filterValue);
-        }}>
-        {token => (
-          <PromptToken token={token}>
-            {getIcon(token)}
-            {token.text}
-          </PromptToken>
-        )}
-      </PromptTokenField>
-      <PromptFieldSubmitButton />
-    </div>
-  </PromptField>
-);
+function AsyncCompletionsRender({delay}: {delay: number}) {
+  return (
+    <PromptField>
+      <div className={style({display: 'flex', gap: 16, alignItems: 'center'})}>
+        <PromptTokenField
+          menuWidth={150}
+          shouldAnimatePixelLoader
+          completionTrigger={/(?<=^|\s)[@/]/}
+          renderCompletions={async filterValue => {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            return renderCompletions(filterValue);
+          }}>
+          {token => (
+            <PromptToken token={token}>
+              {getIcon(token)}
+              {token.text}
+            </PromptToken>
+          )}
+        </PromptTokenField>
+        <PromptFieldSubmitButton />
+      </div>
+    </PromptField>
+  );
+}
+
+export const AsyncCompletions: StoryObj<typeof AsyncCompletionsRender> = {
+  render: args => <AsyncCompletionsRender {...args} />,
+  args: {
+    delay: 1000
+  },
+  argTypes: {
+    delay: {control: 'number'}
+  }
+};
 
 export const CustomAIDisclaimer: Story = {
   render: args => (

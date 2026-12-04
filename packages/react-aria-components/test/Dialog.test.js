@@ -348,6 +348,244 @@ describe('Dialog', () => {
     expect(modal).not.toBeInTheDocument();
   });
 
+  describe('onEnter and onExit', () => {
+    beforeEach(() => {
+      // jsdom skips enter and exit animations unless getAnimations is implemented.
+      Element.prototype.getAnimations = () => [];
+    });
+
+    afterEach(() => {
+      delete Element.prototype.getAnimations;
+    });
+
+    function deferred() {
+      let resolve;
+      let promise = new Promise(r => (resolve = r));
+      return {promise, resolve};
+    }
+
+    function TestModal({overlayProps = {}, modalProps = {}}) {
+      return (
+        <DialogTrigger>
+          <Button>Open</Button>
+          <ModalOverlay data-testid="overlay" {...overlayProps}>
+            <Modal data-testid="modal" {...modalProps}>
+              <Dialog aria-label="Modal">
+                <Button slot="close">Close</Button>
+              </Dialog>
+            </Modal>
+          </ModalOverlay>
+        </DialogTrigger>
+      );
+    }
+
+    it('calls onEnter on ModalOverlay and Modal with their elements when opening', async () => {
+      let onOverlayEnter = jest.fn();
+      let onModalEnter = jest.fn();
+      let {getByRole, getByTestId} = render(
+        <TestModal overlayProps={{onEnter: onOverlayEnter}} modalProps={{onEnter: onModalEnter}} />
+      );
+
+      expect(onOverlayEnter).not.toHaveBeenCalled();
+      expect(onModalEnter).not.toHaveBeenCalled();
+
+      await user.click(getByRole('button'));
+
+      let overlay = getByTestId('overlay');
+      let modal = getByTestId('modal');
+      expect(onOverlayEnter).toHaveBeenCalledTimes(1);
+      expect(onOverlayEnter).toHaveBeenCalledWith(overlay);
+      expect(onModalEnter).toHaveBeenCalledTimes(1);
+      expect(onModalEnter).toHaveBeenCalledWith(modal);
+
+      // Synchronous callbacks complete the entry immediately.
+      expect(overlay).not.toHaveAttribute('data-entering');
+      expect(modal).not.toHaveAttribute('data-entering');
+    });
+
+    it('remains entering until the promise returned by ModalOverlay onEnter resolves', async () => {
+      let {promise, resolve} = deferred();
+      let onEnter = jest.fn(() => promise);
+      let {getByRole, getByTestId} = render(<TestModal overlayProps={{onEnter}} />);
+
+      await user.click(getByRole('button'));
+
+      let overlay = getByTestId('overlay');
+      expect(onEnter).toHaveBeenCalledTimes(1);
+      expect(overlay).toHaveAttribute('data-entering');
+      expect(getByTestId('modal')).not.toHaveAttribute('data-entering');
+
+      await act(async () => resolve());
+      expect(overlay).not.toHaveAttribute('data-entering');
+      expect(onEnter).toHaveBeenCalledTimes(1);
+    });
+
+    it('remains entering until the promise returned by Modal onEnter resolves', async () => {
+      let {promise, resolve} = deferred();
+      let onEnter = jest.fn(() => promise);
+      let {getByRole, getByTestId} = render(<TestModal modalProps={{onEnter}} />);
+
+      await user.click(getByRole('button'));
+
+      let modal = getByTestId('modal');
+      expect(onEnter).toHaveBeenCalledTimes(1);
+      expect(modal).toHaveAttribute('data-entering');
+      expect(getByTestId('overlay')).not.toHaveAttribute('data-entering');
+
+      await act(async () => resolve());
+      expect(modal).not.toHaveAttribute('data-entering');
+      expect(onEnter).toHaveBeenCalledTimes(1);
+    });
+
+    it('calls onExit on ModalOverlay and Modal with their elements when closing', async () => {
+      let onOverlayExit = jest.fn();
+      let onModalExit = jest.fn();
+      let {getByRole, getByTestId, queryByTestId} = render(
+        <TestModal overlayProps={{onExit: onOverlayExit}} modalProps={{onExit: onModalExit}} />
+      );
+
+      await user.click(getByRole('button'));
+      let overlay = getByTestId('overlay');
+      let modal = getByTestId('modal');
+      expect(onOverlayExit).not.toHaveBeenCalled();
+      expect(onModalExit).not.toHaveBeenCalled();
+
+      await user.click(getByRole('button', {name: 'Close'}));
+
+      expect(onOverlayExit).toHaveBeenCalledTimes(1);
+      expect(onOverlayExit).toHaveBeenCalledWith(overlay);
+      expect(onModalExit).toHaveBeenCalledTimes(1);
+      expect(onModalExit).toHaveBeenCalledWith(modal);
+
+      // Synchronous callbacks complete the exit immediately.
+      expect(queryByTestId('overlay')).toBeNull();
+    });
+
+    it('remains mounted until the promise returned by ModalOverlay onExit resolves', async () => {
+      let {promise, resolve} = deferred();
+      let onExit = jest.fn(() => promise);
+      let {getByRole, getByTestId} = render(<TestModal overlayProps={{onExit}} />);
+
+      await user.click(getByRole('button'));
+      let overlay = getByTestId('overlay');
+      let modal = getByTestId('modal');
+
+      await user.click(getByRole('button', {name: 'Close'}));
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(onExit).toHaveBeenCalledWith(overlay);
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveAttribute('data-exiting');
+      expect(modal).toHaveAttribute('data-exiting');
+
+      await act(async () => resolve());
+      expect(overlay).not.toBeInTheDocument();
+      expect(onExit).toHaveBeenCalledTimes(1);
+    });
+
+    it('remains mounted until the promise returned by Modal onExit resolves', async () => {
+      let {promise, resolve} = deferred();
+      let onExit = jest.fn(() => promise);
+      let {getByRole, getByTestId} = render(<TestModal modalProps={{onExit}} />);
+
+      await user.click(getByRole('button'));
+      let overlay = getByTestId('overlay');
+      let modal = getByTestId('modal');
+
+      await user.click(getByRole('button', {name: 'Close'}));
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(onExit).toHaveBeenCalledWith(modal);
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveAttribute('data-exiting');
+      expect(modal).toHaveAttribute('data-exiting');
+
+      await act(async () => resolve());
+      expect(overlay).not.toBeInTheDocument();
+      expect(onExit).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for both ModalOverlay and Modal onExit promises before unmounting', async () => {
+      let overlayExit = deferred();
+      let modalExit = deferred();
+      let {getByRole, getByTestId} = render(
+        <TestModal
+          overlayProps={{onExit: () => overlayExit.promise}}
+          modalProps={{onExit: () => modalExit.promise}}
+        />
+      );
+
+      await user.click(getByRole('button'));
+      let overlay = getByTestId('overlay');
+
+      await user.click(getByRole('button', {name: 'Close'}));
+      await act(async () => overlayExit.resolve());
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveAttribute('data-exiting');
+
+      await act(async () => modalExit.resolve());
+      expect(overlay).not.toBeInTheDocument();
+    });
+
+    it('calls the latest onEnter and onExit callbacks', async () => {
+      let enterPromise = deferred();
+      let exitPromise = deferred();
+      let initialEnter = jest.fn(() => enterPromise.promise);
+      let initialExit = jest.fn(() => exitPromise.promise);
+      let {getByRole, getByTestId, queryByTestId, rerender} = render(
+        <TestModal modalProps={{onEnter: initialEnter, onExit: initialExit}} />
+      );
+
+      await user.click(getByRole('button'));
+      expect(initialEnter).toHaveBeenCalledTimes(1);
+
+      // Re-rendering during the entry does not restart it.
+      let onEnter = jest.fn();
+      let onExit = jest.fn();
+      rerender(<TestModal modalProps={{onEnter, onExit}} />);
+      expect(onEnter).not.toHaveBeenCalled();
+      expect(getByTestId('modal')).toHaveAttribute('data-entering');
+
+      await act(async () => enterPromise.resolve());
+      expect(getByTestId('modal')).not.toHaveAttribute('data-entering');
+
+      await user.click(getByRole('button', {name: 'Close'}));
+      expect(initialExit).not.toHaveBeenCalled();
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('overlay')).toBeNull();
+    });
+
+    it('supports onEnter and onExit on a standalone Modal', async () => {
+      let enter = deferred();
+      let exit = deferred();
+      let onEnter = jest.fn(() => enter.promise);
+      let onExit = jest.fn(() => exit.promise);
+      function StandaloneModal(props) {
+        return (
+          <Modal data-testid="modal" onEnter={onEnter} onExit={onExit} {...props}>
+            <Dialog aria-label="Modal">A modal</Dialog>
+          </Modal>
+        );
+      }
+
+      let {getByTestId, rerender} = render(<StandaloneModal isOpen />);
+      let modal = getByTestId('modal');
+      expect(onEnter).toHaveBeenCalledTimes(1);
+      expect(onEnter).toHaveBeenCalledWith(modal);
+      expect(modal).toHaveAttribute('data-entering');
+
+      await act(async () => enter.resolve());
+      expect(modal).not.toHaveAttribute('data-entering');
+
+      rerender(<StandaloneModal isOpen={false} />);
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(onExit).toHaveBeenCalledWith(modal);
+      expect(modal).toBeInTheDocument();
+      expect(modal).toHaveAttribute('data-exiting');
+
+      await act(async () => exit.resolve());
+      expect(modal).not.toBeInTheDocument();
+    });
+  });
+
   describe('portalProvider', () => {
     function InfoDialog() {
       return (
@@ -506,5 +744,136 @@ describe('Dialog', () => {
     await user.click(document.body);
     expect(popover).not.toBeInTheDocument();
     expect(modal).toBeInTheDocument();
+  });
+  describe('restoreFocus', () => {
+    function Rows({kind, restoreFocus}) {
+      let [rows, setRows] = React.useState(['Alpha', 'Beta']);
+      let listRef = useRef(null);
+      let remove = row => setRows(rows => rows.filter(r => r !== row));
+      return (
+        <div role="group" aria-label="Rows" tabIndex={-1} ref={listRef}>
+          {rows.map(row => (
+            <div key={row}>
+              {row}
+              {kind === 'menu' ? (
+                <MenuTrigger>
+                  <Button aria-label={`Actions for ${row}`}>⋯</Button>
+                  <Popover restoreFocus={restoreFocus?.(listRef)}>
+                    <Menu onAction={() => remove(row)}>
+                      <MenuItem>Delete</MenuItem>
+                    </Menu>
+                  </Popover>
+                </MenuTrigger>
+              ) : (
+                <DialogTrigger>
+                  <Button aria-label={`Actions for ${row}`}>Delete</Button>
+                  <Modal restoreFocus={restoreFocus?.(listRef)}>
+                    <Dialog aria-label="Confirm">
+                      <Button onPress={() => remove(row)}>Confirm</Button>
+                    </Dialog>
+                  </Modal>
+                </DialogTrigger>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    it.each([
+      ['menu', 'without restoreFocus', 'body', undefined],
+      ['menu', 'with a restoreFocus ref', 'list', listRef => listRef],
+      ['modal', 'without restoreFocus', 'body', undefined],
+      ['modal', 'with a restoreFocus ref', 'list', listRef => listRef]
+    ])(
+      'a %s %s sends focus to the %s when its row is deleted from it',
+      async (kind, _, expected, restoreFocus) => {
+        let {getByRole, queryByText} = render(<Rows kind={kind} restoreFocus={restoreFocus} />);
+        await user.tab();
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Actions for Alpha'}));
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+
+        if (kind === 'modal') {
+          await user.tab();
+          expect(document.activeElement).toBe(getByRole('button', {name: 'Confirm'}));
+        } else {
+          expect(document.activeElement).toBe(getByRole('menuitem'));
+        }
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+
+        expect(queryByText('Alpha')).toBeNull();
+        expect(document.activeElement).toBe(
+          expected === 'list' ? getByRole('group') : document.body
+        );
+      }
+    );
+
+    it.each(['Popover', 'Modal', 'ModalOverlay'])(
+      'a %s restores focus to the element returned by a restoreFocus function',
+      async component => {
+        function Test() {
+          let [showTrigger, setShowTrigger] = React.useState(true);
+          let fallbackRef = useRef(null);
+          let restoreFocus = ({defaultTarget}) => defaultTarget ?? fallbackRef.current;
+          let dialog = (
+            <Dialog aria-label="Dialog">
+              <Button onPress={() => setShowTrigger(false)}>Remove trigger</Button>
+            </Dialog>
+          );
+          let overlay = {
+            Popover: <Popover restoreFocus={restoreFocus}>{dialog}</Popover>,
+            Modal: <Modal restoreFocus={restoreFocus}>{dialog}</Modal>,
+            ModalOverlay: (
+              <ModalOverlay restoreFocus={restoreFocus}>
+                <Modal>{dialog}</Modal>
+              </ModalOverlay>
+            )
+          }[component];
+          return (
+            <>
+              <Button ref={fallbackRef}>Fallback</Button>
+              {showTrigger && (
+                <DialogTrigger>
+                  <Button>Open</Button>
+                  {overlay}
+                </DialogTrigger>
+              )}
+            </>
+          );
+        }
+
+        let {getByRole} = render(<Test />);
+        await user.click(getByRole('button', {name: 'Open'}));
+        act(() => jest.runAllTimers());
+        await user.click(getByRole('button', {name: 'Remove trigger'}));
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Fallback'}));
+      }
+    );
+
+    it('does not restore focus when restoreFocus is false', async () => {
+      let {getByRole} = render(
+        <DialogTrigger>
+          <Button>Open</Button>
+          <ModalOverlay restoreFocus={false}>
+            <Modal>
+              <Dialog aria-label="Dialog">
+                <Button slot="close">Close</Button>
+              </Dialog>
+            </Modal>
+          </ModalOverlay>
+        </DialogTrigger>
+      );
+      await user.tab();
+      await user.keyboard('{Enter}');
+      act(() => jest.runAllTimers());
+      expect(getByRole('dialog')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      act(() => jest.runAllTimers());
+      expect(document.activeElement).toBe(document.body);
+    });
   });
 });

@@ -14,7 +14,7 @@ import {action} from 'storybook/actions';
 import {ColorSwatch} from '../../src/color/ColorSwatch';
 import {ColorWheel, SpectrumColorWheelProps} from '../../src/color/ColorWheel';
 import {Flex} from '../../src/layout/Flex';
-import {Meta, StoryFn, StoryObj} from '@storybook/react';
+import {Meta, StoryObj} from '@storybook/react';
 import {parseColor} from 'react-stately/Color';
 import React, {JSX, useState} from 'react';
 import {useLocale} from 'react-aria/I18nProvider';
@@ -24,6 +24,7 @@ export type ColorWheelStory = StoryObj<typeof ColorWheel>;
 export default {
   title: 'ColorWheel',
   component: ColorWheel,
+  excludeStories: ['ControlledHSLRender'],
   args: {
     onChange: action('onChange'),
     onChangeEnd: action('onChangeEnd')
@@ -61,7 +62,7 @@ export const Controlled: ColorWheelStory = {
   )
 };
 
-export const ControlledHSLRender = (props: SpectrumColorWheelProps): JSX.Element => {
+export function ControlledHSLRender(props: SpectrumColorWheelProps): JSX.Element {
   let {locale} = useLocale();
   let [color, setColor] = useState(parseColor('hsl(0, 100%, 50%)'));
   let onChangeEnd = color => {
@@ -79,8 +80,8 @@ export const ControlledHSLRender = (props: SpectrumColorWheelProps): JSX.Element
       <div>{color.getColorName(locale)}</div>
     </div>
   );
-};
+}
 
-export const ControlledHSL: StoryFn<typeof ColorWheel> = props => (
-  <ControlledHSLRender {...props} />
-);
+export const ControlledHSL: StoryObj<typeof ColorWheel> = {
+  render: props => <ControlledHSLRender {...props} />
+};
