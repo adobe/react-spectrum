@@ -488,9 +488,9 @@ fn f21_referenced_declaration_becoming_exported_is_reported_once() {
     +}
     ```
     <details>
-      <summary>it changed</summary>
+      <summary>it changed (1 export in 1 package)</summary>
        <ul>
-         <li>@test/pkg:P</li>
+         <li>@test/pkg: P</li>
        </ul>
     </details>
 
@@ -722,7 +722,7 @@ fn inlined_component_props_change_is_annotated() {
             "{ret}:\n{report}"
         );
         assert!(
-            report.contains("<li>@test/pkg:Button</li>"),
+            report.contains("<li>@test/pkg: Button</li>"),
             "{ret}:\n{report}"
         );
     }

@@ -156,7 +156,7 @@ How the report is laid out:
 - Each `### <package>` section has a `#### <package>:<Export>` section, with a `diff` block, for each changed export.
 - A final `### Referenced (not exported)` section may follow the package sections, with a `#### <package>:<Name>` entry for each changed type that exports use but their package doesn't export (for example the value type of an exported context). A type that changed the same way in several packages has one entry.
 - `changed by:` under an entry lists the changed types it uses, directly or through other types.
-- `<summary>it changed</summary>` under an export lists the exports that use it, directly or through other types. Under a referenced type, the summary counts them, as in `it changed (3 exports in 2 packages)`, and each item lists one package's exports as `<package>: Export, Export`.
+- `<summary>it changed (…)</summary>` under an entry lists the exports that use it, directly or through other types. The summary counts them, as in `it changed (3 exports in 2 packages)`, and each item lists one package's exports as `<package>: Export, Export`.
 
 Apply these grouping and classification rules when writing the summary:
 - The delta is a direct API diff between last week's main and the current main, so `+` lines are API added this week and `-` lines are API removed this week. A `+ ComponentName` line indicates a new export; a `+` on a prop line inside a component means that prop was added to that component this week.

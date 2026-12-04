@@ -465,12 +465,13 @@ pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
             .iter()
             .filter(|diff| !diff.referenced)
             .map(|diff| {
-                let dependents = format_dependents("it changed", &diff.affects, is_ci);
+                let mut dependents = Dependents::new();
+                add_dependents(&mut dependents, &pkg.package_name, &diff.affects);
                 format_entry(
                     &diff.qualified_name,
                     &diff.changed_by,
                     &diff.diff_text,
-                    &dependents,
+                    &format_dependents(&dependents, is_ci),
                 )
             })
             .collect();
@@ -494,14 +495,11 @@ fn format_referenced(package_diffs: &[PackageDiff], is_ci: bool) -> Vec<String> 
     #[derive(Default)]
     struct Merged<'a> {
         changed_by: BTreeSet<&'a str>,
-        /// Dependent export names, by package in report order.
-        affects: IndexMap<&'a str, IndexSet<&'a str>>,
+        affects: Dependents<'a>,
     }
 
     let mut entries: IndexMap<(&str, &str), Merged> = IndexMap::new();
     for pkg in package_diffs {
-        let package = pkg.package_name.as_str();
-        let prefix = format!("{package}:");
         for diff in pkg.diffs.iter().filter(|diff| diff.referenced) {
             let merged = entries
                 .entry((diff.qualified_name.as_str(), diff.diff_text.as_str()))
@@ -509,10 +507,7 @@ fn format_referenced(package_diffs: &[PackageDiff], is_ci: bool) -> Vec<String> 
             merged
                 .changed_by
                 .extend(diff.changed_by.iter().map(String::as_str));
-            for name in &diff.affects {
-                let name = name.strip_prefix(&prefix).unwrap_or(name);
-                merged.affects.entry(package).or_default().insert(name);
-            }
+            add_dependents(&mut merged.affects, &pkg.package_name, &diff.affects);
         }
     }
     // Stable, so the diffs of one id stay in the order of their first package.
@@ -521,25 +516,24 @@ fn format_referenced(package_diffs: &[PackageDiff], is_ci: bool) -> Vec<String> 
     entries
         .iter()
         .map(|(&(id, diff_text), merged)| {
-            let exports = merged.affects.values().map(IndexSet::len).sum();
-            let heading = format!(
-                "it changed ({} in {})",
-                plural(exports, "export"),
-                plural(merged.affects.len(), "package")
-            );
-            let items: Vec<String> = merged
-                .affects
-                .iter()
-                .map(|(package, names)| {
-                    let names: Vec<&str> = names.iter().copied().collect();
-                    format!("{package}: {}", names.join(", "))
-                })
-                .collect();
             let changed_by: Vec<&str> = merged.changed_by.iter().copied().collect();
-            let dependents = format_dependents(&heading, &items, is_ci);
+            let dependents = format_dependents(&merged.affects, is_ci);
             format_entry(id, &changed_by, diff_text, &dependents)
         })
         .collect()
+}
+
+/// Dependent export names, by package in report order.
+type Dependents<'a> = IndexMap<&'a str, IndexSet<&'a str>>;
+
+/// Add `affects`, the qualified names of exports of `package`, to
+/// `dependents`.
+fn add_dependents<'a>(dependents: &mut Dependents<'a>, package: &'a str, affects: &'a [String]) {
+    let prefix = format!("{package}:");
+    for name in affects {
+        let name = name.strip_prefix(&prefix).unwrap_or(name);
+        dependents.entry(package).or_default().insert(name);
+    }
 }
 
 /// A `###` section of entries, closed by a rule.
@@ -578,13 +572,23 @@ fn format_entry(
     entry
 }
 
-/// The list of an entry's dependents under `heading`, or nothing if there
-/// are none.
-fn format_dependents(heading: &str, items: &[String], is_ci: bool) -> String {
+/// The list of an entry's dependents, one item per package, or nothing if
+/// there are none.
+fn format_dependents(dependents: &Dependents<'_>, is_ci: bool) -> String {
     let mut block = String::new();
-    if items.is_empty() {
+    if dependents.is_empty() {
         return block;
     }
+    let exports = dependents.values().map(IndexSet::len).sum();
+    let heading = format!(
+        "it changed ({} in {})",
+        plural(exports, "export"),
+        plural(dependents.len(), "package")
+    );
+    let items = dependents.iter().map(|(package, names)| {
+        let names: Vec<&str> = names.iter().copied().collect();
+        format!("{package}: {}", names.join(", "))
+    });
     if is_ci {
         block.push_str(&format!(
             "\n<details>\n  <summary>{heading}</summary>\n   <ul>\n"
@@ -1018,7 +1022,7 @@ mod tests {
             qualified_name: "@pkg:Props".into(),
             diff_text: "```diff\n-old\n+new\n```".into(),
             changed_by: vec![],
-            affects: vec!["@pkg:OtherProps".into()],
+            affects: vec!["@pkg:OtherProps".into(), "@pkg:MoreProps".into()],
             referenced: false,
         };
         let pkg = PackageDiff {
@@ -1026,8 +1030,13 @@ mod tests {
             diffs: vec![diff],
         };
         let out = format_output(&[pkg], true);
-        assert!(out.contains("<details>"), "CI affects should use <details>");
-        assert!(out.contains("@pkg:OtherProps"));
+        assert!(
+            out.contains(
+                "<details>\n  <summary>it changed (2 exports in 1 package)</summary>\n   <ul>\n     \
+                 <li>@pkg: OtherProps, MoreProps</li>\n   </ul>\n</details>\n"
+            ),
+            "{out}"
+        );
     }
 
     #[test]
@@ -1045,8 +1054,8 @@ mod tests {
         };
         let out = format_output(&[pkg], false);
         assert!(
-            out.contains("it changed:"),
-            "non-CI affects should use plain text"
+            out.contains("it changed (1 export in 1 package):\n - @pkg: OtherProps\n"),
+            "{out}"
         );
         assert!(!out.contains("<details>"), "non-CI should not use HTML");
     }
