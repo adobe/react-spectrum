@@ -440,6 +440,27 @@ describe('GridList', () => {
     expect(gridListTester.getSelectedRows()).toHaveLength(2);
   });
 
+  it('should not handle Escape when the selection cannot be emptied', async () => {
+    let keys = [];
+    let {getByRole} = render(
+      <div role="presentation" onKeyDown={e => keys.push(e.key)}>
+        <TestGridList
+          listBoxProps={{
+            selectionMode: 'single',
+            disallowEmptySelection: true,
+            defaultSelectedKeys: ['cat']
+          }}
+        />
+      </div>
+    );
+    let gridListTester = testUtilUser.createTester('GridList', {root: getByRole('grid')});
+
+    await user.tab();
+    await user.keyboard('{Escape}');
+    expect(gridListTester.getSelectedRows()).toHaveLength(1);
+    expect(keys).toContain('Escape');
+  });
+
   it('should support disabled state', async () => {
     let {getAllByRole, getByRole} = renderGridList(
       {selectionMode: 'multiple', disabledKeys: ['cat']},
