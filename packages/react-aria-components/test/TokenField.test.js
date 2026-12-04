@@ -10,9 +10,9 @@
  * governing permissions and limitations under the License.
  */
 
+import {fireEvent, render} from '@react-spectrum/test-utils-internal';
 import {Label} from '../src/Label';
 import React from 'react';
-import {render} from '@react-spectrum/test-utils-internal';
 import {Text} from '../src/Text';
 import {Token, TokenField, TokenInput} from '../src/TokenField';
 import {tokenFieldPositionToDOMRange} from 'react-aria/useTokenField';
@@ -71,6 +71,32 @@ describe('TokenField', () => {
       expect(input).toHaveAttribute('aria-label', 'Message');
       expect(input).not.toHaveAttribute('aria-labelledby');
     });
+  });
+
+  it('should keep the default triple click when the selection is outside the field', () => {
+    let {getByRole, getByText} = render(
+      <>
+        <TestTokenField />
+        <p>Outside</p>
+      </>
+    );
+
+    let input = getByRole('textbox');
+    window.getSelection().selectAllChildren(getByText('Outside'));
+
+    let errors = [];
+    let onError = e => {
+      errors.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    try {
+      // Not prevented: with no selection inside the field there is nothing to extend.
+      expect(fireEvent.mouseDown(input, {detail: 3})).toBe(true);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+    expect(errors).toEqual([]);
   });
 
   it('should not throw when measuring a position before a trailing <br>', () => {

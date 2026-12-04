@@ -629,6 +629,12 @@ export function getSelection(container: Element): [Position, Position] | null {
     return null;
   }
   let range = selection.getRangeAt(0);
+  if (
+    !nodeContains(container, range.startContainer) ||
+    !nodeContains(container, range.endContainer)
+  ) {
+    return null;
+  }
   return rangeToPositions(container, range);
 }
 
