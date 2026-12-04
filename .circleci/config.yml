@@ -426,10 +426,6 @@ jobs:
             node --loader ./scripts/esm-support/loader.mjs ./scripts/esm-support/testESM.mjs
             node scripts/testCJS.cjs
 
-      # Type extraction now uses the repo's Parcel 3 binary
-      # (node_modules/.bin/parcel3 + @parcel/transformer-ts-doc), provided by the
-      # restored react-spectrum node_modules cache — no separate install step.
-
       - run:
           name: extract branch API
           command: |
@@ -503,17 +499,43 @@ jobs:
           paths:
             - packages/dev/tsdiff/target/release/tsdiff
 
+  # Check tsdiff's formatting and lints, and run its tests. The tests write
+  # their inputs to temporary directories, so nothing needs installing or
+  # building first.
+  ts-test:
+    executor: rsp-rust
+    environment:
+      # Incremental artifacts would only bloat the cache.
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - checkout
+      # On a miss, the tsdiff-v1 keys supply the registry and git checkouts.
+      # Saving debug artifacts under them would leave ts-build-binary without
+      # its release ones, so this job saves its own key.
+      - restore_cache:
+          keys:
+            - tsdiff-test-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+            - tsdiff-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+            - tsdiff-v1-
+      - run:
+          name: test tsdiff
+          command: |
+            cd packages/dev/tsdiff
+            cargo fmt --check
+            cargo clippy --locked --all-targets -- -D warnings
+            cargo test --locked
+      - save_cache:
+          key: tsdiff-test-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - packages/dev/tsdiff/target/debug
+
   # Fetch the last published release from npm and extract its type API (the
-  # npm baseline).
-  #
-  # NOTE: the per-branch `ts-diff` workflow no longer runs this job — it now
-  # compares this branch against main via `ts-build-branch` (the fork-point job
-  # the old comment here anticipated). This job is kept as a defined-but-
-  # unreferenced job so a "compare against the last npm release" path stays
-  # available. The recurring release comparison runs weekly in
-  # .github/workflows/weekly-api-diff.yml (it builds main and the last
-  # minor/major release commit, then runs `tsdiff compare`), independent of
-  # this CircleCI job.
+  # npm baseline). No workflow runs it: ts-diff compares against this branch's
+  # fork point (ts-build-branch), and .github/workflows/weekly-api-diff.yml
+  # compares main with the last minor/major release each week. It's kept so a
+  # comparison against the last npm release stays available.
   ts-get-published:
     executor: rsp-large
     steps:
@@ -521,9 +543,6 @@ jobs:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
       - attach_workspace:
           at: ~/react-spectrum
-      # Type extraction now uses the repo's Parcel 3 binary
-      # (node_modules/.bin/parcel3 + @parcel/transformer-ts-doc), provided by the
-      # restored react-spectrum node_modules cache — no separate install step.
       - run:
           name: extract published API
           command: |
@@ -1096,6 +1115,7 @@ workflows:
       # small: Cargo caches by Cargo.lock hash, so this is typically a
       # seconds-long cache hit.
       - ts-build-binary
+      - ts-test
       - test-build:
           requires:
             - install
