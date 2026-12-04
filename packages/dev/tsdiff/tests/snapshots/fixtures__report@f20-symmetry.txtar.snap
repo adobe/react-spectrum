@@ -5,5 +5,3 @@ input_file: tests/fixtures/f20-symmetry.txtar
 ---
 base (published): @fixture/dep, @fixture/main
 branch (local): @fixture/dep, @fixture/main
-
-No API changes detected.

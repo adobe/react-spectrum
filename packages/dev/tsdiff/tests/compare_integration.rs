@@ -275,6 +275,39 @@ fn compare_json(base: &Path, branch: &Path, args: &[&str]) -> serde_json::Value 
     serde_json::from_str(&stdout).unwrap_or_else(|err| panic!("{err}:\n{stdout}"))
 }
 
+/// Run `tsdiff compare` plus `args` and return its stdout.
+fn compare_text(base: &Path, branch: &Path, args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_tsdiff"))
+        .arg("compare")
+        .arg("--base-api-dir")
+        .arg(base)
+        .arg("--branch-api-dir")
+        .arg(branch)
+        .args(args)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    stdout
+}
+
+/// CI treats a non-empty report as API changes: `api-comment.js` posts it and
+/// the weekly workflow commits it.
+#[test]
+fn ci_output_is_empty_when_nothing_changed() {
+    let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BASE_DTS);
+
+    assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
+    assert_eq!(
+        compare_text(&base, &branch, &[]),
+        "No API changes detected.\n"
+    );
+}
+
 #[test]
 fn json_output_labels_each_kind_with_a_plain_diff() {
     let dir = temp_dir();

@@ -19,7 +19,7 @@ pub struct CompareOpts {
     pub package_filter: Option<String>,
     /// Only diff this interface (optional filter).
     pub interface_filter: Option<String>,
-    /// Output GitHub-compatible markdown.
+    /// Output GitHub-compatible markdown, and nothing when no API changed.
     pub is_ci: bool,
     /// Print extra debug info.
     pub verbose: bool,
@@ -35,8 +35,9 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
 }
 
 /// What `compare` prints to stdout: the report, or a line saying there was
-/// nothing to compare or nothing changed. `verbose` and `timing` diagnostics
-/// go to stderr.
+/// nothing to compare or nothing changed. With `is_ci`, nothing changed is an
+/// empty report, which CI treats as no API changes. `verbose` and `timing`
+/// diagnostics go to stderr.
 pub fn report(opts: &CompareOpts) -> Result<String> {
     let t_total = std::time::Instant::now();
     if !opts.base_dir.exists() {
@@ -126,7 +127,7 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
         )
     } else {
         let output = format_output(&all_diffs, is_ci);
-        if output.is_empty() {
+        if output.is_empty() && !is_ci {
             "No API changes detected.\n".to_string()
         } else {
             output

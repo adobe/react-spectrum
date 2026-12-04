@@ -207,7 +207,8 @@ enum Commands {
         )]
         interface_filter: Option<String>,
 
-        /// Output GitHub-flavored markdown (for CI comments).
+        /// Output GitHub-flavored markdown (for CI comments). Prints nothing
+        /// when no API changed.
         #[arg(long)]
         ci: bool,
 
