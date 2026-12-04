@@ -1,0 +1,146 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/utils/animation';
+
+export const section = 'Utilities';
+export const description = 'Coordinates CSS animations, transitions, and Web Animations with component mount and unmount lifecycles.';
+export const tags = ['useEnterAnimation', 'useExitAnimation', 'animation', 'transition', 'presence'];
+
+# Enter and Exit Animations
+
+<PageDescription>Coordinates CSS <code>@keyframes</code>, CSS transitions, and Web Animations with component mount and unmount lifecycles.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {Button} from 'vanilla-starter/Button';
+import 'vanilla-starter/theme.css';
+
+function AnimatedBanner({
+  bannerRef,
+  isExiting,
+  onDismiss
+}: {
+  bannerRef: React.RefObject<HTMLDivElement | null>;
+  isExiting: boolean;
+  onDismiss: () => void;
+}) {
+  /*- begin focus -*/
+  let isEntering = useEnterAnimation(bannerRef);
+  /*- end focus -*/
+
+  return (
+    <div
+      ref={bannerRef}
+      className="ra-anim-demo-card"
+      data-entering={isEntering || undefined}
+      data-exiting={isExiting || undefined}>
+      <div>
+        <div style={{fontWeight: 600, fontSize: 'var(--font-size)', color: 'var(--field-text-color)'}}>
+          Deployment succeeded
+        </div>
+        <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+          Build #412 is live. State: <code>{isEntering ? 'entering' : isExiting ? 'exiting' : 'open'}</code>
+        </div>
+      </div>
+      <Button variant="quiet" onPress={onDismiss}>Dismiss</Button>
+    </div>
+  );
+}
+
+function Example() {
+  let [isOpen, setIsOpen] = React.useState(true);
+  let bannerRef = React.useRef<HTMLDivElement>(null);
+  /*- begin focus -*/
+  let isExiting = useExitAnimation(bannerRef, isOpen);
+  /*- end focus -*/
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, minHeight: 112, maxWidth: 400}}>
+      <style>{`
+        @keyframes ra-demo-enter {
+          from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ra-demo-exit {
+          from { opacity: 1; transform: translateY(0) scale(1); }
+          to { opacity: 0; transform: translateY(-8px) scale(0.97); }
+        }
+        .ra-anim-demo-card {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px 14px;
+          border-radius: var(--radius);
+          border: 1px solid var(--border-color);
+          background: var(--field-background);
+        }
+        .ra-anim-demo-card[data-entering] {
+          animation: ra-demo-enter 220ms ease-out;
+        }
+        .ra-anim-demo-card[data-exiting] {
+          animation: ra-demo-exit 180ms ease-in forwards;
+        }
+      `}</style>
+      <div>
+        <Button onPress={() => setIsOpen(o => !o)}>
+          {isOpen ? 'Hide banner' : 'Show banner'}
+        </Button>
+      </div>
+      {(isOpen || isExiting) && (
+        <AnimatedBanner
+          bannerRef={bannerRef}
+          isExiting={isExiting}
+          onDismiss={() => setIsOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+<Example />
+```
+
+## Behavior
+
+`useEnterAnimation` and `useExitAnimation` inspect the browser's Web Animations API (`element.getAnimations()`) inside `useLayoutEffect` so React state stays synchronized with CSS `@keyframes`, CSS `transition`s, or imperative animations without hardcoding durations in JavaScript.
+
+- **Enter animations (`useEnterAnimation`):** Returns `true` initially (once `isReady` is `true`) so you can apply `data-entering`. If CSS `@keyframes` are running on `ref.current`, it waits until all running `DocumentTimeline` animations finish and clears the entering state via `flushSync`. If you use a CSS `transition` instead (initial styles applied under `[data-entering]`), no animation is running yet, so `isEntering` flips to `false` immediately and triggers the transition.
+- **Deferred readiness (`isReady`):** When `isReady` is `false` (for example, while a popover computes its placement), `useEnterAnimation` hides the element using non-layout-thrashing styles (`opacity: 0`, `clip`, `clip-path`, `mask-image`) and cancels any premature `CSSTransition` instances once `isReady` becomes `true`.
+- **Exit animations (`useExitAnimation`):** Transitions from `'open'` to `'exiting'` when `isOpen` changes from `true` to `false`, returning `true` until all running exit animations finish, then commits the `'closed'` state via `flushSync` so the element can unmount.
+- **Interruption & custom animations:** If `isOpen` becomes `true` again mid-exit, `useExitAnimation` cancels the exit state and returns immediately to `'open'`. Both hooks accept an optional `onEnter` / `onExit` callback that may return a `Promise` (for example, from an imperative animation library) which is awaited alongside CSS animations.
+- **No-animation fallback:** If no CSS animations are running and no promise is returned—or in environments without `Element.prototype.getAnimations` such as JSDOM—both hooks complete immediately so elements never get stuck mounted.
+
+## Composition & requirements
+
+- **Keep the element mounted while exiting:** Always guard rendering with `if (!isOpen && !isExiting) return null` (or `(isOpen || isExiting) && ...`), and call `useExitAnimation` in the parent wrapper that stays mounted while the element exits.
+- **Call `useEnterAnimation` inside the mounted element:** Because `useEnterAnimation` initializes `isEntering` to `true` on mount, place it in the component that mounts and unmounts with `isOpen || isExiting` so every open cycle triggers a fresh enter animation.
+- **Attach `ref` to the animated element:** `getAnimations()` only inspects animations on `ref.current` itself (not descendants). Apply `data-entering` and `data-exiting` (and their CSS animations) directly to the element that receives `ref`.
+- **Use `forwards` on exit `@keyframes`:** Add `animation-fill-mode: forwards` to `[data-exiting]` animations so the element does not flash back to its open styles during the frame before React unmounts it.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: docs.exports.useEnterAnimation, links: docs.links},
+    {function: docs.exports.useExitAnimation, links: docs.links}
+  ]}
+/>

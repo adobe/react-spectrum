@@ -1,0 +1,189 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import {InterfaceType} from '../../src/types';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/form/useFormValidation';
+import statelyDocs from 'docs:react-stately/private/form/useFormValidationState';
+import resetDocs from 'docs:react-aria/private/utils/useFormReset';
+import sharedDocs from 'docs:@react-types/shared/src/inputs.d.ts';
+
+export const section = 'Utilities';
+export const description = 'Connects custom form controls to native HTML constraint validation, custom validators, server errors, and form reset.';
+export const tags = ['useFormValidation', 'useFormValidationState', 'useFormReset', 'FormValidationContext', 'validation', 'form', 'constraint validation'];
+
+# useFormValidation
+
+<PageDescription>Connects custom form controls to native HTML constraint validation, custom validation functions, server errors, and form reset behavior.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useFormValidation} from 'react-aria/private/form/useFormValidation';
+import {useFormValidationState} from 'react-stately/private/form/useFormValidationState';
+import {useFormReset} from 'react-aria/private/utils/useFormReset';
+import {Button} from 'vanilla-starter/Button';
+import 'vanilla-starter/theme.css';
+
+function ValidatedUsername({
+  defaultValue = '',
+  name
+}: {
+  defaultValue?: string;
+  name: string;
+}) {
+  let [value, setValue] = React.useState(defaultValue);
+  let inputRef = React.useRef<HTMLInputElement>(null);
+
+  let validate = React.useCallback((v: string) => {
+    if (v.toLowerCase() === 'admin') {
+      return 'The username "admin" is reserved.';
+    }
+    if (v && !/^[a-z0-9-]+$/i.test(v)) {
+      return 'Use only letters, numbers, and hyphens.';
+    }
+    return null;
+  }, []);
+
+  /*- begin focus -*/
+  let validation = useFormValidationState({
+    name,
+    value,
+    validate,
+    validationBehavior: 'native'
+  });
+
+  useFormValidation({validationBehavior: 'native'}, validation, inputRef);
+  useFormReset(inputRef, defaultValue, setValue);
+  /*- end focus -*/
+
+  let {isInvalid, validationErrors} = validation.displayValidation;
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 4}}>
+      <label
+        htmlFor="username-input"
+        style={{fontSize: 'var(--font-size)', fontWeight: 600, color: 'var(--text-color)'}}>
+        Username
+      </label>
+      <input
+        id="username-input"
+        ref={inputRef}
+        name={name}
+        required
+        minLength={4}
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={isInvalid ? 'username-error' : undefined}
+        placeholder="e.g. jane-doe"
+        style={{
+          padding: '6px 10px',
+          borderRadius: 'var(--radius-sm)',
+          border: `1px solid ${isInvalid ? 'var(--invalid-color)' : 'var(--border-color)'}`,
+          background: 'var(--field-background)',
+          color: 'var(--field-text-color)',
+          fontSize: 'var(--font-size)'
+        }}
+      />
+      {isInvalid && (
+        <div
+          id="username-error"
+          style={{fontSize: 'var(--font-size-sm)', color: 'var(--invalid-color)'}}>
+          {validationErrors.join(' ')}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Example() {
+  let [submitted, setSubmitted] = React.useState<string | null>(null);
+
+  return (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        let data = new FormData(e.currentTarget);
+        setSubmitted(String(data.get('username') ?? ''));
+      }}
+      onReset={() => setSubmitted(null)}
+      style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 320}}>
+      <ValidatedUsername name="username" />
+      <div style={{display: 'flex', gap: 8}}>
+        <Button type="submit">Submit</Button>
+        <Button type="reset" variant="secondary">Reset</Button>
+      </div>
+      {submitted && (
+        <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+          Submitted username: <strong>{submitted}</strong>
+        </div>
+      )}
+    </form>
+  );
+}
+
+<Example />
+```
+
+## Behavior
+
+Form validation in React Aria splits state management from DOM event wiring across three companion hooks:
+
+- **`useFormValidationState`** tracks `realtimeValidation` (updated as the user edits) and `displayValidation` (what the UI renders), combining controlled `isInvalid`, server errors from `FormValidationContext`, custom `validate(value)` functions, and built-in/native validity in that priority order.
+- **`useFormValidation`** binds a native `<input>`, `<textarea>`, or `<select>` element to `FormValidationState`: syncing custom validity via `setCustomValidity`, reading native `ValidityState` snapshots, preventing default browser error tooltips, focusing the first invalid control on submit, and committing or resetting validation on `invalid`, `change`, and `reset` events.
+- **`useFormReset`** listens for the containing `<form>`'s `reset` event (unless prevented) and invokes `onReset(initialValue)` so React state resets alongside native form controls.
+
+<StaticTable
+  headers={['validationBehavior', 'When errors display', 'Native form submission']}
+  codeColumns={[0]}
+  rows={[
+    ['native', 'Deferred until the user submits the form or commits a change; cleared on form reset.', 'Blocks submission using native constraint validation and focuses the first invalid control.'],
+    ['aria', 'Displayed in real time as the value changes (default in useFormValidationState).', 'Does not block native form submission; reflects state via ARIA attributes only.']
+  ]}
+/>
+
+- **Server errors:** Provide a `Record<string, string | string[]>` map via `FormValidationContext` (matching each field's `name`, or an array of names). Server errors display immediately when a new `FormValidationContext` object reference is provided and clear when the user edits the field (`commitValidation`) or resets the form (`resetValidation`).
+- **React form actions:** `useFormValidation` detects and ignores programmatic `form.reset()` calls triggered outside a user event (such as React's automatic post-action reset) so server validation errors returned by a form action are not immediately cleared.
+
+## Composition & requirements
+
+- **Validatable DOM element required:** `useFormValidation` expects a ref to an `HTMLInputElement`, `HTMLTextAreaElement`, or `HTMLSelectElement` that implements `setCustomValidity`. For composite widgets backed by a hidden input, pass `props.focus` so the visible control receives focus instead of the hidden input when validation fails.
+- **Pair with `useFormReset` for controlled state:** `useFormValidation` resets displayed validation state on `<form>` reset, but does not reset your component's React value state. Call `useFormReset(ref, defaultValue, setValue)` to keep them synchronized.
+- **Combine multiple results with `mergeValidation`:** When a composite field validates more than one underlying input, pass their `ValidationResult` objects to `mergeValidation(...results)` to merge `isInvalid`, `validationErrors`, and `validationDetails`.
+- **Do not duplicate on built-in field hooks:** Hooks like [useTextField](TextField/useTextField), [useSelect](Select/useSelect), and [useCheckbox](Checkbox/useCheckbox) already integrate `useFormValidationState`, `useFormValidation`, and `useFormReset` internally.
+- **Server error identity:** Pass a new object reference to `FormValidationContext.Provider` on each failed submission if you want identical server error messages to re-appear after the user previously edited the field.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: docs.exports.useFormValidation, links: docs.links},
+    {function: statelyDocs.exports.useFormValidationState, links: statelyDocs.links},
+    {function: resetDocs.exports.useFormReset, links: resetDocs.links},
+    {function: statelyDocs.exports.mergeValidation, links: statelyDocs.links}
+  ]}
+/>
+
+### FormValidationState
+
+<InterfaceType {...statelyDocs.exports.FormValidationState} links={statelyDocs.links} />
+
+### ValidationResult
+
+<InterfaceType {...sharedDocs.exports.ValidationResult} links={sharedDocs.links} />

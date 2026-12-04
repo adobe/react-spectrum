@@ -1,0 +1,123 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/utils/useResizeObserver';
+
+export const section = 'Utilities';
+export const description = 'Observes size changes on a DOM element using ResizeObserver with a window resize fallback.';
+export const tags = ['useResizeObserver', 'ResizeObserver', 'resize', 'dimensions', 'layout', 'container'];
+
+# useResizeObserver
+
+<PageDescription>Subscribes to size changes on a referenced DOM element using <code>ResizeObserver</code>, with an automatic fallback to <code>window</code> resize events.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import 'vanilla-starter/theme.css';
+
+function Example() {
+  let containerRef = React.useRef<HTMLDivElement>(null);
+  let [size, setSize] = React.useState({width: 0, height: 0});
+
+  /*- begin focus -*/
+  useResizeObserver({
+    ref: containerRef,
+    box: 'border-box',
+    onResize() {
+      let el = containerRef.current;
+      if (el) {
+        setSize({width: Math.round(el.offsetWidth), height: Math.round(el.offsetHeight)});
+      }
+    }
+  });
+  /*- end focus -*/
+
+  let isCompact = size.width > 0 && size.width < 340;
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 8, width: '100%', maxWidth: 520}}>
+      <div
+        ref={containerRef}
+        style={{
+          resize: 'horizontal',
+          overflow: 'auto',
+          width: 380,
+          minWidth: 210,
+          maxWidth: '100%',
+          padding: 14,
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          color: 'var(--text-color)',
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: isCompact ? 'column' : 'row',
+          alignItems: isCompact ? 'flex-start' : 'center',
+          justifyContent: 'space-between',
+          gap: 12
+        }}>
+        <div style={{display: 'flex', flexDirection: 'column', gap: 2}}>
+          <span style={{fontWeight: 600, fontSize: 'var(--font-size)', color: 'var(--field-text-color)'}}>
+            Resizable panel
+          </span>
+          <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+            Drag the bottom-right handle to resize
+          </span>
+        </div>
+        <div style={{display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0}}>
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 600,
+              padding: '2px 8px',
+              borderRadius: 'var(--radius-sm)',
+              background: isCompact ? 'var(--gray-200)' : 'var(--highlight-background)',
+              color: isCompact ? 'var(--text-color)' : 'var(--highlight-foreground)'
+            }}>
+            {isCompact ? 'Compact' : 'Wide'}
+          </span>
+          <code style={{fontSize: 'var(--font-size-sm)', fontVariantNumeric: 'tabular-nums'}}>
+            {size.width} × {size.height}px
+          </code>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useResizeObserver` observes an element ref and invokes `onResize` whenever the element's size changes, without requiring you to manage `ResizeObserver` instances or memoize callbacks.
+
+- **Box model support:** Passes the optional `box` option (`'content-box'`, `'border-box'`, or `'device-pixel-content-box'`) directly to `ResizeObserver.prototype.observe(element, { box })`.
+- **Stable callback handling:** `onResize` is wrapped with an effect event internally, so inline callbacks always read the latest state and props without disconnecting and re-observing on every render.
+- **No arguments passed to `onResize`:** Unlike the raw DOM `ResizeObserver` callback, `onResize` receives no `ResizeObserverEntry[]` argument. Read the measurements you need directly from `ref.current` (for example `clientWidth`, `offsetWidth`, or `getBoundingClientRect()`).
+- **Graceful fallback:** If `window.ResizeObserver` is unavailable in the current environment, `useResizeObserver` falls back to listening for `window` `resize` events.
+
+## Composition & requirements
+
+- **Ensure `ref.current` is mounted when the effect runs:** The observer effect depends only on `[ref, box]`. If `ref.current` is `null` on mount and later attached conditionally without remounting the component or changing `ref`, the observer will not attach. Mount the component calling `useResizeObserver` alongside the element it observes.
+- **Avoid unnecessary state updates:** `ResizeObserver` fires on initial observation and on every pixel change during a drag resize. Compare against prior values or derive coarse breakpoints before calling `setState` to avoid extra renders.
+- **Prefer CSS container queries for pure styling:** If you only need layout or visual styles to adapt to a container's width, prefer CSS `@container` queries over JavaScript measurement. Use `useResizeObserver` when JavaScript logic (such as virtualized layouts, overflow calculation, or canvas sizing) depends on element size.
+
+## API
+
+<FunctionAPI function={docs.exports.useResizeObserver} links={docs.links} />

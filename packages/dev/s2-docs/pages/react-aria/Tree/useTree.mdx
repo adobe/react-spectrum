@@ -1,0 +1,239 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
+import docs from 'docs:react-aria/useTree';
+import statelyDocs from 'docs:react-stately/useTreeState';
+import Anatomy from '../TreeAnatomy.svg';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Provides the behavior and accessibility implementation for a hierarchical treegrid component.';
+export const tags = ['tree', 'treegrid', 'hierarchy', 'hooks'];
+
+# useTree
+
+<PageDescription>{docs.exports.useTree.description}</PageDescription>
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import {useMemo, useRef} from 'react';
+import {useTree, useTreeItem} from 'react-aria/useTree';
+import {useTreeState, type TreeProps, type TreeState} from 'react-stately/useTreeState';
+import {Item} from 'react-stately/Item';
+import {useButton} from 'react-aria/useButton';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Key, Node} from '@react-types/shared';
+import {ChevronRight, FileText, Folder} from 'lucide-react';
+
+function Tree<T extends object>(props: TreeProps<T> & {'aria-label': string}) {
+  let baseState = useTreeState(props);
+  let state = useMemo<TreeState<T>>(() => {
+    let collection = Object.assign(Object.create(baseState.collection), {
+      getChildren: (key: Key) => baseState.collection.getItem(key)?.childNodes ?? []
+    });
+    return {...baseState, collection};
+  }, [baseState]);
+  let ref = useRef<HTMLDivElement>(null);
+  let {gridProps} = useTree(props, state, ref);
+
+  return (
+    <div
+      {...gridProps}
+      ref={ref}
+      style={{
+        width: 280,
+        padding: 4,
+        border: '1px solid var(--border-color)',
+        borderRadius: 'var(--radius)',
+        background: 'var(--field-background)',
+        color: 'var(--text-color)',
+        fontSize: 'var(--font-size)'
+      }}>
+      {[...state.collection.getKeys()].map(key => {
+        let node = state.collection.getItem(key);
+        return node ? <TreeRow key={key} node={node} state={state} /> : null;
+      })}
+    </div>
+  );
+}
+
+function TreeRow<T>({node, state}: {node: Node<T>; state: TreeState<T>}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let expandRef = useRef<HTMLButtonElement>(null);
+  let {rowProps, gridCellProps, expandButtonProps, isSelected, isDisabled} = useTreeItem(
+    {node, hasChildItems: node.hasChildNodes},
+    state,
+    ref
+  );
+  let {buttonProps} = useButton(expandButtonProps, expandRef);
+  let {focusProps, isFocusVisible} = useFocusRing();
+  let isExpanded = rowProps['aria-expanded'] === true;
+
+  return (
+    <div
+      {...mergeProps(rowProps, focusProps)}
+      ref={ref}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        borderRadius: 'var(--radius-sm)',
+        background: isSelected ? 'var(--highlight-background)' : 'transparent',
+        color: isSelected
+          ? 'var(--highlight-foreground)'
+          : isDisabled
+            ? 'var(--text-color-disabled)'
+            : 'var(--text-color)',
+        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+        outlineOffset: -2,
+        cursor: isDisabled ? 'default' : 'pointer',
+        userSelect: 'none'
+      }}>
+      <div
+        {...gridCellProps}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          width: '100%',
+          padding: '6px 8px',
+          paddingLeft: node.level * 20 + 8
+        }}>
+        {node.hasChildNodes ? (
+          <button
+            {...buttonProps}
+            ref={expandRef}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 20,
+              height: 20,
+              padding: 0,
+              border: 'none',
+              background: 'transparent',
+              color: 'inherit',
+              cursor: 'pointer'
+            }}>
+            <ChevronRight
+              size={14}
+              style={{
+                transform: isExpanded ? 'rotate(90deg)' : undefined,
+                transition: 'transform 150ms'
+              }}
+            />
+          </button>
+        ) : (
+          <span style={{width: 20, flexShrink: 0}} />
+        )}
+        {node.hasChildNodes ? <Folder size={16} /> : <FileText size={16} />}
+        <span>{node.rendered}</span>
+      </div>
+    </div>
+  );
+}
+
+<Tree
+  aria-label="Project files"
+  selectionMode="multiple"
+  defaultExpandedKeys={['documents', 'project']}>
+  <Item key="documents" title="Documents">
+    <Item key="project" title="Project">
+      <Item key="report">Weekly Report.md</Item>
+      <Item key="budget">Budget.xlsx</Item>
+    </Item>
+    <Item key="notes">Meeting Notes.txt</Item>
+  </Item>
+  <Item key="photos" title="Photos">
+    <Item key="vacation">Vacation.jpg</Item>
+    <Item key="portrait">Portrait.png</Item>
+  </Item>
+  <Item key="readme">README.md</Item>
+</Tree>
+```
+
+## Behavior
+
+`useTree` and `useTreeItem` implement a single-column ARIA [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) on top of [useGridList](../GridList/useGridList) and `useTreeState`. Unlike a plain `tree` role, a `treegrid` allows rows to contain interactive controls such as selection checkboxes, action buttons, or menus while maintaining a single tab stop for the tree.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  codeColumns={[0]}
+  rows={[
+    ['ArrowDown / ArrowUp', 'Moves focus to the next or previous visible row in depth-first order.'],
+    ['ArrowRight', 'Expands a collapsed parent row (or collapses in RTL). If already expanded and keyboardNavigationBehavior="arrow", moves focus into interactive controls inside the row.'],
+    ['ArrowLeft', 'Collapses an expanded parent row (or expands in RTL). On a collapsed or leaf row, moves focus to its parent row.'],
+    ['Home / End', 'Moves focus to the first or last visible row in the tree.'],
+    ['Space / Enter', 'Toggles selection or triggers row actions. When selectionMode="none" and no onAction is set, activating a parent row toggles expansion.'],
+    ['Type-to-select', 'Typing characters moves focus to the next visible row matching the typed prefix.']
+  ]}
+/>
+
+## Composition & requirements
+
+* **ARIA structure**: Spread `gridProps` (`role="treegrid"`) onto the outer container, `rowProps` (`role="row"`) onto each row, and `gridCellProps` (`role="gridcell"`) onto the single cell inside each row.
+* **Accessible name**: Pass `aria-label` or `aria-labelledby` to `useTree` so assistive technology announces the tree.
+* **Flattened rendering**: Iterate `state.collection.getKeys()` to render all currently visible rows as direct siblings inside the `treegrid`. Hierarchy is exposed via `aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded` on `rowProps`, while visual indentation is driven by `node.level`.
+* **Provide `getChildren` and `hasChildItems`**: `useTreeItem` calls `state.collection.getChildren(key)` to compute `aria-posinset` and `aria-setsize` for nested rows. Because `useTreeState`'s default `TreeCollection` exposes `node.childNodes` without a `getChildren` method, attach `getChildren: key => collection.getItem(key)?.childNodes ?? []` to the collection passed into `useTree`/`useTreeItem`, and pass `hasChildItems: node.hasChildNodes` (or `true` for lazily loaded nodes) so `aria-expanded` and <Keyboard>ArrowRight</Keyboard>/<Keyboard>ArrowLeft</Keyboard> expansion are enabled.
+* **Wire `expandButtonProps` through `useButton`**: `expandButtonProps` returns `AriaButtonProps` (`onPress`, `excludeFromTabOrder`, `preventFocusOnPress`, and localized expand/collapse labels). Pass it to [useButton](../Button/useButton) rather than spreading it directly onto a `<button>`.
+* **Selection checkboxes**: For multi-select trees with checkboxes, combine `useTreeItem` with `useGridListSelectionCheckbox` from `react-aria/useGridList`.
+
+## API
+
+<Anatomy />
+
+```tsx
+<Tree>
+  <TreeItem>
+    <TreeItemContent>
+      <Button slot="chevron" />
+      <Checkbox slot="selection" />
+    </TreeItemContent>
+    {/* nested TreeItem elements */}
+  </TreeItem>
+</Tree>
+```
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useTreeState, links: statelyDocs.links},
+    {function: docs.exports.useTree, links: docs.links},
+    {function: docs.exports.useTreeItem, links: docs.links},
+  ]}
+/>
+
+### TreeProps
+
+<InterfaceType {...statelyDocs.exports.TreeProps} links={statelyDocs.links} />
+
+### TreeState
+
+<InterfaceType {...statelyDocs.exports.TreeState} links={statelyDocs.links} />
+
+### AriaTreeOptions
+
+<InterfaceType {...docs.exports.AriaTreeOptions} links={docs.links} />
+
+### TreeAria
+
+<InterfaceType {...docs.exports.TreeAria} links={docs.links} grouped={false} />
+
+### AriaTreeItemOptions
+
+<InterfaceType {...docs.exports.AriaTreeItemOptions} links={docs.links} />
+
+### TreeItemAria
+
+<InterfaceType {...docs.exports.TreeItemAria} links={docs.links} grouped={false} />

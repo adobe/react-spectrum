@@ -1,0 +1,225 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useFocusable';
+import focusableDocs from 'docs:react-aria/Focusable';
+import pressableDocs from 'docs:react-aria/Pressable';
+
+export const section = 'Interactions';
+export const description = 'Makes elements focusable with autoFocus, tab order, and FocusableProvider support, alongside Focusable and Pressable wrappers for custom triggers.';
+export const tags = ['focus', 'focusable', 'pressable', 'autofocus', 'tabindex', 'custom trigger', 'FocusableProvider', 'interactions'];
+
+# useFocusable
+
+<PageDescription>Makes an element focusable with keyboard, focus, `autoFocus`, and `FocusableProvider` integration. Includes the `Focusable` and `Pressable` wrapper components for adapting custom elements as React Aria triggers.</PageDescription>
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import React from 'react';
+import {useFocusable, type FocusableOptions} from 'react-aria/useFocusable';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {TooltipTrigger} from 'react-aria-components/Tooltip';
+import {Tooltip} from 'vanilla-starter/Tooltip';
+import {Settings2} from 'lucide-react';
+
+interface FocusableChipProps extends FocusableOptions {
+  children: React.ReactNode;
+}
+
+function FocusableChip(props: FocusableChipProps) {
+  let ref = React.useRef<HTMLSpanElement>(null);
+  /*- begin focus -*/
+  let {focusableProps} = useFocusable(props, ref);
+  /*- end focus -*/
+  let {isFocusVisible, focusProps} = useFocusRing(props);
+
+  return (
+    <span
+      {...mergeProps(focusableProps, focusProps)}
+      ref={ref}
+      role="button"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: '6px 12px',
+        borderRadius: 'var(--radius)',
+        background: 'var(--gray-100)',
+        border: '1px solid var(--border-color)',
+        color: props.isDisabled ? 'var(--gray-400)' : 'var(--text-color)',
+        fontSize: 'var(--font-size)',
+        cursor: props.isDisabled ? 'default' : 'pointer',
+        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+        outlineOffset: 2
+      }}>
+      <Settings2 size={15} />
+      {props.children}
+    </span>
+  );
+}
+
+function Example() {
+  let [status, setStatus] = React.useState('Focus or hover the chip');
+  let [excludeFromTabOrder, setExcludeFromTabOrder] = React.useState(false);
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start'}}>
+      <TooltipTrigger>
+        <FocusableChip
+          excludeFromTabOrder={excludeFromTabOrder}
+          onFocusChange={isFocused => setStatus(isFocused ? 'Chip focused' : 'Chip blurred')}
+          onKeyDown={e => setStatus(`Key down: ${e.key}`)}>
+          Sync settings
+        </FocusableChip>
+        <Tooltip>Receives trigger props automatically via FocusableProvider</Tooltip>
+      </TooltipTrigger>
+      <div style={{display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        <label style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
+          <input
+            type="checkbox"
+            checked={excludeFromTabOrder}
+            onChange={e => setExcludeFromTabOrder(e.target.checked)} />
+          excludeFromTabOrder
+        </label>
+        <span>{status}</span>
+      </div>
+    </div>
+  );
+}
+```
+
+## Focusable and Pressable wrappers
+
+When you want to use a plain DOM element or third-party component as a trigger for React Aria Components without writing a custom hook wrapper, use `<Focusable>` or `<Pressable>`:
+
+* **`<Focusable>`** (`react-aria/Focusable`) wraps a single child with `useFocusable`, allowing focus-based triggers such as [Tooltip](Tooltip) (`TooltipTrigger`) to attach focus, hover, and ARIA props.
+* **`<Pressable>`** (`react-aria/Pressable`) wraps a single child with **both** [usePress](usePress) and `useFocusable`, allowing press-based triggers such as [Menu](Menu) (`MenuTrigger`), [Popover](Popover), and [Modal](Modal) (`DialogTrigger`) to work with custom elements.
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import React from 'react';
+import {Focusable} from 'react-aria/Focusable';
+import {Pressable} from 'react-aria/Pressable';
+import {TooltipTrigger} from 'react-aria-components/Tooltip';
+import {Tooltip} from 'vanilla-starter/Tooltip';
+import {MenuTrigger, Menu, MenuItem} from 'vanilla-starter/Menu';
+import {Edit, MoreHorizontal} from 'lucide-react';
+
+function Example() {
+  let [lastAction, setLastAction] = React.useState('None');
+
+  let chipStyle: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '6px 12px',
+    borderRadius: 'var(--radius)',
+    background: 'var(--field-background)',
+    border: '1px solid var(--border-color)',
+    color: 'var(--text-color)',
+    fontSize: 'var(--font-size)',
+    cursor: 'pointer'
+  };
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start'}}>
+      <div style={{display: 'flex', gap: 10, flexWrap: 'wrap'}}>
+        <TooltipTrigger>
+          {/*- begin focus -*/}
+          <Focusable>
+            <span role="button" style={chipStyle}>
+              <Edit size={15} /> Custom tooltip target
+            </span>
+          </Focusable>
+          {/*- end focus -*/}
+          <Tooltip>Wrapped with &lt;Focusable&gt;</Tooltip>
+        </TooltipTrigger>
+
+        <MenuTrigger>
+          {/*- begin focus -*/}
+          <Pressable>
+            <span role="button" style={chipStyle}>
+              <MoreHorizontal size={15} /> Custom menu trigger
+            </span>
+          </Pressable>
+          {/*- end focus -*/}
+          <Menu onAction={key => setLastAction(String(key))}>
+            <MenuItem id="rename">Rename</MenuItem>
+            <MenuItem id="duplicate">Duplicate</MenuItem>
+            <MenuItem id="archive">Archive</MenuItem>
+          </Menu>
+        </MenuTrigger>
+      </div>
+      <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        Last menu action: {lastAction}
+      </span>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useFocusable` combines [useFocus](useFocus), [useKeyboard](useKeyboard), safe initial `autoFocus`, normalized `tabIndex`, and context props from an ancestor `FocusableProvider`. It does not handle press interactions, hover interactions, or focus ring styling.
+
+<StaticTable
+  headers={['API', 'Capabilities', 'Typical use']}
+  rows={[
+    ['useFocusable', 'Focus & keyboard events, autoFocus on mount, tabIndex, FocusableProvider context', 'Building custom focusable hook-based widgets'],
+    ['<Focusable>', 'Clones a single child with useFocusable props and merged ref', 'Custom trigger for TooltipTrigger or other focusable providers'],
+    ['<Pressable>', 'Clones a single child with usePress + useFocusable props and merged ref', 'Custom trigger for MenuTrigger, DialogTrigger, or standalone pressable elements']
+  ]}
+  codeColumns={[0]}
+/>
+
+* **Normalized `tabIndex`**: sets `tabIndex={0}` by default (including on native `<button>` and `<input>` elements so Safari permits focus reliably), `tabIndex={-1}` when `excludeFromTabOrder` is `true`, and `tabIndex={undefined}` when `isDisabled` is `true`.
+* **Safe `autoFocus`**: focuses `domRef.current` on initial mount without scrolling the page, and defers focus until after CSS transitions when a screen reader virtual cursor is active. Changing `autoFocus` after mount has no effect.
+* **Context integration**: merges DOM props from the nearest `FocusableProvider` (used internally by triggers such as `TooltipTrigger`) and syncs `domRef` with the provider's ref. Context props are omitted while `isDisabled` is `true`.
+
+## Composition & requirements
+
+* **Child must forward refs and spread DOM props.** Both `<Focusable>` and `<Pressable>` accept a single React element (`React.Children.only`) and clone `tabIndex`, event handlers, ARIA attributes, and `ref` onto it. Custom child components must forward their `ref` to a DOM element and pass through all props.
+* **Interactive ARIA role required for non-semantic elements.** In development mode, `<Focusable>` and `<Pressable>` warn if the rendered DOM element is not a native focusable HTML element (`button`, `input`, `select`, `textarea`, `a`, `area`, `summary`, plus `img`/`svg` for `<Focusable>`) and lacks an interactive widget ARIA `role` (such as `role="button"`).
+* **Do not** nest `<Focusable>` and `<Pressable>` together — `<Pressable>` already calls `useFocusable` internally, so a `<Pressable>` trigger works with both `MenuTrigger`/`DialogTrigger` and `TooltipTrigger`.
+* **Do not** rely on `useFocusable` alone for clickable elements — pair it with [usePress](usePress) (or use `<Pressable>`) and [useFocusRing](useFocusRing) for accessible activation and keyboard focus styling.
+* **FocusableProvider**: `FocusableProvider` is currently exported from the internal `react-aria/private/interactions/useFocusable` subpath and is used by React Aria Components triggers to forward DOM props and refs to the nearest `useFocusable` child.
+
+## API
+
+### useFocusable
+
+<FunctionAPI function={docs.exports.useFocusable} links={docs.links} />
+
+#### FocusableOptions
+
+<InterfaceType {...docs.exports.FocusableOptions} links={docs.links} />
+
+#### FocusableAria
+
+<InterfaceType {...docs.exports.FocusableAria} links={docs.links} />
+
+### Focusable
+
+`Focusable` is exported from `react-aria/Focusable` (and re-exported from `react-aria-components/Tooltip`).
+
+<InterfaceType {...focusableDocs.exports.FocusableProps} links={focusableDocs.links} />
+
+### Pressable
+
+`Pressable` is exported from `react-aria/Pressable` (and re-exported from `react-aria-components/Menu` and `react-aria-components/Dialog`).
+
+<InterfaceType {...pressableDocs.exports.PressableProps} links={pressableDocs.links} />

@@ -1,0 +1,563 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import {StaticTable} from '../../../src/StaticTable';
+import {Link} from '../../../src/Link';
+
+export const section = 'Overlays';
+export const description = 'Architecture guide for building custom overlays—modals, popovers, drawers, sheets, and floating toolbars—with React Aria hooks.';
+export const tags = ['overlays', 'architecture', 'modal', 'popover', 'drawer', 'sheet', 'portal', 'positioning', 'focus containment', 'dismissal', 'useOverlay', 'useOverlayPosition', 'ariaHideOutside', 'usePreventScroll', 'FocusScope'];
+
+# Building Overlays
+
+<PageDescription>React Aria decomposes overlays into orthogonal primitives—open state, portal layering, viewport positioning, dismissal, focus management, background hiding, scroll locking, and enter/exit animations—so you can assemble any custom modal, popover, drawer, sheet, or floating toolbar.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Public and internal exports</Heading>
+  <Content><code>useOverlay</code>, <code>Overlay</code>, <code>DismissButton</code>, <code>useOverlayTrigger</code>, <code>useOverlayPosition</code>, <code>usePreventScroll</code>, and <code>FocusScope</code> are public exports. <code>ariaHideOutside</code>, <code>useEnterAnimation</code>, and <code>useExitAnimation</code> currently live under internal <code>private/</code> subpaths and may change before promotion.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React, {useEffect, useRef, useState} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {useOverlayPosition, type PlacementAxis} from 'react-aria/useOverlayPosition';
+import {usePreventScroll} from 'react-aria/usePreventScroll';
+import {FocusScope} from 'react-aria/FocusScope';
+import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {Check, Layers, Pencil, X} from 'lucide-react';
+import 'vanilla-starter/theme.css';
+
+type OverlayMode = 'popover' | 'modal';
+type Priority = 'Low' | 'Medium' | 'High';
+
+function Arrow({
+  placement,
+  arrowProps,
+  arrowRef
+}: {
+  placement: PlacementAxis | null;
+  arrowProps: React.HTMLAttributes<HTMLElement>;
+  arrowRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  let rotation = 0;
+  let edgeStyle: React.CSSProperties = {};
+  switch (placement) {
+    case 'top':
+      rotation = 0;
+      edgeStyle = {top: '100%'};
+      break;
+    case 'bottom':
+      rotation = 180;
+      edgeStyle = {bottom: '100%'};
+      break;
+    case 'left':
+      rotation = -90;
+      edgeStyle = {left: '100%'};
+      break;
+    case 'right':
+      rotation = 90;
+      edgeStyle = {right: '100%'};
+      break;
+    default:
+      return null;
+  }
+
+  let isHorizontal = placement === 'left' || placement === 'right';
+  return (
+    <div
+      {...arrowProps}
+      ref={arrowRef}
+      style={{
+        position: 'absolute',
+        ...arrowProps.style,
+        ...edgeStyle,
+        width: 12,
+        height: 12,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: isHorizontal ? 'translateY(-50%)' : 'translateX(-50%)',
+        pointerEvents: 'none'
+      }}>
+      <svg
+        width={12}
+        height={12}
+        viewBox="0 0 12 12"
+        style={{
+          display: 'block',
+          fill: 'var(--overlay-background)',
+          stroke: 'var(--border-color)',
+          strokeWidth: 1,
+          transform: `rotate(${rotation}deg)`
+        }}>
+        <path d="M0 0 L6 6 L12 0" />
+      </svg>
+    </div>
+  );
+}
+
+function QuickEditOverlay({
+  mode,
+  state,
+  isExiting,
+  triggerRef,
+  panelRef,
+  triggerOverlayProps,
+  title,
+  priority,
+  onSave
+}: {
+  mode: OverlayMode;
+  state: OverlayTriggerState;
+  isExiting: boolean;
+  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  panelRef: React.RefObject<HTMLFormElement | null>;
+  triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
+  title: string;
+  priority: Priority;
+  onSave: (title: string, priority: Priority) => void;
+}) {
+  let isModal = mode === 'modal';
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let arrowRef = useRef<HTMLDivElement>(null);
+  let [draftTitle, setDraftTitle] = useState(title);
+  let [draftPriority, setDraftPriority] = useState<Priority>(priority);
+
+  /*- begin focus -*/
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true,
+      shouldCloseOnBlur: !isModal,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+
+  let {overlayProps: positionProps, arrowProps, placement} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    arrowRef,
+    placement: 'bottom',
+    offset: 10,
+    containerPadding: 12,
+    arrowBoundaryOffset: 10,
+    isOpen: state.isOpen && !isModal,
+    onClose: state.close
+  });
+
+  let isEntering = useEnterAnimation(panelRef, isModal || Boolean(placement));
+
+  usePreventScroll({isDisabled: !isModal || !state.isOpen});
+
+  useEffect(() => {
+    if (isModal && state.isOpen && !isEntering && overlayRef.current) {
+      return ariaHideOutside([overlayRef.current], {shouldUseInert: true});
+    }
+  }, [isModal, state.isOpen, isEntering]);
+  /*- end focus -*/
+
+  let handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave(draftTitle.trim() || title, draftPriority);
+    state.close();
+  };
+
+  let surface = (
+    <FocusScope contain={isModal && !isExiting} restoreFocus autoFocus>
+      <div
+        {...triggerOverlayProps}
+        {...overlayProps}
+        {...(!isModal ? positionProps : {})}
+        ref={overlayRef}
+        role="dialog"
+        aria-modal={isModal || undefined}
+        aria-label="Quick edit task"
+        style={isModal ? {outline: 'none'} : {...positionProps.style, zIndex: 100000, outline: 'none'}}>
+        <form
+          ref={panelRef}
+          onSubmit={handleSubmit}
+          className="ra-overlay-guide-card"
+          data-entering={isEntering || undefined}
+          data-exiting={isExiting || undefined}>
+          <DismissButton onDismiss={state.close} />
+          {!isModal && <Arrow placement={placement} arrowProps={arrowProps} arrowRef={arrowRef} />}
+          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+            <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--field-text-color)'}}>
+              <Layers size={14} />
+              Quick edit
+            </span>
+            <span
+              style={{
+                fontSize: 'var(--font-size-sm)',
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--gray-200)',
+                color: 'var(--field-text-color)'
+              }}>
+              {isModal ? 'modal' : (placement ?? 'bottom')}
+            </span>
+          </div>
+
+          <label style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-sm)'}}>
+            <span>Title</span>
+            <input
+              value={draftTitle}
+              onChange={e => setDraftTitle(e.target.value)}
+              style={{
+                padding: '6px 10px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-color)',
+                background: 'var(--field-background)',
+                color: 'var(--field-text-color)',
+                fontSize: 'var(--font-size)'
+              }}
+            />
+          </label>
+
+          <div style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-sm)'}}>
+            <span>Priority</span>
+            <div style={{display: 'flex', gap: 6}}>
+              {(['Low', 'Medium', 'High'] as Priority[]).map(level => (
+                <Button
+                  key={level}
+                  type="button"
+                  variant={draftPriority === level ? 'primary' : 'secondary'}
+                  onPress={() => setDraftPriority(level)}>
+                  {level}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4}}>
+            <Button type="button" variant="secondary" onPress={state.close}>
+              <X size={14} />
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              <Check size={14} />
+              Save
+            </Button>
+          </div>
+          <DismissButton onDismiss={state.close} />
+        </form>
+      </div>
+    </FocusScope>
+  );
+
+  return (
+    <Overlay isExiting={isExiting} disableFocusManagement>
+      {isModal ? (
+        <div
+          className="ra-overlay-guide-backdrop"
+          data-entering={isEntering || undefined}
+          data-exiting={isExiting || undefined}>
+          {surface}
+        </div>
+      ) : (
+        surface
+      )}
+    </Overlay>
+  );
+}
+
+function Example() {
+  let [mode, setMode] = useState<OverlayMode>('popover');
+  let [taskTitle, setTaskTitle] = useState('Audit overlay focus restoration');
+  let [priority, setPriority] = useState<Priority>('High');
+
+  let state = useOverlayTriggerState({});
+  let triggerRef = useRef<HTMLSpanElement>(null);
+  let panelRef = useRef<HTMLFormElement>(null);
+
+  /*- begin focus -*/
+  let {triggerProps, overlayProps: triggerOverlayProps} = useOverlayTrigger(
+    {type: 'dialog'},
+    state,
+    triggerRef
+  );
+  let isExiting = useExitAnimation(panelRef, state.isOpen);
+  /*- end focus -*/
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, width: '100%'}}>
+      <style>{`
+        @keyframes ra-overlay-guide-enter {
+          from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ra-overlay-guide-exit {
+          from { opacity: 1; transform: translateY(0) scale(1); }
+          to { opacity: 0; transform: translateY(-4px) scale(0.97); }
+        }
+        @keyframes ra-overlay-guide-fade-in {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes ra-overlay-guide-fade-out {
+          from { opacity: 1; }
+          to { opacity: 0; }
+        }
+        .ra-overlay-guide-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 100000;
+          background: rgb(0 0 0 / 0.35);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 16px;
+        }
+        .ra-overlay-guide-backdrop[data-entering] {
+          animation: ra-overlay-guide-fade-in 180ms ease-out;
+        }
+        .ra-overlay-guide-backdrop[data-exiting] {
+          animation: ra-overlay-guide-fade-out 150ms ease-in forwards;
+        }
+        .ra-overlay-guide-card {
+          position: relative;
+          width: 300px;
+          max-width: calc(100vw - 32px);
+          padding: 16px;
+          border-radius: var(--radius);
+          background: var(--overlay-background);
+          color: var(--text-color);
+          border: 1px solid var(--border-color);
+          box-shadow: var(--popover-shadow);
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          font-size: var(--font-size);
+        }
+        .ra-overlay-guide-card[data-entering] {
+          animation: ra-overlay-guide-enter 180ms ease-out;
+        }
+        .ra-overlay-guide-card[data-exiting] {
+          animation: ra-overlay-guide-exit 150ms ease-in forwards;
+        }
+      `}</style>
+
+      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+        <Button
+          variant={mode === 'popover' ? 'primary' : 'secondary'}
+          onPress={() => {
+            state.close();
+            setMode('popover');
+          }}>
+          Non-modal popover
+        </Button>
+        <Button
+          variant={mode === 'modal' ? 'primary' : 'secondary'}
+          onPress={() => {
+            state.close();
+            setMode('modal');
+          }}>
+          Modal dialog
+        </Button>
+      </div>
+
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 420,
+          padding: 14,
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          color: 'var(--text-color)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12
+        }}>
+        <div style={{minWidth: 0}}>
+          <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>{taskTitle}</div>
+          <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+            Priority: {priority} · Mode: {mode}
+          </div>
+        </div>
+        <span ref={triggerRef} style={{display: 'inline-flex', flexShrink: 0}}>
+          <Button {...triggerProps}>
+            <Pencil size={14} />
+            Quick edit
+          </Button>
+        </span>
+      </div>
+
+      {(state.isOpen || isExiting) && (
+        <QuickEditOverlay
+          mode={mode}
+          state={state}
+          isExiting={isExiting}
+          triggerRef={triggerRef}
+          panelRef={panelRef}
+          triggerOverlayProps={triggerOverlayProps}
+          title={taskTitle}
+          priority={priority}
+          onSave={(nextTitle, nextPriority) => {
+            setTaskTitle(nextTitle);
+            setPriority(nextPriority);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+```
+
+## Which hooks do you need?
+
+Not every overlay needs every primitive. Start with a high-level hook when one fits your pattern, and drop down to the individual low-level hooks when you need bespoke behavior (such as a slide-over drawer, command palette, or non-modal floating inspector).
+
+<StaticTable
+  headers={['Archetype', 'State', 'Overlay portal', 'Positioning', 'Dismissal', 'Focus & DismissButton', 'ariaHideOutside', 'Scroll lock', 'High-level hook']}
+  rows={[
+    [
+      'Modal dialog / Drawer',
+      <code>useOverlayTriggerState</code>,
+      'Yes',
+      'No (fixed)',
+      'Yes',
+      'Contain + restore + autoFocus',
+      'Yes (inert)',
+      'Yes',
+      <Link href="../Modal/useModalOverlay">useModalOverlay</Link>
+    ],
+    [
+      'Popover / Dropdown',
+      <code>useOverlayTriggerState</code>,
+      'Yes',
+      'Yes',
+      'Yes',
+      'Restore + DismissButton',
+      'Yes (modal default)',
+      'Modal only',
+      <Link href="../Popover/usePopover">usePopover</Link>
+    ],
+    [
+      'Non-modal floating panel',
+      <code>useOverlayTriggerState</code>,
+      'Yes',
+      'Optional',
+      'Yes (blur / Escape)',
+      'Restore + DismissButton',
+      'No',
+      'No',
+      <Link href="../Popover/usePopover">usePopover</Link>
+    ],
+    [
+      'Hover preview / Tooltip',
+      <code>useTooltipTriggerState</code>,
+      'Optional',
+      'Yes',
+      'Hover / focus / Escape',
+      'Preview: restore; Tooltip: none',
+      'No',
+      'No',
+      <>
+        <Link href="../PreviewTrigger/usePreviewTrigger">usePreviewTrigger</Link> /{' '}
+        <Link href="../Tooltip/useTooltipTrigger">useTooltipTrigger</Link>
+      </>
+    ],
+    [
+      'Toast / Notification',
+      <code>useToastState</code>,
+      'Optional (top-layer)',
+      'No (fixed)',
+      'Timeout / close button',
+      'Landmark navigation',
+      'Exempt (top-layer)',
+      'No',
+      <Link href="../Toast/useToast">useToast</Link>
+    ]
+  ]}
+/>
+
+## Layering and stacking order
+
+Overlays often render inside scroll containers, `overflow: hidden` wrappers, or CSS stacking contexts that would clip them or trap their `z-index`.
+
+* **Portalling with `<Overlay>`**: [`Overlay`](../useOverlay) renders its children into a React portal at `document.body` (returning `null` during SSR so hydration stays deterministic). Override the container per instance via `portalContainer` or app-wide with [`UNSAFE_PortalProvider`](../PortalProvider).
+* **Context isolation vs. React context**: Because `<Overlay>` uses `ReactDOM.createPortal`, React context still flows through the component tree, while `<Overlay>` deliberately clears surrounding `PressResponder` and `FocusableContext` so trigger interactions do not leak into portalled content.
+* **Topmost-only dismissal stack**: [`useOverlay`](../useOverlay) registers each open overlay `ref` in a module-level stack (`visibleOverlays`) on mount and removes it on unmount. Pressing <Keyboard>Escape</Keyboard> (unless `isKeyboardDismissDisabled` is set) or clicking outside (`isDismissable: true`) only calls `onClose` on the **topmost** overlay and stops propagation—so nested overlays like a `Select` or `DatePicker` inside a drawer close one layer at a time without dismissing parent layers.
+* **Filtering outside clicks and blur**: Pass `shouldCloseOnInteractOutside(element)` to exclude elements that shouldn't dismiss the overlay (such as a toggle trigger or companion toolbar). When `shouldCloseOnBlur` is enabled, `useOverlay` ignores blur events with `relatedTarget === null` (such as switching browser tabs) and focus moving into a nested [`FocusScope`](../FocusScope).
+
+## Positioning and viewport collision
+
+[`useOverlayPosition`](../useOverlayPosition) anchors a floating overlay (`overlayRef`) to a trigger (`targetRef`) and keeps coordinates synchronized without an initial flash at `(0, 0)`:
+
+* **Collision flipping and clamping**: Resolves logical placements (`start`, `end`, `bottom start`, etc.) for the active locale direction, flips to the opposite side when `shouldFlip` is enabled and viewport space is tight, clamps within `boundaryElement` (default `document.body`) using `containerPadding`, and computes `maxHeight` for scrollable popovers.
+* **Arrows and dynamic updates**: Returns `arrowProps` (clamped by `arrowBoundaryOffset`), the resolved `placement` (always use this—not your requested prop—to orient arrows), and `triggerAnchorPoint` for transform-origin animations. Observes `targetRef` and `overlayRef` with `ResizeObserver`, adapts to `visualViewport` resizes (such as mobile virtual keyboards), and optionally calls `onClose` when an ancestor of `targetRef` scrolls.
+* **Wiring requirements**: Pass `isOpen` so resize and scroll listeners stay inactive while closed, attach both `targetRef` and `overlayRef`, merge `overlayProps.style` rather than overwriting positioning properties, and avoid CSS `transform` directly on `overlayRef` (animate an inner wrapper instead so bounding-box measurements stay accurate).
+
+## Focus, screen readers, and scroll locking
+
+Visual layering alone does not make an overlay accessible. Four primitives coordinate keyboard focus, assistive technology visibility, and document scrolling:
+
+* **[`FocusScope`](../FocusScope)**: Manages focus containment (`contain`), restoration (`restoreFocus`), and initial focus (`autoFocus`). Mount `FocusScope` **inside** `<Overlay>` so the portalled DOM tree is inside the scope. Note that `<Overlay>` already wraps its children in a `FocusScope` (`restoreFocus` on by default, `shouldContainFocus` optional, or enabled automatically by hooks like [`useModalOverlay`](../Modal/useModalOverlay) and [`useDialog`](../Modal/useModalOverlay#usedialog)); pass `disableFocusManagement` to `<Overlay>` if you supply your own `FocusScope` directly.
+* **`DismissButton`**: Renders a visually hidden `tabIndex={-1}` button with a localized `"Dismiss"` label. Place `<DismissButton onDismiss={state.close} />` at the start and/or end of non-modal popovers or chrome-less overlays so mobile and touch screen reader users—who cannot press <Keyboard>Escape</Keyboard>—always have a way to close the overlay.
+* **[`ariaHideOutside`](../ariaHideOutside)**: Modal overlays must hide background siblings from screen readers so virtual cursors cannot roam behind the dialog. Call `ariaHideOutside([overlayRef.current], {shouldUseInert: true})` inside `useEffect` (returning its cleanup function), deferring it while an enter animation is running so screen readers don't jump in prematurely. It uses reference counting and a `MutationObserver` for dynamic nodes, supports multiple target refs, and automatically exempts persistent regions marked with `data-react-aria-top-layer` (such as toasts) or `data-live-announcer="true"`.
+* **[`usePreventScroll`](../usePreventScroll)**: Locks scrolling on `document.documentElement` with reference counting across nested overlays and prevents scrollbar layout shift (`scrollbar-gutter: stable` or `padding-right` fallback). Inner containers with a bounded height and `overflow: auto` remain scrollable; on iOS Safari, `usePreventScroll` injects `overscroll-behavior: contain` and capture-phase touch handling to prevent background scroll chaining (add `touch-action: pan-x` on horizontal-only scrollers).
+
+## Animating enter and exit
+
+Because React unmounts conditional children immediately when `state.isOpen` becomes `false`, coordinate mount/unmount lifecycles with [`useEnterAnimation` and `useExitAnimation`](../animations) rather than hardcoding timers:
+
+```tsx
+function AnimatedOverlay({state, children}) {
+  let panelRef = useRef<HTMLDivElement>(null);
+  let isExiting = useExitAnimation(panelRef, state.isOpen);
+
+  if (!state.isOpen && !isExiting) {
+    return null;
+  }
+
+  return (
+    <Overlay isExiting={isExiting}>
+      <OverlayContent panelRef={panelRef} isExiting={isExiting}>
+        {children}
+      </OverlayContent>
+    </Overlay>
+  );
+}
+```
+
+* **Keep mounted while exiting**: Call `useExitAnimation(panelRef, state.isOpen)` in the parent wrapper that stays mounted, and pass `isExiting` to `<Overlay isExiting={isExiting}>` so focus containment releases immediately while the exit animation runs.
+* **Defer enter until ready**: Call `useEnterAnimation(panelRef, isReady)` inside the mounted child (passing `isReady = Boolean(placement)` for positioned overlays) and expose `data-entering` / `data-exiting` attributes on the element receiving `panelRef`.
+* **Prevent exit flash**: Apply `animation-fill-mode: forwards` on `[data-exiting]` `@keyframes` so the overlay holds its final frame until React unmounts it.
+
+## Hook reference
+
+<StaticTable
+  headers={['Page', 'Import / Layer', 'Purpose']}
+  rows={[
+    [<Link href="../useOverlay">useOverlay</Link>, <code>react-aria/useOverlay</code>, 'Escape, outside-click, and blur dismissal; Overlay portal, DismissButton, useOverlayTrigger, and useOverlayTriggerState'],
+    [<Link href="../useOverlayPosition">useOverlayPosition</Link>, <code>react-aria/useOverlayPosition</code>, 'Anchor positioning, viewport collision flipping, maxHeight clamping, and arrow placement'],
+    [<Link href="../usePreventScroll">usePreventScroll</Link>, <code>react-aria/usePreventScroll</code>, 'Reference-counted document scroll locking without layout shift, with iOS Safari touch handling'],
+    [<Link href="../ariaHideOutside">ariaHideOutside</Link>, <code>react-aria/private/overlays/ariaHideOutside</code>, 'Hides outside DOM from assistive technology via aria-hidden or inert with mutation tracking'],
+    [<Link href="../FocusScope">FocusScope</Link>, <code>react-aria/FocusScope</code>, 'Focus containment, focus restoration, autoFocus, and programmatic focus traversal'],
+    [<Link href="../useInteractOutside">useInteractOutside</Link>, <code>react-aria/useInteractOutside</code>, 'Low-level pointer outside-interaction detection used internally by useOverlay'],
+    [<Link href="../animations">Enter and Exit Animations</Link>, <code>react-aria/private/utils/animation</code>, 'Synchronizes CSS @keyframes, transitions, and Web Animations with mount/unmount'],
+    [<Link href="../PortalProvider">PortalProvider</Link>, <code>react-aria/PortalProvider</code>, 'Overrides the default document.body portal container for overlays across a subtree'],
+    [<Link href="../Modal/useModalOverlay">useModalOverlay</Link>, <code>react-aria/useModalOverlay</code>, 'High-level modal overlay combining useOverlay, usePreventScroll, ariaHideOutside, and focus containment'],
+    [<Link href="../Popover/usePopover">usePopover</Link>, <code>react-aria/usePopover</code>, 'High-level anchored popover combining useOverlay, useOverlayPosition, usePreventScroll, and ariaHideOutside'],
+    [<Link href="../PreviewTrigger/usePreviewTrigger">usePreviewTrigger</Link>, <code>react-aria/usePreviewTrigger</code>, 'Hover, focus, and long-press interactive preview overlay with safe-area pointer bridge']
+  ]}
+/>

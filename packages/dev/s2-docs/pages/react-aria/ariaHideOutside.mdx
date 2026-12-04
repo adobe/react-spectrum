@@ -1,0 +1,224 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import docs from 'docs:react-aria/private/overlays/ariaHideOutside';
+
+export const section = 'Overlays';
+export const description = 'Hides DOM elements outside specified targets from assistive technologies using aria-hidden or inert, with automatic mutation tracking.';
+export const tags = ['aria-hidden', 'inert', 'screen reader', 'a11y', 'accessibility', 'modal', 'overlay', 'spotlight', 'isolate'];
+
+# ariaHideOutside
+
+<PageDescription>{docs.exports.ariaHideOutside.description}</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This function is currently exported from an internal <code>private/</code> subpath and its API may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React, {useEffect, useRef, useState} from 'react';
+import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
+import {Button} from 'vanilla-starter/Button';
+import {Eye, EyeOff, ShieldCheck} from 'lucide-react';
+import 'vanilla-starter/theme.css';
+
+interface NodeStatus {
+  name: string;
+  ariaHidden: string | null;
+  inert: boolean;
+}
+
+function Example() {
+  let [isActive, setActive] = useState(false);
+  let [shouldUseInert, setShouldUseInert] = useState(false);
+  let [statuses, setStatuses] = useState<NodeStatus[]>([]);
+
+  let containerRef = useRef<HTMLDivElement>(null);
+  let navRef = useRef<HTMLDivElement>(null);
+  let canvasRef = useRef<HTMLDivElement>(null);
+  let toastRef = useRef<HTMLDivElement>(null);
+  let panelRef = useRef<HTMLDivElement>(null);
+
+  let readStatuses = () => {
+    let entries: Array<[string, HTMLElement | null]> = [
+      ['Sidebar nav', navRef.current],
+      ['Document canvas', canvasRef.current],
+      ['Spotlight panel (target)', panelRef.current],
+      ['Top-layer toast', toastRef.current]
+    ];
+    setStatuses(
+      entries.map(([name, el]) => ({
+        name,
+        ariaHidden: el?.getAttribute('aria-hidden') ?? null,
+        inert: Boolean(el?.inert)
+      }))
+    );
+  };
+
+  /*- begin focus -*/
+  useEffect(() => {
+    if (!isActive || !panelRef.current || !containerRef.current) {
+      readStatuses();
+      return;
+    }
+
+    let restore = ariaHideOutside([panelRef.current], {
+      root: containerRef.current,
+      shouldUseInert
+    });
+    readStatuses();
+
+    return () => {
+      restore();
+      readStatuses();
+    };
+  }, [isActive, shouldUseInert]);
+  /*- end focus -*/
+
+  let badgeFor = (name: string) => {
+    let status = statuses.find(s => s.name === name);
+    if (!status) {
+      return 'visible';
+    }
+    if (status.inert) {
+      return 'inert';
+    }
+    if (status.ariaHidden === 'true') {
+      return 'aria-hidden="true"';
+    }
+    return 'visible';
+  };
+
+  let renderCard = (
+    name: string,
+    ref: React.RefObject<HTMLDivElement | null>,
+    subtitle: string,
+    extraProps?: Record<string, string | boolean>,
+    highlight?: boolean
+  ) => {
+    let badge = badgeFor(name);
+    let isHidden = badge !== 'visible';
+    return (
+      <div
+        ref={ref}
+        {...extraProps}
+        style={{
+          padding: 12,
+          borderRadius: 'var(--radius)',
+          border: highlight
+            ? '2px solid var(--highlight-background)'
+            : '1px solid var(--border-color)',
+          background: isHidden ? 'var(--gray-100)' : 'var(--overlay-background)',
+          opacity: isHidden ? 0.65 : 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12
+        }}>
+        <div>
+          <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>{name}</div>
+          <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>{subtitle}</div>
+        </div>
+        <code
+          style={{
+            fontSize: 'var(--font-size-sm)',
+            padding: '2px 8px',
+            borderRadius: 'var(--radius-sm)',
+            background: isHidden ? 'var(--gray-200)' : 'var(--highlight-background)',
+            color: isHidden ? 'var(--field-text-color)' : 'var(--highlight-foreground)',
+            whiteSpace: 'nowrap'
+          }}>
+          {badge}
+        </code>
+      </div>
+    );
+  };
+
+  return (
+    <div style={{width: '100%', maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 'var(--font-size)'}}>
+      <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+        <Button onPress={() => setActive(active => !active)}>
+          {isActive ? <Eye size={16} /> : <EyeOff size={16} />}
+          {isActive ? 'Restore outside DOM' : 'Isolate spotlight panel'}
+        </Button>
+        <label style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+          <input
+            type="checkbox"
+            checked={shouldUseInert}
+            onChange={e => setShouldUseInert(e.target.checked)}
+          />
+          Use <code>shouldUseInert</code>
+        </label>
+      </div>
+
+      <div
+        ref={containerRef}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+          padding: 12,
+          borderRadius: 'var(--radius)',
+          border: '1px dashed var(--border-color)',
+          background: 'var(--field-background)'
+        }}>
+        {renderCard('Sidebar nav', navRef, 'Regular sibling inside root')}
+        {renderCard('Document canvas', canvasRef, 'Regular sibling inside root')}
+        {renderCard('Spotlight panel (target)', panelRef, 'Passed in targets[] — remains accessible', undefined, isActive)}
+        {renderCard('Top-layer toast', toastRef, 'Has data-react-aria-top-layer — stays visible', {'data-react-aria-top-layer': ''})}
+      </div>
+
+      <div style={{display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        <ShieldCheck size={14} />
+        <span>Scoped to the dashed container via <code>options.root</code> so this page remains interactive.</span>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`ariaHideOutside` is an imperative DOM utility (not a React hook) that walks the tree under `root` and hides every element outside `targets` from assistive technologies, returning a cleanup function that reverts those changes. With default options (`aria-hidden="true"`), it does **not** trap keyboard focus, block pointer clicks, lock page scroll, or handle Escape dismissal — for standard overlays, use [useModalOverlay](Modal/useModalOverlay) or [usePopover](Popover/usePopover), which invoke `ariaHideOutside` with `{shouldUseInert: true}` automatically.
+
+* **`aria-hidden` vs `inert`**: Applies `aria-hidden="true"` by default. When `options.shouldUseInert` is `true` and the browser supports native `HTMLElement.prototype.inert`, it sets `element.inert = true` on HTML elements (blocking both screen reader access and pointer/keyboard interaction) and falls back to `aria-hidden="true"` for SVG or unsupported browsers.
+* **Reference-counted & stack-aware**: Tracks per-element hide counts in a `WeakMap` and maintains an internal stack of active observers. Nested overlays can each call `ariaHideOutside`, elements are only restored when their ref count returns to zero, and nodes that were already hidden beforehand are never unhidden.
+* **Tracks dynamic DOM mutations**: Attaches a `MutationObserver` to `root` (and enclosing shadow roots when shadow DOM mode is enabled) so elements mounted outside `targets` while the overlay is open are automatically hidden too.
+* **Built-in exemptions**: Automatically keeps elements with `data-live-announcer="true"` (live region announcers) and `data-react-aria-top-layer` (such as toast regions) visible to assistive technologies. Also hides individual cells inside `role="row"` elements to work around an iOS VoiceOver bug.
+
+## Composition & requirements
+
+* **Call inside `useEffect` and return cleanup**: Invoke `ariaHideOutside([ref.current], ...)` after the target node mounts and return its cleanup function directly from `useEffect` so attributes are restored and `MutationObserver` instances disconnect on close or unmount.
+* **Move focus inside the target**: Never leave keyboard focus on an element that is about to receive `aria-hidden="true"`. Pair `ariaHideOutside` with [FocusScope](FocusScope) (or `<Overlay>` from [useOverlay](useOverlay)) to move focus into the overlay and restore it on close.
+* **Portal overlays near `root`**: Render overlays in a portal at `document.body` (the default `root`) so only top-level siblings need to be hidden rather than deeply nested ancestors' siblings.
+* **Defer during entry animations**: If an overlay animates in, wait until the entry animation completes before calling `ariaHideOutside` so screen readers do not jump into the overlay before it is ready (matching `isEntering` in [useModalOverlay](Modal/useModalOverlay)).
+* **Mark persistent floating regions**: Add `data-react-aria-top-layer` to toast containers or `data-live-announcer="true"` to live region announcers that must remain accessible while a modal is open.
+* **Do not leak the cleanup function**: Failing to invoke the returned restore function leaves the `MutationObserver` running and keeps hiding newly inserted DOM nodes outside `targets`.
+
+## API
+
+<FunctionAPI function={docs.exports.ariaHideOutside} links={docs.links} />
+
+<StaticTable
+  headers={['Parameter / Option', 'Type', 'Default', 'Description']}
+  codeColumns={[0, 1, 2]}
+  rows={[
+    ['targets', 'Element[]', '—', 'Elements that should remain visible to assistive technologies.'],
+    ['options.root', 'Element', 'document.body', 'Ancestor boundary; nothing above this element is hidden. May also be passed directly as the second argument.'],
+    ['options.shouldUseInert', 'boolean', 'false', 'Uses native element.inert on HTML elements when supported instead of aria-hidden="true".'],
+    ['Returns', '() => void', '—', 'Cleanup function that disconnects observers and restores all elements hidden by this call.']
+  ]}
+/>

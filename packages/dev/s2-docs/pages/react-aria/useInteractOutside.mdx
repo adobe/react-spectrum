@@ -1,0 +1,157 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useInteractOutside';
+
+export const section = 'Interactions';
+export const description = 'Detects pointer interactions that start and complete outside a target element.';
+export const tags = ['click outside', 'dismiss', 'outside click', 'overlay', 'popover', 'pointer', 'interactions'];
+
+# useInteractOutside
+
+<PageDescription>Detects pointer interactions that start and complete outside a target element, commonly used to dismiss overlays or commit inline edits.</PageDescription>
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import React from 'react';
+import {useInteractOutside} from 'react-aria/useInteractOutside';
+import {Button} from 'vanilla-starter/Button';
+import {Edit, Check} from 'lucide-react';
+
+function Example() {
+  let [isEditing, setEditing] = React.useState(false);
+  let [note, setNote] = React.useState('Review Q3 roadmap milestones');
+  let [draft, setDraft] = React.useState(note);
+  let [outsideCount, setOutsideCount] = React.useState(0);
+  let cardRef = React.useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  useInteractOutside({
+    ref: cardRef,
+    isDisabled: !isEditing,
+    onInteractOutside: () => {
+      setNote(draft.trim() || note);
+      setEditing(false);
+      setOutsideCount(c => c + 1);
+    }
+  });
+  /*- end focus -*/
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 340}}>
+      <div
+        ref={cardRef}
+        style={{
+          padding: 14,
+          borderRadius: 'var(--radius)',
+          background: 'var(--overlay-background)',
+          border: `1px solid ${isEditing ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
+          boxShadow: isEditing ? 'var(--popover-shadow)' : 'none',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10
+        }}>
+        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+          <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)', fontWeight: 600}}>
+            Project note
+          </span>
+          {isEditing ? (
+            <Button
+              variant="quiet"
+              onPress={() => {
+                setNote(draft.trim() || note);
+                setEditing(false);
+              }}>
+              <Check size={14} /> Done
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDraft(note);
+                setEditing(true);
+              }}>
+              <Edit size={14} /> Edit
+            </Button>
+          )}
+        </div>
+        {isEditing ? (
+          <input
+            aria-label="Project note"
+            autoFocus
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '6px 10px',
+              fontSize: 'var(--font-size)',
+              color: 'var(--field-text-color)',
+              background: 'var(--field-background)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 'var(--radius-sm)'
+            }} />
+        ) : (
+          <p style={{margin: 0, fontSize: 'var(--font-size)', color: 'var(--text-color)'}}>
+            {note}
+          </p>
+        )}
+      </div>
+      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        {isEditing
+          ? 'Click or tap outside the card to save and close.'
+          : `Saved via outside interaction: ${outsideCount}`}
+      </div>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useInteractOutside` listens at the document capture phase and fires when a primary pointer interaction both starts (`pointerdown`) and completes (`click`) outside `ref.current`. It does not manage keyboard dismissal, focus restoration, or overlay stacking.
+
+<StaticTable
+  headers={['Interaction', 'Outcome']}
+  rows={[
+    ['Primary pointer down and click outside ref', 'Calls onInteractOutsideStart on pointerdown, then onInteractOutside on click.'],
+    ['Pointer down inside ref, released outside', 'Ignored — prevents text selection or drags inside the container from dismissing it.'],
+    ['Pointer down outside ref, released inside', 'Ignored — both start and end targets must be outside ref.'],
+    ['Secondary or auxiliary mouse button (button > 0)', 'Ignored — right-clicks and middle-clicks do not trigger dismissal.'],
+    ['Interaction inside an open Shadow DOM inside ref', 'Recognized as inside via event.composedPath().'],
+    ['Interaction inside [data-react-aria-top-layer]', 'Ignored — clicks on top-layer elements such as toasts will not dismiss the target.'],
+    ['Target unmounted before handler runs', 'Ignored — disconnected targets are skipped so dynamic DOM changes do not falsely dismiss.']
+  ]}
+/>
+
+* Uses capture-phase `pointerdown` and `click` listeners on the ref's owner document (using `click` rather than `pointerup` avoids scroll/tap quirks on Android Chrome).
+* `onInteractOutsideStart` only fires when `onInteractOutside` is also provided.
+* Passing `isDisabled: true` detaches the document listeners completely.
+
+## Composition & requirements
+
+* **Pair with overlay hooks for dialogs and popovers.** For menus, dialogs, or popovers that also need <Keyboard>Escape</Keyboard> dismissal, focus management, or nested overlay stacking, prefer [usePopover](Popover/usePopover) or [useModalOverlay](Modal/useModalOverlay) (which build on `useInteractOutside`).
+* **Exclude toggle triggers when needed.** If a separate trigger button outside `ref` toggles the panel open and closed, an outside click on that button will fire `onInteractOutside` in the capture phase before the button's own press handler runs. Check `!triggerRef.current?.contains(e.target as Node)` or wrap the trigger inside `ref` to avoid immediately reopening.
+* **Watch out for React portals.** Containment is checked against the DOM tree via `event.composedPath()`, not the React component tree. Interactions inside a portaled child (such as a nested select or date picker) appear outside `ref` unless you disable `useInteractOutside` while the nested overlay is open or mark the portal with `data-react-aria-top-layer`.
+* **Propagation is not stopped automatically.** If outside clicks should not activate elements behind a dismissed surface, call `e.stopPropagation()` inside `onInteractOutsideStart` and `onInteractOutside`.
+* **Do not** omit `isDisabled` when the target is hidden or closed — leaving listeners active unnecessarily runs hit-testing on every click in the document.
+
+## API
+
+<FunctionAPI function={docs.exports.useInteractOutside} links={docs.links} />
+
+### InteractOutsideProps
+
+<InterfaceType {...docs.exports.InteractOutsideProps} />

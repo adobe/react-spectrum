@@ -1,0 +1,249 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useOverlayPosition';
+
+export const section = 'Overlays';
+export const description = 'Positions floating overlays such as popovers and menus relative to a trigger element with automatic flipping and viewport clamping.';
+export const tags = ['position', 'popover', 'floating', 'anchor', 'placement', 'flip', 'arrow', 'viewport', 'collision', 'overlay'];
+
+# useOverlayPosition
+
+<PageDescription>{docs.exports.useOverlayPosition.description}</PageDescription>
+
+```tsx render
+"use client";
+import React, {useRef, useState} from 'react';
+import {useOverlayPosition, type Placement, type PlacementAxis} from 'react-aria/useOverlayPosition';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay} from 'react-aria/Overlay';
+import {Button} from 'vanilla-starter/Button';
+import {Info, Sparkles} from 'lucide-react';
+import 'vanilla-starter/theme.css';
+
+const PLACEMENTS: Placement[] = ['top', 'bottom', 'left', 'right'];
+
+function Arrow({
+  placement,
+  arrowProps,
+  arrowRef
+}: {
+  placement: PlacementAxis | null;
+  arrowProps: React.HTMLAttributes<HTMLElement>;
+  arrowRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  let rotation = 0;
+  let edgeStyle: React.CSSProperties = {};
+  switch (placement) {
+    case 'top':
+      rotation = 0;
+      edgeStyle = {top: '100%'};
+      break;
+    case 'bottom':
+      rotation = 180;
+      edgeStyle = {bottom: '100%'};
+      break;
+    case 'left':
+      rotation = -90;
+      edgeStyle = {left: '100%'};
+      break;
+    case 'right':
+      rotation = 90;
+      edgeStyle = {right: '100%'};
+      break;
+    default:
+      return null;
+  }
+
+  let isHorizontal = placement === 'left' || placement === 'right';
+
+  return (
+    <div
+      {...arrowProps}
+      ref={arrowRef}
+      style={{
+        position: 'absolute',
+        ...arrowProps.style,
+        ...edgeStyle,
+        width: 12,
+        height: 12,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: isHorizontal ? 'translateY(-50%)' : 'translateX(-50%)',
+        pointerEvents: 'none'
+      }}>
+      <svg
+        width={12}
+        height={12}
+        viewBox="0 0 12 12"
+        style={{
+          display: 'block',
+          fill: 'var(--overlay-background)',
+          stroke: 'var(--border-color)',
+          strokeWidth: 1,
+          transform: `rotate(${rotation}deg)`
+        }}>
+        <path d="M0 0 L6 6 L12 0" />
+      </svg>
+    </div>
+  );
+}
+
+function Example() {
+  let [isOpen, setOpen] = useState(false);
+  let [preferredPlacement, setPreferredPlacement] = useState<Placement>('bottom');
+  let [shouldFlip, setShouldFlip] = useState(true);
+
+  let targetRef = useRef<HTMLSpanElement>(null);
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let arrowRef = useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  let {overlayProps: positionProps, arrowProps, placement} = useOverlayPosition({
+    targetRef,
+    overlayRef,
+    arrowRef,
+    placement: preferredPlacement,
+    offset: 10,
+    containerPadding: 12,
+    arrowBoundaryOffset: 10,
+    shouldFlip,
+    isOpen,
+    onClose: () => setOpen(false)
+  });
+  /*- end focus -*/
+
+  let {overlayProps: dismissProps} = useOverlay(
+    {
+      isOpen,
+      onClose: () => setOpen(false),
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !targetRef.current?.contains(el)
+    },
+    overlayRef
+  );
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16}}>
+      <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8}}>
+        {PLACEMENTS.map(p => (
+          <Button
+            key={p}
+            variant={preferredPlacement === p ? 'primary' : 'secondary'}
+            onPress={() => setPreferredPlacement(p)}>
+            {p}
+          </Button>
+        ))}
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            marginLeft: 6,
+            fontSize: 'var(--font-size-sm)',
+            color: 'var(--text-color)'
+          }}>
+          <input
+            type="checkbox"
+            checked={shouldFlip}
+            onChange={e => setShouldFlip(e.target.checked)}
+          />
+          Flip on collision
+        </label>
+      </div>
+
+      <span ref={targetRef} style={{display: 'inline-flex'}}>
+        <Button onPress={() => setOpen(open => !open)}>
+          <Info size={16} />
+          {isOpen ? 'Hide info card' : 'Show info card'}
+        </Button>
+      </span>
+
+      {isOpen && (
+        <Overlay>
+          <div
+            {...dismissProps}
+            {...positionProps}
+            ref={overlayRef}
+            role="dialog"
+            aria-label="Build details"
+            style={{
+              ...positionProps.style,
+              width: 260,
+              padding: 14,
+              borderRadius: 'var(--radius)',
+              background: 'var(--overlay-background)',
+              color: 'var(--text-color)',
+              border: '1px solid var(--border-color)',
+              boxShadow: 'var(--popover-shadow)',
+              fontSize: 'var(--font-size)'
+            }}>
+            <Arrow placement={placement} arrowProps={arrowProps} arrowRef={arrowRef} />
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8}}>
+              <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--field-text-color)'}}>
+                <Sparkles size={14} />
+                Floating card
+              </span>
+              <span
+                style={{
+                  fontSize: 'var(--font-size-sm)',
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--gray-200)',
+                  color: 'var(--field-text-color)'
+                }}>
+                {placement ?? preferredPlacement}
+              </span>
+            </div>
+            <p style={{margin: 0, fontSize: 'var(--font-size-sm)', lineHeight: 1.5}}>
+              Requested <code>{preferredPlacement}</code>; resolved to <code>{placement ?? preferredPlacement}</code>. Resize the window or scroll near an edge to watch automatic flipping and arrow clamping.
+            </p>
+          </div>
+        </Overlay>
+      )}
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useOverlayPosition` computes viewport-aware coordinates, `maxHeight`, arrow offsets, and animation anchor points for an overlay anchored to a target element, keeping them synchronized as the window, target, or overlay resizes. It does **not** manage open state, dismissal (Escape / click outside), portals, focus containment, scroll locking, or hiding background DOM from screen readers — for a complete popover, use [usePopover](Popover/usePopover) instead.
+
+* **Synchronous layout positioning**: Writes `top`, `bottom`, `left`, `right`, and `maxHeight` directly to `overlayRef.current.style` in a layout effect before returning them in `overlayProps.style`, avoiding an initial flash at `(0, 0)`.
+* **Flipping, clamping, and RTL support**: Translates logical placements (`start`, `end`, `bottom start`, `top end`, etc.) using the current locale direction, flips across axes when `shouldFlip` is `true`, constrains the overlay inside `boundaryElement` (default `document.body`) with `containerPadding`, and computes `maxHeight` so overflowing lists stay within the viewport.
+* **Dynamic resize & virtual keyboard tracking**: Observes both `targetRef` and `overlayRef` with `ResizeObserver`, listens to window and `visualViewport` resize events (adjusting cleanly when mobile virtual keyboards open), and freezes repositioning while the user is pinch-zoomed.
+* **Focused-item scroll preservation**: If focus is inside `scrollRef` (defaults to `overlayRef`) when the overlay's height changes, `useOverlayPosition` anchors the focused element's offset so the active item does not jump.
+* **Arrow placement & virtual targets**: Returns `arrowProps` (`aria-hidden="true"`, `role="presentation"`, and cross-axis `left`/`top` offsets clamped by `arrowBoundaryOffset`), `triggerAnchorPoint` for transform-origin animations, and supports `getTargetRect` to position relative to arbitrary coordinates such as a cursor or text selection.
+* **Close on ancestor scroll**: Calls `onClose` when an ancestor scrollable container of `targetRef` scrolls (ignoring scrolls inside `<input>`/`<textarea>` or during `visualViewport` resizes). Pass `onClose: null` to keep the overlay open on scroll.
+
+## Composition & requirements
+
+* **Merge `overlayProps.style`**: Always spread `overlayProps.style` into your overlay's `style` object rather than overwriting `position`, `top`, `bottom`, `left`, `right`, `maxHeight`, or `zIndex`.
+* **Portal to the document root**: Render the overlay inside `<Overlay>` (from [useOverlay](useOverlay)) or directly under `document.body` so `position: absolute` coordinates align with `boundaryElement` and are not clipped by ancestor `overflow: hidden` or CSS transforms.
+* **Orient arrows using the returned `placement`**: Read the resolved `placement` returned by `useOverlayPosition` (not your requested prop) when rotating or anchoring the arrow element, since collision flipping may invert the side. Provide `arrowRef` or a numeric `arrowSize` so clamping accounts for the arrow's width.
+* **Do not set CSS `transform` on `overlayRef`**: Applying `transform` directly to the measured overlay element skews bounding-box calculations during subsequent updates. Animate a child wrapper instead, using `triggerAnchorPoint` (`${x}px ${y}px`) as its `transformOrigin`.
+* **Pass `isOpen` and call `updatePosition` when needed**: Passing `isOpen` keeps resize and scroll listeners inactive while closed. Call the returned `updatePosition()` function manually if the trigger moves via CSS animation or programmatic layout changes that do not resize the target.
+
+## API
+
+<FunctionAPI function={docs.exports.useOverlayPosition} links={docs.links} />
+
+### AriaPositionProps
+
+<InterfaceType {...docs.exports.AriaPositionProps} links={docs.links} />
+
+### PositionAria
+
+<InterfaceType {...docs.exports.PositionAria} links={docs.links} grouped={false} />

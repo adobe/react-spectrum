@@ -1,0 +1,117 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/utils/useDescription';
+
+export const section = 'Utilities';
+export const description = 'Associates a hidden screen-reader description with an element via a deduplicated aria-describedby node.';
+export const tags = ['useDescription', 'aria-describedby', 'description', 'screen reader', 'accessibility'];
+
+# useDescription
+
+<PageDescription>Creates a hidden, deduplicated DOM description node and returns an <code>aria-describedby</code> prop to attach to an element.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useDescription} from 'react-aria/private/utils/useDescription';
+import 'vanilla-starter/theme.css';
+
+function getStrengthHint(value: string) {
+  if (!value) {
+    return 'Enter at least 8 characters including a number.';
+  }
+  if (value.length < 8) {
+    return `${8 - value.length} more characters required.`;
+  }
+  if (!/\d/.test(value)) {
+    return 'Add at least one number to strengthen the passphrase.';
+  }
+  return 'Passphrase meets all requirements.';
+}
+
+function Example() {
+  let [value, setValue] = React.useState('');
+  let hint = getStrengthHint(value);
+  /*- begin focus -*/
+  let descriptionProps = useDescription(hint);
+  /*- end focus -*/
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 360}}>
+      <label style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size)', color: 'var(--text-color)'}}>
+        <span style={{fontWeight: 600}}>Passphrase</span>
+        <input
+          {...descriptionProps}
+          type="password"
+          value={value}
+          onChange={e => setValue(e.target.value)}
+          placeholder="Type a passphrase..."
+          style={{
+            padding: '6px 10px',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-color)',
+            background: 'var(--field-background)',
+            color: 'var(--field-text-color)',
+            fontSize: 'var(--font-size)'
+          }}
+        />
+      </label>
+      <div
+        style={{
+          padding: 10,
+          borderRadius: 'var(--radius)',
+          background: 'var(--gray-100)',
+          border: '1px solid var(--gray-300)',
+          fontSize: 'var(--font-size-sm)',
+          color: 'var(--text-color)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4
+        }}>
+        <div>
+          <strong>aria-describedby:</strong>{' '}
+          <code>{descriptionProps['aria-describedby'] ?? 'undefined'}</code>
+        </div>
+        <div>
+          <strong>Hidden node text:</strong> {hint}
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useDescription` generates an off-screen description element in `document.body` and returns `{ 'aria-describedby': id }` so assistive technologies can read supplemental instructions without adding visible text to the layout.
+
+- **Deduplication by text:** Identical description strings share a single hidden `<div style="display: none">` node via a reference-counted map, avoiding duplicate DOM nodes when many items share the same instruction (such as draggable items or long-press targets).
+- **Automatic cleanup:** When a component unmounts or its description changes, the reference count decrements and the hidden `<div>` is removed from `document.body` once no consumers remain.
+- **Empty descriptions:** Passing `undefined` or an empty string returns `{ 'aria-describedby': undefined }` and does not mount a DOM node.
+- **SSR-safe:** Nodes are created inside `useLayoutEffect`, avoiding server/client DOM mismatches during hydration.
+
+## Composition & requirements
+
+- **Use [useField](useField) for visible descriptions:** `useDescription` hides its node with `display: none` for screen-reader-only instructions. If the description should be visible on screen, use `useField` (or link a visible element with `aria-describedby`) instead.
+- **Combine with `mergeProps` when other descriptions exist:** Spreading `descriptionProps` directly overwrites an existing `aria-describedby` prop. Use [mergeProps](mergeProps) when combining `useDescription` with other ARIA hooks that may also set `aria-describedby`.
+- **Do not duplicate built-in hook descriptions:** Hooks such as [useLongPress](useLongPress) (`accessibilityDescription`) and [useDrag](useDrag) already call `useDescription` internally.
+
+## API
+
+<FunctionAPI function={docs.exports.useDescription} links={docs.links} />

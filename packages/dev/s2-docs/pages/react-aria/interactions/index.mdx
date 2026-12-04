@@ -1,0 +1,356 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {StaticTable} from '../../../src/StaticTable';
+import {Link} from '../../../src/Link';
+
+export const section = 'Interactions';
+export const description = 'Architecture guide for composing React Aria pointer, keyboard, focus, and state hooks into custom interactive controls.';
+export const tags = ['interactions', 'architecture', 'composition', 'mergeProps', 'mergeRefs', 'usePress', 'useHover', 'useFocusRing', 'useMove', 'modality', 'custom components'];
+
+# Building Interactions
+
+<PageDescription>React Aria normalizes cross-device mouse, touch, keyboard, and screen reader interactions into small, composable hooks. Combine them safely with `mergeProps` and `mergeRefs` to build custom controls that behave consistently on every platform.</PageDescription>
+
+This scrubbable audio gain control combines [useControlledState](../useControlledState), [useMove](../useMove), [useHover](../useHover), [useFocusRing](../useFocusRing), [useKeyboard](../useKeyboard), and [usePress](../usePress) via [mergeProps](../mergeProps). Drag horizontally (hold <Keyboard>Shift</Keyboard> for fine adjustment), or focus with <Keyboard>Tab</Keyboard> and use arrow keys, <Keyboard>PageUp</Keyboard>/<Keyboard>PageDown</Keyboard>, <Keyboard>Home</Keyboard>/<Keyboard>End</Keyboard>, or <Keyboard>0</Keyboard> to reset.
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import React from 'react';
+import {useControlledState} from 'react-stately/useControlledState';
+import {useMove} from 'react-aria/useMove';
+import {useHover} from 'react-aria/useHover';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {usePress} from 'react-aria/usePress';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Volume2, RotateCcw} from 'lucide-react';
+
+const MIN_DB = -24;
+const MAX_DB = 12;
+
+function clampGain(v: number) {
+  return Math.min(MAX_DB, Math.max(MIN_DB, Math.round(v * 2) / 2));
+}
+
+function formatDb(v: number) {
+  let sign = v > 0 ? '+' : v < 0 ? '−' : '';
+  return `${sign}${Math.abs(v).toFixed(1)} dB`;
+}
+
+interface ScrubbableGainProps {
+  label: string;
+  value?: number;
+  defaultValue?: number;
+  onChange?: (value: number) => void;
+}
+
+function ScrubbableGain({
+  label,
+  value: controlledValue,
+  defaultValue = 0,
+  onChange
+}: ScrubbableGainProps) {
+  /*- begin focus -*/
+  let [gain, setGain] = useControlledState(controlledValue, defaultValue, onChange);
+  let [isDragging, setDragging] = React.useState(false);
+  let rawGainRef = React.useRef(gain);
+  let pillRef = React.useRef<HTMLDivElement>(null);
+
+  let {hoverProps, isHovered} = useHover({});
+  let {focusProps, isFocusVisible} = useFocusRing();
+  let {moveProps} = useMove({
+    onMoveStart(e) {
+      rawGainRef.current = gain;
+      if (e.pointerType !== 'keyboard') {
+        setDragging(true);
+      }
+    },
+    onMove(e) {
+      if (e.pointerType === 'keyboard') {
+        let direction = e.deltaX - e.deltaY;
+        let step = e.shiftKey ? 0.5 : 1;
+        setGain(v => clampGain(v + direction * step));
+      } else {
+        rawGainRef.current += e.deltaX * (e.shiftKey ? 0.05 : 0.2);
+        setGain(clampGain(rawGainRef.current));
+      }
+    },
+    onMoveEnd() {
+      setDragging(false);
+    }
+  });
+  let {keyboardProps} = useKeyboard({
+    allowRepeats: true,
+    shortcuts: {
+      PageUp: () => setGain(v => clampGain(v + 3)),
+      PageDown: () => setGain(v => clampGain(v - 3)),
+      Home: () => setGain(MIN_DB),
+      End: () => setGain(MAX_DB),
+      '0': () => setGain(0)
+    }
+  });
+
+  let {pressProps: resetPressProps, isPressed: isResetPressed} = usePress({
+    isDisabled: gain === 0,
+    onPress: () => setGain(0)
+  });
+  let {focusProps: resetFocusProps, isFocusVisible: isResetFocusVisible} = useFocusRing();
+  /*- end focus -*/
+
+  let percent = ((gain - MIN_DB) / (MAX_DB - MIN_DB)) * 100;
+
+  let pill = (
+    <div
+      /*- begin highlight -*/
+      {...mergeProps(moveProps, hoverProps, focusProps, keyboardProps, {
+        onPointerDown: () => pillRef.current?.focus()
+      })}
+      /*- end highlight -*/
+      ref={pillRef}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={MIN_DB}
+      aria-valuemax={MAX_DB}
+      aria-valuenow={gain}
+      aria-valuetext={formatDb(gain)}
+      style={{
+        position: 'relative',
+        overflow: 'hidden',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        minWidth: 196,
+        padding: '8px 12px',
+        borderRadius: 'var(--radius)',
+        background: isHovered || isDragging ? 'var(--gray-100)' : 'var(--field-background)',
+        border: `1px solid ${isDragging ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
+        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+        outlineOffset: 2,
+        cursor: 'ew-resize',
+        userSelect: 'none',
+        touchAction: 'none'
+      }}>
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: '0 auto 0 0',
+          width: `${percent}%`,
+          background: isDragging ? 'var(--highlight-pressed)' : 'var(--highlight-hover)',
+          pointerEvents: 'none'
+        }} />
+      <span
+        style={{
+          position: 'relative',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          fontSize: 'var(--font-size-sm)',
+          fontWeight: 600,
+          color: 'var(--text-color)'
+        }}>
+        <Volume2 size={15} />
+        {label}
+      </span>
+      <span
+        style={{
+          position: 'relative',
+          fontSize: 'var(--font-size)',
+          fontWeight: 600,
+          fontVariantNumeric: 'tabular-nums',
+          color: 'var(--field-text-color)'
+        }}>
+        {formatDb(gain)}
+      </span>
+    </div>
+  );
+
+  let statePills: Array<[string, string, boolean]> = [
+    ['isHovered', String(isHovered), isHovered],
+    ['isFocusVisible', String(isFocusVisible), isFocusVisible],
+    ['isDragging', String(isDragging), isDragging],
+    ['value', formatDb(gain), gain !== 0]
+  ];
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start'}}>
+      <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+        {pill}
+        <button
+          {...mergeProps(resetPressProps, resetFocusProps)}
+          type="button"
+          disabled={gain === 0}
+          aria-label={`Reset ${label} to 0 dB`}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            padding: '8px 10px',
+            borderRadius: 'var(--radius)',
+            border: '1px solid var(--border-color)',
+            background: isResetPressed ? 'var(--highlight-pressed)' : 'var(--field-background)',
+            color: gain === 0 ? 'var(--gray-500)' : 'var(--text-color)',
+            fontSize: 'var(--font-size-sm)',
+            cursor: gain === 0 ? 'default' : 'pointer',
+            outline: isResetFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+            outlineOffset: 2
+          }}>
+          <RotateCcw size={14} />
+          Reset
+        </button>
+      </div>
+      <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
+        {statePills.map(([name, stateValue, active]) => (
+          <span
+            key={name}
+            style={{
+              fontSize: 'var(--font-size-sm)',
+              fontFamily: 'monospace',
+              padding: '2px 8px',
+              borderRadius: 999,
+              border: `1px solid ${active ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
+              background: active ? 'var(--highlight-hover)' : 'var(--gray-100)',
+              color: 'var(--text-color)'
+            }}>
+            {name}: {stateValue}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Example() {
+  return <ScrubbableGain label="Channel gain" defaultValue={-3} />;
+}
+```
+
+## Choosing the right interaction hooks
+
+Pick the narrowest hooks that match your widget's interaction model. Higher-level component hooks (like [useButton](../Button/useButton) or [useSlider](../Slider/useSlider)) already compose these primitives internally; reach for the low-level hooks below when building custom widgets.
+
+<StaticTable
+  headers={['Category', 'Hooks & primitives', 'What they handle']}
+  rows={[
+    [
+      'Activation & long press',
+      <>
+        <Link href="../usePress">usePress</Link>,{' '}
+        <Link href="../useLongPress">useLongPress</Link>,{' '}
+        <Link href="../useContextMenu">useContextMenu</Link>
+      </>,
+      'Normalized press activation across mouse, touch, keyboard, and screen readers; hold-to-trigger long press; cross-platform context menus.'
+    ],
+    [
+      'Hover & focus',
+      <>
+        <Link href="../useHover">useHover</Link>,{' '}
+        <Link href="../useFocus">useFocus</Link>,{' '}
+        <Link href="../useFocusWithin">useFocusWithin</Link>,{' '}
+        <Link href="../useFocusRing">useFocusRing</Link>{' '}
+        (<Link href="../FocusRing">FocusRing</Link>),{' '}
+        <Link href="../useFocusVisible">useFocusVisible</Link>,{' '}
+        <Link href="../useFocusable">useFocusable</Link>{' '}
+        (<code>Focusable</code> / <code>Pressable</code>),{' '}
+        <Link href="../FocusScope">FocusScope</Link>
+      </>,
+      'Touch-safe hover tracking, non-bubbling focus and focus-within events, modality-aware focus rings, FocusableProvider trigger integration, and focus containment/restoration.'
+    ],
+    [
+      'Keyboard',
+      <Link href="../useKeyboard">useKeyboard</Link>,
+      'Keyboard events that stop propagation by default (with continuePropagation() opt-out) and declarative shortcut bindings.'
+    ],
+    [
+      'Continuous manipulation & scroll',
+      <>
+        <Link href="../useMove">useMove</Link>,{' '}
+        <Link href="../useScrollWheel">useScrollWheel</Link>*,{' '}
+        <Link href="../useSpinButton">useSpinButton</Link>*
+      </>,
+      'Pointer drag and arrow-key deltas, non-passive wheel scrubbing without page scroll, and ARIA spinbutton stepping with press-and-hold repeat.'
+    ],
+    [
+      'Dismissal & boundaries',
+      <>
+        <Link href="../useInteractOutside">useInteractOutside</Link>,{' '}
+        <Link href="../useLandmark">useLandmark</Link>
+      </>,
+      'Outside pointer interactions for dismissing inline editors or overlays, and F6 / Shift+F6 keyboard navigation between page landmarks.'
+    ],
+    [
+      'Drag, drop & clipboard',
+      <>
+        <Link href="../useDrag">useDrag</Link>,{' '}
+        <Link href="../useDrop">useDrop</Link>,{' '}
+        <Link href="../useDraggableCollection">useDraggableCollection</Link>,{' '}
+        <Link href="../useDroppableCollection">useDroppableCollection</Link>,{' '}
+        <Link href="../useClipboard">useClipboard</Link>
+      </>,
+      'Accessible pointer and keyboard drag and drop for single elements or collections, plus copy/cut/paste clipboard interactions.'
+    ]
+  ]}
+/>
+
+\* [useScrollWheel](../useScrollWheel) and [useSpinButton](../useSpinButton) are currently exported from internal `react-aria/private/*` subpaths.
+
+## Composing multiple hooks safely
+
+Multiple interaction hooks often attach listeners to the same DOM events—for example, `usePress`, `useMove`, `useHover`, and `useKeyboard` all return handlers such as `onPointerDown`, `onKeyDown`, or `onBlur`. Spreading them directly onto JSX silently drops earlier handlers:
+
+```tsx
+// Don't: hoverProps and focusProps overwrite matching handlers from pressProps
+<div {...pressProps} {...hoverProps} {...focusProps} />
+
+// Do: mergeProps chains every matching event handler in order
+<div {...mergeProps(pressProps, hoverProps, focusProps)} />
+```
+
+React Aria provides three utilities for safe composition:
+
+* **[mergeProps](../mergeProps)** combines multiple prop objects into one:
+  * Chains matching `on*` event handlers (for example `onPointerDown`, `onKeyDown`, `onFocus`) using `chain` so every hook runs in order.
+  * Concatenates string `className` (and `UNSAFE_className`) values.
+  * Deduplicates and links conflicting `id` attributes so ARIA references remain valid.
+  * Combines `ref` props using `mergeRefs`.
+  * Uses last-non-`undefined`-wins for all other props—including `style` (merge inline `style` objects explicitly if more than one source provides one).
+* **[mergeRefs](../mergeRefs)** merges multiple `RefObject`s and callback refs (such as a hook's internal `useRef` and a caller's forwarded `ref`) into a single ref, propagating React 19 ref cleanup functions automatically. When a hook requires a `RefObject` with `.current`, prefer [useObjectRef](../useObjectRef) to bridge a forwarded ref.
+* **[chain](../chain)** combines individual callback functions (such as custom event handlers or `useEffect` cleanups) so each callable argument runs left to right, skipping `null` and `undefined`.
+
+## Interaction modality and cross-device guarantees
+
+React Aria maintains a lightweight global interaction modality tracker (`'pointer'`, `'keyboard'`, or `'virtual'`) shared across [useFocusVisible](../useFocusVisible), [useFocusRing](../useFocusRing), [useHover](../useHover), and [usePress](../usePress):
+
+* **No sticky hover on touch devices.** Touch browsers fire emulated mouse/pointer enter events after a tap, causing CSS `:hover` styles to stick until the user taps elsewhere. `useHover` watches for touch pointer completion and ignores those emulated mouse events for a brief window, so `isHovered` only activates for true pointer hover.
+* **Keyboard-only focus rings.** `useFocusRing` sets `isFocusVisible` to `true` when focus arrives via `'keyboard'` or `'virtual'` (screen reader / iOS form navigation) modality, and suppresses rings on mouse or touch clicks. Passing `isTextInput: true` prevents typing characters inside a clicked text field from flashing a keyboard focus ring—only navigation keys (<Keyboard>Tab</Keyboard> or <Keyboard>Escape</Keyboard>) toggle it back on. For programmatic focus (such as jumping to the first invalid field), call `setInteractionModality('keyboard')` from `react-aria/useFocusVisible`.
+* **Consistent press activation.** `usePress` handles mouse, touch, <Keyboard>Enter</Keyboard>/<Keyboard>Space</Keyboard>, and screen reader virtual clicks, cancels presses if the user starts scrolling, suppresses accidental text selection while pressed, and normalizes focus differences in Safari and Firefox. Never attach a raw `onClick` directly to an element alongside `{...pressProps}`—it overwrites `pressProps.onClick` and breaks virtual clicks and touch normalization.
+
+## Wiring state, labeling, and form validation
+
+Interaction hooks deliberately stay focused on input behavior. Pair them with React Aria's state, labeling, and form utilities to turn a custom control into a complete, accessible form citizen:
+
+* **[useControlledState](../useControlledState)** — Manages component state that works seamlessly as both controlled (`value` + `onChange`) and uncontrolled (`defaultValue`), deduplicating unchanged updates with `Object.is`.
+* **[useField](../useField), [useLabel](../useLabel), and [useDescription](../useDescription)** — Generate and link stable IDs for visible labels (`aria-labelledby`), help text, error messages, and deduplicated hidden screen reader descriptions (`aria-describedby`).
+* **[useFormValidation](../useFormValidation)** — Connects custom controls to native HTML Constraint Validation (`validationBehavior: 'native'`), custom `validate` callbacks, server errors via `FormValidationContext`, and `<form>` reset via `useFormReset`.
+* **[LiveAnnouncer](../LiveAnnouncer)** — Imperatively announces dynamic status changes (`announce(message, 'polite' | 'assertive')`) to screen readers when state updates happen outside the focused element.
+
+## Common pitfalls
+
+* **Do** combine all hook return objects with `mergeProps(a, b, c)` — **don't** spread `{...a} {...b}` directly when hooks can share event handlers like `onKeyDown`, `onFocus`, or `onPointerDown`.
+* **Do** provide an interactive `role` (such as `role="button"` or `role="slider"`) and `tabIndex={0}` on non-native elements like `<div>` or `<span>` — **don't** assume hooks like `usePress` or `useMove` add semantic roles or focusability for you.
+* **Do** set `touchAction: 'none'` (or `pan-y` / `pan-x` for single-axis gestures) on elements using `useMove` — **don't** leave default touch scrolling enabled, or mobile browsers will hijack drag gestures to scroll the page.
+* **Do** handle activation in `usePress`'s `onPress` — **don't** attach a separate `onClick` prop alongside `{...pressProps}`, which overwrites `usePress`'s internal click handler and breaks screen reader virtual clicks.
+* **Do** pass `aria-label` or `aria-labelledby` whenever a custom control has no visible `<label>` — **don't** rely solely on icons or visual styling to identify an interactive control to assistive technology.
+* **Do** forward `ref` and spread incoming DOM props onto the rendered element inside `<Focusable>` or `<Pressable>` — **don't** wrap a component that swallows props or drops its ref, or ancestor triggers like `TooltipTrigger` and `MenuTrigger` will fail to attach.

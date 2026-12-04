@@ -1,0 +1,199 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import {InterfaceType} from '../../src/types';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/interactions/useScrollWheel';
+import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
+
+export const section = 'Interactions';
+export const description = 'Handles non-passive scroll wheel events on an element while preventing page scrolling.';
+export const tags = ['scroll', 'wheel', 'trackpad', 'scrub', 'non-passive', 'interactions'];
+
+# useScrollWheel
+
+<PageDescription>Attaches a non-passive `wheel` event listener to an element so custom controls can respond to mouse wheel and trackpad scrolling without scrolling the page.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This hook is currently exported from an internal <code>private/</code> subpath and its API may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import React from 'react';
+import {useScrollWheel} from 'react-aria/private/interactions/useScrollWheel';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {mergeProps} from 'react-aria/mergeProps';
+
+const DURATION = 60; // seconds
+
+function formatTime(seconds: number) {
+  let mins = Math.floor(seconds / 60);
+  let secs = Math.floor(seconds % 60);
+  let tenths = Math.floor((seconds % 1) * 10);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+function Example() {
+  let [time, setTime] = React.useState(18.5);
+  let [isFocused, setFocused] = React.useState(false);
+  let [lastDelta, setLastDelta] = React.useState({deltaX: 0, deltaY: 0});
+  let trackRef = React.useRef<HTMLDivElement>(null);
+
+  let clamp = (v: number) => Math.min(DURATION, Math.max(0, Math.round(v * 10) / 10));
+
+  /*- begin focus -*/
+  useScrollWheel(
+    {
+      isDisabled: !isFocused,
+      onScroll: ({deltaX, deltaY}) => {
+        let delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+        setTime(t => clamp(t + delta * 0.02));
+        setLastDelta({deltaX: Math.round(deltaX), deltaY: Math.round(deltaY)});
+      }
+    },
+    trackRef
+  );
+  /*- end focus -*/
+
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let {keyboardProps} = useKeyboard({
+    allowRepeats: true,
+    shortcuts: {
+      ArrowRight: () => setTime(t => clamp(t + 1)),
+      ArrowLeft: () => setTime(t => clamp(t - 1)),
+      Home: () => setTime(0),
+      End: () => setTime(DURATION)
+    }
+  });
+
+  let percent = (time / DURATION) * 100;
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380}}>
+      <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'baseline'}}>
+        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
+          Clip scrubber
+        </span>
+        <span style={{fontSize: 'var(--font-size)', fontVariantNumeric: 'tabular-nums', color: 'var(--field-text-color)'}}>
+          {formatTime(time)} / {formatTime(DURATION)}
+        </span>
+      </div>
+
+      <div
+        {...mergeProps(focusProps, keyboardProps)}
+        ref={trackRef}
+        role="slider"
+        tabIndex={0}
+        aria-label="Clip timeline"
+        aria-valuemin={0}
+        aria-valuemax={DURATION}
+        aria-valuenow={time}
+        aria-valuetext={formatTime(time)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{
+          position: 'relative',
+          height: 52,
+          borderRadius: 'var(--radius)',
+          background: 'var(--gray-100)',
+          border: `1px solid ${isFocused ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
+          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+          outlineOffset: 2,
+          overflow: 'hidden',
+          cursor: 'ew-resize',
+          userSelect: 'none'
+        }}>
+        <div
+          style={{
+            position: 'absolute',
+            inset: '0 auto 0 0',
+            width: `${percent}%`,
+            background: 'var(--highlight-hover)'
+          }} />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            padding: '0 8px 6px'
+          }}>
+          {Array.from({length: 13}, (_, i) => (
+            <span
+              key={i}
+              style={{
+                width: 1,
+                height: i % 3 === 0 ? 18 : 10,
+                background: 'var(--gray-400)'
+              }} />
+          ))}
+        </div>
+        <div
+          style={{
+            position: 'absolute',
+            top: 4,
+            bottom: 4,
+            left: `calc(${percent}% - 2px)`,
+            width: 4,
+            borderRadius: 2,
+            background: 'var(--highlight-background)'
+          }} />
+      </div>
+
+      <div style={{display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        <span>{isFocused ? 'Scroll wheel or use ← / → to scrub' : 'Click or focus the timeline to enable wheel scrubbing'}</span>
+        <span style={{fontVariantNumeric: 'tabular-nums'}}>
+          Δx {lastDelta.deltaX}, Δy {lastDelta.deltaY}
+        </span>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useScrollWheel` attaches a native non-passive `wheel` listener to `ref.current` and forwards `{deltaX, deltaY}` to `onScroll`. React's built-in `onWheel` prop uses a passive listener in modern browsers, which cannot call `preventDefault()` to stop page scrolling. It does not normalize `deltaMode`, throttle events, or provide keyboard/touch alternatives.
+
+<StaticTable
+  headers={['Event condition', 'Outcome']}
+  rows={[
+    ['Wheel event while enabled (ctrlKey is false)', 'Calls preventDefault() and stopPropagation(), then invokes onScroll({deltaX, deltaY}).'],
+    ['Wheel event with ctrlKey pressed (pinch-to-zoom)', 'Ignored — lets browser page zoom proceed normally without calling onScroll.'],
+    ['isDisabled is true', 'No wheel listener is attached; page and container scrolling behave normally.']
+  ]}
+/>
+
+## Composition & requirements
+
+* **Gate activation with `isDisabled`.** Because `useScrollWheel` unconditionally cancels `wheel` events while active, always disable it when the control is unfocused or inactive (for example `isDisabled: !isFocused` or `!isFocusWithin`, as [useNumberField](NumberField/useNumberField) does). Otherwise scrolling the page will get trapped whenever the pointer passes over the element.
+* **Filter diagonal trackpad noise for single-axis controls.** Trackpads often emit small orthogonal deltas alongside the primary scroll direction. Compare `Math.abs(deltaY)` and `Math.abs(deltaX)` before stepping a single-axis value so horizontal swipes do not inadvertently step a vertical control.
+* **Provide keyboard and pointer alternatives.** Wheel input is unavailable on touch devices and for keyboard-only users. Pair `useScrollWheel` with [useKeyboard](useKeyboard), [useMove](useMove), or [useSpinButton](useSpinButton) so all users can operate the control.
+* **Do not** pass a ref to a non-DOM object or an element that swaps without re-rendering — the listener is attached to `ref.current` in an effect keyed on `ref` and `isDisabled`.
+
+## API
+
+<FunctionAPI function={docs.exports.useScrollWheel} links={docs.links} />
+
+### ScrollWheelProps
+
+<InterfaceType {...docs.exports.ScrollWheelProps} links={docs.links} />
+
+### ScrollEvent
+
+<InterfaceType {...typesDocs.exports.ScrollEvent} />

@@ -1,0 +1,274 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import collectionDocs from 'docs:react-aria/private/selection/useSelectableCollection';
+import itemDocs from 'docs:react-aria/private/selection/useSelectableItem';
+import listDocs from 'docs:react-aria/private/selection/useSelectableList';
+import delegateDocs from 'docs:react-aria/ListKeyboardDelegate';
+import layoutDocs from 'docs:react-aria/private/selection/DOMLayoutDelegate';
+
+export const section = 'Selection';
+export const description = 'Handles keyboard navigation, roving focus, typeahead, and pointer selection for custom selectable collections.';
+export const tags = ['selection', 'collection', 'roving tabindex', 'keyboard navigation', 'useSelectableItem', 'useSelectableList', 'ListKeyboardDelegate', 'DOMLayoutDelegate'];
+
+# useSelectableCollection
+
+<PageDescription>Handles keyboard navigation, roving focus, typeahead, and pointer selection for custom selectable collections and items.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content><code>useSelectableCollection</code>, <code>useSelectableItem</code>, <code>useSelectableList</code>, and <code>DOMLayoutDelegate</code> are currently exported from internal <code>private/</code> subpaths and their APIs may change before they are promoted to public exports. <code>ListKeyboardDelegate</code> is a public export from <code>react-aria/ListKeyboardDelegate</code>.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React, {useMemo, useRef} from 'react';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
+import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {useCollator} from 'react-aria/useCollator';
+import {useLocale} from 'react-aria/I18nProvider';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+import 'vanilla-starter/theme.css';
+
+interface TileItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+const TILES: TileItem[] = [
+  {id: 'calendar', label: 'Calendar', icon: '📅'},
+  {id: 'analytics', label: 'Analytics', icon: '📊'},
+  {id: 'messages', label: 'Messages', icon: '💬'},
+  {id: 'photos', label: 'Photos', icon: '🖼️'},
+  {id: 'documents', label: 'Documents', icon: '📄'},
+  {id: 'music', label: 'Music', icon: '🎵'},
+  {id: 'cloud', label: 'Cloud', icon: '☁️'},
+  {id: 'billing', label: 'Billing', icon: '💳'}
+];
+
+function TilePicker() {
+  let state = useListState<TileItem>({
+    items: TILES,
+    selectionMode: 'multiple',
+    defaultSelectedKeys: ['calendar', 'photos'],
+    disabledKeys: ['billing'],
+    children: item => <Item key={item.id} textValue={item.label}>{item.label}</Item>
+  });
+
+  let ref = useRef<HTMLDivElement>(null);
+  let {direction} = useLocale();
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection: state.collection,
+        disabledKeys: state.disabledKeys,
+        ref,
+        layout: 'grid',
+        orientation: 'vertical',
+        direction,
+        collator
+      }),
+    [state.collection, state.disabledKeys, direction, collator]
+  );
+
+  let {collectionProps} = useSelectableCollection({
+    ref,
+    selectionManager: state.selectionManager,
+    keyboardDelegate
+  });
+
+  let selectedLabels = [...state.selectionManager.selectedKeys]
+    .map(key => state.collection.getItem(key)?.textValue)
+    .filter(Boolean);
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
+      <div
+        {...collectionProps}
+        ref={ref}
+        role="listbox"
+        aria-label="Workspace apps"
+        aria-multiselectable="true"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, 104px)',
+          gap: 8,
+          padding: 8,
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          outline: 'none'
+        }}>
+        {[...state.collection].map(item => (
+          <Tile key={item.key} item={item} state={state} />
+        ))}
+      </div>
+      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+        <strong>Selected ({selectedLabels.length}):</strong>{' '}
+        {selectedLabels.length > 0 ? selectedLabels.join(', ') : 'None'}
+      </div>
+      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        Use arrow keys to navigate, Shift + arrows to extend, Cmd/Ctrl + A to select all, or type to jump.
+      </div>
+    </div>
+  );
+}
+
+function Tile({item, state}: {item: Node<TileItem>, state: ReturnType<typeof useListState<TileItem>>}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected, isDisabled} = useSelectableItem({
+    selectionManager: state.selectionManager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let tile = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={isDisabled || undefined}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        padding: '12px 8px',
+        borderRadius: 'var(--radius-sm)',
+        cursor: isDisabled ? 'not-allowed' : 'pointer',
+        userSelect: 'none',
+        fontSize: 'var(--font-size-sm)',
+        fontWeight: isSelected ? 600 : 400,
+        color: isDisabled
+          ? 'var(--gray-600)'
+          : isSelected
+            ? 'var(--highlight-foreground)'
+            : 'var(--field-text-color)',
+        background: isSelected
+          ? 'var(--highlight-background)'
+          : isDisabled
+            ? 'var(--gray-100)'
+            : 'var(--gray-50)',
+        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-300)'}`,
+        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+        outlineOffset: 2
+      }}>
+      <span aria-hidden="true" style={{fontSize: 20}}>{tile.icon}</span>
+      <span>{tile.label}</span>
+    </div>
+  );
+}
+
+<TilePicker />
+```
+
+## Behavior
+
+`useSelectableCollection` is the shared interaction engine behind React Aria's collection hooks (`useListBox`, `useMenu`, `useGrid`, `useTable`, `useGridList`, `useTree`). It handles keyboard focus navigation, roving `tabIndex`, scroll restoration, scroll-into-view, typeahead (via [`useTypeSelect`](useTypeSelect)), and collection-level selection shortcuts. It does **not** render ARIA roles (`role="listbox"`, `aria-selected`, etc.), manage selection state, or apply layout or styling—pair it with [`useMultipleSelectionState`](useMultipleSelectionState) (or `useListState`) and add the appropriate ARIA attributes for your widget role.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus via the keyboardDelegate. Wraps at boundaries when shouldFocusWrap is true. With selectOnFocus, also replaces selection unless the non-contiguous modifier is held.'],
+    [<><Keyboard>Shift</Keyboard> + Arrow / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Extends the selected range in multiple selection mode.'],
+    [<><Keyboard>Alt</Keyboard> (macOS) / <Keyboard>Ctrl</Keyboard> (Windows/Linux) + Arrow</>, 'Moves focus without replacing selection when selectOnFocus is active, enabling non-contiguous keyboard selection.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last key returned by the delegate. Add Cmd/Ctrl to jump globally across rows in 2D collections, and Shift to extend selection.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus by one visible page using the delegate and LayoutDelegate measurements.'],
+    [<><Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard></>, 'Selects all items in multiple selection mode unless disallowSelectAll is true.'],
+    [<Keyboard>Escape</Keyboard>, 'Clears selection when escapeKeyBehavior is "clearSelection" (default) and disallowEmptySelection is false.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Handled by useSelectableItem: Space selects; Enter triggers onAction (or selects if there is no action).'],
+    ['Printable characters', 'Jumps focus via built-in typeahead unless disallowTypeAhead is true.'],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Treats the entire collection as a single tab stop unless allowsTabNavigation is true.']
+  ]}
+/>
+
+### Companion hooks and delegates
+
+* **`useSelectableItem`** — Wires an individual item into the collection: manages roving `tabIndex`, focuses the item DOM node (or dispatches virtual focus) when `selectionManager.focusedKey` matches `key`, handles mouse/touch/keyboard selection (`toggle`, `replace`, `Shift` range extension, `Cmd/Ctrl` toggle), supports `onAction` (single-click primary action in `toggle` mode when empty, double-click secondary action in `replace` mode, touch long-press to enter `toggle` mode), controls link clicks via `linkBehavior`, and ignores presses originating from tabbable child controls or nested collections.
+* **`useSelectableList`** — Convenience wrapper over `useSelectableCollection` that constructs a memoized `ListKeyboardDelegate` with `useCollator({usage: 'search', sensitivity: 'base'})` for standard 1D vertical or horizontal lists.
+* **`ListKeyboardDelegate`** — Implements `KeyboardDelegate` for flat or sectioned collections in `'stack'` or `'grid'` layouts (`'vertical'` or `'horizontal'` orientation). Automatically mirrors left/right keys in RTL (`direction: 'rtl'`), skips disabled items when `disabledBehavior === 'all'`, handles CSS `flex-direction: column-reverse`, supports `PageUp`/`PageDown` via a `LayoutDelegate`, and implements `getKeyForSearch` when given a `collator`.
+* **`DOMLayoutDelegate`** — Default `LayoutDelegate` used by `ListKeyboardDelegate` and `GridKeyboardDelegate`. Queries item bounding rectangles relative to the collection container using `[data-collection]` and `[data-key]` attributes.
+
+## Composition & requirements
+
+* **Do not overwrite `data-key` or `data-collection`** — `useSelectableCollection` sets `data-collection` and `useSelectableItem` sets both `data-collection` and `data-key`. `DOMLayoutDelegate` and automatic scroll-into-view query items by these attributes.
+* **Provide ARIA roles and state** — Apply your widget's container role (such as `listbox`, `menu`, or `grid`), accessible label (`aria-label` or `aria-labelledby`), `aria-multiselectable`, and item roles/states (`role="option"`, `aria-selected`, `aria-disabled`).
+* **Merge props carefully** — Combine `itemProps` with `useFocusRing().focusProps` (and any drag/hover props) using `mergeProps` so focus and press handlers are chained rather than overwritten.
+* **Virtual focus (`shouldUseVirtualFocus`)** — Set on both `useSelectableCollection` and `useSelectableItem` for widgets like ComboBox or Autocomplete where real DOM focus remains in an input; `tabIndex` is omitted and virtual focus events are dispatched instead.
+* **Custom scroll containers (`scrollRef`)** — If the scrollable region is a different element from the collection container `ref`, pass `scrollRef` so scroll restoration and scroll-into-view target the correct element.
+* **Virtualization** — Pass `isVirtualized: true` and provide a custom `LayoutDelegate` to `ListKeyboardDelegate` so `PageUp`/`PageDown` and grid row calculations work for unmounted items.
+* **Press-up selection** — Pass `shouldSelectOnPressUp` (and `allowsDifferentPressOrigin` for menu drag-to-select) to `useSelectableItem` when selecting on pointer down would dismiss an overlay too early.
+* **Grid keyboard alignment** — When using `ListKeyboardDelegate` with `layout: 'grid'` and `DOMLayoutDelegate`, columns should align cleanly on the same `x` coordinate so `ArrowUp`/`ArrowDown` locate the item directly above or below.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: collectionDocs.exports.useSelectableCollection, links: collectionDocs.links},
+    {function: itemDocs.exports.useSelectableItem, links: itemDocs.links},
+    {function: listDocs.exports.useSelectableList, links: listDocs.links}
+  ]}
+/>
+
+### AriaSelectableCollectionOptions
+
+<InterfaceType {...collectionDocs.exports.AriaSelectableCollectionOptions} links={collectionDocs.links} />
+
+### SelectableCollectionAria
+
+<InterfaceType {...collectionDocs.exports.SelectableCollectionAria} links={collectionDocs.links} grouped={false} />
+
+### SelectableItemOptions
+
+<InterfaceType {...itemDocs.exports.SelectableItemOptions} links={itemDocs.links} />
+
+### SelectableItemStates
+
+<InterfaceType {...itemDocs.exports.SelectableItemStates} links={itemDocs.links} grouped={false} />
+
+### SelectableItemAria
+
+<InterfaceType {...itemDocs.exports.SelectableItemAria} links={itemDocs.links} grouped={false} />
+
+### AriaSelectableListOptions
+
+<InterfaceType {...listDocs.exports.AriaSelectableListOptions} links={listDocs.links} />
+
+### SelectableListAria
+
+<InterfaceType {...listDocs.exports.SelectableListAria} links={listDocs.links} grouped={false} />
+
+### ListKeyboardDelegate
+
+Accepts either an options object `{collection, ref, collator?, layout?, orientation?, direction?, disabledKeys?, disabledBehavior?, layoutDelegate?}` or the legacy positional signature `(collection, disabledKeys, ref, collator?)`.
+
+<ClassAPI class={delegateDocs.exports.ListKeyboardDelegate} links={delegateDocs.links} />
+
+### DOMLayoutDelegate
+
+Constructed with `new DOMLayoutDelegate(ref)` where `ref` points to the collection container element.
+
+<ClassAPI class={layoutDocs.exports.DOMLayoutDelegate} links={layoutDocs.links} />

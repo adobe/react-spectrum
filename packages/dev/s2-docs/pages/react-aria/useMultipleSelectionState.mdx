@@ -1,0 +1,275 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import stateDocs from 'docs:react-stately/useMultipleSelectionState';
+import managerDocs from 'docs:react-stately/private/selection/SelectionManager';
+
+export const section = 'Selection';
+export const description = 'Manages multiple selection and focus state for collection components, paired with SelectionManager for collection-aware operations.';
+export const tags = ['selection', 'state', 'SelectionManager', 'multiple selection', 'single selection', 'range selection', 'focusedKey', 'disabledKeys'];
+
+# useMultipleSelectionState
+
+<PageDescription>{stateDocs.exports.useMultipleSelectionState.description} Pair it with <code>SelectionManager</code> for collection-aware selection operations.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API note</Heading>
+  <Content><code>useMultipleSelectionState</code> is a public export from <code>react-stately/useMultipleSelectionState</code>. <code>SelectionManager</code> is currently exported from the internal <code>react-stately/private/selection/SelectionManager</code> subpath and its API may change before promotion.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React, {useMemo, useState} from 'react';
+import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
+import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import {ListCollection} from 'react-stately/private/list/ListCollection';
+import type {Node, SelectionBehavior, SelectionMode} from '@react-types/shared';
+import 'vanilla-starter/theme.css';
+
+interface TagItem {
+  id: string;
+  label: string;
+}
+
+const TAGS: TagItem[] = [
+  {id: 'design', label: 'Design'},
+  {id: 'accessibility', label: 'Accessibility'},
+  {id: 'performance', label: 'Performance'},
+  {id: 'typescript', label: 'TypeScript'},
+  {id: 'testing', label: 'Testing'},
+  {id: 'legacy', label: 'Legacy (disabled)'}
+];
+
+function FilterBar() {
+  let [selectionMode, setSelectionMode] = useState<SelectionMode>('multiple');
+  let [selectionBehavior, setSelectionBehavior] = useState<SelectionBehavior>('toggle');
+
+  let collection = useMemo(
+    () =>
+      new ListCollection<TagItem>(
+        TAGS.map(
+          (tag, index): Node<TagItem> => ({
+            type: 'item',
+            key: tag.id,
+            value: tag,
+            level: 0,
+            hasChildNodes: false,
+            childNodes: [],
+            rendered: tag.label,
+            textValue: tag.label,
+            index
+          })
+        )
+      ),
+    []
+  );
+
+  let selectionState = useMultipleSelectionState({
+    selectionMode,
+    selectionBehavior,
+    defaultSelectedKeys: ['design', 'accessibility'],
+    disabledKeys: ['legacy']
+  });
+
+  let manager = useMemo(
+    () => new SelectionManager(collection, selectionState),
+    [collection, selectionState]
+  );
+
+  let handlePillClick = (key: string, e: React.MouseEvent) => {
+    manager.setFocusedKey(key);
+    if (e.shiftKey && manager.selectionMode === 'multiple') {
+      manager.extendSelection(key);
+    } else if (e.metaKey || e.ctrlKey) {
+      manager.toggleSelection(key);
+    } else {
+      manager.select(key);
+    }
+  };
+
+  let controlButtonStyle = (active: boolean): React.CSSProperties => ({
+    padding: '4px 10px',
+    fontSize: 'var(--font-size-sm)',
+    borderRadius: 'var(--radius-sm)',
+    border: `1px solid ${active ? 'var(--highlight-background)' : 'var(--border-color)'}`,
+    background: active ? 'var(--highlight-overlay)' : 'var(--field-background)',
+    color: 'var(--field-text-color)',
+    cursor: 'pointer'
+  });
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520}}>
+      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center'}}>
+        <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>Mode:</span>
+        {(['single', 'multiple'] as const).map(mode => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => setSelectionMode(mode)}
+            style={controlButtonStyle(selectionMode === mode)}>
+            {mode}
+          </button>
+        ))}
+        <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)', marginLeft: 8}}>
+          Behavior:
+        </span>
+        {(['toggle', 'replace'] as const).map(behavior => (
+          <button
+            key={behavior}
+            type="button"
+            onClick={() => setSelectionBehavior(behavior)}
+            style={controlButtonStyle(selectionBehavior === behavior)}>
+            {behavior}
+          </button>
+        ))}
+      </div>
+
+      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+        {[...collection].map(item => {
+          let isSelected = manager.isSelected(item.key);
+          let isDisabled = manager.isDisabled(item.key);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              disabled={isDisabled}
+              aria-pressed={isSelected}
+              onClick={e => handlePillClick(String(item.key), e)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 999,
+                fontSize: 'var(--font-size-sm)',
+                fontWeight: isSelected ? 600 : 400,
+                cursor: isDisabled ? 'not-allowed' : 'pointer',
+                border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--border-color)'}`,
+                background: isSelected
+                  ? 'var(--highlight-background)'
+                  : isDisabled
+                    ? 'var(--gray-100)'
+                    : 'var(--field-background)',
+                color: isDisabled
+                  ? 'var(--gray-600)'
+                  : isSelected
+                    ? 'var(--highlight-foreground)'
+                    : 'var(--field-text-color)'
+              }}>
+              {item.rendered}
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{display: 'flex', gap: 8}}>
+        <button
+          type="button"
+          disabled={selectionMode !== 'multiple'}
+          onClick={() => manager.toggleSelectAll()}
+          style={controlButtonStyle(false)}>
+          {manager.isSelectAll ? 'Deselect all' : 'Select all'}
+        </button>
+        <button
+          type="button"
+          disabled={manager.isEmpty}
+          onClick={() => manager.clearSelection()}
+          style={controlButtonStyle(false)}>
+          Clear
+        </button>
+      </div>
+
+      <div
+        style={{
+          padding: '8px 12px',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--gray-100)',
+          fontSize: 'var(--font-size-sm)',
+          color: 'var(--text-color)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4
+        }}>
+        <div>
+          <strong>rawSelection:</strong>{' '}
+          <code>{manager.rawSelection === 'all' ? "'all'" : `Set(${manager.selectedKeys.size})`}</code>
+          {' · '}
+          <strong>Keys:</strong> {[...manager.selectedKeys].join(', ') || 'None'}
+        </div>
+        <div style={{color: 'var(--gray-1000)'}}>
+          Shift + click extends a range in multiple mode. Disabled keys are skipped even by Select all.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<FilterBar />
+```
+
+## Behavior
+
+Selection state is split into two layers so React state stays independent of collection data structures:
+
+1. **`useMultipleSelectionState`** manages controlled or uncontrolled `selectedKeys`, focus tracking (`isFocused`, `focusedKey`, `childFocusStrategy`), `selectionMode`, `selectionBehavior`, `disabledKeys`, and `disabledBehavior`. It does **not** know about collection ordering, disabled item props, or range bounds.
+2. **`SelectionManager`** wraps a `Collection` and a `MultipleSelectionState` to implement high-level operations: `toggleSelection`, `replaceSelection`, `extendSelection`, `select`, `selectAll`, `clearSelection`, `toggleSelectAll`, `isSelected`, `isSelectAll`, `firstSelectedKey`, `lastSelectedKey`, `canSelectItem`, and `isDisabled`.
+
+<StaticTable
+  headers={['Option', 'Values', 'Behavior']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['selectionMode', "'none' | 'single' | 'multiple'", "Controls whether zero, one, or many keys can be selected. Defaults to 'none'."],
+    ['selectionBehavior', "'toggle' | 'replace'", "In 'toggle' mode (default), clicking toggles items; in 'replace' mode, clicking replaces selection unless Cmd/Ctrl, Shift, or touch/virtual input is used."],
+    ['selectedKeys', "'all' | Iterable<Key>", "Controlled selection. Use the 'all' sentinel to represent selecting every selectable item without enumerating keys."],
+    ['disabledBehavior', "'all' | 'selection'", "Defaults to 'all' (disabled items cannot be focused, selected, or acted on). Use 'selection' to block selection while allowing focus and actions."],
+    ['disallowEmptySelection', 'boolean', 'Prevents toggleSelection and clearSelection from emptying the selection once an item is selected.']
+  ]}
+/>
+
+### Key implementation details
+
+* **Synchronous focus getters** — `isFocused`, `focusedKey`, and `childFocusStrategy` are backed by refs alongside React state, so reading them immediately after calling `setFocused` or `setFocusedKey` in the same event handler always reflects the new value.
+* **Range selection (`extendSelection`)** — Internally, `selectedKeys` uses a `Selection` subclass of `Set<Key>` that tracks `anchorKey` and `currentKey`. Extending selection removes the previous range from `anchorKey` to `currentKey` and adds all selectable items between `anchorKey` and `toKey` in collection order (or via `layoutDelegate.getKeyRange` when provided).
+* **Automatic `'replace'` reset** — If `selectionBehavior` prop is `'replace'` and runtime state temporarily switches to `'toggle'` (for example after a touch long-press in `useSelectableItem`), clearing the selection automatically resets `selectionBehavior` back to `'replace'`.
+* **Deduplicated change events** — `setSelectedKeys` suppresses `onSelectionChange` when the new key set equals the current selection unless `allowDuplicateSelectionEvents` is `true`.
+
+## Composition & requirements
+
+* **Constructor signature** — `new SelectionManager(collection, selectionState, options?)` accepts an optional third object with `{allowsCellSelection?: boolean, layoutDelegate?: LayoutDelegate, fullCollection?: Collection<Node<unknown>>}`.
+* **Row vs cell keys** — Unless `allowsCellSelection: true` is passed, `SelectionManager` maps non-item descendant keys (such as grid `'cell'` nodes) up to their parent `'item'` node, and `canSelectItem` returns `false` for cells.
+* **Filtered collections (`withCollection`)** — Call `manager.withCollection(filteredCollection)` when filtering a collection (such as in Autocomplete). It preserves the original `fullCollection` so materializing `rawSelection === 'all'` still includes filtered-out selectable items.
+* **`selectedKeys` vs `rawSelection`** — `manager.rawSelection` returns `'all'` or the underlying `Set<Key>`, whereas `manager.selectedKeys` always returns a materialized `Set<Key>` (expanding `'all'` into all selectable keys in the collection).
+* **Companion hooks** — Pass `SelectionManager` directly into [`useSelectableCollection`](useSelectableCollection), `useSelectableItem`, [`useTypeSelect`](useTypeSelect), or use higher-level state hooks like `useListState` and [`useGridState`](useGrid) which instantiate `useMultipleSelectionState` and `SelectionManager` for you.
+
+## API
+
+<FunctionAPI function={stateDocs.exports.useMultipleSelectionState} links={stateDocs.links} />
+
+### MultipleSelectionStateProps
+
+<InterfaceType {...stateDocs.exports.MultipleSelectionStateProps} links={stateDocs.links} />
+
+### MultipleSelectionState
+
+<InterfaceType {...stateDocs.exports.MultipleSelectionState} links={stateDocs.links} grouped={false} />
+
+### FocusState
+
+<InterfaceType {...stateDocs.exports.FocusState} links={stateDocs.links} grouped={false} />
+
+### MultipleSelectionManager
+
+<InterfaceType {...stateDocs.exports.MultipleSelectionManager} links={stateDocs.links} grouped={false} />
+
+### SelectionManager
+
+<ClassAPI class={managerDocs.exports.SelectionManager} links={managerDocs.links} />

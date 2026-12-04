@@ -1,0 +1,83 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-aria/chain';
+
+export const section = 'Utilities';
+export const description = 'Combines multiple callback functions into one that calls each in order with the same arguments.';
+export const tags = ['chain', 'callbacks', 'event handlers', 'compose', 'utilities'];
+
+# chain
+
+<PageDescription>{docs.exports.chain.description}</PageDescription>
+
+```tsx
+import React from 'react';
+import {chain} from 'react-aria/chain';
+
+interface TrackedButtonProps {
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  children: React.ReactNode;
+}
+
+function TrackedButton({onClick, children}: TrackedButtonProps) {
+  let trackClick = () => {
+    console.log('Button clicked');
+  };
+
+  return (
+    <button onClick={chain(trackClick, onClick)}>
+      {children}
+    </button>
+  );
+}
+```
+
+### Combining effect cleanups
+
+`chain` is also useful for combining multiple teardown callbacks returned from `useEffect` or `useLayoutEffect`:
+
+```tsx
+import React from 'react';
+import {chain} from 'react-aria/chain';
+
+function useWindowListeners(onResize: () => void, onScroll: () => void) {
+  React.useEffect(() => {
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll);
+
+    return chain(
+      () => window.removeEventListener('resize', onResize),
+      () => window.removeEventListener('scroll', onScroll)
+    );
+  }, [onResize, onScroll]);
+}
+```
+
+## Behavior
+
+`chain` returns a wrapper function that invokes every callable argument sequentially with the exact arguments passed to the wrapper.
+
+- **Order of execution:** Callbacks run left to right in the order they are passed to `chain(a, b, c)`.
+- **Nullish & non-function tolerance:** Any `undefined`, `null`, or non-function arguments are ignored, so optional handler props can be passed directly without manual checks.
+- **Void return value:** Return values from individual callbacks are discarded; the chained function always returns `void`.
+- **No short-circuiting:** Calling `event.preventDefault()` or `event.stopPropagation()` in an earlier callback does not prevent subsequent callbacks in the chain from running.
+
+## Composition & requirements
+
+- **Prefer [mergeProps](mergeProps) for full prop objects:** When combining complete prop objects returned by React Aria hooks (which may include `className`, `style`, `id`, and multiple event handlers), use `mergeProps`—it automatically uses `chain` for matching `on*` event handler props.
+- **Do not use `chain` when a return value is required:** Because `chain` ignores return values, do not use it for predicates, render props, or callbacks whose return value is inspected by the caller.
+- **Avoid chaining inside hot render paths if referential stability matters:** `chain(...)` creates a new function on every call; memoize the result with `useMemo` or `useCallback` if passing it to a `React.memo` child or an effect dependency array.
+
+## API
+
+<FunctionAPI function={docs.exports.chain} links={docs.links} />

@@ -1,0 +1,156 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/live-announcer/LiveAnnouncer';
+
+export const section = 'Utilities';
+export const description = 'Announces dynamic messages to screen readers using managed ARIA live regions.';
+export const tags = ['LiveAnnouncer', 'announce', 'clearAnnouncer', 'destroyAnnouncer', 'aria-live', 'screen reader', 'a11y'];
+
+# LiveAnnouncer
+
+<PageDescription>Announces dynamic status messages to screen readers through managed ARIA live regions.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React from 'react';
+import {announce, clearAnnouncer} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {Button} from 'vanilla-starter/Button';
+import 'vanilla-starter/theme.css';
+
+interface LogEntry {
+  id: number;
+  message: string;
+  assertiveness: 'polite' | 'assertive';
+}
+
+function Example() {
+  let [entries, setEntries] = React.useState<LogEntry[]>([]);
+  let nextId = React.useRef(1);
+
+  let pushAnnouncement = (message: string, assertiveness: 'polite' | 'assertive') => {
+    /*- begin focus -*/
+    announce(message, assertiveness);
+    /*- end focus -*/
+    setEntries(prev => [{id: nextId.current++, message, assertiveness}, ...prev].slice(0, 6));
+  };
+
+  let handleClear = () => {
+    /*- begin focus -*/
+    clearAnnouncer('polite');
+    clearAnnouncer('assertive');
+    /*- end focus -*/
+    setEntries([]);
+  };
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420}}>
+      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+        <Button onPress={() => pushAnnouncement('Changes saved.', 'polite')}>
+          Save changes
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => pushAnnouncement('Connection lost. Retrying.', 'assertive')}>
+          Connection lost
+        </Button>
+        <Button variant="quiet" onPress={handleClear}>
+          Clear queue
+        </Button>
+      </div>
+      <div
+        style={{
+          border: '1px solid var(--border-color)',
+          borderRadius: 'var(--radius)',
+          background: 'var(--field-background)',
+          padding: 12,
+          fontSize: 'var(--font-size-sm)',
+          color: 'var(--text-color)'
+        }}>
+        <div style={{fontWeight: 600, marginBottom: 8}}>Announcement log</div>
+        {entries.length === 0 ? (
+          <div style={{color: 'var(--gray-1000)'}}>
+            Trigger an action above to announce a message to screen readers.
+          </div>
+        ) : (
+          <ul style={{listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6}}>
+            {entries.map(entry => (
+              <li
+                key={entry.id}
+                style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+                <span>{entry.message}</span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    padding: '2px 6px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: entry.assertiveness === 'assertive'
+                      ? 'var(--invalid-color)'
+                      : 'var(--gray-200)',
+                    color: entry.assertiveness === 'assertive'
+                      ? 'var(--highlight-foreground)'
+                      : 'var(--text-color)'
+                  }}>
+                  {entry.assertiveness}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`LiveAnnouncer` lazily injects a single visually hidden container (`data-live-announcer="true"`) into `document.body` containing two `role="log"` live regions (`assertive` and `polite`). It manages screen-reader announcements imperatively without rendering visible UI.
+
+<StaticTable
+  headers={['Assertiveness', 'Behavior', 'Typical use']}
+  codeColumns={[0]}
+  rows={[
+    ['assertive', 'Interrupts current screen-reader speech immediately. Default when omitted.', 'Urgent errors, drag-and-drop moves, connection loss.'],
+    ['polite', 'Waits for the screen reader to finish its current utterance before speaking.', 'Background saves, filter counts, non-urgent status updates.']
+  ]}
+/>
+
+- **Safari compatibility:** On the very first `announce` call, the announcer waits 100ms before inserting the message so VoiceOver in Safari registers the newly attached live regions. In test environments (`IS_REACT_ACT_ENVIRONMENT` or `jest`), it announces synchronously.
+- **Automatic cleanup:** Each inserted message node is removed from the live region after `timeout` milliseconds (default `7000`, skipped for empty strings).
+- **Label references:** `message` can be either a plain string or an object `{ 'aria-labelledby': id }`, which creates a `role="img"` node referencing an existing element's accessible name.
+- **Vanilla DOM & Trusted Types:** Managed directly via DOM APIs (no React portal) and cleared with `replaceChildren()` so it works across React versions and under Trusted Types policies.
+
+## Composition & requirements
+
+- **Prefer declarative regions when UI is visible:** If the status message is already rendered on screen (such as a toast or inline status banner), use a component like [Toast](Toast) or a native `role="status"` / `aria-live` element instead of duplicating announcements with `announce`.
+- **Use `polite` by default for routine updates:** Because `announce` defaults to `'assertive'`, pass `'polite'` explicitly for non-urgent updates so you do not interrupt the user's current screen-reader speech.
+- **Do not call `announce` during render:** Call `announce` inside event handlers or effects so repeated renders and React Strict Mode do not emit duplicate announcements.
+- **Clean up in tests:** Because the announcer is a module-level singleton attached to `document.body`, call `destroyAnnouncer()` in test teardown if you assert on DOM contents or isolate live-region state between tests.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: docs.exports.announce, links: docs.links},
+    {function: docs.exports.clearAnnouncer, links: docs.links},
+    {function: docs.exports.destroyAnnouncer, links: docs.links}
+  ]}
+/>

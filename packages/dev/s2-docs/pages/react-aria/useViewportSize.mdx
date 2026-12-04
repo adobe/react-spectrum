@@ -1,0 +1,108 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/utils/useViewportSize';
+
+export const section = 'Utilities';
+export const description = 'Tracks the current browser viewport dimensions, accounting for scrollbars, zoom, and the iOS virtual keyboard.';
+export const tags = ['useViewportSize', 'viewport', 'visualViewport', 'resize', 'keyboard', 'ios', 'responsive'];
+
+# useViewportSize
+
+<PageDescription>Returns the current browser viewport width and height, updating as the window resizes or the mobile virtual keyboard opens and closes.</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useViewportSize} from 'react-aria/private/utils/useViewportSize';
+import 'vanilla-starter/theme.css';
+
+function Example() {
+  /*- begin focus -*/
+  let {width, height} = useViewportSize();
+  /*- end focus -*/
+
+  let orientation = width >= height ? 'Landscape' : 'Portrait';
+  let previewWidth = 64;
+  let previewHeight = width > 0 ? Math.max(24, Math.min(64, Math.round((height / width) * previewWidth))) : 40;
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 16,
+        maxWidth: 360,
+        padding: 14,
+        borderRadius: 'var(--radius)',
+        border: '1px solid var(--border-color)',
+        background: 'var(--field-background)',
+        color: 'var(--text-color)'
+      }}>
+      <div style={{display: 'flex', flexDirection: 'column', gap: 4}}>
+        <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+          Current viewport
+        </div>
+        <div
+          style={{
+            fontSize: 20,
+            fontWeight: 700,
+            fontVariantNumeric: 'tabular-nums',
+            color: 'var(--field-text-color)'
+          }}>
+          {width} × {height} px
+        </div>
+        <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+          {orientation} · Resize the browser window to update
+        </div>
+      </div>
+      <div
+        aria-hidden="true"
+        style={{
+          width: previewWidth,
+          height: previewHeight,
+          borderRadius: 'var(--radius-sm)',
+          border: '2px solid var(--highlight-background)',
+          background: 'var(--gray-100)',
+          flexShrink: 0
+        }}
+      />
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useViewportSize` measures the usable viewport `{ width, height }` in pixels and subscribes to viewport resize updates across desktop and mobile browsers.
+
+- **Visual viewport & scrollbar exclusion:** When `window.visualViewport` is available, `useViewportSize` listens to its `resize` event and multiplies by `visualViewport.scale` to compute the natural unzoomed size, clamping width to `Math.min(visualViewport.width * visualViewport.scale, document.documentElement.clientWidth)` so scrollbars are never included. When `visualViewport` is unavailable, it falls back to `document.documentElement.clientWidth` / `clientHeight` and `window` `resize` events.
+- **iOS virtual keyboard tracking:** On iOS WebKit, `visualViewport` tracks available height when the on-screen keyboard opens. Because WebKit delays firing `visualViewport` `resize` until the keyboard dismiss animation finishes, `useViewportSize` also listens to capture-phase `blur` events on keyboard-opening elements to anticipate dismissal and update early.
+- **Pinch-zoom resilience:** Resize updates while `visualViewport.scale > 1` are ignored so pinch-zooming does not trigger layout recalculations.
+- **SSR & render stability:** Returns `{ width: 0, height: 0 }` during SSR (via [useIsSSR](useIsSSR)) to prevent hydration mismatches, then syncs on mount and skips state updates when `width` and `height` are unchanged.
+
+## Composition & requirements
+
+- **Prefer CSS for static responsive layout:** Use CSS media queries or container queries for layout breakpoints whenever possible. Reserve `useViewportSize` for JavaScript measurements such as overlay sizing, full-viewport modals/trays, or virtualized lists.
+- **Use [useResizeObserver](useResizeObserver) for element dimensions:** `useViewportSize` only observes the browser viewport, not individual containers or scrollable panes.
+- **Guard against `0` on initial SSR render:** Because `width` and `height` are `0` during server rendering, guard division or aspect-ratio calculations when `width === 0 || height === 0`.
+
+## API
+
+<FunctionAPI function={docs.exports.useViewportSize} links={docs.links} />

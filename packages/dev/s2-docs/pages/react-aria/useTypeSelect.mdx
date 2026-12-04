@@ -1,0 +1,215 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/private/selection/useTypeSelect';
+
+export const section = 'Selection';
+export const description = 'Handles typeahead keyboard navigation to jump focus to matching items in any collection.';
+export const tags = ['typeahead', 'type-to-select', 'search', 'keyboard', 'collection', 'selection', 'focus'];
+
+# useTypeSelect
+
+<PageDescription>{docs.exports.useTypeSelect.description}</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Internal API</Heading>
+  <Content><code>useTypeSelect</code> is currently exported from the internal <code>react-aria/private/selection/useTypeSelect</code> subpath and its API may change before it is promoted to a public export.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import React, {useMemo, useRef, useState} from 'react';
+import {useTypeSelect} from 'react-aria/private/selection/useTypeSelect';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {useCollator} from 'react-aria/useCollator';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
+import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import {ListCollection} from 'react-stately/private/list/ListCollection';
+import type {Node} from '@react-types/shared';
+import 'vanilla-starter/theme.css';
+
+const COUNTRIES = [
+  {id: 'au', name: 'Australia', code: 'UTC+10'},
+  {id: 'br', name: 'Brazil', code: 'UTC-3'},
+  {id: 'ca', name: 'Canada', code: 'UTC-5'},
+  {id: 'de', name: 'Germany', code: 'UTC+1'},
+  {id: 'jp', name: 'Japan', code: 'UTC+9'},
+  {id: 'sg', name: 'Singapore', code: 'UTC+8'},
+  {id: 'kr', name: 'South Korea', code: 'UTC+9'},
+  {id: 'es', name: 'Spain', code: 'UTC+1'},
+  {id: 'se', name: 'Sweden', code: 'UTC+1'},
+  {id: 'gb', name: 'United Kingdom', code: 'UTC+0'},
+  {id: 'us', name: 'United States', code: 'UTC-5'}
+];
+
+function CountryTypeSelect() {
+  let listRef = useRef<HTMLUListElement>(null);
+  let [lastMatched, setLastMatched] = useState<string | null>(null);
+
+  let collection = useMemo(
+    () =>
+      new ListCollection(
+        COUNTRIES.map(
+          (country, index): Node<typeof country> => ({
+            type: 'item',
+            key: country.id,
+            value: country,
+            level: 0,
+            hasChildNodes: false,
+            childNodes: [],
+            rendered: country.name,
+            textValue: country.name,
+            index
+          })
+        )
+      ),
+    []
+  );
+
+  let selectionState = useMultipleSelectionState({selectionMode: 'single'});
+  let selectionManager = useMemo(
+    () => new SelectionManager(collection, selectionState),
+    [collection, selectionState]
+  );
+
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection,
+        ref: listRef,
+        collator
+      }),
+    [collection, collator]
+  );
+
+  let {typeSelectProps} = useTypeSelect({
+    keyboardDelegate,
+    selectionManager,
+    onTypeSelect(key) {
+      let item = collection.getItem(key);
+      if (item) {
+        setLastMatched(item.textValue);
+      }
+    }
+  });
+
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let focusedKey = selectionManager.focusedKey;
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 320}}>
+      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+        Focus the list below, then type (for example <code>&quot;united s&quot;</code> or press <code>s</code> repeatedly).
+      </div>
+      <ul
+        {...mergeProps(typeSelectProps, focusProps)}
+        ref={listRef}
+        tabIndex={0}
+        role="listbox"
+        aria-label="Countries"
+        aria-activedescendant={focusedKey ? `country-${focusedKey}` : undefined}
+        style={{
+          listStyle: 'none',
+          margin: 0,
+          padding: 4,
+          maxHeight: 220,
+          overflowY: 'auto',
+          borderRadius: 'var(--radius)',
+          border: '1px solid var(--border-color)',
+          background: 'var(--field-background)',
+          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
+          outlineOffset: 2
+        }}>
+        {[...collection].map(item => {
+          let isFocused = focusedKey === item.key;
+          return (
+            <li
+              key={item.key}
+              id={`country-${item.key}`}
+              role="option"
+              aria-selected={isFocused}
+              onClick={() => {
+                selectionManager.setFocusedKey(item.key);
+                listRef.current?.focus();
+              }}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '6px 10px',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: 'var(--font-size-sm)',
+                cursor: 'pointer',
+                background: isFocused ? 'var(--highlight-background)' : 'transparent',
+                color: isFocused ? 'var(--highlight-foreground)' : 'var(--field-text-color)'
+              }}>
+              <span>{item.value!.name}</span>
+              <span style={{opacity: isFocused ? 0.85 : 0.6}}>{item.value!.code}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+        <strong>Last typeahead match:</strong> {lastMatched ?? 'None yet'}
+      </div>
+    </div>
+  );
+}
+
+<CountryTypeSelect />
+```
+
+## Behavior
+
+`useTypeSelect` listens for printable key presses, buffers a prefix query, looks up matching items via `keyboardDelegate.getKeyForSearch`, and updates `selectionManager.setFocusedKey(key)`. It does **not** handle arrow navigation, mutate selection, move DOM focus directly, or scroll items into view.
+
+[`useSelectableCollection`](useSelectableCollection) already calls `useTypeSelect` internally unless `disallowTypeAhead` is set. Use `useTypeSelect` directly when building custom widgets that do not use `useSelectableCollection`—for example, a collapsed `Select` trigger button that lets users jump to an option by typing without opening the popup.
+
+<StaticTable
+  headers={['Input', 'Behavior']}
+  rows={[
+    ['First printable character', 'Starts a new search buffer from the current selectionManager.focusedKey, searches forward via getKeyForSearch(search, startKey), and wraps to the top with getKeyForSearch(search) if needed.'],
+    ['Different character within 1 second', 'Appends to the active search buffer to match multi-character prefixes (e.g. "un" → "United Kingdom").'],
+    ['Same character pressed repeatedly', 'Cycles through items starting with that single character rather than searching for repeated letters (e.g. "s", "s", "s" cycles through Singapore → South Korea → Spain).'],
+    [<><Keyboard>Space</Keyboard> during an active search</>, 'Intercepted in onKeyDownCapture to append a space to the buffer (e.g. "united s") and prevent Space from triggering item selection.'],
+    [<><Keyboard>Space</Keyboard> with an empty buffer</>, 'Ignored so Space can perform its normal selection or activation role.'],
+    [<><Keyboard>Ctrl</Keyboard> / <Keyboard>Meta</Keyboard> / <Keyboard>Alt</Keyboard> held</>, 'Ignored so browser and application keyboard shortcuts still work.'],
+    ['No matching item or 1 second idle', 'Resets the search buffer and clears the debounce timer.']
+  ]}
+/>
+
+## Composition & requirements
+
+* **`getKeyForSearch` is required** — If `keyboardDelegate.getKeyForSearch` is undefined, `typeSelectProps` returns `{onKeyDownCapture: undefined, onKeyDown: undefined}` and performs no work.
+* **Pass a `collator` to built-in delegates** — `ListKeyboardDelegate` and `GridKeyboardDelegate` return `null` from `getKeyForSearch` unless constructed with an `Intl.Collator` (typically `useCollator({usage: 'search', sensitivity: 'base'})` for case- and diacritic-insensitive matching).
+* **Provide `textValue` on items** — Built-in keyboard delegates match the typed buffer against each collection node's `textValue`.
+* **Spread on a focusable container or ancestor** — `useTypeSelect` checks that the keyboard event target is contained within `e.currentTarget`, ignoring events that bubble through React portals.
+* **Updating selection via `onTypeSelect`** — By default, `useTypeSelect` only calls `selectionManager.setFocusedKey(key)`. Pass `onTypeSelect(key)` when typing should also change selection (such as on a closed select trigger) or trigger custom announcements/scrolling.
+* **Avoid double registration** — Do not combine standalone `useTypeSelect` with `useSelectableCollection` on the same element unless `disallowTypeAhead: true` is passed to `useSelectableCollection`.
+
+## API
+
+<FunctionAPI function={docs.exports.useTypeSelect} links={docs.links} />
+
+### AriaTypeSelectOptions
+
+<InterfaceType {...docs.exports.AriaTypeSelectOptions} links={docs.links} />
+
+### TypeSelectAria
+
+<InterfaceType {...docs.exports.TypeSelectAria} links={docs.links} grouped={false} />

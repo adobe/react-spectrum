@@ -1,0 +1,281 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import docs from 'docs:react-aria/useAutocomplete';
+import statelyDocs from 'docs:react-stately/private/autocomplete/useAutocompleteState';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Provides the behavior and accessibility implementation for filtering a collection with a text input.';
+export const tags = ['autocomplete', 'filter', 'search', 'virtual focus', 'hooks'];
+
+# useAutocomplete
+
+<PageDescription>{docs.exports.useAutocomplete.description}</PageDescription>
+
+<InlineAlert variant="notice">
+  <Heading>Private state subpath</Heading>
+  <Content>`useAutocomplete` is publicly exported from `react-aria/useAutocomplete`, while `useAutocompleteState` currently lives under `react-stately/private/autocomplete/useAutocompleteState`. Private subpath exports may change without a major version bump.</Content>
+</InlineAlert>
+
+```tsx render
+"use client";
+import 'vanilla-starter/theme.css';
+import {useMemo, useRef, useState} from 'react';
+import {useAutocomplete} from 'react-aria/useAutocomplete';
+import {useAutocompleteState} from 'react-stately/private/autocomplete/useAutocompleteState';
+import {useSearchField} from 'react-aria/useSearchField';
+import {useSearchFieldState} from 'react-stately/useSearchFieldState';
+import {useListBox, useOption} from 'react-aria/useListBox';
+import {useListState, type ListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {useButton} from 'react-aria/useButton';
+import {useFilter} from 'react-aria/useFilter';
+import type {Node} from '@react-types/shared';
+import {Search, X} from 'lucide-react';
+
+interface Command {
+  id: string;
+  name: string;
+  shortcut: string;
+}
+
+const commands: Command[] = [
+  {id: 'new-file', name: 'Create new file', shortcut: '⌘ N'},
+  {id: 'open-file', name: 'Open file', shortcut: '⌘ O'},
+  {id: 'save-all', name: 'Save all files', shortcut: '⌥ ⌘ S'},
+  {id: 'toggle-sidebar', name: 'Toggle sidebar', shortcut: '⌘ B'},
+  {id: 'format-doc', name: 'Format document', shortcut: '⇧ ⌥ F'},
+  {id: 'run-tests', name: 'Run test suite', shortcut: '⌘ T'}
+];
+
+function CommandOption({item, state}: {item: Node<Command>; state: ListState<Command>}) {
+  let ref = useRef<HTMLLIElement>(null);
+  let {optionProps, isFocused, isSelected} = useOption({key: item.key}, state, ref);
+
+  return (
+    <li
+      {...optionProps}
+      ref={ref}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '6px 10px',
+        borderRadius: 'var(--radius-sm)',
+        background: isFocused
+          ? 'var(--highlight-background)'
+          : isSelected
+            ? 'var(--highlight-overlay)'
+            : 'transparent',
+        color: isFocused ? 'var(--highlight-foreground)' : 'var(--text-color)',
+        cursor: 'pointer',
+        outline: 'none'
+      }}>
+      <span>{item.rendered}</span>
+      {item.value?.shortcut && (
+        <kbd
+          style={{
+            fontSize: 'var(--font-size-sm)',
+            opacity: isFocused ? 0.9 : 0.65,
+            fontFamily: 'inherit'
+          }}>
+          {item.value.shortcut}
+        </kbd>
+      )}
+    </li>
+  );
+}
+
+function Example() {
+  let [lastAction, setLastAction] = useState<string | null>(null);
+  let state = useAutocompleteState({});
+  let inputRef = useRef<HTMLInputElement>(null);
+  let listRef = useRef<HTMLUListElement>(null);
+  let clearRef = useRef<HTMLButtonElement>(null);
+
+  let {inputProps: autocompleteInputProps, collectionProps, collectionRef} = useAutocomplete(
+    {inputRef, collectionRef: listRef},
+    state
+  );
+
+  let searchProps = {
+    ...autocompleteInputProps,
+    'aria-label': 'Filter commands',
+    placeholder: 'Type a command...'
+  };
+  let searchState = useSearchFieldState(searchProps);
+  let {inputProps, clearButtonProps} = useSearchField(searchProps, searchState, inputRef);
+  let {buttonProps} = useButton(clearButtonProps, clearRef);
+
+  let {contains} = useFilter({sensitivity: 'base'});
+  let filtered = useMemo(
+    () => commands.filter(cmd => contains(cmd.name, state.inputValue)),
+    [contains, state.inputValue]
+  );
+
+  let listState = useListState({
+    items: filtered,
+    children: item => <Item key={item.id}>{item.name}</Item>
+  });
+
+  let {listBoxProps} = useListBox(
+    {
+      ...collectionProps,
+      'aria-label': 'Commands',
+      onAction: key => {
+        let cmd = commands.find(c => c.id === key);
+        if (cmd) {
+          setLastAction(cmd.name);
+        }
+      }
+    },
+    listState,
+    collectionRef
+  );
+
+  return (
+    <div style={{width: 300, fontSize: 'var(--font-size)', color: 'var(--text-color)'}}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '6px 10px',
+          border: '1px solid var(--border-color)',
+          borderRadius: 'var(--radius)',
+          background: 'var(--field-background)'
+        }}>
+        <Search size={15} style={{opacity: 0.6, flexShrink: 0}} />
+        <input
+          {...inputProps}
+          ref={inputRef}
+          style={{
+            flex: 1,
+            border: 'none',
+            outline: 'none',
+            background: 'transparent',
+            color: 'var(--field-text-color)',
+            fontSize: 'inherit'
+          }}
+        />
+        {state.inputValue && (
+          <button
+            {...buttonProps}
+            ref={clearRef}
+            style={{
+              display: 'inline-flex',
+              padding: 2,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--text-color)',
+              cursor: 'pointer'
+            }}>
+            <X size={14} />
+          </button>
+        )}
+      </div>
+
+      <ul
+        {...listBoxProps}
+        ref={collectionRef as React.RefObject<HTMLUListElement | null>}
+        style={{
+          listStyle: 'none',
+          margin: '8px 0 0',
+          padding: 4,
+          border: '1px solid var(--border-color)',
+          borderRadius: 'var(--radius)',
+          background: 'var(--field-background)',
+          maxHeight: 200,
+          overflow: 'auto'
+        }}>
+        {listState.collection.size === 0 ? (
+          <li style={{padding: '8px 10px', color: 'var(--text-color-placeholder)'}}>
+            No matching commands
+          </li>
+        ) : (
+          [...listState.collection].map(item => (
+            <CommandOption key={item.key} item={item} state={listState} />
+          ))
+        )}
+      </ul>
+
+      {lastAction && (
+        <p style={{margin: '8px 0 0', fontSize: 'var(--font-size-sm)', opacity: 0.8}}>
+          Ran command: <strong>{lastAction}</strong>
+        </p>
+      )}
+    </div>
+  );
+}
+```
+
+## Behavior
+
+`useAutocomplete` coordinates a text input (such as `useSearchField` or `useTextField`) with a selectable collection (such as `useListBox` or `useMenu`). DOM focus stays in the input while virtual focus moves through collection items via `aria-activedescendant`.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  codeColumns={[0]}
+  rows={[
+    ['Typing forward', 'Filters the collection and virtually focuses the first matching item (unless disableAutoFocusFirst is true). Delays updating aria-activedescendant briefly so screen readers finish announcing the typed character.'],
+    ['Backspace / Delete / Paste', 'Updates the query and clears virtual focus so cursor edits are announced cleanly.'],
+    ['ArrowDown / ArrowUp / Home / End / PageUp / PageDown', 'Forwards navigation events to the collection and updates aria-activedescendant on the input.'],
+    ['ArrowLeft / ArrowRight', 'Moves the text caret when no item has virtual focus; otherwise forwards to the collection (e.g. for grids or submenus) and clears virtual focus if unhandled.'],
+    ['Enter', 'Triggers click/action on the virtually focused collection item without leaving the input.'],
+    ['Pointer down in input', 'Clears virtual focus when clicking back into the input with a mouse so caret positioning works normally.']
+  ]}
+/>
+
+## Composition & requirements
+
+* **Attach the returned `collectionRef`**: `useAutocomplete` returns a merged `collectionRef` containing an internal callback ref that listens for `focusin` events and detects whether the collection supports virtual focus. Pass and attach this returned `collectionRef` (not just your original ref) to both the collection hook and its DOM element.
+* **Spread `inputProps` into your field hook**: Pass `inputProps` into [useSearchField](../SearchField/useSearchField) or [useTextField](../TextField/useTextField) so `value`, `onChange`, `onKeyDown`, `aria-controls`, `aria-autocomplete`, and `aria-activedescendant` are merged in the right order.
+* **Spread `collectionProps` into your collection hook**: `collectionProps` supplies `id`, `shouldUseVirtualFocus`, `disallowTypeAhead`, and `autoFocus`. Collections that do not support virtual focus (those that keep a `tabindex` on the root element) automatically fall back to direct keyboard tabbing.
+* **Mobile screen readers & `disableVirtualFocus`**: Virtual focus is automatically disabled on iOS/Android screen readers (or whenever `disableVirtualFocus` is set), allowing users to navigate directly into the collection.
+* **Filtering**: Either filter items before building collection state (as in the example above with `useFilter`), or pass a `filter` callback to `useAutocomplete` and consume the returned `filter(nodeTextValue, node)` predicate.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useAutocompleteState, links: statelyDocs.links},
+    {function: docs.exports.useAutocomplete, links: docs.links},
+  ]}
+/>
+
+### AutocompleteStateOptions
+
+<InterfaceType {...statelyDocs.exports.AutocompleteStateOptions} links={statelyDocs.links} />
+
+### AutocompleteState
+
+<InterfaceType {...statelyDocs.exports.AutocompleteState} links={statelyDocs.links} />
+
+### AriaAutocompleteOptions
+
+<InterfaceType {...docs.exports.AriaAutocompleteOptions} links={docs.links} />
+
+### AutocompleteAria
+
+<InterfaceType {...docs.exports.AutocompleteAria} links={docs.links} grouped={false} />
+
+### InputProps
+
+<InterfaceType {...docs.exports.InputProps} links={docs.links} />
+
+### CollectionOptions
+
+<InterfaceType {...docs.exports.CollectionOptions} links={docs.links} />
