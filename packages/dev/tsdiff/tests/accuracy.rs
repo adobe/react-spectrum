@@ -1,22 +1,22 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27); tests without an id come from the
-//! review's code-reading items.
+//! the tsdiff accuracy review (f01–f27, f37, f38); tests without an id come
+//! from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
 //! that fixes the bug and removes the attribute. Run them with
 //! `cargo test --test accuracy -- --ignored`.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18) are tripwires in
-//! `known_gaps.rs`. f20 needs real package directories, so it belongs to
-//! `fixture-runner`. Diagnostics for the exports dropped in f15 and f18 belong
-//! to `export-coverage`.
+//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f38) are tripwires
+//! in `known_gaps.rs`; f37 and f38 also have tests here for tsdiff's
+//! workarounds. f20 is the `f20-symmetry` fixture. Diagnostics for the exports
+//! dropped in f15 and f18 belong to `export-coverage`.
 
 #[macro_use]
 mod common;
 
 use std::path::Path;
 
-use common::{api, diff, raw, ENTRY, PACKAGE};
+use common::{api, diff, diff_dts, raw, ENTRY, PACKAGE};
 use tempfile::TempDir;
 use tsdiff::api_json::ApiJson;
 use tsdiff::component_normalizer::normalize_components;
@@ -726,4 +726,35 @@ fn inlined_component_props_change_is_annotated() {
             "{ret}:\n{report}"
         );
     }
+}
+
+/// A declaration file without `export {…}`, `export *`, `export =` or
+/// `export default` of an expression exports all of its top-level
+/// declarations (U25).
+#[test]
+#[ignore = "upstream-workarounds: U25"]
+fn f37_implicitly_exported_declaration_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface S { s: string; }\ninterface T { t: string; }",
+        branch: "export interface S { s: string; }\ninterface T { t: number; }",
+    );
+}
+
+/// Deprecating a member keeps it in the API (U26).
+#[test]
+#[ignore = "upstream-workarounds: U26"]
+fn f38_deprecating_a_member_does_not_remove_it() {
+    let report = diff_dts(
+        "export interface P { a?: string; b?: string; }",
+        "export interface P {\n  /** @deprecated Use b. */\n  a?: string;\n  b?: string;\n}",
+    );
+    let has = |sign: char| {
+        report
+            .lines()
+            .any(|line| line.starts_with(sign) && line.contains("a?: string"))
+    };
+    assert!(
+        !has('-') || has('+'),
+        "deprecating `a` removed it:\n{report}"
+    );
 }

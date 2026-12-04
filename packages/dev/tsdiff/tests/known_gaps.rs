@@ -1,5 +1,5 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23), and
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23, U25, U26), and
 //! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -313,4 +313,28 @@ fn f36a_lone_surrogate_string_literal_panics() {
 #[test]
 fn f36b_local_string_export_name_panics() {
     assert_panics(r#"export {"a"};"#);
+}
+
+/// U25: a declaration file without `export {…}`, `export *`, `export =` or
+/// `export default` of an expression exports all of its top-level
+/// declarations, as `@react-types/shared`'s `style.d.ts` does, but ts-doc only
+/// exports the ones marked `export` (`visit_export_decl`, `parse.rs` ~180).
+#[test]
+fn f37_implicit_export_of_a_declaration_file_is_dropped() {
+    let names = export_names(&[(
+        ENTRY,
+        "export interface S { s: string; }\ninterface T { t: string; }",
+    )]);
+    assert_eq!(names, ["S"]);
+}
+
+/// U26: `@deprecated` sets a member's access to private (`jsdoc.rs:111`), and
+/// tsdiff hides private members, so deprecating a member reads as removing it.
+#[test]
+fn f38_deprecated_member_is_private() {
+    let api = raw(&[(
+        ENTRY,
+        "export interface P {\n  /** @deprecated */\n  a?: string;\n}",
+    )]);
+    assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
 }
