@@ -675,3 +675,26 @@ export declare function Input(props: InputProps): ReactElement | null;",
     "
     );
 }
+
+/// A capitalized single-parameter function that doesn't return an element
+/// isn't a component, so its return type stays in the report.
+#[test]
+fn capitalized_function_return_type_change_is_reported() {
+    assert_api_diff!(
+        base: "export declare function Format(value: number): string;",
+        branch: "export declare function Format(value: number): number;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Format
+    ```diff
+     Format {
+       value: number
+    -  returnVal: string
+    +  returnVal: number
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}

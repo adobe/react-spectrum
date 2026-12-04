@@ -56,23 +56,22 @@ fn as_component(key: &str, node: &TypeNode) -> Option<TypeNode> {
             })
         }
 
-        // Shape 2: a single-parameter function with a component-style name.
+        // Shape 2: a single-parameter function with a component-style name
+        // that returns a React element.
         //
-        // Matching on the return type alone is not enough: `tsc` frequently
-        // erases the return to `any` (see `is_import_type_erased` callers),
-        // so 24 real components would be missed. Requiring a capitalized name
-        // instead recovers all 181 of them, and misidentifies only
-        // `@react-spectrum/s2:SkeletonCollection`, which legacy also renders
-        // with a single `props` entry — so the residual diff is one line.
+        // The return check keeps a capitalized utility such as
+        // `Format(value: number): string` a function, so that changes to its
+        // return type stay visible. The name check keeps hooks such as
+        // `useCachedChildren(props): ReactNode` functions.
         TypeNode::Function {
             id,
             name,
             parameters,
+            return_type,
             type_parameters,
             description,
             access,
-            ..
-        } if is_component_name(key) => {
+        } if is_component_name(key) && returns_element(return_type.as_deref()) => {
             let params = parameters.iter_ordered();
             // Exactly one parameter: the props bag. A zero-parameter function
             // (e.g. `UNSTABLE_createLandmarkController()`) is a factory, and
@@ -125,6 +124,42 @@ fn is_ref_attributes(node: &TypeNode) -> Option<&TypeNode> {
 
 fn last_segment(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
+}
+
+/// Whether a function component could have this return type: a React
+/// element or node, optionally `| null` or `| undefined`.
+///
+/// `any` (what `tsc` emits when it can't name the inferred type) and a
+/// missing return carry no signal, so they count too.
+fn returns_element(return_type: Option<&TypeNode>) -> bool {
+    match return_type {
+        None | Some(TypeNode::Any) => true,
+        Some(TypeNode::Union { elements }) => {
+            elements.iter().any(is_element_type)
+                && elements.iter().all(|element| {
+                    is_element_type(element)
+                        || matches!(element, TypeNode::Null | TypeNode::Undefined)
+                })
+        }
+        Some(node) => is_element_type(node),
+    }
+}
+
+/// `ReactElement`, `ReactNode`, `ReactPortal` and `JSX.Element`, with any
+/// namespace qualifier and type arguments.
+fn is_element_type(node: &TypeNode) -> bool {
+    let base = match node {
+        TypeNode::Application { base, .. } => base.as_ref(),
+        node => node,
+    };
+    let TypeNode::Identifier { name } = base else {
+        return false;
+    };
+    matches!(
+        last_segment(name),
+        "ReactElement" | "ReactNode" | "ReactPortal"
+    ) || name == "JSX.Element"
+        || name.ends_with(".JSX.Element")
 }
 
 /// A React component is conventionally capitalized — that is in fact what JSX
@@ -271,6 +306,47 @@ mod tests {
             assert!(
                 matches!(json.exports[key], TypeNode::Function { .. }),
                 "{key} should not have been rewritten into a component"
+            );
+        }
+    }
+
+    /// A capitalized single-parameter `View` export returning `ret`.
+    fn single_param_function(ret: &str) -> ApiJson {
+        api(&r#"{"exports":{"View":{"type":"function","name":"View",
+            "parameters":[{"type":"parameter","name":"props","value":{"type":"link","id":"/x:ViewProps"},"optional":false,"rest":false}],
+            "return":RETURN}}}"#
+            .replace("RETURN", ret))
+    }
+
+    #[test]
+    fn rewrites_every_element_return_spelling() {
+        for ret in [
+            r#"{"type":"identifier","name":"ReactNode"}"#,
+            r#"{"type":"identifier","name":"JSX.Element"}"#,
+            r#"{"type":"identifier","name":"React.JSX.Element"}"#,
+            r#"{"type":"union","elements":[{"type":"identifier","name":"React.ReactPortal"},{"type":"undefined"}]}"#,
+            r#"{"type":"application","base":{"type":"identifier","name":"React.ReactElement"},
+                "typeParameters":[{"type":"unknown"}]}"#,
+        ] {
+            let mut json = single_param_function(ret);
+            normalize_components(&mut json);
+            assert_eq!(props_name(&json.exports["View"]), "ViewProps", "{ret}");
+        }
+    }
+
+    #[test]
+    fn leaves_capitalized_functions_without_element_returns_alone() {
+        for ret in [
+            r#"{"type":"string"}"#,
+            r#"{"type":"unknown"}"#,
+            r#"{"type":"union","elements":[{"type":"identifier","name":"ReactNode"},{"type":"string"}]}"#,
+            r#"{"type":"union","elements":[{"type":"null"},{"type":"undefined"}]}"#,
+        ] {
+            let mut json = single_param_function(ret);
+            normalize_components(&mut json);
+            assert!(
+                matches!(json.exports["View"], TypeNode::Function { .. }),
+                "{ret} should not have made View a component"
             );
         }
     }
