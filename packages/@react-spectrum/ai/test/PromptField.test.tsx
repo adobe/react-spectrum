@@ -602,6 +602,132 @@ describeOrSkip('PromptField', () => {
     expect(onKeyDown).not.toHaveBeenCalled();
   });
 
+  describe('dismissing completions with Escape', () => {
+    it('closes the completion menu on Escape while keeping typed text and focus', async () => {
+      let {user, textbox, getValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@ne');
+
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+      expect(textbox).toHaveFocus();
+      expect(getValue().toString()).toBe('@ne');
+    });
+
+    it('closes the completion menu on Escape when an item is virtually focused', async () => {
+      let {user, textbox, getValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@{ArrowDown}');
+
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+      expect(textbox).toHaveFocus();
+      expect(getValue().toString()).toBe('@');
+    });
+
+    it('stays closed on caret-only moves inside the same trigger and reopens when edited', async () => {
+      let {user, textbox, getValue, setValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@new');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+      // Caret-only move inside `@new` should not reopen the menu.
+      act(() => {
+        let pos = {index: 0, offset: 2};
+        setValue(
+          v => v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+        );
+      });
+      expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+      // Editing text clears the dismissal and reopens the menu.
+      act(() => {
+        let pos = {index: 0, offset: 4};
+        setValue(
+          v => v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+        );
+      });
+      await user.keyboard('{Backspace}');
+      expect(getValue().toString()).toBe('@ne');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      // Re-typing the previously dismissed text stays open since dismissal was cleared.
+      await user.keyboard('w');
+      expect(getValue().toString()).toBe('@new');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+    });
+
+    it('reopens after blurring and refocusing the field', async () => {
+      let {user, textbox} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@ne');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+      // Move focus out of the field and back in.
+      await user.tab();
+      expect(textbox).not.toHaveFocus();
+      await user.click(textbox);
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+    });
+
+    it('reopens when moving to a different trigger anchor', async () => {
+      let {user, textbox, setValue} = renderPromptField({
+        initialValue: new PromptFieldValue([
+          {type: 'text', text: 'Compare '},
+          {
+            type: 'token',
+            text: 'Journey',
+            value: {
+              type: 'placeholder',
+              placeholderType: 'token',
+              anchor: '@',
+              valueType: 'journey'
+            }
+          },
+          {type: 'text', text: ' with '},
+          {
+            type: 'token',
+            text: 'Audience',
+            value: {
+              type: 'placeholder',
+              placeholderType: 'token',
+              anchor: '@',
+              valueType: 'audience'
+            }
+          }
+        ])
+      });
+
+      await user.click(textbox);
+      act(() => {
+        setValue(
+          v =>
+            v.withSelectedRange(
+              new PromptFieldValue.SelectedRange({index: 1, offset: 0}, {index: 1, offset: 1})
+            ) as PromptFieldValue
+        );
+      });
+      expect(await findMenuItem('Welcome Flow')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('Welcome Flow')).not.toBeInTheDocument());
+
+      // Moving to another placeholder clears dismissal and opens its completions.
+      await user.keyboard('{Tab}');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+    });
+  });
+
   it('calls onAITermsPress when the AI User Guidelines link is pressed', async () => {
     let onAITermsPress = jest.fn();
     let {user} = renderPromptField({onAITermsPress});
