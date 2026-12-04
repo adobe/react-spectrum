@@ -1,13 +1,13 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27, f37–f39b); tests without an id
+//! the tsdiff accuracy review (f01–f27, f37–f39c); tests without an id
 //! come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
 //! that fixes the bug and removes the attribute. Run them with
 //! `cargo test --test accuracy -- --ignored`.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39) are tripwires
-//! in `known_gaps.rs`; the tests here for f37–f39b check tsdiff's workarounds
+//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c) are tripwires
+//! in `known_gaps.rs`; the tests here for f37–f39c check tsdiff's workarounds
 //! for U25–U27. f20 is the `f20-symmetry` fixture. Diagnostics for the
 //! exports dropped in f15 and f18 belong to `export-coverage`.
 
@@ -817,4 +817,26 @@ fn f39b_a_private_const_keeps_its_interface_visible() {
         &format!("{options}\n/** @private */\nexport declare const defaults: Options;"),
     );
     assert!(!has_diff_line(&report, '-', &["a: string"]), "{report}");
+}
+
+/// Deprecating a const typed by an alias marks only the const (U26, U27).
+#[test]
+#[ignore = "upstream-workarounds: U26, U27"]
+fn f39c_deprecating_a_const_typed_by_an_alias_marks_only_the_const() {
+    let options = "export type Options = { a: string };";
+    let report = diff_dts(
+        &format!("{options}\nexport declare const defaults: Options;"),
+        &format!("{options}\n/** @deprecated */\nexport declare const defaults: Options;"),
+    );
+    assert!(
+        has_diff_line(&report, '+', &["defaults", "deprecated"]),
+        "{report}"
+    );
+    assert!(
+        report
+            .lines()
+            .filter(|line| line.starts_with('+') && line.to_lowercase().contains("deprecated"))
+            .all(|line| line.contains("defaults")),
+        "only `defaults` is deprecated:\n{report}"
+    );
 }

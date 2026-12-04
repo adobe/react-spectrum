@@ -364,3 +364,16 @@ fn f39_const_typed_by_an_interface_takes_its_node() {
     assert_eq!(options["id"], "/index.d.ts:defaults");
     assert_eq!(options["properties"]["a"]["access"], "private");
 }
+
+/// U27: a const typed by an alias leaves the alias's id alone, but the
+/// const's JSDoc still applies to the alias.
+#[test]
+fn f39c_const_typed_by_an_alias_gives_it_its_docs() {
+    let api = raw(&[(
+        ENTRY,
+        "export type Options = { a: string };\n/** @private */\nexport declare const defaults: Options;",
+    )]);
+    let options = &api["links"]["/index.d.ts:Options"];
+    assert_eq!(options["name"], "Options");
+    assert_eq!(options["access"], "private");
+}
