@@ -1,12 +1,13 @@
 //! Converts the in-process ts-doc crate's output into tsdiff's [`ApiJson`].
 //!
-//! This is the only `src/` module that uses `ts_doc`, so a crate bump is
-//! reconciled here.
+//! This module and [`crate::graph`] are the only `src/` modules that use
+//! `ts_doc`, so a crate bump is reconciled in them.
 
 use anyhow::{Context, Result};
 use ts_doc::PackageOutput;
 
 use crate::api_json::ApiJson;
+use crate::link_ids::{self, PackageResolver};
 
 /// The ts-doc git revision pinned in `Cargo.toml`.
 pub const TS_DOC_REV: &str = "c43d66804a32068fc9e28ca88c576cdd684ae220";
@@ -20,6 +21,13 @@ pub const TS_DOC_REV: &str = "c43d66804a32068fc9e28ca88c576cdd684ae220";
 pub fn package_to_api_json(output: &PackageOutput) -> Result<ApiJson> {
     let value = serde_json::to_value(output).context("serializing ts-doc output")?;
     serde_json::from_value(value).context("ts-doc output does not match the api.json schema")
+}
+
+/// The `api.json` text for a packaged [`TsdiffGraph`](crate::graph::TsdiffGraph),
+/// with real file paths in its ids, stabilized by [`link_ids::stabilize`].
+pub fn serialize_output(output: &PackageOutput, resolver: &mut PackageResolver) -> Result<String> {
+    let json = serde_json::to_string_pretty(output).context("serializing ts-doc output")?;
+    link_ids::stabilize(&crate::graph::restore_parse_paths(&json), resolver)
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@ pub mod component_normalizer;
 pub mod config;
 pub mod differ;
 pub mod extract;
+pub mod graph;
 pub mod interface_builder;
 pub mod link_ids;
 pub mod npm;

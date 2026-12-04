@@ -2210,6 +2210,7 @@ dependencies = [
  "serde",
  "serde_json",
  "similar",
+ "swc_core",
  "tempfile",
  "tokio",
  "ts-doc",
