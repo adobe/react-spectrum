@@ -625,24 +625,50 @@ pub async fn run_ts_doc(
         );
     }
 
-    // transformer-ts-doc emits exactly one `.json` artifact into the dist dir.
-    let mut json_path = None;
-    for entry in std::fs::read_dir(&dist)
-        .with_context(|| format!("reading parcel dist dir {}", dist.display()))?
-    {
-        let p = entry?.path();
-        if p.extension().and_then(|e| e.to_str()) == Some("json") {
-            json_path = Some(p);
-            break;
-        }
-    }
-    let json_path = json_path.with_context(|| {
+    let json_path = find_emitted_json(&dist).with_context(|| {
         format!(
-            "transformer-ts-doc emitted no JSON for {}",
+            "reading transformer-ts-doc output for {}",
             dts_abs.display()
         )
     })?;
     std::fs::read_to_string(&json_path).context("reading emitted api json")
+}
+
+/// transformer-ts-doc emits exactly one `.json` artifact under the dist dir.
+/// parcel3 nests it in a per-target dir (e.g. `client/`) when the work dir
+/// lives inside a project, so search a few levels deep.
+fn find_emitted_json(dist: &Path) -> Result<PathBuf> {
+    const MAX_DEPTH: usize = 4;
+    let mut found = Vec::new();
+    let mut pending = vec![(dist.to_path_buf(), 0)];
+    while let Some((dir, depth)) = pending.pop() {
+        for entry in std::fs::read_dir(&dir)
+            .with_context(|| format!("reading parcel dist dir {}", dir.display()))?
+        {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                if depth < MAX_DEPTH {
+                    pending.push((path, depth + 1));
+                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                found.push(path);
+            }
+        }
+    }
+    match found.len() {
+        0 => bail!("transformer-ts-doc emitted no JSON in {}", dist.display()),
+        1 => Ok(found.remove(0)),
+        n => {
+            found.sort();
+            let listed: Vec<_> = found.iter().map(|p| p.display().to_string()).collect();
+            bail!(
+                "transformer-ts-doc emitted {n} JSON files in {}: {}",
+                dist.display(),
+                listed.join(", ")
+            )
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -927,6 +953,42 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn touch(path: &Path) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{}").unwrap();
+    }
+
+    #[test]
+    fn emitted_json_is_found_in_a_target_subdirectory() {
+        let dist = tempfile::TempDir::new().unwrap();
+        touch(&dist.path().join("entry.mjs"));
+        touch(&dist.path().join("entry.mjs.map"));
+        let nested = dist.path().join("client").join("index-nfswt732.json");
+        touch(&nested);
+        assert_eq!(find_emitted_json(dist.path()).unwrap(), nested);
+    }
+
+    #[test]
+    fn emitted_json_at_the_top_level_is_found() {
+        let dist = tempfile::TempDir::new().unwrap();
+        let top = dist.path().join("index-1a2b.json");
+        touch(&top);
+        assert_eq!(find_emitted_json(dist.path()).unwrap(), top);
+    }
+
+    #[test]
+    fn missing_or_ambiguous_emitted_json_is_an_error() {
+        let dist = tempfile::TempDir::new().unwrap();
+        touch(&dist.path().join("entry.mjs"));
+        let err = format!("{:#}", find_emitted_json(dist.path()).unwrap_err());
+        assert!(err.contains("no JSON"), "{err}");
+
+        touch(&dist.path().join("a.json"));
+        touch(&dist.path().join("client").join("b.json"));
+        let err = format!("{:#}", find_emitted_json(dist.path()).unwrap_err());
+        assert!(err.contains("a.json") && err.contains("b.json"), "{err}");
+    }
 
     /// Make `root` look like it has a Parcel toolchain installed.
     fn install_fake_toolchain(root: &Path) {

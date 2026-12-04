@@ -375,7 +375,8 @@ async fn extract_packages_works_with_relative_cli_paths() {
         "export interface RelThing { a: number; }\n",
     );
 
-    let rel_out = std::path::PathBuf::from("target/reltest-extract-out");
+    let rel_out =
+        std::path::PathBuf::from(format!("target/reltest-extract-out-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&rel_out);
     let result = extract_packages(
         &[entry],
