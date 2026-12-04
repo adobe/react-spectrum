@@ -3,8 +3,9 @@
 TypeScript API comparison tool for JS/TS monorepos. Point `--repo-root` at any
 TypeScript workspace and it discovers that repo's packages and package manager
 on its own, extracts every package's public type surface, and diffs two
-snapshots of it. Types are extracted via Parcel 3's
-`@parcel/transformer-ts-doc` plugin.
+snapshots of it. Types are extracted from each package's `.d.ts` files by the
+`ts-doc` crate, the Rust extractor behind Parcel's `@parcel/transformer-ts-doc`
+plugin, which is compiled into the binary.
 
 tsdiff never installs or builds the repo it reads. It extracts either from the
 published npm packages or from a checkout whose declarations were built ahead of
@@ -22,30 +23,23 @@ npm install --save-dev tsdiff
 npx tsdiff inspect --repo-root .
 ```
 
-The npm package carries the extraction toolchain as real dependencies, so an
-install is self-contained: the target repo does **not** need Parcel. The Rust
-binary ships as a per-platform `optionalDependency` (`tsdiff-darwin-arm64`,
-`tsdiff-linux-x64-gnu`, …) and a small launcher picks the right one.
+The npm package is a small Node launcher with no dependencies. The Rust binary,
+extractor included, ships as a per-platform `optionalDependency`
+(`tsdiff-darwin-arm64`, `tsdiff-linux-x64`, `tsdiff-linux-x64-musl`, …) and the
+launcher runs the one that matches the host. tsdiff needs no Parcel or
+TypeScript install.
 
-Windows is not supported: the extractor mirrors packages into a work directory
-with symlinks.
-
-> **Note on the `@parcel/core` peer warning.** `@parcel/config-default` declares
-> a peer dependency on `@parcel/core`, so yarn/pnpm will warn that `tsdiff`
-> doesn't provide it. That is expected and safe to ignore — extraction runs
-> through the `parcel3` native binary, which never loads the JS core. Verified:
-> removing `@parcel/core` from a toolchain produces byte-identical output.
-> Don't add it just to silence the warning; it's a large unused dependency.
+There is no Windows binary yet (see [Releasing](#releasing)).
 
 ## Architecture
 
 ```
-┌─────────────────────┐     ┌──────────────────────┐
+┌─────────────────────┐     ┌───────────────────────┐
 │  get-published-api  │     │    get-local-api      │
 │                     │     │                       │
 │  npm registry HTTP  │     │  reads local build    │
 │  → npm install      │     │  .d.ts files          │
-│  → parcel3          │     │  → parcel3            │
+│  → ts-doc           │     │  → ts-doc             │
 │  → dist/base-api/   │     │  → dist/branch-api/   │
 └────────┬────────────┘     └───────────┬───────────┘
          │                              │
@@ -60,34 +54,18 @@ with symlinks.
               └─────────────────┘
 ```
 
-**Key difference from the old scripts:** type extraction now reads `.d.ts` files directly through Parcel 3's `@parcel/transformer-ts-doc` plugin (via the `parcel3` binary) instead of requiring a full Parcel build of the source. This makes the published-API path dramatically faster since the `.d.ts` files already exist in the npm package.
+**Key difference from the old scripts:** type extraction reads the built `.d.ts` files in-process with the `ts-doc` crate instead of requiring a full Parcel build of the source. This makes the published-API path dramatically faster since the `.d.ts` files already exist in the npm package.
 
 ## Prerequisites
 
-- **The extraction toolchain** — the extractor invokes the `parcel3` binary and
-  the `@parcel/transformer-ts-doc` plugin. Installing from npm supplies these;
-  see [Toolchain resolution](#toolchain-resolution) for how one is chosen.
-  **No Node/tsc/tsx is used directly.**
-- **npm** — only for the published-API workflow (installing published tarballs).
-- **Rust** (1.86+) — only to build the CLI from source.
+- **Built declarations**, for `get-local-api`. tsdiff never builds the repo; it
+  reads the `.d.ts` files a build left behind.
+- **npm**, only for `get-published-api`, which installs the published tarballs.
+- **Rust 1.86+**, only to build the CLI from source. That's the crate's
+  `rust-version` and the version CI builds it with.
+- **Node 18+**, only to run the npm launcher.
 
-## Toolchain resolution
-
-The extractor needs a directory whose `node_modules` contains `parcel3`,
-`@parcel/transformer-ts-doc` and `@parcel/config-default`. That directory is
-independent of the repo being diffed, and is picked in this order:
-
-1. `--toolchain-root <dir>`, if passed.
-2. **The target repo itself**, if it already has the toolchain installed. This
-   is the cheap path — no merging needed — and it keeps repos that build with
-   Parcel (like react-spectrum) behaving exactly as before.
-3. `$TSDIFF_TOOLCHAIN_ROOT`, which the npm launcher sets to the package's own
-   install location.
-4. The repo root.
-
-When the toolchain and the target are different directories, the extractor
-builds a work directory whose `node_modules` symlinks both trees together, so
-Parcel finds its plugins and the mirrored `.d.ts` files find their imports.
+Extraction itself starts no Node, TypeScript or Parcel process.
 
 ## Build from source
 
@@ -95,8 +73,8 @@ Parcel finds its plugins and the mirrored `.d.ts` files find their imports.
 cargo build --release
 ```
 
-The binary is at `target/release/tsdiff`. The npm launcher falls back to this
-build when no platform package is installed, which is the path CI takes.
+The binary is at `target/release/tsdiff`, and CI runs it from there. The npm
+launcher falls back to this build when no platform package is installed.
 
 ## Pointing it at a repo
 
@@ -108,7 +86,7 @@ path usually just works:
 | Workspace packages | `package.json#workspaces`, then `pnpm-workspace.yaml`, then `packages/*` + `packages/*/*`, then the repo root itself |
 | Package manager | the lockfile (`yarn.lock`, `pnpm-lock.yaml`, `bun.lock[b]`, `package-lock.json`), then `package.json#packageManager`, then npm |
 | Build hint in "build first" errors | the detected package manager (`yarn build`, `npm run build`, `pnpm build`, `bun run build`); tsdiff never runs it |
-| Declarations entry | `exports["."]` / `types` / `typings`, else `dist/types/{stem}.d.ts`, `dist/{stem}.d.ts`, `{stem}.d.ts` derived from `source` |
+| Declarations entry | the package's own name, resolved the way an import of it is (see [Type extraction](#type-extraction)): `exports["."]`, or without `exports`, `typings` / `types` / `main`, then `index.d.ts`, then `dist/types/{stem}.d.ts`, `dist/{stem}.d.ts`, `{stem}.d.ts` derived from `source` |
 
 Start with `inspect`, which is read-only and answers "did it find my packages,
 and are they built?" before you commit to a long extraction:
@@ -139,7 +117,7 @@ optional:
   // Report packages that fail to extract and carry on, instead of aborting.
   // Off by default: in a repo whose packages all work, a failure is a real
   // regression and should stop the run. Turn it on for a repo where some
-  // package reliably defeats the doc transformer, so the rest still diff.
+  // package reliably defeats the extractor, so the rest still diff.
   // Also available per-run as `--allow-failures`.
   "allowFailures": false
 }
@@ -150,12 +128,16 @@ below behaves as it always has.
 
 ## Usage
 
-All commands default to `--repo-root .`, so run them from the repo you want to
-diff (or pass `--repo-root` explicitly).
+`inspect`, `get-published-api` and `get-local-api` default to `--repo-root .`,
+so run them from the repo you want to diff (or pass `--repo-root` explicitly).
 
 `get-published-api` and `get-local-api` replace their `--output` dir on every
 run. They refuse to delete a dir that is, or contains, the repo root, the
 current directory or `$HOME`.
+
+`get-published-api`, `get-local-api` and `compare` take `--timing`, which
+prints how long each phase took when the command finishes. `compare` prints it
+on stderr, so it stays out of the report.
 
 ### 1. Extract the published (baseline) API
 
@@ -163,7 +145,11 @@ current directory or `$HOME`.
 tsdiff get-published-api --repo-root .
 ```
 
-This queries the npm registry, downloads all published packages, and runs them through Parcel 3's `@parcel/transformer-ts-doc` plugin on their `.d.ts` files. Output goes to `dist/base-api/` by default.
+This looks up the repo's public packages on the npm registry, installs their
+published versions at the `--tag` dist-tag (`latest` by default) into a
+temporary directory, and extracts their `.d.ts` files. `--concurrency` caps the
+parallel registry requests (20 by default). Output goes to `dist/base-api/` by
+default.
 
 ### 2. Extract the local (branch) API
 
@@ -201,6 +187,7 @@ Options:
 | `--ci` | Output GitHub-flavored markdown with collapsible sections |
 | `--json` | Output JSON instead (see below) |
 | `--verbose` | Extra debug output, on stderr |
+| `--timing` | Print how long each phase took, on stderr |
 
 With `--json`, the output is a list with an entry for each changed declaration
 of each package:
@@ -220,7 +207,7 @@ of each package:
 doesn't export. `name` is `<package>:<Export>` for an export, and the link id
 otherwise, with the declaring file's path if either side has several
 declarations with that package and name (see
-[Type extraction](#type-extraction-parcel-3)). `changedBy` lists the changed
+[Type extraction](#type-extraction)). `changedBy` lists the changed
 declarations it uses, and `affects` the package's exports that use it. `diff` is
 plain text, even with `--ci`. Unlike the text report, a declaration that changed
 in several packages has an entry in each.
@@ -258,63 +245,150 @@ scripts/build-ref-api.sh main dist/base-api -- --config tsdiff.json
 tsdiff compare
 ```
 
+### Extracting one entry
+
+`dump-api` prints the `api.json` that `get-local-api` writes for one
+declarations entry, with the declaration graph's warnings on stderr. Use it to
+see what tsdiff extracts from a package, or to write a test fixture.
+
+```sh
+tsdiff dump-api packages/react-aria-components/dist/types/exports/index.d.ts --repo-root . > rac-api.json
+```
+
+The entry is a path, relative to the current directory. `--repo-root` applies
+that repo's `tsdiff.json` and names files in warnings relative to it.
+
 ## Output format
 
-The diff output uses a TypeScript-like syntax with `+`/`-` markers:
+The report has a `### <package>` section for each package whose exports
+changed, then a `### Referenced types` section. Each entry shows a declaration
+in a TypeScript-like syntax with `+`/`-` markers (red and green in a terminal).
+Unchanged lines more than two lines from a change collapse to `...`, but the
+first and last lines always show. If nothing changed, `compare` prints
+`No API changes detected.`
+
+Say a branch adds `shiftKey` to `PressEvent`, which `@demo/shared` exports and
+`@demo/button` and `@demo/menu` use, and `autoFocus` to `PressHandlers`, which
+`@demo/button` doesn't export but its `ButtonProps` extends:
 
 ```
-### react-aria-components
+### @demo/button
 
-#### react-aria-components:ComboBox
- ComboBox <M extends SelectionMode = 'single', T extends {}> {
-   allowsCustomValue?: boolean
-   ...
--  onChange?: (T) => void
-+  onChange?: (ChangeValueType<SelectionMode>) => void
-   ...
+#### @demo/button:ButtonProps
+changed by:
+ - @demo/shared:PressEvent
+
+ ButtonProps {
++  autoFocus?: boolean
+   isDisabled?: boolean
+   onPress?: (e: PressEvent) => void
  }
+it changed (1 export in 1 package):
+ - @demo/button: useButton
+
+-----------------------------------
+
+
+### @demo/shared
+
+#### @demo/shared:PressEvent
+ PressEvent {
+   pointerType: string
++  shiftKey: boolean
+ }
+-----------------------------------
+
+
+### Referenced types
+
+#### @demo/shared:PressEvent
+ PressEvent {
+   pointerType: string
++  shiftKey: boolean
+ }
+it changed (3 exports in 2 packages):
+ - @demo/button: ButtonProps, useButton
+ - @demo/menu: MenuItemProps
+
+-----------------------------------
 ```
 
-Export names are formatted as `(@scope/)?package:ExportName`.
+- An export has an entry when its own text changed, named
+  `<package>:<Export>`. A base interface the package doesn't export is
+  flattened into the interfaces that extend it, so `PressHandlers`' new prop
+  shows up in `ButtonProps`.
+- `### Referenced types` has the changed declarations that packages use but
+  don't export, named by id (see [Type extraction](#type-extraction)). A
+  declaration that changed the same way in several packages has one entry for
+  all of them. A type that one package exports and others use, like
+  `PressEvent`, also has an entry in its own package's section.
+- `changed by:` lists the changed declarations the entry uses, directly or
+  indirectly.
+- `it changed (N exports in M packages):` lists, by package, the exports that
+  use the declaration, directly or indirectly. In a package's section they're
+  that package's exports; in `### Referenced types`, they're from every
+  package the entry covers. An export that only changed through other
+  declarations, like `useButton(props: ButtonProps)`, is listed there instead
+  of having its own entry.
 
-External types (React, DOM, etc.) are **not** flattened into the API surface. Instead they appear in `extends` clauses:
+With `--ci`, each diff is fenced as a `diff` code block and the
+`it changed` list is a collapsible `<details>` element, for posting as a PR
+comment.
+
+External types (React, DOM, etc.) are **not** flattened into the API surface.
+Instead they appear in `extends` clauses, without their type arguments:
 
 ```
- FieldButton extends HTMLAttributes {
-   isActive?: boolean
+ FieldButtonProps extends HTMLAttributes {
++  isActive?: boolean
    isQuiet?: boolean
-   ...
  }
 ```
 
-## Type extraction (Parcel 3)
+## Type extraction
 
-Type extraction reuses Parcel 3's Rust `@parcel/transformer-ts-doc` plugin — the
-same extractor that powers the repo's Storybook control args and s2-docs. For
-each package the tool feeds the package's `.d.ts` entry through a
-`docs:* → @parcel/transformer-ts-doc` pipeline (via the `parcel3` binary) and
-captures the emitted `{ exports, links }` JSON as that package's `api.json`.
+tsdiff extracts types with the `ts-doc` crate, the Rust extractor behind
+Parcel's `@parcel/transformer-ts-doc` plugin. It's compiled into the binary at
+the revision `Cargo.toml` pins, which `inspect` prints.
 
-This works for published tarballs that ship only `.d.ts` (e.g.
-`react-aria-components`) and requires no Node/TypeScript of our own.
+For each package, tsdiff finds its declarations entry, loads it and every
+declaration file it reaches into a graph, and has ts-doc walk that graph into
+the `{ exports, links }` JSON it writes as the package's `api.json`. Packages
+are extracted in parallel. Only `.d.ts` files are read, never `.ts` sources, so
+a published tarball and a local build go through the same path, and no Node or
+TypeScript runs.
 
-transformer-ts-doc identifies each declaration as `<absolute file>:<Name>`, so
-the same type would get a different id in every checkout or install
-directory. Before writing `api.json`, the tool rewrites those ids to
-`<package>:<Name>`, using the nearest `package.json` with a `name`. When one
-`api.json` has two same-named declarations from one package, both get the
-file's path within the package: `react-stately:src/calendar/types:DateValue`.
-A leading `dist/types/` and the extension are dropped, so a workspace source
-file and its published `.d.ts` get the same id. Since one declaration can then
+Imports resolve as TypeScript's `bundler` resolution does, with the `types`,
+`import` and `default` conditions, and every import that resolves to a
+declaration file is followed, inside the package or out of it. A package with
+no declarations, or typed only by `@types`, is external: references into it
+stay plain names, like `HTMLAttributes` in [Output format](#output-format).
+Each file is parsed with swc first, and a syntax error fails the package.
+`import("x").Y` types are rewritten into imports so ts-doc follows them, and
+each `export *` is expanded into the names it re-exports. The module doc of
+`src/graph/mod.rs` has the details, including where resolution deviates from
+TypeScript's.
+
+ts-doc identifies each declaration as `<absolute file>:<Name>`, so the same
+type would get a different id in every checkout or install directory. Before
+writing `api.json`, tsdiff rewrites those ids to `<package>:<Name>`, using the
+nearest `package.json` with a `name`. When one `api.json` has two same-named
+declarations from one package, both get the file's path within the package,
+without a leading `dist/types/` or the extension:
+`react-stately:src/calendar/types:DateValue`. Since one declaration can then
 have a different id in each `api.json`, and `<package>:<Name>` a different
 declaration, `api.json` also has a `fullIds` object that maps each shortened id
 to its form with the path. See `src/link_ids.rs`.
 
+What ts-doc doesn't extract yet is listed in
+[docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
+[docs/2026-12-05-in-process-ts-doc.md](docs/2026-12-05-in-process-ts-doc.md).
+
 ## Differences from the original scripts
 
-| Aspect | Old (Node.js) | New (Rust + Parcel 3) |
-|--------|---------------|---------------------------|
-| Local/Published API extraction | Parcel build (downloaded source / temp dir) | Parcel 3 `transformer-ts-doc` (Rust) on `.d.ts` |
+| Aspect | Old (Node.js) | New (Rust) |
+|--------|---------------|------------|
+| Local/Published API extraction | Parcel build (downloaded source / temp dir) | `ts-doc` crate, in-process, on `.d.ts` |
 | npm queries | `npm view` subprocesses (serial) | HTTP requests (parallel) |
 | Type rendering | 3 copies of `processType()` | Single `render_type()` in Rust |
 | Diff engine | JS `diff` library | Rust `similar` crate |
@@ -388,8 +462,10 @@ the case to `accuracy.rs`.
 ## Releasing
 
 `scripts/build-npm-packages.mjs` stages the publishable tree under `npm/`. It
-owns the platform matrix — the `TARGETS` array near the top of the file is the
-only thing to edit when adding a platform.
+owns the platform matrix: to add a Unix platform, add it to the `TARGETS` array
+near the top of the file and to CI. A Windows target also needs the staging
+code to handle `tsdiff.exe` and a Windows CI job; see the comment on
+`TARGETS`.
 
 ```sh
 node scripts/build-npm-packages.mjs             # cross-compile every target

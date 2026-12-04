@@ -1,253 +1,96 @@
-# rsp-api-checker Audit & Improvement Plan
+# tsdiff audit
 
-Findings from auditing the tool for bugs, accuracy, and speed. Each item is a
-concrete change; they can be executed independently. Priority ordering at the
-bottom.
+An audit of tsdiff, then called `rsp-api-checker`, for bugs, accuracy and
+speed, from April 2026. Extraction has since moved from a TypeScript-compiler
+script to Parcel 3's `transformer-ts-doc`, and then in-process to the `ts-doc`
+crate (see [the design](docs/2026-12-05-in-process-ts-doc.md)), so the items
+were re-triaged in December 2026: 11 are fixed or superseded, 4 no longer
+apply, and 2 are open.
 
-## Summary
+## Open
 
-> **Update (2026-09):** The Node `ts-extractor` has been replaced by the Parcel 3
-> `@parcel/transformer-ts-doc` binary (see
-> `docs/2026-09-21-parcel3-transformer-extractor-design.md`). Audit items that
-> referenced `extract-api.ts`/`utils.ts` line numbers (A1, B2, B3, C2, C5, D1–D3)
-> now apply to `src/extract.rs` or are obsolete.
+### A2. Cache the published install
 
-The tool is architecturally sound: single `ts.Program` reused across packages,
-symmetric discovery between Rust and TS, graceful error handling. The biggest
-opportunities are around **speed** (no caching between runs, no
-yarn-workspaces-based discovery) and a few **accuracy** landmines around
-version pinning, conditional exports, property ordering, and symlinked
-workspaces.
+**Why:** `get-published-api` installs every published package from npm, which
+takes about 2 minutes for react-spectrum, then extracts them in under a
+second. When nothing new was published, the install is wasted.
 
----
-
-## 🔴 High impact
-
-### A1. Use `yarn workspaces list --json` as source of truth for public packages
-
-**Why:** Both `walk_for_packages` (Rust, `npm.rs:171`) and
-`findPackageJsonDirs` (TS, `extract-api.ts:317`) hard-code a depth-4
-filesystem walk with a hard-coded skip list (`node_modules`, `.git`, `dev`).
-This is fragile: a new scope nested at depth 5 silently disappears from the
-diff, and `dev/` is the only excluded non-published directory — anything else
-published-false has to be detected by reading every package.json.
+**Partly done:** the hidden `--install-dir` (`034ba3eea`, `7a0016b40`) keeps an
+install and reuses it when a run would write the same `package.json`. That
+manifest names the dist-tag, not versions, so a tag that moved to a new
+publish isn't detected.
 
 **Action:**
 
-- Add a helper `discover_workspaces()` in Rust that runs
-  `yarn workspaces list --json --no-private` in `repo_root` once at command
-  start, returning `Vec<{name, location, private}>`.
-- Use this list as the authoritative set for both `get-published-api`
-  (resolves what to install from npm) and `get-local-api` (resolves what to
-  extract).
-- Keep the fs-walk path as a fallback when `yarn` isn't available (fixtures,
-  CI without yarn).
-- Remove the depth-4 assumption; remove the hardcoded `dev/` skip (yarn's
-  `private: true` handles it).
-
-### A2. Cache published api.json by version
-
-**Why:** `get-published-api` spawns a temp dir, runs `npm install` for ~80
-packages, then extracts. For an unchanged `latest`, this is pure waste.
-Typical cost: tens of seconds per run.
-
-**Action:**
-
-- Compute a cache key: `sha256(sorted(name@resolved_version)) + extractor_version_sha`.
-- Cache location: `~/.cache/rsp-api-check/published/<key>/` (respect
+- Key a cache on the versions the registry query already resolves, plus the
+  pinned peers' versions, under the user's cache directory (respecting
   `XDG_CACHE_HOME`).
-- On `get-published-api`: if key hit, copy/symlink cached api.json tree to
-  `--output-dir`. Otherwise do the install+extract, then populate cache.
-- Add `--no-cache` flag to force refresh.
+- On a hit, reuse the cached install. Otherwise install, then fill the cache.
+- Add a `--no-cache` flag to force a fresh install.
 
-### A3. Cache local api.json by source SHA
+### D2. The stale-build check ignores dependencies
 
-**Why:** `get-local-api` re-runs the extractor even when nothing changed. For
-large monorepos this is the slowest local step.
+**Why:** `get-local-api` fails when a package's sources (`sourceGlobs`) are
+newer than its built declarations entry, but it only checks the packages it
+extracts. Extraction also reads the built declarations of the workspace
+packages they depend on, so a stale build of a private or excluded workspace
+package skews the output unnoticed.
 
-**Action:**
+**Action:** at least name the limitation in the stale-build error. A full fix
+would run the check on every workspace package an extraction reads.
 
-- Before extracting, compute a per-package SHA =
-  `sha256(sorted(d.ts file path + mtime))` across all `.d.ts` under the entry
-  point's resolution closure. (Or just the repo's `git rev-parse HEAD` +
-  `git status --porcelain` for a coarser key.)
-- Store api.json alongside a `.cache-key` file. Skip extraction if key
-  matches.
-- Invalidates automatically on any `.d.ts` mtime change (which is exactly
-  when extraction output can change).
+## Fixed
 
-### A4. Stable sort of export keys and interface properties before diffing
+- **A1. Discover packages from the workspaces.** Fixed in `77331d491`, which
+  asked `yarn workspaces list`. Since `8603eb506`, the workspace globs come
+  from `package.json#workspaces`, `pnpm-workspace.yaml` or `tsdiff.json`, and
+  yarn is still asked for the locations when the repo uses it. There's no
+  depth limit, and only `node_modules` and `.git` are skipped
+  (`src/workspaces.rs`).
+- **A4. Sort exports and properties before diffing.** Fixed in `77331d491`,
+  and `e89c273aa` sorts every `extends` list. Parameters and type parameters
+  keep their declaration order. Tests: `test_reordered_exports_produce_no_diff`
+  and `test_reordered_properties_produce_no_diff` in `src/differ.rs`.
+- **B1. Silent `latest` fallback for React's version.** Fixed in `77331d491`: a
+  pinned peer whose local version can't be read fails the run, and the pinned
+  version is printed (`local_installed_version` in
+  `src/commands/get_published.rs`).
+- **B2. Conditional exports.** Fixed in `10c173cc4`, the way TypeScript does
+  it rather than as proposed: the `types`, `import` and `default` conditions
+  are tried in key order, falling through when a target doesn't resolve. Test:
+  `exports_conditions_match_in_key_order_and_fall_through` in
+  `src/graph/resolve.rs`.
+- **B3. Symlinked workspace packages.** Fixed in `10c173cc4`: dependencies
+  resolve from a file's real path, as with `preserveSymlinks: false`, and
+  since `729b2014b` each declaration's id names the nearest `package.json`
+  above its file. Test: `symlinked_packages_resolve_to_their_real_paths` in
+  `src/graph/resolve.rs`.
+- **B4. Partial npm install failures.** Fixed in `77331d491`: a failed install
+  lists the packages npm couldn't resolve (`extract_unresolved_packages` in
+  `src/workspace.rs`).
+- **B5. `workspace:*` and `*` versions.** Fixed in `77331d491`: a pinned peer
+  with such a version resolves through npm's `latest` dist-tag, with a
+  warning (`is_wildcard_version`). Workspace packages install by name at the
+  requested tag, so their own version fields never reach npm.
+- **C1. Per-phase timing.** Fixed in `77331d491`: `get-published-api`,
+  `get-local-api` and `compare` take `--timing`.
+- **C3. Parallel writes.** Superseded by `034ba3eea`: packages extract in
+  parallel, one worker thread per core.
+- **C4. Fail when most exports are `any`.** Fixed in `3028e412f`: a run fails
+  when more than half of the top-level exports are `any` (`Report::finish` in
+  `src/extract.rs`).
+- **D3. Success with no packages.** Fixed in `77331d491`, and carried into the
+  Rust extraction in `3028e412f`: a run that discovers no packages fails.
 
-**Why:** `format_interface` (`interface_builder.rs:729`) iterates `properties`
-in `IndexMap` insertion order. TS compiler export/property order is *mostly*
-stable but not guaranteed (it depends on resolution order, which depends on
-the program's file order, which depends on the `entryFiles` array in
-`ts.createProgram`). A real-world symptom: properties appearing "reordered"
-in a diff with no API change.
+## No longer apply
 
-**Action:**
+- **A3. Cache the local api.json.** In-process extraction of the whole repo
+  takes about 0.4 seconds.
+- **C2, C5 and D1.** They were about the TypeScript extractor's own discovery
+  and writing (`ts-extractor/extract-api.ts`), which `3028e412f` removed.
 
-- In `differ.rs`, sort `all_names` alphabetically before the diff loop.
-- In `format_interface` (`interface_builder.rs:729`) and
-  `format_prop`/`render_properties`, sort properties alphabetically before
-  joining. Cross-reference with `type_renderer.rs` to catch all sites.
-- Add a Rust test: feed two api.jsons identical except for key order →
-  assert zero diffs.
+## Proposed order
 
----
-
-## 🟠 Medium impact
-
-### B1. Fix silent version-mismatch fallback for React types
-
-**Why:** `local_installed_version` (`get_published.rs:26-34`) swallows errors
-with `.ok()?`, and the call site falls back to `"latest"` on `None` (line 74).
-If reading the local `react/package.json` fails for any reason, published
-install uses React `latest` while local uses whatever's checked in —
-producing spurious diffs on any type change in React.
-
-**Action:**
-
-- Change signature to return `Result<String>` and bail with a clear message
-  if the version can't be read.
-- Log the resolved version at the top of the `get-published-api` run.
-
-### B2. Conditional exports: environment-aware `resolveTypesField`
-
-**Why:** `resolveTypesField` (`utils.ts:50-78`) walks keys in fixed order
-`["types", "import", "default", "require"]`. For packages using conditional
-exports like `{ "react-native": "...", "default": "..." }`, this picks
-arbitrarily. More concerning: if `types` isn't the first key in a nested
-condition, we can pick the wrong branch.
-
-**Action:**
-
-- Prefer `types` strictly over all other keys at each object level.
-- Then prefer `import` over `require` (modern ESM bias).
-- Explicitly reject non-types keys like `react-native`, `node-addons`,
-  `worker` unless nothing else matches.
-- Add unit tests for each conditional-exports shape we've seen in
-  react-spectrum + the common npm patterns.
-
-### B3. Symlinked workspace packages: correct owner attribution
-
-**Why:** `isExternalDeclaration` (`extract-api.ts:118-128`) derives package
-ownership from the file path's `/node_modules/<scope>/<name>/` slice. With
-yarn/pnpm workspaces symlinking local packages into `node_modules`, a
-symlinked package's files resolve to the *symlink target* (under
-`packages/`), not the node_modules path — so the current check says "not
-external" correctly, but the reverse case (a published package's file that
-happens to live under a nested node_modules) may be mis-attributed.
-
-**Action:**
-
-- Also check `path.realpath()` of the declaration file; if the realpath lands
-  outside `packages/`, treat as external.
-- Add a test fixture with a symlinked workspace package.
-
-### B4. Report partial npm install failures usefully
-
-**Why:** `workspace.rs:20-22` bails on any non-zero npm exit code, with no
-breakdown of which package(s) failed. For a first-time user this is "the
-whole thing exploded."
-
-**Action:**
-
-- Capture npm's stderr, grep for `404` / `ETARGET` lines, print a targeted
-  message: "These packages couldn't be resolved: X, Y, Z" before bailing.
-- Suggest `--tag next` or listing available dist-tags when `latest` fails.
-
-### B5. Handle `workspace:*` / `*` version specifiers explicitly
-
-**Why:** If a dep uses `workspace:*` or `*`, the npm registry query returns
-`None` and the package is silently dropped from the install set. This means
-some local workspace packages never get compared against npm.
-
-**Action:**
-
-- Detect these version forms in `get-published-api`; resolve via the
-  registry's `latest` dist-tag with a logged warning ("Resolved workspace:*
-  to @foo/bar@1.2.3 from npm latest").
-
----
-
-## 🟡 Lower impact (nice to have)
-
-### C1. Time-spent-per-phase reporting
-
-Add `--timing` flag. Print: discovery, install, extract, compare. Lets us
-actually know where the time goes.
-
-### C2. Eliminate duplicate private-package filter in TS
-
-`extract-api.ts:2003-2005` skips private packages during *write*, but
-discovery already excluded them at line 150 via the walk. Either:
-
-- Remove the redundant write-time check, OR
-- Move the discovery filter into a single place and document it.
-
-### C3. Parallelize per-package api.json *write* (not extraction)
-
-The `ts.Program` must stay single-threaded, but serializing symbols + writing
-JSON per package can use a worker pool. Modest gain (~20% on large
-monorepos).
-
-### C4. Explicit error when zero types are resolvable
-
-When every export becomes `any` (because `@types/react` is missing or
-resolution is broken), the tool currently produces a huge useless diff. Add a
-threshold check: if `>50%` of exports serialize as `any`, fail with "type
-resolution is broken — check @types/react is installed in packages-dir."
-
-### C5. Clean up extractor `findPackageJsonDirs` after A1
-
-Once yarn workspaces is the primary discovery path, the fs-walk becomes a
-narrow fallback — shrink it.
-
----
-
-## Correctness bugs found (not improvements)
-
-### D1. `findPackageJsonDirs` doesn't skip `node_modules` symlinks
-
-The walk (`extract-api.ts:312`) uses `readdirSync` with
-`withFileTypes: true`, but a symlink to a directory reports
-`isDirectory() === true`. If any `packages/` entry is symlinked out (unusual
-but possible), the walk could follow it into unrelated trees.
-
-**Action:** use `entry.isDirectory() && !entry.isSymbolicLink()`.
-
-### D2. `newestMtimeInSources` walks `src/` but not monorepo-local deps
-
-If package A re-exports from package B and B's source changes without
-rebuilding B, A's check passes (A's `src/` isn't newer than A's
-`dist/types/`) but the resulting diff is still wrong.
-
-**Action:** either document this limitation explicitly, or extend the check
-to include declared workspace deps. (Probably not worth extending — loudly
-document in the error message.)
-
-### D3. Extractor succeeds when no packages are found
-
-If `discoverPackages` returns an empty list (wrong `--packages-dir`, bad
-filter, etc.), the extractor prints "Found 0 packages" but still exits 0.
-`compare` then finds zero pairs and reports "no changes."
-
-**Action:** exit 1 when zero packages are discovered, unless an explicit
-`--allow-empty` flag is passed.
-
----
-
-## Proposed order of execution
-
-1. **D1, D3, B1** (small correctness wins, low risk)
-2. **A4** (sort exports/properties — removes the largest source of spurious
-   diffs)
-3. **A1** (yarn workspaces discovery — unblocks removing fragile fs-walk
-   code)
-4. **A3** (local cache — biggest UX win for iterative use)
-5. **A2** (published cache — biggest wall-clock savings)
-6. **B2, B3, B4, B5** (accuracy edge cases)
-7. **C1–C5** (polish)
-
-Minimum viable first pass: **D1, D3, B1, A4**.
+1. **D2:** name the limitation in the stale-build error, which is a small
+   change, then decide whether the full check is worth it.
+2. **A2:** if the install's 2 minutes start to matter, for example in CI.

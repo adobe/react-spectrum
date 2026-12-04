@@ -59,10 +59,10 @@ enum Commands {
         json: bool,
     },
 
-    /// Download latest published packages from npm and extract their type API.
+    /// Download the published packages from npm and extract their type API.
     ///
-    /// This fetches each public package at its `latest` tag, then runs the
-    /// TypeScript extractor on the `.d.ts` files to produce api.json files.
+    /// This installs each public package at the `--tag` dist-tag (`latest` by
+    /// default), then extracts api.json files from its `.d.ts` files.
     #[command(name = "get-published-api")]
     GetPublishedApi {
         /// Root of the repo (used to discover package names).

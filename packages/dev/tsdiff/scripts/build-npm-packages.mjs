@@ -46,12 +46,12 @@ const OUT_DIR = path.join(CRATE_DIR, 'npm');
  * `os`, `cpu` and `libc` are npm's own vocabulary and must match what
  * `process.platform`/`process.arch` report, because `bin/tsdiff` derives the
  * package name it looks for from those at runtime rather than reading this
- * table. Adding a target here and to CI is all a new platform needs.
+ * table. For another Unix platform, adding a target here and to CI is all it
+ * needs.
  *
- * Windows is deliberately absent: the extractor builds its Parcel work
- * directory out of symlinks and currently refuses to run there, so publishing a
- * win32 binary would only turn a clear "not supported" into a confusing
- * runtime failure.
+ * There is no win32 target yet. One needs staging to copy and list
+ * `tsdiff.exe`, the name `bin/tsdiff` looks for on Windows, and a Windows CI
+ * job that runs the tests, since extraction is untested with Windows paths.
  */
 const TARGETS = [
   {suffix: 'darwin-arm64', rust: 'aarch64-apple-darwin', os: 'darwin', cpu: 'arm64'},
