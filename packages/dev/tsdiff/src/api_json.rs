@@ -11,6 +11,9 @@ pub struct ApiJson {
     pub exports: IndexMap<String, TypeNode>,
     #[serde(default)]
     pub links: IndexMap<String, TypeNode>,
+    /// The full form of each shortened link id (see `link_ids`).
+    #[serde(default, rename = "fullIds")]
+    pub full_ids: IndexMap<String, String>,
 }
 
 /// Every type node in the API JSON. Uses serde's internally-tagged enum

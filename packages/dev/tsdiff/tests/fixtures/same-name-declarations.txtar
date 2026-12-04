@@ -1,0 +1,91 @@
+@fixture/dep declares a private X in left.d.ts and another in right.d.ts.
+On the branch the left X changes to match the right one, @fixture/a starts
+using the right X too, and @fixture/b starts using the left X. Each X is
+matched by its file, not by its name or text.
+-- base/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- base/packages/dep/dist/index.d.ts --
+export {L} from './left';
+export {R} from './right';
+-- base/packages/dep/dist/left.d.ts --
+interface X {
+  value: string;
+}
+export interface L {
+  x: X;
+}
+-- base/packages/dep/dist/right.d.ts --
+interface X {
+  value: number;
+}
+export interface R {
+  x: X;
+}
+-- base/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/packages/a/dist/index.d.ts --
+import {L} from '@fixture/dep';
+export interface AProps {
+  l: L;
+}
+-- base/packages/b/package.json --
+{
+  "name": "@fixture/b",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/packages/b/dist/index.d.ts --
+export interface BProps {
+  label: string;
+}
+-- branch/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- branch/packages/dep/dist/index.d.ts --
+export {L} from './left';
+export {R} from './right';
+-- branch/packages/dep/dist/left.d.ts --
+interface X {
+  value: number;
+}
+export interface L {
+  x: X;
+}
+-- branch/packages/dep/dist/right.d.ts --
+interface X {
+  value: number;
+}
+export interface R {
+  x: X;
+}
+-- branch/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/a/dist/index.d.ts --
+import {L, R} from '@fixture/dep';
+export interface AProps {
+  l: L;
+  r: R;
+}
+-- branch/packages/b/package.json --
+{
+  "name": "@fixture/b",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/b/dist/index.d.ts --
+import {L} from '@fixture/dep';
+export interface BProps {
+  label: string;
+  l: L;
+}

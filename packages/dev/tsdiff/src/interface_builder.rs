@@ -50,7 +50,13 @@ pub struct RebuiltItem {
 impl RebuiltItem {
     /// The text the differ compares.
     pub fn format(&self) -> String {
-        format_interface(&self.name, &self.export)
+        self.format_named(&self.name)
+    }
+
+    /// [`Self::format`] under another name, to compare a declaration with one
+    /// exported under another name.
+    pub fn format_named(&self, name: &str) -> String {
+        format_interface(name, &self.export)
     }
 }
 
@@ -65,11 +71,31 @@ pub struct RebuiltApi {
     /// Declarations that aren't exported but are reachable from the exports
     /// through named links, by link id.
     pub referenced: IndexMap<String, RebuiltItem>,
+    /// The api.json's `fullIds`.
+    pub full_ids: IndexMap<String, String>,
+}
+
+impl RebuiltApi {
+    /// The id of the declaration `id` that's the same in every api.json: its
+    /// full form if `id` was shortened (see `link_ids`).
+    pub fn identity<'a>(&'a self, id: &'a str) -> &'a str {
+        self.full_ids.get(id).map_or(id, String::as_str)
+    }
+
+    /// Whether one of the exports is the declaration `identity`.
+    pub fn exports_identity(&self, identity: &str) -> bool {
+        self.exported_ids
+            .keys()
+            .any(|id| self.identity(id) == identity)
+    }
 }
 
 /// Rebuild the exports of an [`ApiJson`] and the declarations they reference.
 pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
-    let mut api = RebuiltApi::default();
+    let mut api = RebuiltApi {
+        full_ids: json.full_ids.clone(),
+        ..RebuiltApi::default()
+    };
     let mut ctx = RenderContext::new();
 
     for (key, node) in &json.exports {
@@ -742,6 +768,7 @@ mod tests {
         let json = ApiJson {
             exports,
             links: IndexMap::new(),
+            ..Default::default()
         };
         let (name, item) = rebuild_api(&json).exports.pop().unwrap();
         (name, item.export)
@@ -780,6 +807,7 @@ mod tests {
                 .map(|(key, node)| (key.to_string(), node))
                 .collect(),
             links,
+            ..Default::default()
         }
     }
 
@@ -877,6 +905,7 @@ mod tests {
         let json = ApiJson {
             exports: [("C".to_string(), component)].into_iter().collect(),
             links,
+            ..Default::default()
         };
         let api = rebuild_api(&json);
         let uses = &api.exports["C"].links;

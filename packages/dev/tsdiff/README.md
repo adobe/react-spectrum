@@ -218,13 +218,19 @@ of each package:
 
 `kind` is `export`, or `referenced` for a declaration the package uses but
 doesn't export. `name` is `<package>:<Export>` for an export, and the link id
-otherwise. `changedBy` lists the changed declarations it uses, and `affects` the
-package's exports that use it. `diff` is plain text, even with `--ci`. Unlike the
-text report, a declaration that changed in several packages has an entry in each.
+otherwise, with the declaring file's path if either side has several
+declarations with that package and name (see
+[Type extraction](#type-extraction-parcel-3)). `changedBy` lists the changed
+declarations it uses, and `affects` the package's exports that use it. `diff` is
+plain text, even with `--ci`. Unlike the text report, a declaration that changed
+in several packages has an entry in each.
 
-Neither report lists a referenced declaration that only one side of a package
-uses if a compared package has it unchanged on the other side: the package just
-started or stopped using it, which its exports' diffs show.
+A referenced declaration matches the one on the other side with the same
+package, file and name, or, if there's none, the same package and name, as when
+it moved to another file. Neither report lists one that only one side of a
+package uses if a compared package has it unchanged on the other side: the
+package just started or stopped using it, which its exports' diffs show. If it
+changed, it's diffed against its version on the other side.
 
 ### All-in-one (published vs local)
 
@@ -299,7 +305,10 @@ directory. Before writing `api.json`, the tool rewrites those ids to
 `api.json` has two same-named declarations from one package, both get the
 file's path within the package: `react-stately:src/calendar/types:DateValue`.
 A leading `dist/types/` and the extension are dropped, so a workspace source
-file and its published `.d.ts` get the same id. See `src/link_ids.rs`.
+file and its published `.d.ts` get the same id. Since one declaration can then
+have a different id in each `api.json`, and `<package>:<Name>` a different
+declaration, `api.json` also has a `fullIds` object that maps each shortened id
+to its form with the path. See `src/link_ids.rs`.
 
 ## Differences from the original scripts
 

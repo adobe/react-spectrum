@@ -23,9 +23,15 @@
 //! An id keeps its raw form when its file isn't an absolute path, has no named
 //! `package.json` above it, or still ties with another declaration after
 //! adding `<path>`.
+//!
+//! A declaration can therefore be `<package>:<Name>` in one `api.json` and have
+//! a `<path>` in another, and `<package>:<Name>` can be a different declaration
+//! in each. So [`stabilize`] also adds a top-level `fullIds` object that maps
+//! each id it shortened to its `<package>:<path>:<Name>` form, which is the
+//! same in every `api.json`.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -88,10 +94,12 @@ fn package_name(manifest: &Path) -> Option<String> {
     manifest.get("name")?.as_str().map(str::to_owned)
 }
 
-/// Rewrites every declaration id in an `api.json` document as described in the
-/// module docs. All other text, including formatting and key order, is kept.
+/// Rewrites every declaration id in an `api.json` document and adds `fullIds`,
+/// as described in the module docs. All other text, including formatting and
+/// key order, is kept.
 pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
     let doc: Value = serde_json::from_str(json).context("parsing api.json")?;
+    anyhow::ensure!(doc.is_object(), "api.json isn't a JSON object");
     let mut ids = HashSet::new();
     if let Some(links) = doc.get("links").and_then(Value::as_object) {
         ids.extend(links.keys().map(String::as_str));
@@ -114,9 +122,15 @@ pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
     }
 
     let mut stable: HashMap<&str, String> = HashMap::new();
+    let mut full_ids = BTreeMap::new();
     for ((package, name), decls) in &groups {
-        if let [(id, _)] = decls[..] {
-            stable.insert(id, format!("{package}:{name}"));
+        if let [(id, rel)] = &decls[..] {
+            let short = format!("{package}:{name}");
+            full_ids.insert(
+                short.clone(),
+                format!("{package}:{}:{name}", layout_independent(rel)),
+            );
+            stable.insert(*id, short);
             continue;
         }
         let mut by_path: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -133,7 +147,27 @@ pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
     if stable.is_empty() {
         return Ok(json.to_owned());
     }
-    Ok(replace_strings(json, &stable))
+    let json = replace_strings(json, &stable);
+    if full_ids.is_empty() {
+        return Ok(json);
+    }
+    Ok(append_member(&json, "fullIds", &full_ids))
+}
+
+/// Adds `"<key>": <value>` as the last member of the top-level object in
+/// `json`, indented like `serde_json::to_string_pretty`.
+fn append_member(json: &str, key: &str, value: &BTreeMap<String, String>) -> String {
+    let end = json.trim_end();
+    let body = end.strip_suffix('}').unwrap_or(end).trim_end();
+    let comma = if body.ends_with('{') { "" } else { "," };
+    let value = serde_json::to_string_pretty(value)
+        .expect("a string map serializes")
+        .replace('\n', "\n  ");
+    format!(
+        "{body}{comma}\n  {}: {value}\n}}{}",
+        Value::String(key.to_owned()),
+        &json[end.len()..]
+    )
 }
 
 fn collect_ids<'a>(value: &'a Value, ids: &mut HashSet<&'a str>) {
@@ -305,13 +339,29 @@ mod tests {
         let input = format!(
             "{{\n  \"exports\": {{\"A\": {{\"type\": \"interface\", \"id\": \"{raw}\",\n    \
              \"description\": \"See \\\"{raw}\\\"\", \"extends\": [{{\"type\": \"link\", \"id\": \"@pkg:Base\"}}]}}}},\n  \
-             \"links\": {{\"/no-such-tsdiff-root/x.ts:X\": {{\"type\": \"any\"}}}}\n}}"
+             \"links\": {{\"/no-such-tsdiff-root/x.ts:X\": {{\"type\": \"any\"}}}}\n}}\n"
         );
         let out = stabilize(&input, &mut PackageResolver::default()).unwrap();
-        assert_eq!(out, input.replacen(&format!("\"{raw}\""), "\"pkg:A\"", 1));
+        let replaced = input.replacen(&format!("\"{raw}\""), "\"pkg:A\"", 1);
+        let full_ids = ",\n  \"fullIds\": {\n    \"pkg:A\": \"pkg:src/a:A\"\n  }\n}\n";
+        assert_eq!(out, replaced.replacen("\n}\n", full_ids, 1));
         assert_eq!(
             stabilize(&out, &mut PackageResolver::default()).unwrap(),
             out
+        );
+    }
+
+    #[test]
+    fn full_ids_map_each_shortened_id_to_its_path() {
+        let root = TempDir::new().unwrap();
+        let out = stabilize(&fixture(root.path(), true), &mut PackageResolver::default()).unwrap();
+        let doc: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            doc["fullIds"],
+            serde_json::json!({
+                "dep:Dep": "dep:src/index:Dep",
+                "main:MainProps": "main:src/Main:MainProps",
+            })
         );
     }
 }

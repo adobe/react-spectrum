@@ -1,0 +1,66 @@
+@fixture/dep declares a private X in left.d.ts and another in right.d.ts,
+and neither changes. @fixture/c switches from the left one to the right one.
+Its api.json calls each @fixture/dep:X, but they're different declarations,
+so only CProps is reported.
+-- base/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- base/packages/dep/dist/index.d.ts --
+export {L} from './left';
+export {R} from './right';
+-- base/packages/dep/dist/left.d.ts --
+interface X {
+  value: string;
+}
+export interface L {
+  x: X;
+}
+-- base/packages/dep/dist/right.d.ts --
+interface X {
+  value: number;
+}
+export interface R {
+  x: X;
+}
+-- base/packages/c/package.json --
+{
+  "name": "@fixture/c",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/packages/c/dist/index.d.ts --
+import {L} from '@fixture/dep';
+export interface CProps {
+  item: L;
+}
+-- branch/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- branch/packages/dep/dist/index.d.ts --
+export {L} from './left';
+export {R} from './right';
+-- branch/packages/dep/dist/left.d.ts --
+interface X {
+  value: string;
+}
+export interface L {
+  x: X;
+}
+-- branch/packages/dep/dist/right.d.ts --
+interface X {
+  value: number;
+}
+export interface R {
+  x: X;
+}
+-- branch/packages/c/package.json --
+{
+  "name": "@fixture/c",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/c/dist/index.d.ts --
+import {R} from '@fixture/dep';
+export interface CProps {
+  item: R;
+}

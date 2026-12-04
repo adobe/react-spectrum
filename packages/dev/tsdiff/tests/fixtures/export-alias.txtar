@@ -1,0 +1,43 @@
+@fixture/dep exports its Y as PublicY. @fixture/a starts using it, and its
+api.json links to it by its declared name, Y. Y is unchanged, so only AProps
+is reported.
+-- base/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- base/packages/dep/dist/index.d.ts --
+export {Y as PublicY} from './y';
+-- base/packages/dep/dist/y.d.ts --
+export interface Y {
+  size: number;
+}
+-- base/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/packages/a/dist/index.d.ts --
+export interface AProps {
+  label: string;
+}
+-- branch/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- branch/packages/dep/dist/index.d.ts --
+export {Y as PublicY} from './y';
+-- branch/packages/dep/dist/y.d.ts --
+export interface Y {
+  size: number;
+}
+-- branch/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/a/dist/index.d.ts --
+import {PublicY} from '@fixture/dep';
+export interface AProps {
+  label: string;
+  y: PublicY;
+}
