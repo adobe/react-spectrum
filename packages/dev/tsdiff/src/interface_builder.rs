@@ -196,9 +196,11 @@ fn resolve_props<'a>(
 
 /// Flatten a component's `props` type into `out`, following links, aliases and
 /// intersections, and render the `extends` of each interface on the way into
-/// `bases`. Returns `false` when the shape carried no properties we could
-/// resolve, so the caller can fall back to rendering it as a single entry
-/// (what legacy did for props it could not see into).
+/// `bases`. Each declaration with an id is recorded in `ctx` as inlined, which
+/// includes the props interface ts-doc inlines itself for a component it
+/// recognizes (a `JSX.Element` return). Returns `false` when the shape carried
+/// no properties we could resolve, so the caller can fall back to rendering it
+/// as a single entry (what legacy did for props it could not see into).
 fn collect_component_props(
     node: &TypeNode,
     links: &IndexMap<String, TypeNode>,
@@ -215,10 +217,14 @@ fn collect_component_props(
 
     match node {
         TypeNode::Interface {
+            id,
             properties: iface_props,
             extends,
             ..
         } => {
+            if let Some(id) = id {
+                ctx.record_inlined(id);
+            }
             collect_properties(iface_props, out, ctx);
             bases.extend(extends.iter().map(|base| render_type(base, ctx)));
             true
@@ -230,7 +236,10 @@ fn collect_component_props(
             collect_properties(obj_props, out, ctx);
             true
         }
-        TypeNode::Alias { value, .. } => {
+        TypeNode::Alias { id, value, .. } => {
+            if let Some(id) = id {
+                ctx.record_inlined(id);
+            }
             collect_component_props(value, links, out, bases, ctx, depth + 1)
         }
         // `Props & StyleProps`: legacy inlined every member.
@@ -874,6 +883,27 @@ mod tests {
         assert_eq!(uses.inlined, ["pkg:Props"]);
         assert_eq!(uses.named, ["pkg:Size"]);
         assert!(api.referenced.is_empty());
+    }
+
+    #[test]
+    fn test_component_props_alias_with_id_is_recorded_as_inlined() {
+        // ts-doc unwraps an alias at `props` to its value today (U18).
+        let component = TypeNode::Component {
+            id: None,
+            name: Some("C".into()),
+            props: Some(Box::new(alias("pkg:Props", link("pkg:Base")))),
+            type_parameters: vec![],
+            ref_type: None,
+            description: None,
+            access: None,
+        };
+        let base = TypeNode::Object {
+            properties: Some(IndexMap::new()),
+            exact: false,
+        };
+        let json = api_json(vec![("C", component)], vec![alias("pkg:Base", base)]);
+        let api = rebuild_api(&json);
+        assert_eq!(api.exports["C"].links.inlined, ["pkg:Props", "pkg:Base"]);
     }
 
     // ── Interface ─────────────────────────────────────────────────────────

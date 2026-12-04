@@ -698,3 +698,32 @@ fn capitalized_function_return_type_change_is_reported() {
     "
     );
 }
+
+/// ts-doc inlines the props interface of a component it recognizes itself
+/// (a `JSX.Element` return) instead of linking to it. The component must still
+/// be "changed by" its props, as it is with a `ReactElement` return.
+#[test]
+fn inlined_component_props_change_is_annotated() {
+    for ret in ["ReactElement", "JSX.Element"] {
+        let src = |ty: &str| {
+            format!(
+                "import {{ReactElement}} from 'react';\n\
+                 export interface ButtonProps {{ a: {ty}; }}\n\
+                 export declare function Button(props: ButtonProps): {ret};"
+            )
+        };
+        let (base, branch) = (src("string"), src("number"));
+        let report = diff(
+            &api(&[(ENTRY, base.as_str())]),
+            &api(&[(ENTRY, branch.as_str())]),
+        );
+        assert!(
+            report.contains("#### @test/pkg:Button\nchanged by:\n - @test/pkg:ButtonProps\n"),
+            "{ret}:\n{report}"
+        );
+        assert!(
+            report.contains("<li>@test/pkg:Button</li>"),
+            "{ret}:\n{report}"
+        );
+    }
+}
