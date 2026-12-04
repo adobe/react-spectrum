@@ -1,4 +1,5 @@
-//! References resolved through `export *` cycles (U15).
+//! `export *` cycles: references resolved through them (U15), and the names
+//! they merge.
 //!
 //! At ts-doc's pinned rev, `resolve_export` follows `export *` with no
 //! resolve set, so a lookup that reaches a cycle's back-edge first overflows
@@ -192,6 +193,45 @@ fn plain_export_star_cycle() {
         1,
         "{outcome:#}"
     );
+}
+
+/// ts-doc caches each module's `export *` merge. When resolving `A`
+/// processes `a` first, `b` is cached while `a` is still an empty
+/// placeholder, so on its own ts-doc drops `A` from the entry's
+/// `export * from './b'`.
+#[test]
+fn export_star_into_cycle_after_an_import() {
+    let entry = (
+        "index.d.ts",
+        "import { A } from './a';\nexport interface P { a: A }\nexport * from './b';",
+    );
+    let outcome = isolated(
+        "export_star_into_cycle_after_an_import",
+        &[
+            entry,
+            (
+                "a.d.ts",
+                "export * from './b';\nexport interface A { x: string }",
+            ),
+            (
+                "b.d.ts",
+                "export * from './a';\nexport interface B { y: string }",
+            ),
+        ],
+    );
+    let names: Vec<&str> = outcome["exports"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(names, ["A", "B", "P"], "{outcome:#}");
+    assert_eq!(
+        outcome["exports"]["P"]["properties"]["a"]["value"],
+        json!({ "type": "link", "id": "<root>/a.d.ts:A" }),
+        "{outcome:#}"
+    );
+    assert_eq!(outcome["warnings"], json!([]), "{outcome:#}");
 }
 
 #[test]
