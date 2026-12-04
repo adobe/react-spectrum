@@ -1,94 +1,40 @@
+mod common;
+
+use common::{api_json, ENTRY};
 use serde_json::json;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs, format_output};
 
-const BASE_API_JSON: &str = r#"{
-  "exports": {
-    "@test/button:ButtonProps": {
-      "type": "interface",
-      "name": "ButtonProps",
-      "properties": {
-        "isDisabled": {
-          "type": "property",
-          "name": "isDisabled",
-          "value": {"type": "boolean"},
-          "optional": true
-        }
-      },
-      "typeParameters": [],
-      "extends": []
-    }
-  },
-  "links": {}
-}"#;
+/// `@test/button`'s `index.d.ts` on the base.
+const BASE_DTS: &str = "export interface ButtonProps { isDisabled?: boolean }";
 
-const BRANCH_API_JSON: &str = r#"{
-  "exports": {
-    "@test/button:ButtonProps": {
-      "type": "interface",
-      "name": "ButtonProps",
-      "properties": {
-        "isDisabled": {
-          "type": "property",
-          "name": "isDisabled",
-          "value": {"type": "boolean"},
-          "optional": true
-        },
-        "onPress": {
-          "type": "property",
-          "name": "onPress",
-          "value": {
-            "type": "function",
-            "parameters": [],
-            "return": {"type": "void"}
-          },
-          "optional": true
-        }
-      },
-      "typeParameters": [],
-      "extends": []
-    }
-  },
-  "links": {}
-}"#;
+/// [`BASE_DTS`] with `onPress` added.
+const BRANCH_DTS: &str =
+    "export interface ButtonProps { isDisabled?: boolean; onPress?: () => void }";
 
-/// Build a temporary fixture directory pair:
-///   base/<pkg>/package.json + base/<pkg>/dist/api.json
-///   branch/<pkg>/package.json + branch/<pkg>/dist/api.json
-///
-/// Returns the TempDir (kept alive for the test's lifetime) plus the base and
-/// branch paths.
-fn make_fixture_dirs(
-    pkg_name: &str,
-    base_json: &str,
-    branch_json: &str,
-) -> (TempDir, std::path::PathBuf, std::path::PathBuf) {
-    let dir = TempDir::new().unwrap();
+/// The `api.json` of `@test/button`, whose `index.d.ts` is `source`.
+fn button_api(source: &str) -> String {
+    api_json("@test/button", &[(ENTRY, source)], &[])
+}
 
-    let pkg_slug = pkg_name.replace('/', "-").replace('@', "");
-
-    for (subdir, api_json) in [("base", base_json), ("branch", branch_json)] {
-        let pkg_dir = dir.path().join(subdir).join(&pkg_slug);
-        fs::create_dir_all(pkg_dir.join("dist")).unwrap();
-        fs::write(
-            pkg_dir.join("package.json"),
-            format!(r#"{{"name":"{pkg_name}"}}"#),
-        )
-        .unwrap();
-        fs::write(pkg_dir.join("dist").join("api.json"), api_json).unwrap();
-    }
-
-    let base = dir.path().join("base");
-    let branch = dir.path().join("branch");
+/// `base/button` and `branch/button` packages named `@test/button`, whose
+/// `index.d.ts` is `base_dts` on the base and `branch_dts` on the branch.
+/// Returns the directory that holds them, then the base and branch paths.
+fn make_fixture_dirs(base_dts: &str, branch_dts: &str) -> (TempDir, PathBuf, PathBuf) {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let package_json = Some(r#"{"name":"@test/button"}"#);
+    write_package(&base, "button", package_json, &button_api(base_dts));
+    write_package(&branch, "button", package_json, &button_api(branch_dts));
     (dir, base, branch)
 }
 
 #[test]
 fn discover_pairs_finds_both_fixture_packages() {
-    let (_dir, base, branch) = make_fixture_dirs("@test/button", BASE_API_JSON, BRANCH_API_JSON);
+    let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BRANCH_DTS);
     let pairs = discover_pairs(&base, &branch).unwrap();
     assert_eq!(pairs.len(), 1, "expected exactly one package pair");
     assert_eq!(pairs[0].package_name, "@test/button");
@@ -96,7 +42,7 @@ fn discover_pairs_finds_both_fixture_packages() {
 
 #[test]
 fn compare_fixtures_detects_added_property() {
-    let (_dir, base, branch) = make_fixture_dirs("@test/button", BASE_API_JSON, BRANCH_API_JSON);
+    let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BRANCH_DTS);
     let pairs = discover_pairs(&base, &branch).unwrap();
 
     let pair = &pairs[0];
@@ -121,7 +67,7 @@ fn compare_fixtures_detects_added_property() {
 
 #[test]
 fn compare_fixtures_shows_no_diff_for_unchanged_property() {
-    let (_dir, base, branch) = make_fixture_dirs("@test/button", BASE_API_JSON, BRANCH_API_JSON);
+    let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BRANCH_DTS);
     let pairs = discover_pairs(&base, &branch).unwrap();
 
     let pair = &pairs[0];
@@ -141,7 +87,7 @@ fn compare_fixtures_shows_no_diff_for_unchanged_property() {
 
 #[test]
 fn compare_identical_json_produces_no_diffs() {
-    let (_dir, base, branch) = make_fixture_dirs("@test/button", BASE_API_JSON, BASE_API_JSON);
+    let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BASE_DTS);
     let pairs = discover_pairs(&base, &branch).unwrap();
 
     let pair = &pairs[0];
@@ -154,7 +100,7 @@ fn compare_identical_json_produces_no_diffs() {
 
 #[test]
 fn format_output_contains_package_name_in_header() {
-    let (_dir, base, branch) = make_fixture_dirs("@test/button", BASE_API_JSON, BRANCH_API_JSON);
+    let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BRANCH_DTS);
     let pairs = discover_pairs(&base, &branch).unwrap();
 
     let pair = &pairs[0];
@@ -195,7 +141,7 @@ fn removed_package_lists_every_export_as_removed() {
         &base,
         "button",
         Some(r#"{"name":"@test/button"}"#),
-        BASE_API_JSON,
+        &button_api(BASE_DTS),
     );
     fs::create_dir_all(&branch).unwrap();
 
@@ -228,13 +174,13 @@ fn new_private_package_is_skipped() {
         &branch,
         "private",
         Some(r#"{"name":"@test/private","private":true}"#),
-        BASE_API_JSON,
+        &button_api(BASE_DTS),
     );
     write_package(
         &branch,
         "public",
         Some(r#"{"name":"@test/public","private":false}"#),
-        BASE_API_JSON,
+        &button_api(BASE_DTS),
     );
 
     let names: Vec<String> = discover_pairs(&base, &branch)
@@ -259,9 +205,9 @@ fn api_json_without_a_package_name_is_an_error() {
             &base,
             "button",
             Some(r#"{"name":"@test/button"}"#),
-            BASE_API_JSON,
+            &button_api(BASE_DTS),
         );
-        write_package(&branch, "button", package_json, BASE_API_JSON);
+        write_package(&branch, "button", package_json, &button_api(BASE_DTS));
 
         let Err(err) = discover_pairs(&base, &branch) else {
             panic!("{case} package.json: expected an error");
@@ -283,7 +229,7 @@ fn two_packages_with_the_same_name_are_an_error() {
             &base,
             slug,
             Some(r#"{"name":"@test/button"}"#),
-            BASE_API_JSON,
+            &button_api(BASE_DTS),
         );
     }
     fs::create_dir_all(&branch).unwrap();
@@ -294,46 +240,17 @@ fn two_packages_with_the_same_name_are_an_error() {
     assert!(format!("{err:#}").contains("@test/button"), "{err:#}");
 }
 
-/// `ButtonProps` uses `PressEvent`, which `@test/button` doesn't export.
-const PRESS_BASE_API_JSON: &str = r#"{
-  "exports": {
-    "ButtonProps": {"type": "interface", "id": "@test/button:ButtonProps", "name": "ButtonProps",
-      "extends": [], "typeParameters": [],
-      "properties": {
-        "lastPress": {"type": "property", "name": "lastPress", "optional": true,
-          "value": {"type": "link", "id": "@test/shared:PressEvent"}}
-      }}
-  },
-  "links": {
-    "@test/shared:PressEvent": {"type": "interface", "id": "@test/shared:PressEvent", "name": "PressEvent",
-      "extends": [], "typeParameters": [],
-      "properties": {
-        "pointerType": {"type": "property", "name": "pointerType", "value": {"type": "string"}}
-      }}
-  }
-}"#;
-
-/// [`PRESS_BASE_API_JSON`] with a property added to each declaration.
-const PRESS_BRANCH_API_JSON: &str = r#"{
-  "exports": {
-    "ButtonProps": {"type": "interface", "id": "@test/button:ButtonProps", "name": "ButtonProps",
-      "extends": [], "typeParameters": [],
-      "properties": {
-        "lastPress": {"type": "property", "name": "lastPress", "optional": true,
-          "value": {"type": "link", "id": "@test/shared:PressEvent"}},
-        "isDisabled": {"type": "property", "name": "isDisabled", "optional": true,
-          "value": {"type": "boolean"}}
-      }}
-  },
-  "links": {
-    "@test/shared:PressEvent": {"type": "interface", "id": "@test/shared:PressEvent", "name": "PressEvent",
-      "extends": [], "typeParameters": [],
-      "properties": {
-        "pointerType": {"type": "property", "name": "pointerType", "value": {"type": "string"}},
-        "shiftKey": {"type": "property", "name": "shiftKey", "value": {"type": "boolean"}}
-      }}
-  }
-}"#;
+/// The `api.json` of `@test/button`, whose `index.d.ts` is `button`, when it
+/// imports `PressEvent` from `@test/shared`, whose `index.d.ts` is `shared`.
+fn press_api(button: &str, shared: &str) -> String {
+    const SHARED: &str = "/node_modules/@test/shared/index.d.ts";
+    let button = format!("import {{ PressEvent }} from '@test/shared';\n{button}");
+    api_json(
+        "@test/button",
+        &[(ENTRY, &button), (SHARED, shared)],
+        &[("@test/shared", SHARED)],
+    )
+}
 
 /// Run `tsdiff compare --json` plus `args`, with colors forced on, and parse
 /// its output.
@@ -363,8 +280,17 @@ fn json_output_labels_each_kind_with_a_plain_diff() {
     let dir = temp_dir();
     let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
     let package_json = Some(r#"{"name":"@test/button"}"#);
-    write_package(&base, "button", package_json, PRESS_BASE_API_JSON);
-    write_package(&branch, "button", package_json, PRESS_BRANCH_API_JSON);
+    // `ButtonProps` uses `PressEvent`, which `@test/button` doesn't export.
+    let base_api = press_api(
+        "export interface ButtonProps { lastPress?: PressEvent }",
+        "export interface PressEvent { pointerType: string }",
+    );
+    let branch_api = press_api(
+        "export interface ButtonProps { lastPress?: PressEvent; isDisabled?: boolean }",
+        "export interface PressEvent { pointerType: string; shiftKey: boolean }",
+    );
+    write_package(&base, "button", package_json, &base_api);
+    write_package(&branch, "button", package_json, &branch_api);
 
     let report = compare_json(&base, &branch, &["--ci", "--verbose"]);
     assert_eq!(

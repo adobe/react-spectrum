@@ -324,14 +324,20 @@ to its form with the path. See `src/link_ids.rs`.
 ## Testing
 
 ```sh
-cargo test
+cargo test                # skips #[ignore]d tests
+cargo test -- --ignored   # runs only the #[ignore]d tests
 ```
+
+Tests write the packages they need into temporary directories, so
+`cargo test` needs neither `node_modules` nor a built repo. A test that can
+only run against a built repo is marked `#[ignore = "needs yarn build"]`
+instead of returning early when the build is missing. The other `#[ignore]`d
+tests are known bugs (see `tests/accuracy.rs` below), so `--ignored` fails
+until they're fixed.
 
 API tests use the harness in `tests/common`. It writes `.d.ts` sources into a
 temporary package, extracts it as `get-local-api` does, and runs the real
-differ, so these tests need no `node_modules` or build output. Only
-`extract_integration` also runs the hidden Parcel 3 extractor, and it skips
-those cases when `parcel3` isn't installed.
+differ.
 
 A regression test is one macro call in a `tests/*.rs` file that declares
 `#[macro_use] mod common;`. Leave the snapshot empty: `cargo test` fails with
@@ -352,7 +358,8 @@ fn optional_prop_becomes_required() {
 checks only that. `assert_no_api_diff!(base: "...", branch: "...")` asserts
 that a change doesn't show up in the report. For multi-file packages, build
 each side with `api(&[(path, source), ...])`, or `api_with` to map bare
-specifiers to files, and compare them with `diff`.
+specifiers to files, and compare them with `diff`. `api_json` returns the
+extracted `api.json` text instead, for tests that run `compare` on files.
 
 ```sh
 cargo install cargo-insta  # once
@@ -361,9 +368,9 @@ cargo insta review         # accept or reject snapshot changes from `cargo test`
 
 `INSTA_UPDATE=always cargo test` writes changed snapshot files without review.
 Inline snapshots (`@"..."`) are still saved as pending changes for
-`cargo insta review` or `cargo insta accept`. `tests/snapshots/render.snap` is
-not an insta snapshot; re-record it with
-`UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots`.
+`cargo insta review` or `cargo insta accept`. `tests/render_snapshots.rs`
+records how each node shape renders in one snapshot,
+`tests/snapshots/render_snapshots__render.snap`.
 
 Each `tests/fixtures/<case>.txtar` file holds a base and a branch repo, and
 `tests/fixtures.rs` runs both through extraction and `compare`; its module doc

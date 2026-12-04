@@ -1,18 +1,15 @@
 //! Snapshot coverage for `api.json` -> rendered-interface.
 //!
-//! The rendered text in `tests/snapshots/render.snap` is exactly what the
-//! differ compares, so any change in how a shape renders shows up as a review
-//! diff on that file rather than as a silent behaviour change in a real run.
+//! The rendered text in `tests/snapshots/render_snapshots__render.snap` is
+//! exactly what the differ compares, so any change in how a shape renders
+//! shows up as a review diff on that file rather than as a silent behaviour
+//! change in a real run.
 //!
 //! Each case goes through the real ingress (`ApiJson::load`, which applies
 //! component normalization) and the real rendering path.
 //!
-//! Adding a case is one row in `CASES`. To re-record after an intentional
-//! change:
-//!
-//! ```text
-//! UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots
-//! ```
+//! Adding a case is one row in `CASES`. After an intentional change, accept
+//! the new snapshot with `cargo insta review`.
 //!
 //! Single-variant rendering (`union`, `typeOperator`, `mapped`, …) is already unit
 //! tested in `type_renderer`; these cases deliberately cover *composition* —
@@ -22,8 +19,6 @@ use std::fmt::Write as _;
 use tempfile::TempDir;
 use tsdiff::api_json::ApiJson;
 use tsdiff::interface_builder::rebuild_api;
-
-const SNAPSHOT_PATH: &str = "tests/snapshots/render.snap";
 
 /// `(case name, api.json)`. Keep names stable — they are the snapshot keys.
 const CASES: &[(&str, &str)] = &[
@@ -388,62 +383,21 @@ fn render_case(api_json: &str) -> String {
     out
 }
 
+/// Every case's rendering, under a `=== name ===` heading.
 fn build_snapshot() -> String {
-    let mut out = String::from(
-        "# Rendered api.json snapshots.\n\
-         # Regenerate with: UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots\n",
-    );
+    let mut out = String::new();
     for (name, api_json) in CASES {
-        let _ = write!(out, "\n=== {name} ===\n{}", render_case(api_json));
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        let _ = write!(out, "=== {name} ===\n{}", render_case(api_json));
     }
     out
 }
 
 #[test]
 fn rendered_output_matches_snapshot() {
-    let actual = build_snapshot();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(SNAPSHOT_PATH);
-
-    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, &actual).unwrap();
-        eprintln!("wrote {}", path.display());
-        return;
-    }
-
-    let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-        panic!(
-            "missing {SNAPSHOT_PATH}; record it with \
-             `UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots`"
-        )
-    });
-
-    if actual != expected {
-        // Show only the changed cases; the whole file is too noisy to read.
-        let mut report = String::new();
-        for (name, _) in CASES {
-            let marker = format!("=== {name} ===");
-            let pick = |s: &str| {
-                s.split(&marker)
-                    .nth(1)
-                    .map(|rest| rest.split("\n=== ").next().unwrap_or("").to_string())
-            };
-            let (a, e) = (pick(&actual), pick(&expected));
-            if a != e {
-                let _ = write!(
-                    report,
-                    "\n--- {name}\nexpected:{}\nactual:{}\n",
-                    e.unwrap_or_else(|| " <absent>".into()),
-                    a.unwrap_or_else(|| " <absent>".into())
-                );
-            }
-        }
-        panic!(
-            "rendered output changed.\n{report}\n\
-             If this is intentional, re-record with \
-             `UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots` and review the diff."
-        );
-    }
+    insta::assert_snapshot!("render", build_snapshot());
 }
 
 /// A snapshot that silently covered nothing would still "pass", so pin the

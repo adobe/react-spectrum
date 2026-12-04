@@ -3,6 +3,8 @@
 //! [`api`] writes the sources into a temporary package named [`PACKAGE`] and
 //! extracts it as `get-local-api` extracts a package, then the real differ
 //! compares the results. Tests need no `node_modules` or build output.
+//! [`api_json`] returns the extracted text instead, for tests that write
+//! `api.json` files.
 //!
 //! Paths are absolute (`/index.d.ts`), rooted at the package directory, and
 //! relative imports resolve between the given files. Each package imported
@@ -45,8 +47,24 @@ pub fn api(files: &[(&str, &str)]) -> ApiJson {
 /// [`api`], resolving each bare `(specifier, path)` override to one of the
 /// files.
 pub fn api_with(files: &[(&str, &str)], overrides: &[(&str, &str)]) -> ApiJson {
+    let dir = tempfile::TempDir::new().expect("creating a directory for api.json");
+    let path = dir.path().join("api.json");
+    std::fs::write(&path, api_json(PACKAGE, files, overrides)).expect("writing api.json");
+    let api = ApiJson::load(&path).unwrap_or_else(|e| panic!("{e:#}"));
+    assert!(
+        !api.exports.is_empty(),
+        "ts-doc found no exports in {}; use `raw` to see its output",
+        files[0].0
+    );
+    api
+}
+
+/// The `api.json` text extracted from `files` and `overrides`, as [`api_with`]
+/// takes them, for a package named `name`. Unlike [`api_with`], it doesn't
+/// check that ts-doc found any exports.
+pub fn api_json(name: &str, files: &[(&str, &str)], overrides: &[(&str, &str)]) -> String {
     let package = tempfile::TempDir::new().expect("creating the package directory");
-    let entry = write_package(package.path(), files, overrides);
+    let entry = write_package(package.path(), name, files, overrides);
     let (json, warnings) = extract_api_json(
         &entry,
         &GraphOptions::default(),
@@ -56,15 +74,7 @@ pub fn api_with(files: &[(&str, &str)], overrides: &[(&str, &str)]) -> ApiJson {
     for warning in &warnings {
         eprintln!("warn: {warning}");
     }
-    let path = package.path().join("api.json");
-    std::fs::write(&path, json).expect("writing api.json");
-    let api = ApiJson::load(&path).unwrap_or_else(|e| panic!("{e:#}"));
-    assert!(
-        !api.exports.is_empty(),
-        "ts-doc found no exports in {}; use `raw` to see its output",
-        files[0].0
-    );
-    api
+    json
 }
 
 /// ts-doc's JSON for `files` from its `MockBundleGraph`, without
@@ -88,15 +98,20 @@ pub fn diff_dts(base: &str, branch: &str) -> String {
     diff(&api(&[(ENTRY, base)]), &api(&[(ENTRY, branch)]))
 }
 
-/// Writes `files` into a package named [`PACKAGE`] at `root`, with a
+/// Writes `files` into a package named `name` at `root`, with a
 /// `node_modules` stub for each package they import, and returns the entry.
-fn write_package(root: &Path, files: &[(&str, &str)], overrides: &[(&str, &str)]) -> PathBuf {
+fn write_package(
+    root: &Path,
+    name: &str,
+    files: &[(&str, &str)],
+    overrides: &[(&str, &str)],
+) -> PathBuf {
     let write = |path: &str, contents: &str| {
         let path = root.join(path.trim_start_matches('/'));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, contents).unwrap();
     };
-    write("package.json", &json!({ "name": PACKAGE }).to_string());
+    write("package.json", &json!({ "name": name }).to_string());
     for (path, source) in files {
         write(path, source);
     }

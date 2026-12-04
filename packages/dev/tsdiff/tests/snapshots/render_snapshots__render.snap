@@ -1,6 +1,7 @@
-# Rendered api.json snapshots.
-# Regenerate with: UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots
-
+---
+source: tests/render_snapshots.rs
+expression: build_snapshot()
+---
 === optional-required-and-default ===
 Props {
 
