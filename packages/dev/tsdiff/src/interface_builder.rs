@@ -229,15 +229,20 @@ fn rebuild_single(
                     name: param_name,
                     value,
                     optional,
-                    ..
+                    rest,
                 } = param
                 {
                     let name = param_name.as_deref().unwrap_or("arg");
                     if is_private(param) {
                         continue;
                     }
+                    let name = if *rest {
+                        format!("...{name}")
+                    } else {
+                        name.to_string()
+                    };
                     properties.insert(
-                        name.to_string(),
+                        name,
                         PropertyData {
                             optional: *optional,
                             default_val: None,

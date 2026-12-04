@@ -35,16 +35,16 @@ baseStyleProps {
 === method-vs-function-valued-property ===
 Api {
 
-  asMethod: (number) => void
-  asProperty: (number) => void
+  asMethod: (x: number) => void
+  asProperty: (x: number) => void
 }
 
 === parameter-modifiers-optional-and-rest ===
 fn {
 
+  ...rest: Array<string>
   opt?: number
   required: string
-  rest: Array<string>
   returnVal: void
 }
 
@@ -63,9 +63,9 @@ AllPrivate {
 === empty-union-and-intersection ===
 Props {
 
-  emptyIntersection?: ()
+  emptyIntersection?: unknown
   emptyTuple?: []
-  emptyUnion?: 
+  emptyUnion?: never
 }
 
 === object-with-null-properties ===
@@ -95,7 +95,7 @@ Props <T extends object, E = 'div'> {
 === overloaded-function-export ===
 useSSRSafeId {
 
-  useSSRSafeId: (string) => string | () => string
+  useSSRSafeId: (() => string) | ((defaultId?: string) => string)
 }
 
 === alias-chain-through-links ===

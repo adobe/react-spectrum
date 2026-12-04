@@ -4,6 +4,7 @@
 //! in the original JS codebase.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 
 use crate::api_json::{MappedModifier, TypeNode};
 
@@ -52,26 +53,48 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         TypeNode::This => "this".into(),
         TypeNode::Symbol => "symbol".into(),
 
-        TypeNode::Boolean { .. } => "boolean".into(),
+        TypeNode::Boolean { value: None } => "boolean".into(),
+        TypeNode::Boolean { value: Some(v) } => v.to_string(),
         TypeNode::Number { value: None } => "number".into(),
         TypeNode::Number { value: Some(v) } => v.to_string(),
         TypeNode::String { value: None } => "string".into(),
-        TypeNode::String { value: Some(v) } => format!("'{v}'"),
+        TypeNode::String { value: Some(v) } => quote_string(v),
 
         // ── Composite ───────────────────────────────────────────────
-        TypeNode::Union { elements } => elements
-            .iter()
-            .map(|e| render_type(e, ctx))
-            .collect::<Vec<_>>()
-            .join(" | "),
+        // Member order doesn't change a union, so sort it to keep reorders out
+        // of the diff. `null` and `undefined` go last, where people write them.
+        TypeNode::Union { elements } => {
+            let mut members = Vec::new();
+            flatten_union(elements, &mut members);
+            if members.is_empty() {
+                return "never".into();
+            }
+            let mut rendered: Vec<(bool, String)> = members
+                .into_iter()
+                .map(|m| {
+                    let nullish = matches!(m, TypeNode::Null | TypeNode::Undefined);
+                    (nullish, render_operand(m, Precedence::Intersection, ctx))
+                })
+                .collect();
+            rendered.sort();
+            rendered
+                .into_iter()
+                .map(|(_, text)| text)
+                .collect::<Vec<_>>()
+                .join(" | ")
+        }
 
         TypeNode::Intersection { types } => {
-            let inner = types
-                .iter()
-                .map(|t| render_type(t, ctx))
+            let mut members = Vec::new();
+            flatten_intersection(types, &mut members);
+            if members.is_empty() {
+                return "unknown".into();
+            }
+            members
+                .into_iter()
+                .map(|m| render_operand(m, Precedence::TypeOperator, ctx))
                 .collect::<Vec<_>>()
-                .join(" & ");
-            format!("({inner})")
+                .join(" & ")
         }
 
         TypeNode::Array { element_type } => {
@@ -162,10 +185,14 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
                 TypeNode::Conditional { .. } => " :\n",
                 _ => " : ",
             };
+            let check = render_operand(check_type, Precedence::Union, ctx);
+            // Only a nested conditional is ambiguous after `extends`.
+            let extends = match extends_type.as_ref() {
+                TypeNode::Conditional { .. } => format!("({})", render_type(extends_type, ctx)),
+                other => render_type(other, ctx),
+            };
             format!(
-                "{} extends {} ? {}{}{}",
-                render_type(check_type, ctx),
-                render_type(extends_type, ctx),
+                "{check} extends {extends} ? {}{}{}",
                 render_type(true_type, ctx),
                 sep,
                 render_type(false_type, ctx),
@@ -178,13 +205,16 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         } => {
             format!(
                 "{}[{}]",
-                render_type(object_type, ctx),
+                render_operand(object_type, Precedence::Primary, ctx),
                 render_type(index_type, ctx),
             )
         }
 
         TypeNode::TypeOperator { operator, value } => {
-            format!("{operator} {}", render_type(value, ctx))
+            format!(
+                "{operator} {}",
+                render_operand(value, Precedence::TypeOperator, ctx)
+            )
         }
 
         TypeNode::Mapped {
@@ -260,22 +290,32 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         TypeNode::Function {
             parameters,
             return_type,
+            type_parameters,
             ..
         } => {
+            let type_params = if type_parameters.is_empty() {
+                String::new()
+            } else {
+                let rendered: Vec<String> = type_parameters
+                    .iter()
+                    .map(|t| render_type(t, ctx))
+                    .collect();
+                format!("<{}>", rendered.join(", "))
+            };
             let params = parameters
                 .iter_ordered()
-                .iter()
-                .map(|(_, p)| render_type(p, ctx))
+                .into_iter()
+                .map(|(key, p)| render_param(key, p, ctx))
                 .collect::<Vec<_>>()
                 .join(", ");
             let ret = return_type
                 .as_ref()
                 .map(|r| render_type(r, ctx))
                 .unwrap_or_else(|| "void".into());
-            format!("({params}) => {ret}")
+            format!("{type_params}({params}) => {ret}")
         }
 
-        TypeNode::Parameter { value, .. } => render_type(value, ctx),
+        TypeNode::Parameter { .. } => render_param("", node, ctx),
 
         TypeNode::Property { .. } | TypeNode::Method { .. } => {
             // Properties/methods are rendered via render_property
@@ -292,6 +332,109 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         }
         TypeNode::Unsupported { kind, .. } => format!("/* unsupported: {kind} */"),
     }
+}
+
+/// How tightly a type binds, loosest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Precedence {
+    /// Function and conditional types.
+    Function,
+    Union,
+    Intersection,
+    /// `keyof T`, `readonly T`, `unique symbol`.
+    TypeOperator,
+    /// Everything else, including `T[K]` and `Array<T>`.
+    Primary,
+}
+
+fn precedence(node: &TypeNode) -> Precedence {
+    match node {
+        TypeNode::Function { .. } | TypeNode::Conditional { .. } => Precedence::Function,
+        TypeNode::Union { elements } if elements.len() == 1 => precedence(&elements[0]),
+        TypeNode::Union { elements } if elements.len() > 1 => Precedence::Union,
+        TypeNode::Intersection { types } if types.len() == 1 => precedence(&types[0]),
+        TypeNode::Intersection { types } if types.len() > 1 => Precedence::Intersection,
+        TypeNode::TypeOperator { .. } => Precedence::TypeOperator,
+        _ => Precedence::Primary,
+    }
+}
+
+/// Render `node` as an operand that must bind at least as tightly as `min`,
+/// parenthesizing it if it doesn't.
+fn render_operand(node: &TypeNode, min: Precedence, ctx: &mut RenderContext) -> String {
+    let rendered = render_type(node, ctx);
+    if precedence(node) < min {
+        format!("({rendered})")
+    } else {
+        rendered
+    }
+}
+
+/// `A | (B | C)` is `A | B | C`, so nested unions are compared flat.
+fn flatten_union<'a>(elements: &'a [TypeNode], out: &mut Vec<&'a TypeNode>) {
+    for element in elements {
+        match element {
+            TypeNode::Union { elements } => flatten_union(elements, out),
+            other => out.push(other),
+        }
+    }
+}
+
+fn flatten_intersection<'a>(types: &'a [TypeNode], out: &mut Vec<&'a TypeNode>) {
+    for member in types {
+        match member {
+            TypeNode::Intersection { types } => flatten_intersection(types, out),
+            other => out.push(other),
+        }
+    }
+}
+
+/// Quote a string literal type with the escapes a TypeScript reader expects,
+/// so its text can't be mistaken for other syntax.
+fn quote_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('\'');
+    for c in value.chars() {
+        match c {
+            '\'' => out.push_str("\\'"),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() || c == '\u{2028}' || c == '\u{2029}' => {
+                let _ = write!(out, "\\u{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}
+
+/// Render a function parameter as `name?: Type` or `...name: Type`. `key` is
+/// the parameter's key in the legacy map form, used when the node is unnamed.
+fn render_param(key: &str, node: &TypeNode, ctx: &mut RenderContext) -> String {
+    let (name, value, optional, rest) = match node {
+        TypeNode::Parameter {
+            name,
+            value,
+            optional,
+            rest,
+        } => (
+            name.as_deref().unwrap_or(key),
+            value.as_ref(),
+            *optional,
+            *rest,
+        ),
+        other => (key, other, false, false),
+    };
+    let ty = render_type(value, ctx);
+    if name.is_empty() {
+        return ty;
+    }
+    let rest = if rest { "..." } else { "" };
+    let optional = if optional { "?" } else { "" };
+    format!("{rest}{name}{optional}: {ty}")
 }
 
 /// Render a property/method node as a single line: `name?: Type = default`
@@ -429,6 +572,29 @@ mod tests {
         render_type(node, &mut ctx())
     }
 
+    fn render_json(json: &str) -> String {
+        render(&serde_json::from_str(json).unwrap())
+    }
+
+    fn id(name: &str) -> String {
+        format!(r#"{{"type":"identifier","name":"{name}"}}"#)
+    }
+
+    fn union(members: &[&str]) -> String {
+        format!(r#"{{"type":"union","elements":[{}]}}"#, members.join(","))
+    }
+
+    fn intersection(members: &[&str]) -> String {
+        format!(
+            r#"{{"type":"intersection","types":[{}]}}"#,
+            members.join(",")
+        )
+    }
+
+    fn function(params: &str, ret: &str) -> String {
+        format!(r#"{{"type":"function","parameters":[{params}],"return":{ret}}}"#)
+    }
+
     // ── Primitives ─────────────────────────────────────────────────────────
 
     #[test]
@@ -444,10 +610,10 @@ mod tests {
     }
 
     #[test]
-    fn test_boolean_always_renders_as_boolean() {
+    fn test_boolean_literals_render_their_value() {
         assert_eq!(render(&TypeNode::Boolean { value: None }), "boolean");
-        assert_eq!(render(&TypeNode::Boolean { value: Some(true) }), "boolean");
-        assert_eq!(render(&TypeNode::Boolean { value: Some(false) }), "boolean");
+        assert_eq!(render(&TypeNode::Boolean { value: Some(true) }), "true");
+        assert_eq!(render(&TypeNode::Boolean { value: Some(false) }), "false");
     }
 
     #[test]
@@ -459,6 +625,20 @@ mod tests {
             }),
             "'hello'"
         );
+    }
+
+    #[test]
+    fn test_string_literal_is_escaped() {
+        let quoted = |v: &str| {
+            render(&TypeNode::String {
+                value: Some(v.into()),
+            })
+        };
+        assert_eq!(quoted("a' | 'b"), r"'a\' | \'b'");
+        assert_eq!(quoted(r"C:\dir"), r"'C:\\dir'");
+        assert_eq!(quoted("a\nb\tc\r"), r"'a\nb\tc\r'");
+        assert_eq!(quoted("\0\u{1b}\u{2028}"), r"'\u0000\u001B\u2028'");
+        assert_eq!(quoted("é \"x\" `y`"), "'é \"x\" `y`'");
     }
 
     #[test]
@@ -487,6 +667,29 @@ mod tests {
     }
 
     #[test]
+    fn test_union_is_sorted_with_nullish_last() {
+        let a = union(&[
+            r#"{"type":"undefined"}"#,
+            &id("B"),
+            r#"{"type":"null"}"#,
+            &id("A"),
+        ]);
+        assert_eq!(render_json(&a), "A | B | null | undefined");
+    }
+
+    #[test]
+    fn test_nested_union_is_flattened() {
+        let nested = union(&[&id("C"), &union(&[&id("B"), &id("A")])]);
+        assert_eq!(render_json(&nested), "A | B | C");
+    }
+
+    #[test]
+    fn test_empty_union_and_intersection() {
+        assert_eq!(render_json(&union(&[])), "never");
+        assert_eq!(render_json(&intersection(&[])), "unknown");
+    }
+
+    #[test]
     fn test_intersection() {
         let node = TypeNode::Intersection {
             types: vec![
@@ -494,7 +697,98 @@ mod tests {
                 TypeNode::Identifier { name: "B".into() },
             ],
         };
-        assert_eq!(render(&node), "(A & B)");
+        assert_eq!(render(&node), "A & B");
+    }
+
+    // ── Precedence ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn test_union_operand_of_type_operator_is_parenthesized() {
+        let keyof =
+            |v: &str| format!(r#"{{"type":"typeOperator","operator":"keyof","value":{v}}}"#);
+        assert_eq!(
+            render_json(&keyof(&union(&[&id("A"), &id("B")]))),
+            "keyof (A | B)"
+        );
+        assert_eq!(
+            render_json(&union(&[&keyof(&id("A")), &id("B")])),
+            "B | keyof A"
+        );
+        assert_eq!(render_json(&keyof(&keyof(&id("A")))), "keyof keyof A");
+    }
+
+    #[test]
+    fn test_indexed_access_object_is_parenthesized() {
+        let access = |object: &str| {
+            format!(
+                r#"{{"type":"indexedAccess","objectType":{object},"indexType":{{"type":"string","value":"x"}}}}"#
+            )
+        };
+        assert_eq!(
+            render_json(&access(&union(&[&id("A"), &id("B")]))),
+            "(A | B)['x']"
+        );
+        assert_eq!(
+            render_json(&access(
+                r#"{"type":"typeOperator","operator":"keyof","value":{"type":"identifier","name":"A"}}"#
+            )),
+            "(keyof A)['x']"
+        );
+        assert_eq!(render_json(&access(&id("A"))), "A['x']");
+    }
+
+    #[test]
+    fn test_function_in_union_or_intersection_is_parenthesized() {
+        let f = function("", r#"{"type":"string"}"#);
+        assert_eq!(
+            render_json(&union(&[&f, r#"{"type":"null"}"#])),
+            "(() => string) | null"
+        );
+        assert_eq!(
+            render_json(&intersection(&[&f, &id("A")])),
+            "(() => string) & A"
+        );
+    }
+
+    #[test]
+    fn test_intersection_and_union_nesting() {
+        let ab = intersection(&[&id("A"), &id("B")]);
+        assert_eq!(render_json(&union(&[&ab, &id("C")])), "A & B | C");
+        let cd = union(&[&id("C"), &id("D")]);
+        assert_eq!(render_json(&intersection(&[&id("A"), &cd])), "A & (C | D)");
+        let single = union(&[&id("A")]);
+        assert_eq!(render_json(&intersection(&[&single, &id("B")])), "A & B");
+    }
+
+    #[test]
+    fn test_conditional_operands_are_parenthesized_when_ambiguous() {
+        let conditional = |check: &str, extends: &str| {
+            format!(
+                r#"{{"type":"conditional","checkType":{check},"extendsType":{extends},"trueType":{{"type":"string"}},"falseType":{{"type":"never"}}}}"#
+            )
+        };
+        let f = function("", r#"{"type":"void"}"#);
+        assert_eq!(
+            render_json(&conditional(&f, &id("X"))),
+            "(() => void) extends X ? string : never"
+        );
+        assert_eq!(
+            render_json(&conditional(&id("T"), &f)),
+            "T extends () => void ? string : never"
+        );
+        let inner = conditional(&id("T"), &id("U"));
+        assert_eq!(
+            render_json(&conditional(&id("T"), &inner)),
+            "T extends (T extends U ? string : never) ? string : never"
+        );
+        assert_eq!(
+            render_json(&conditional(&inner, &id("U"))),
+            "(T extends U ? string : never) extends U ? string : never"
+        );
+        assert_eq!(
+            render_json(&conditional(&union(&[&id("A"), &id("B")]), &id("U"))),
+            "A | B extends U ? string : never"
+        );
     }
 
     #[test]
@@ -802,7 +1096,53 @@ mod tests {
             description: None,
             access: None,
         };
-        assert_eq!(render(&node), "(string) => void");
+        assert_eq!(render(&node), "(x: string) => void");
+    }
+
+    #[test]
+    fn test_function_renders_type_parameters_and_modifiers() {
+        let json = r#"{
+            "type": "function",
+            "typeParameters": [
+                {"type":"typeParameter","name":"T","constraint":{"type":"string"}},
+                {"type":"typeParameter","name":"U"}
+            ],
+            "parameters": [
+                {"type":"parameter","name":"a","value":{"type":"identifier","name":"T"}},
+                {"type":"parameter","name":"b","value":{"type":"number"},"optional":true},
+                {"type":"parameter","name":"rest","value":{"type":"array","elementType":{"type":"identifier","name":"U"}},"rest":true}
+            ],
+            "return": {"type":"identifier","name":"T"}
+        }"#;
+        assert_eq!(
+            render_json(json),
+            "<T extends string, U>(a: T, b?: number, ...rest: Array<U>) => T"
+        );
+    }
+
+    #[test]
+    fn test_function_in_map_form_uses_keys_for_unnamed_params() {
+        let mut params = IndexMap::new();
+        params.insert("x".into(), TypeNode::String { value: None });
+        params.insert(
+            "y".into(),
+            TypeNode::Parameter {
+                name: None,
+                value: Box::new(TypeNode::Number { value: None }),
+                optional: true,
+                rest: false,
+            },
+        );
+        let node = TypeNode::Function {
+            id: None,
+            name: None,
+            parameters: ParameterMap::Map(params),
+            return_type: None,
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        assert_eq!(render(&node), "(x: string, y?: number) => void");
     }
 
     #[test]
@@ -820,14 +1160,19 @@ mod tests {
     }
 
     #[test]
-    fn test_parameter_renders_inner_value() {
-        let node = TypeNode::Parameter {
-            name: Some("x".into()),
-            value: Box::new(TypeNode::Number { value: None }),
-            optional: false,
-            rest: false,
+    fn test_parameter_renders_name_and_type() {
+        let param = |name: Option<&str>, optional, rest| {
+            render(&TypeNode::Parameter {
+                name: name.map(Into::into),
+                value: Box::new(TypeNode::Number { value: None }),
+                optional,
+                rest,
+            })
         };
-        assert_eq!(render(&node), "number");
+        assert_eq!(param(Some("x"), false, false), "x: number");
+        assert_eq!(param(Some("x"), true, false), "x?: number");
+        assert_eq!(param(Some("x"), false, true), "...x: number");
+        assert_eq!(param(None, false, false), "number");
     }
 
     // ── Dependency graph functions ─────────────────────────────────────────

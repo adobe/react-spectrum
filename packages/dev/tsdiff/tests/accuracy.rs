@@ -49,7 +49,6 @@ fn f02_dependency_annotations_are_populated() {
 }
 
 #[test]
-#[ignore = "fixed by renderer-fixes"]
 fn f03_optional_callback_param_change_is_reported() {
     assert_api_diff!(
         base: "export interface P { cb: (a: string, b: number) => void; }",
@@ -57,8 +56,16 @@ fn f03_optional_callback_param_change_is_reported() {
     );
 }
 
+/// Generic parameters are part of a callback's signature.
 #[test]
-#[ignore = "fixed by renderer-fixes"]
+fn f03_callback_type_parameter_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface P { cb: <T>(a: T) => void; }",
+        branch: "export interface P { cb: <T extends string>(a: T) => void; }",
+    );
+}
+
+#[test]
 fn f04_boolean_literal_change_is_reported() {
     assert_api_diff!(
         base: "export interface P { flag: true; }",
@@ -67,7 +74,6 @@ fn f04_boolean_literal_change_is_reported() {
 }
 
 #[test]
-#[ignore = "fixed by renderer-fixes"]
 fn f05_union_of_function_precedence_is_unambiguous() {
     assert_api_diff!(
         base: "export interface P { f: (() => void) | string; }",
@@ -76,7 +82,31 @@ fn f05_union_of_function_precedence_is_unambiguous() {
 }
 
 #[test]
-#[ignore = "fixed by renderer-fixes"]
+fn f05_type_operator_precedence_is_unambiguous() {
+    assert_api_diff!(
+        base: "interface A { a: 1 }\ninterface B { b: 1 }\nexport interface P { k: keyof (A | B); }",
+        branch: "interface A { a: 1 }\ninterface B { b: 1 }\nexport interface P { k: keyof A | B; }",
+    );
+}
+
+#[test]
+fn f05_indexed_access_precedence_is_unambiguous() {
+    assert_api_diff!(
+        base: "interface A { x: 1 }\ninterface B { x: 2 }\nexport interface P { v: (A | B)['x']; }",
+        branch: "interface A { x: 1 }\ninterface B { x: 2 }\nexport interface P { v: A | B['x']; }",
+    );
+}
+
+/// One literal containing `' | '` must not read like a union of two.
+#[test]
+fn f05_string_literal_quotes_are_unambiguous() {
+    assert_api_diff!(
+        base: r#"export interface P { v: "a' | 'b"; }"#,
+        branch: "export interface P { v: 'a' | 'b'; }",
+    );
+}
+
+#[test]
 fn f06_union_member_reorder_is_not_reported() {
     assert_no_api_diff!(
         base: "export interface P { v: 'a' | 'b'; }",
@@ -85,7 +115,6 @@ fn f06_union_member_reorder_is_not_reported() {
 }
 
 #[test]
-#[ignore = "fixed by renderer-fixes"]
 fn f07_function_export_rest_param_change_is_reported() {
     assert_api_diff!(
         base: "export declare function f(...args: string[]): void;",
@@ -231,8 +260,8 @@ fn f24_class_method_change_is_reported() {
     #### @test/pkg:C
     ```diff
      C {
-    -  m: (string) => void
-    +  m: (number) => void
+    -  m: (a: string) => void
+    +  m: (a: number) => void
        p: string
      }
     ```
