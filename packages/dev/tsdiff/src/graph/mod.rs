@@ -648,16 +648,19 @@ mod tests {
 
     #[test]
     fn import_type_jsx_elements_make_components() {
-        let root = temp_root();
-        let root = root.path();
-        react(root);
-        write(
-            root,
-            "index.d.ts",
-            "export declare function Button(props: { label: string }): import('react').JSX.Element;",
-        );
-        let output = output(root, &load(root, "index.d.ts"));
-        assert_eq!(output["exports"]["Button"]["type"], "component");
+        let button_output = |code: &str| {
+            let root = temp_root();
+            let root = root.path();
+            react(root);
+            write(root, "index.d.ts", code);
+            output(root, &load(root, "index.d.ts"))["exports"]["Button"].clone()
+        };
+        let button = "export declare function Button(props: { label: string }): import('react').JSX.Element;";
+        let plain = button_output(button);
+        assert_eq!(plain["type"], "component");
+        // The file's own `JSX` takes the name.
+        let taken = format!("export type Tag = keyof JSX.IntrinsicElements;\n{button}");
+        assert_eq!(button_output(&taken), plain);
     }
 
     /// f20: a workspace package's dependencies resolve the same through a

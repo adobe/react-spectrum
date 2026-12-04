@@ -4,7 +4,9 @@
 //! Each `import("x").A` becomes a binding from a type-only import prepended to
 //! the file, so ts-doc follows it like any other import. The binding is `A`
 //! when that name is free, and otherwise a reserved name that
-//! [`restore_aliases`] maps back to `A` after parsing.
+//! [`restore_aliases`] maps back to `A` after parsing. The exception is
+//! `import("x").JSX.Element` when `JSX` is taken: it becomes plain
+//! `JSX.Element`, the text ts-doc recognizes components by.
 
 use std::collections::HashSet;
 
@@ -89,6 +91,11 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             && !taken.contains(imported)
         {
             imported.to_string()
+        } else if site.jsx_element {
+            // ts-doc keeps this text as a name unless the file's own `JSX`
+            // has an `Element` member.
+            bindings.push(imported.to_string());
+            continue;
         } else {
             let alias = format!("{prefix}{}", aliases.len());
             aliases.push((alias.clone(), imported.to_string()));
@@ -106,6 +113,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     }
     let header: Vec<String> = imports
         .iter()
+        .filter(|(_, names)| !names.is_empty())
         .map(|(spec, names)| {
             let names: Vec<String> = names
                 .iter()
@@ -253,6 +261,8 @@ struct Site {
     hi: BytePos,
     specifier: String,
     imported: Atom,
+    /// The whole qualifier is `JSX.Element`.
+    jsx_element: bool,
 }
 
 #[derive(Default)]
@@ -303,6 +313,7 @@ impl Visit for Collector {
                         hi: first.span.hi,
                         specifier: specifier.to_string(),
                         imported: first.sym.clone(),
+                        jsx_element: is_jsx_element(qualifier),
                     });
                 }
                 None => self.unsupported.push((
@@ -338,6 +349,12 @@ fn leftmost(name: &TsEntityName) -> &Ident {
         TsEntityName::Ident(ident) => ident,
         TsEntityName::TsQualifiedName(qualified) => leftmost(&qualified.left),
     }
+}
+
+fn is_jsx_element(name: &TsEntityName) -> bool {
+    matches!(name, TsEntityName::TsQualifiedName(qualified)
+        if qualified.right.sym == "Element"
+            && matches!(&qualified.left, TsEntityName::Ident(left) if left.sym == "JSX"))
 }
 
 fn quote(specifier: &str) -> String {
@@ -503,9 +520,9 @@ mod tests {
     #[test]
     fn aliases_are_restored_after_parsing() {
         let prepared = rewrite(
-            "declare const JSX: unknown;\n\
-             export declare function f(): import(\"react\").JSX.Element;\n\
-             export type R = import(\"react\").JSX;",
+            "declare const Box: unknown;\n\
+             export type C = import(\"./x\").Box.Inner;\n\
+             export type R = import(\"./x\").Box;",
         );
         let mut api = ts_doc::parse(std::path::Path::new("/f.d.ts"), prepared.code);
         restore_aliases(&mut api, &prepared.aliases);
@@ -520,9 +537,9 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(names.contains(&"JSX.Element".to_string()), "{names:?}");
+        assert!(names.contains(&"Box.Inner".to_string()), "{names:?}");
         assert!(
-            names.contains(&"ref Some(\"JSX\") None".to_string()),
+            names.contains(&"ref Some(\"Box\") None".to_string()),
             "{names:?}"
         );
         assert!(
