@@ -368,13 +368,13 @@ function Palette(props) {
 }
 ```
 
-This is the same engine React Aria Components uses to subscribe to JSX collections with per-item memoization.
+This is the same engine React Aria Components uses to subscribe to JSX collections with per-item memoization. See the [CollectionBuilder](../CollectionBuilder) guide for node subclasses, filtering, and dynamic caching.
 
 ## Managing selection
 
 ### Single, multiple, and range selection
 
-Selection is split between [`useMultipleSelectionState`](../useMultipleSelectionState), which stores controlled or uncontrolled React state, and `SelectionManager`, which runs collection-aware operations like `select`, `toggleSelection`, `extendSelection`, and `toggleSelectAll`. Rather than copying every key on select all, `Selection` stores the sentinel string `'all'` so large or virtualized lists never have to enumerate every item.
+Selection is split between [`useMultipleSelectionState`](../useSelectableCollection#selection-modes-ranges-and-select-all), which stores controlled or uncontrolled React state, and `SelectionManager`, which runs collection-aware operations like `select`, `toggleSelection`, `extendSelection`, and `toggleSelectAll`. Rather than copying every key on select all, `Selection` stores the sentinel string `'all'` so large or virtualized lists never have to enumerate every item.
 
 ```tsx
 import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
@@ -862,7 +862,7 @@ let keyboardDelegate = useMemo(
 );
 ```
 
-Typeahead is skipped unless a `collator` is provided, and because the default `DOMLayoutDelegate` locates items via the `data-collection` and `data-key` attributes set by the hooks, avoid overwriting those attributes on your elements.
+Typeahead is skipped unless a `collator` is provided, and because the default `DOMLayoutDelegate` locates items via the `data-collection` and `data-key` attributes set by the hooks, avoid overwriting those attributes on your elements. See [Keyboard and Layout Delegates](../KeyboardDelegate) for pre-built delegate behaviors and how to write custom spatial navigation or layout geometry.
 
 ## Extending with drag and drop and virtualization
 
@@ -913,8 +913,10 @@ Every built-in virtualizer layout implements `LayoutDelegate`, so custom layouts
 <StaticTable
   headers={['Guide / Hook', 'Summary']}
   rows={[
-    [<Link href="../useSelectableCollection">useSelectableCollection</Link>, 'Keyboard navigation, roving focus, scroll-into-view, ListKeyboardDelegate, DOMLayoutDelegate, and useSelectableItem.'],
-    [<Link href="../useMultipleSelectionState">useMultipleSelectionState</Link>, 'Controlled and uncontrolled selection/focus state plus SelectionManager operations.'],
+    [<Link href="../CollectionBuilder">CollectionBuilder</Link>, 'Building reactive JSX collections with Collection, createLeafComponent, createBranchComponent, and BaseCollection.'],
+    [<Link href="../KeyboardDelegate">Keyboard and Layout Delegates</Link>, 'Pre-built ListKeyboardDelegate, GridKeyboardDelegate, and DOMLayoutDelegate behavior plus writing custom delegates.'],
+    [<Link href="../useSelectableList">useSelectableList</Link>, '1D list state, sections, automatic focus recovery, virtual focus, useListState, and useSingleSelectListState.'],
+    [<Link href="../useSelectableCollection">useSelectableCollection</Link>, 'Selection state, SelectionManager, keyboard navigation, roving focus, ListKeyboardDelegate, DOMLayoutDelegate, and useSelectableItem.'],
     [<Link href="../useTypeSelect">useTypeSelect</Link>, 'Standalone typeahead keyboard search for widgets that do not use useSelectableCollection.'],
     [<Link href="../useGrid">useGrid</Link>, '2D row/cell grid navigation, focus modes, GridKeyboardDelegate, and GridCollection.'],
     [<Link href="../useDraggableCollection">useDraggableCollection</Link>, 'Dragging single or multi-selected items out of a collection.'],
