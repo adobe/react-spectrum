@@ -154,13 +154,13 @@ Read WEEKLY_DELTA and produce a concise summary:
 
 How the report is laid out:
 - Each `### <package>` section has a `#### <package>:<Export>` section, with a `diff` block, for each changed export.
-- A `#### Referenced (not exported)` heading may follow, with a `##### <package>:<Name>` section for each changed type that the package's exports use but don't export (for example the value type of an exported context).
-- `changed by:` under a section lists the changed types it uses, directly or through other types.
-- `<summary>it changed</summary>` under a section lists the exports that use it, directly or through other types.
+- A final `### Referenced (not exported)` section may follow the package sections, with a `#### <package>:<Name>` entry for each changed type that exports use but their package doesn't export (for example the value type of an exported context). A type that changed the same way in several packages has one entry.
+- `changed by:` under an entry lists the changed types it uses, directly or through other types.
+- `<summary>it changed</summary>` under an export lists the exports that use it, directly or through other types. Under a referenced type, the summary counts them, as in `it changed (3 exports in 2 packages)`, and each item lists one package's exports as `<package>: Export, Export`.
 
 Apply these grouping and classification rules when writing the summary:
 - The delta is a direct API diff between last week's main and the current main, so `+` lines are API added this week and `-` lines are API removed this week. A `+ ComponentName` line indicates a new export; a `+` on a prop line inside a component means that prop was added to that component this week.
-- Report a change under `Referenced (not exported)` as a change to the exports listed under its `it changed`, not as a new or removed export. If several packages show the same referenced type, report it once.
+- Report a change under `Referenced (not exported)` as a change to the exports listed under its `it changed`, not as a new or removed export. If the same type has more than one entry, report it once.
 - If multiple components in the same family (e.g. Checkbox, Radio, Switch) all gain the same new prop (e.g. `description`, `errorMessage`), call it out as a single feature rather than listing each component separately
 - If new wrapper components appear (e.g. CheckboxField, RadioField) alongside new props on their inner components, group them together and describe the feature they enable (e.g. "help text support") rather than just listing them as new exports
 - Always call out new props added to existing components explicitly, don't bury them under new export counts

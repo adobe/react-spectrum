@@ -294,11 +294,9 @@ fn f21_non_exported_referenced_interface_change_is_reported() {
         base: "interface Options { a: string; }\nexport interface P { opts: Options; }",
         branch: "interface Options { a: number; }\nexport interface P { opts: Options; }",
         @"
-    ### @test/pkg
+    ### Referenced (not exported)
 
-    #### Referenced (not exported)
-
-    ##### /index.d.ts:Options
+    #### /index.d.ts:Options
     ```diff
      Options {
     -  a: string
@@ -306,9 +304,9 @@ fn f21_non_exported_referenced_interface_change_is_reported() {
      }
     ```
     <details>
-      <summary>it changed</summary>
+      <summary>it changed (1 export in 1 package)</summary>
        <ul>
-         <li>@test/pkg:P</li>
+         <li>@test/pkg: P</li>
        </ul>
     </details>
 
@@ -390,10 +388,12 @@ fn f21_referenced_declaration_matches_across_a_new_name_collision() {
     +  other: Options
      }
     ```
+    -----------------------------------
 
-    #### Referenced (not exported)
 
-    ##### @test/pkg:b:Options
+    ### Referenced (not exported)
+
+    #### @test/pkg:b:Options
     ```diff
     +Options {
     +
@@ -401,9 +401,9 @@ fn f21_referenced_declaration_matches_across_a_new_name_collision() {
     +}
     ```
     <details>
-      <summary>it changed</summary>
+      <summary>it changed (1 export in 1 package)</summary>
        <ul>
-         <li>@test/pkg:P</li>
+         <li>@test/pkg: P</li>
        </ul>
     </details>
 
@@ -447,10 +447,12 @@ fn f21_referenced_declaration_matches_by_package_and_name() {
     +  z: boolean
     +}
     ```
+    -----------------------------------
 
-    #### Referenced (not exported)
 
-    ##### @test/pkg:a:Options
+    ### Referenced (not exported)
+
+    #### @test/pkg:a:Options
     ```diff
      Options {
     -  a: string
@@ -458,9 +460,9 @@ fn f21_referenced_declaration_matches_by_package_and_name() {
      }
     ```
     <details>
-      <summary>it changed</summary>
+      <summary>it changed (1 export in 1 package)</summary>
        <ul>
-         <li>@test/pkg:P</li>
+         <li>@test/pkg: P</li>
        </ul>
     </details>
 
@@ -517,11 +519,9 @@ fn f22_non_exported_referenced_alias_change_is_reported() {
         base: "type Size = 'S' | 'M';\nexport interface P { size: Size; }",
         branch: "type Size = 'S' | 'L';\nexport interface P { size: Size; }",
         @"
-    ### @test/pkg
+    ### Referenced (not exported)
 
-    #### Referenced (not exported)
-
-    ##### /index.d.ts:Size
+    #### /index.d.ts:Size
     ```diff
      Size {
     -  Size: 'M' | 'S'
@@ -529,9 +529,9 @@ fn f22_non_exported_referenced_alias_change_is_reported() {
      }
     ```
     <details>
-      <summary>it changed</summary>
+      <summary>it changed (1 export in 1 package)</summary>
        <ul>
-         <li>@test/pkg:P</li>
+         <li>@test/pkg: P</li>
        </ul>
     </details>
 

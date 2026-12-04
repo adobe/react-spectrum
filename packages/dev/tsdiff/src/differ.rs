@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use colored::*;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use similar::{ChangeTag, TextDiff};
 
 use crate::api_json::ApiJson;
@@ -451,73 +451,161 @@ fn read_manifest(path: &Path) -> anyhow::Result<(String, bool)> {
 // ── Output formatting ───────────────────────────────────────────────────────
 
 /// Format the full comparison output.
+///
+/// Each package with changed exports gets a section of them. Changed
+/// declarations that packages use but don't export follow in one final
+/// section, where a declaration that changed the same way in several packages
+/// has a single entry listing the dependents from all of them.
 pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
     let mut sections = Vec::new();
 
     for pkg in package_diffs {
-        if pkg.diffs.is_empty() {
-            continue;
-        }
-
-        let mut changes = Vec::new();
-        let mut referenced_heading = false;
-        for diff in &pkg.diffs {
-            let mut section = String::new();
-            if !diff.referenced {
-                section.push_str(&format!("\n#### {}\n", diff.qualified_name));
-            } else {
-                if !referenced_heading {
-                    section.push_str("\n#### Referenced (not exported)\n");
-                    referenced_heading = true;
-                }
-                section.push_str(&format!("\n##### {}\n", diff.qualified_name));
-            }
-
-            if !diff.changed_by.is_empty() {
-                section.push_str("changed by:\n");
-                for dep in &diff.changed_by {
-                    section.push_str(&format!(" - {dep}\n"));
-                }
-                section.push('\n');
-            }
-
-            // Remove extra blank lines from the diff for readability
-            let cleaned: String = diff
-                .diff_text
-                .lines()
-                .filter(|l| !l.trim().is_empty() || l.starts_with("```"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            section.push_str(&cleaned);
-
-            if !diff.affects.is_empty() {
-                if is_ci {
-                    section.push_str("\n<details>\n  <summary>it changed</summary>\n   <ul>\n");
-                    for affected in &diff.affects {
-                        section.push_str(&format!("     <li>{affected}</li>\n"));
-                    }
-                    section.push_str("   </ul>\n</details>\n");
-                } else {
-                    section.push_str("\nit changed:\n");
-                    for affected in &diff.affects {
-                        section.push_str(&format!(" - {affected}\n"));
-                    }
-                }
-            }
-
-            changes.push(section);
-        }
-
-        if !changes.is_empty() {
-            let header = format!("\n### {}\n", pkg.package_name);
-            let body = changes.join("\n");
-            sections.push(format!(
-                "{header}{body}\n-----------------------------------\n"
-            ));
+        let entries: Vec<String> = pkg
+            .diffs
+            .iter()
+            .filter(|diff| !diff.referenced)
+            .map(|diff| {
+                let dependents = format_dependents("it changed", &diff.affects, is_ci);
+                format_entry(
+                    &diff.qualified_name,
+                    &diff.changed_by,
+                    &diff.diff_text,
+                    &dependents,
+                )
+            })
+            .collect();
+        if !entries.is_empty() {
+            sections.push(format_section(&pkg.package_name, &entries));
         }
     }
 
+    let referenced = format_referenced(package_diffs, is_ci);
+    if !referenced.is_empty() {
+        sections.push(format_section("Referenced (not exported)", &referenced));
+    }
+
     sections.join("\n")
+}
+
+/// The entries of the final section, one per referenced declaration id and
+/// diff, ordered by id and then by the first package with that diff.
+fn format_referenced(package_diffs: &[PackageDiff], is_ci: bool) -> Vec<String> {
+    /// What the packages with the same diff of a declaration report about it.
+    #[derive(Default)]
+    struct Merged<'a> {
+        changed_by: BTreeSet<&'a str>,
+        /// Dependent export names, by package in report order.
+        affects: IndexMap<&'a str, IndexSet<&'a str>>,
+    }
+
+    let mut entries: IndexMap<(&str, &str), Merged> = IndexMap::new();
+    for pkg in package_diffs {
+        let package = pkg.package_name.as_str();
+        let prefix = format!("{package}:");
+        for diff in pkg.diffs.iter().filter(|diff| diff.referenced) {
+            let merged = entries
+                .entry((diff.qualified_name.as_str(), diff.diff_text.as_str()))
+                .or_default();
+            merged
+                .changed_by
+                .extend(diff.changed_by.iter().map(String::as_str));
+            for name in &diff.affects {
+                let name = name.strip_prefix(&prefix).unwrap_or(name);
+                merged.affects.entry(package).or_default().insert(name);
+            }
+        }
+    }
+    // Stable, so the diffs of one id stay in the order of their first package.
+    entries.sort_by(|(a, _), _, (b, _), _| a.cmp(b));
+
+    entries
+        .iter()
+        .map(|(&(id, diff_text), merged)| {
+            let exports = merged.affects.values().map(IndexSet::len).sum();
+            let heading = format!(
+                "it changed ({} in {})",
+                plural(exports, "export"),
+                plural(merged.affects.len(), "package")
+            );
+            let items: Vec<String> = merged
+                .affects
+                .iter()
+                .map(|(package, names)| {
+                    let names: Vec<&str> = names.iter().copied().collect();
+                    format!("{package}: {}", names.join(", "))
+                })
+                .collect();
+            let changed_by: Vec<&str> = merged.changed_by.iter().copied().collect();
+            let dependents = format_dependents(&heading, &items, is_ci);
+            format_entry(id, &changed_by, diff_text, &dependents)
+        })
+        .collect()
+}
+
+/// A `###` section of entries, closed by a rule.
+fn format_section(title: &str, entries: &[String]) -> String {
+    format!(
+        "\n### {title}\n{}\n-----------------------------------\n",
+        entries.join("\n")
+    )
+}
+
+/// An entry: its heading, the changed declarations it uses, its diff, and
+/// then `dependents`.
+fn format_entry(
+    name: &str,
+    changed_by: &[impl AsRef<str>],
+    diff_text: &str,
+    dependents: &str,
+) -> String {
+    let mut entry = format!("\n#### {name}\n");
+    if !changed_by.is_empty() {
+        entry.push_str("changed by:\n");
+        for dep in changed_by {
+            entry.push_str(&format!(" - {}\n", dep.as_ref()));
+        }
+        entry.push('\n');
+    }
+
+    // Remove extra blank lines from the diff for readability
+    let cleaned: String = diff_text
+        .lines()
+        .filter(|l| !l.trim().is_empty() || l.starts_with("```"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    entry.push_str(&cleaned);
+    entry.push_str(dependents);
+    entry
+}
+
+/// The list of an entry's dependents under `heading`, or nothing if there
+/// are none.
+fn format_dependents(heading: &str, items: &[String], is_ci: bool) -> String {
+    let mut block = String::new();
+    if items.is_empty() {
+        return block;
+    }
+    if is_ci {
+        block.push_str(&format!(
+            "\n<details>\n  <summary>{heading}</summary>\n   <ul>\n"
+        ));
+        for item in items {
+            block.push_str(&format!("     <li>{item}</li>\n"));
+        }
+        block.push_str("   </ul>\n</details>\n");
+    } else {
+        block.push_str(&format!("\n{heading}:\n"));
+        for item in items {
+            block.push_str(&format!(" - {item}\n"));
+        }
+    }
+    block
+}
+
+/// `count` and `noun`, with an `s` unless `count` is 1.
+fn plural(count: usize, noun: &str) -> String {
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {noun}{s}")
 }
 
 #[cfg(test)]
@@ -964,27 +1052,59 @@ mod tests {
     }
 
     #[test]
-    fn test_format_output_heads_referenced_declarations_once() {
-        let diff = |name: &str, referenced| InterfaceDiff {
+    fn test_format_output_lists_referenced_declarations_after_the_packages() {
+        let diff = |name: &str, changed_by: &[&str], affects: &[&str], referenced| InterfaceDiff {
             qualified_name: name.into(),
             diff_text: "-old\n+new".into(),
-            changed_by: vec![],
-            affects: vec![],
+            changed_by: changed_by.iter().map(|s| s.to_string()).collect(),
+            affects: affects.iter().map(|s| s.to_string()).collect(),
             referenced,
         };
-        let pkg = PackageDiff {
-            package_name: "@pkg".into(),
-            diffs: vec![
-                diff("@pkg:P", false),
-                diff("@pkg:A", true),
-                diff("@pkg:B", true),
-            ],
-        };
+        let packages = [
+            PackageDiff {
+                package_name: "@b".into(),
+                diffs: vec![
+                    diff("@b:P", &["@s:A"], &[], false),
+                    diff("@s:A", &["@s:Z"], &["@b:P", "@b:Q"], true),
+                ],
+            },
+            PackageDiff {
+                package_name: "@a".into(),
+                diffs: vec![diff("@s:A", &["@s:Y", "@s:Z"], &["@a:R"], true)],
+            },
+        ];
         assert_eq!(
-            format_output(&[pkg], false),
-            "\n### @pkg\n\n#### @pkg:P\n-old\n+new\n\n#### Referenced (not exported)\n\n\
-             ##### @pkg:A\n-old\n+new\n\n##### @pkg:B\n-old\n+new\n\
-             -----------------------------------\n"
+            format_output(&packages, false),
+            [
+                "",
+                "### @b",
+                "",
+                "#### @b:P",
+                "changed by:",
+                " - @s:A",
+                "",
+                "-old",
+                "+new",
+                "-----------------------------------",
+                "",
+                "",
+                "### Referenced (not exported)",
+                "",
+                "#### @s:A",
+                "changed by:",
+                " - @s:Y",
+                " - @s:Z",
+                "",
+                "-old",
+                "+new",
+                "it changed (3 exports in 2 packages):",
+                " - @b: P, Q",
+                " - @a: R",
+                "",
+                "-----------------------------------",
+                "",
+            ]
+            .join("\n")
         );
     }
 
@@ -1032,6 +1152,10 @@ mod tests {
 
     fn number() -> TypeNode {
         TypeNode::Number { value: None }
+    }
+
+    fn boolean() -> TypeNode {
+        TypeNode::Boolean { value: None }
     }
 
     #[test]
@@ -1116,6 +1240,100 @@ mod tests {
                 ("pkg:P", false, vec!["pkg:B".to_string()], vec![]),
                 ("pkg:B", true, vec![], vec!["pkg:P".to_string()]),
             ]
+        );
+    }
+
+    // ── Referenced declarations across packages ────────────────────────────
+
+    /// Diff `package`, whose `exports` each have an `o` property linking to
+    /// `@s:Options`, declared as `{a: <base>}` and then `{a: <branch>}`.
+    fn options_user(
+        package: &str,
+        exports: &[&str],
+        base: TypeNode,
+        branch: TypeNode,
+    ) -> PackageDiff {
+        let side = |ty: TypeNode| {
+            let exports = exports
+                .iter()
+                .map(|name| {
+                    decl(
+                        &format!("{package}:{name}"),
+                        vec![("o", link("@s:Options"))],
+                    )
+                })
+                .collect();
+            api_with_links(exports, vec![decl("@s:Options", vec![("a", ty)])])
+        };
+        diff_package(package, &side(base), &side(branch), true)
+    }
+
+    /// A CI-mode `Options` entry changing `a: string` to `a: <ty>`, with its
+    /// dependents' summary and items.
+    fn options_entry(ty: &str, summary: &str, items: &[&str]) -> String {
+        let items: String = items
+            .iter()
+            .map(|item| format!("     <li>{item}</li>\n"))
+            .collect();
+        format!(
+            "\n#### @s:Options\n```diff\n Options {{\n-  a: string\n+  a: {ty}\n }}\n```\n\
+             <details>\n  <summary>it changed ({summary})</summary>\n   <ul>\n{items}   </ul>\n\
+             </details>\n"
+        )
+    }
+
+    fn referenced_section(entries: &[String]) -> String {
+        format!(
+            "\n### Referenced (not exported)\n{}\n-----------------------------------\n",
+            entries.join("\n")
+        )
+    }
+
+    #[test]
+    fn test_format_output_lists_a_shared_referenced_change_once() {
+        let packages = [
+            options_user("@a", &["P"], string(), number()),
+            options_user("@b", &["Q", "R"], string(), number()),
+        ];
+        assert_eq!(
+            format_output(&packages, true),
+            referenced_section(&[options_entry(
+                "number",
+                "3 exports in 2 packages",
+                &["@a: P", "@b: Q, R"]
+            )])
+        );
+    }
+
+    #[test]
+    fn test_format_output_lists_each_distinct_referenced_change() {
+        let packages = [
+            options_user("@a", &["P"], string(), number()),
+            options_user("@b", &["Q"], string(), boolean()),
+        ];
+        assert_eq!(
+            format_output(&packages, true),
+            referenced_section(&[
+                options_entry("number", "1 export in 1 package", &["@a: P"]),
+                options_entry("boolean", "1 export in 1 package", &["@b: Q"]),
+            ])
+        );
+    }
+
+    #[test]
+    fn test_format_output_keeps_an_export_apart_from_its_references() {
+        let side = |ty| api_with_links(vec![decl("@s:Options", vec![("a", ty)])], vec![]);
+        let packages = [
+            options_user("@a", &["P"], string(), number()),
+            diff_package("@s", &side(string()), &side(number()), true),
+        ];
+        let export = "\n### @s\n\n#### @s:Options\n```diff\n Options {\n-  a: string\n+  a: number\n }\n```\n\
+                      -----------------------------------\n";
+        let referenced =
+            referenced_section(&[options_entry("number", "1 export in 1 package", &["@a: P"])]);
+        assert_eq!(
+            format_output(&packages, true),
+            format!("{export}\n{referenced}")
         );
     }
 }
