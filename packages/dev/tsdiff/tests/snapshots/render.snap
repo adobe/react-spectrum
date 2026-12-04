@@ -42,9 +42,9 @@ Api {
 === parameter-modifiers-optional-and-rest ===
 fn {
 
-  ...rest: Array<string>
-  opt?: number
   required: string
+  opt?: number
+  ...rest: Array<string>
   returnVal: void
 }
 

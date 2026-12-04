@@ -122,6 +122,55 @@ fn f07_function_export_rest_param_change_is_reported() {
     );
 }
 
+/// Arguments are positional, so swapping two parameters breaks callers.
+#[test]
+fn f07_function_export_param_reorder_is_reported() {
+    assert_api_diff!(
+        base: "export declare function f(a: string, b: number): void;",
+        branch: "export declare function f(b: number, a: string): void;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:f
+    ```diff
+     f {
+    +  b: number
+       a: string
+    -  b: number
+       returnVal: void
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// ts-doc names every destructured parameter `unknown`, so parameters can't
+/// be keyed by name.
+#[test]
+fn f07_function_export_destructured_params_are_all_compared() {
+    assert_api_diff!(
+        base: "export declare function f({ a }: { a: string }, [b]: string[]): void;",
+        branch: "export declare function f({ a }: { a: number }, [b]: string[]): void;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:f
+    ```diff
+     f {
+       unknown: {
+    -  a: string
+    +  a: number
+     }
+       unknown: Array<string>
+       ...
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
 #[test]
 fn f16_exported_const_type_change_is_reported() {
     assert_api_diff!(

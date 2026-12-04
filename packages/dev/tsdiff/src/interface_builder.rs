@@ -24,6 +24,14 @@ pub enum RebuiltExport {
         extends: Option<String>,
         properties: IndexMap<String, PropertyData>,
     },
+    /// A function export. Parameters are positional and their names can
+    /// repeat (ts-doc names every destructured parameter `unknown`), so they
+    /// stay a list in declaration order.
+    Function {
+        type_params: Option<String>,
+        params: Vec<(String, PropertyData)>,
+        return_type: String,
+    },
     /// An untyped or unrecognized export.
     Untyped,
 }
@@ -222,7 +230,7 @@ fn rebuild_single(
             type_parameters,
             ..
         } => {
-            let mut properties = IndexMap::new();
+            let mut params = Vec::new();
 
             for (_, param) in parameters.iter_ordered() {
                 if let TypeNode::Parameter {
@@ -241,41 +249,26 @@ fn rebuild_single(
                     } else {
                         name.to_string()
                     };
-                    properties.insert(
+                    params.push((
                         name,
                         PropertyData {
                             optional: *optional,
                             default_val: None,
                             value: render_type(value, ctx),
                         },
-                    );
+                    ));
                 }
             }
 
-            if let Some(ret) = return_type {
-                properties.insert(
-                    "returnVal".to_string(),
-                    PropertyData {
-                        optional: false,
-                        default_val: None,
-                        value: render_type(ret, ctx),
-                    },
-                );
-            } else {
-                properties.insert(
-                    "returnVal".to_string(),
-                    PropertyData {
-                        optional: false,
-                        default_val: None,
-                        value: "undefined".into(),
-                    },
-                );
-            }
+            let return_type = match return_type {
+                Some(ret) => render_type(ret, ctx),
+                None => "undefined".into(),
+            };
 
-            RebuiltExport::Interface {
+            RebuiltExport::Function {
                 type_params: format_type_params(type_parameters, ctx),
-                extends: None,
-                properties,
+                params,
+                return_type,
             }
         }
 
@@ -555,6 +548,17 @@ fn extract_extends(props: Option<&TypeNode>, ctx: &mut RenderContext) -> Option<
 
 // ── Formatting for diff output ──────────────────────────────────────────────
 
+fn format_header(name: &str, type_params: Option<&str>, extends: Option<&str>) -> String {
+    let mut header = name.to_string();
+    for part in [type_params, extends].into_iter().flatten() {
+        header.push(' ');
+        header.push_str(part);
+    }
+    // Extra blank line after header so interface names always diff together
+    header.push_str(" {\n\n");
+    header
+}
+
 /// Format a single property as a display line.
 pub fn format_prop(name: &str, prop: &PropertyData) -> String {
     let opt = if prop.optional { "?" } else { "" };
@@ -573,6 +577,7 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
 ///   propB: number = 42
 /// }
 /// ```
+/// A function export lists its parameters in order, then `returnVal`.
 pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
     match export {
         RebuiltExport::Interface {
@@ -580,18 +585,7 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
             extends,
             properties,
         } => {
-            let mut header = name.to_string();
-            if let Some(tp) = type_params {
-                header.push(' ');
-                header.push_str(tp);
-            }
-            if let Some(ext) = extends {
-                header.push(' ');
-                header.push_str(ext);
-            }
-            // Extra blank line after header so interface names always diff together
-            header.push_str(" {\n\n");
-
+            let header = format_header(name, type_params.as_deref(), extends.as_deref());
             // Sort by name so that merely reordering members in the source does not
             // register as an API change.
             let mut entries: Vec<(&String, &PropertyData)> = properties.iter().collect();
@@ -601,6 +595,16 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
                 .map(|(k, v)| format_prop(k, v))
                 .collect();
             format!("{header}{}\n}}\n", props.join("\n"))
+        }
+        RebuiltExport::Function {
+            type_params,
+            params,
+            return_type,
+        } => {
+            let header = format_header(name, type_params.as_deref(), None);
+            let mut lines: Vec<String> = params.iter().map(|(k, v)| format_prop(k, v)).collect();
+            lines.push(format!("  returnVal: {return_type}"));
+            format!("{header}{}\n}}\n", lines.join("\n"))
         }
         RebuiltExport::Untyped => {
             format!("{name} {{\n\n  UNTYPED\n}}\n")
@@ -797,11 +801,46 @@ mod tests {
             access: None,
         };
         let (_, rebuilt) = rebuild(node);
-        if let RebuiltExport::Interface { properties, .. } = rebuilt {
-            assert!(properties.contains_key("input"));
-            assert!(properties.contains_key("returnVal"));
-            assert_eq!(properties["returnVal"].value, "boolean");
-        }
+        let RebuiltExport::Function {
+            params,
+            return_type,
+            ..
+        } = rebuilt
+        else {
+            panic!("expected a function, got {rebuilt:?}");
+        };
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].0, "input");
+        assert_eq!(return_type, "boolean");
+    }
+
+    #[test]
+    fn test_function_params_keep_declaration_order_and_duplicates() {
+        let param = |name: &str, value: TypeNode, optional, rest| TypeNode::Parameter {
+            name: Some(name.into()),
+            value: Box::new(value),
+            optional,
+            rest,
+        };
+        let node = TypeNode::Function {
+            id: None,
+            name: Some("f".into()),
+            parameters: ParameterMap::List(vec![
+                param("unknown", TypeNode::String { value: None }, false, false),
+                param("b", TypeNode::Number { value: None }, true, false),
+                param("unknown", TypeNode::Boolean { value: None }, false, false),
+                param("a", TypeNode::Any, false, true),
+            ]),
+            return_type: Some(Box::new(TypeNode::Void)),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let (name, rebuilt) = rebuild(node);
+        assert_eq!(
+            format_interface(&name, &rebuilt),
+            "f {\n\n  unknown: string\n  b?: number\n  unknown: boolean\n  ...a: any\n  returnVal: void\n}\n"
+        );
     }
 
     #[test]
@@ -816,9 +855,10 @@ mod tests {
             access: None,
         };
         let (_, rebuilt) = rebuild(node);
-        if let RebuiltExport::Interface { properties, .. } = rebuilt {
-            assert_eq!(properties["returnVal"].value, "undefined");
-        }
+        let RebuiltExport::Function { return_type, .. } = rebuilt else {
+            panic!("expected a function, got {rebuilt:?}");
+        };
+        assert_eq!(return_type, "undefined");
     }
 
     // ── Alias ─────────────────────────────────────────────────────────────
