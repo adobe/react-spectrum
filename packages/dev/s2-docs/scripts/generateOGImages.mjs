@@ -169,6 +169,15 @@ function getLibraryLogoHTML(subtitle, size = 40) {
   </svg>`;
 }
 
+const REACT_ARIA_HERO_SPEC = `<div class="stage-center">
+  <span class="glass-hero">
+    <svg width="284" height="280" viewBox="0 0 801 789" fill="currentColor">
+      <path d="M196.982 514.709C208.175 499.409 230.82 498.847 242.758 513.572L304.192 591.02H303.164L335.947 632.935C348.452 648.36 350.322 671.192 338.426 687.091L269.192 776.667C263.18 784.445 253.904 789 244.073 789H15.9042C2.67099 789 -4.75388 773.758 3.40515 763.34L138.368 591.02H138.3L196.982 514.709Z" />
+      <path d="M521.047 0C667.958 0 787.056 119.096 787.056 266.007C787.056 384.756 709.241 485.326 601.824 519.523L796.6 763.217C804.908 773.611 797.508 789 784.201 789H584.008C574.743 789 565.94 784.952 559.909 777.918L497.742 705.421L293.505 447.391C257.513 401.92 289.897 334.983 347.889 334.98L521.047 334.973C559.134 334.973 590.011 304.095 590.012 266.007C590.011 227.92 559.134 197.042 521.047 197.042H230.317C205.333 197.042 189.001 185.889 174.373 167.626L77.727 46.9705C62.5727 28.0503 76.0433 0.00115052 100.284 0H521.047Z" />
+    </svg>
+  </span>
+</div>`;
+
 function getTitleFontSize(title) {
   if (title.length <= 15) {
     return 76;
@@ -248,7 +257,7 @@ function resolveIllustrationSpec(slug, title, specs) {
     return specs.get('DateRangePicker') || '';
   }
   if (slug.startsWith('react-aria/')) {
-    return specs.get('Accessibility') || '';
+    return REACT_ARIA_HERO_SPEC;
   }
   return specs.get('Adobe') || '';
 }
@@ -285,8 +294,8 @@ const POSITION_STAGE_SCRIPT = `
     const contentW = Math.max(1, maxR - minL);
     const contentH = Math.max(1, maxB - minT);
 
-    // Keep at least a 64px gutter from the left text column (left: 64px, width: 460px -> x = 524px)
-    const zoneLeft = 588;
+    // Keep at least a 50px gutter from the left text column (left: 64px, width: 490px -> x = 554px)
+    const zoneLeft = 604;
     const zoneRight = bleedsRight ? ${OG_W} : 1148;
     const zoneW = zoneRight - zoneLeft;
 
@@ -379,7 +388,7 @@ function buildOgDocument({
     align-items: center;
     justify-content: center;
     gap: 36px;
-    padding: 56px 64px 72px;
+    padding: 64px;
     color: #ffffff;
   }
   .root-brand {
@@ -449,7 +458,7 @@ function buildOgDocument({
     left: 64px;
     top: 60px;
     bottom: 60px;
-    width: 460px;
+    width: 490px;
     display: flex;
     flex-direction: column;
     z-index: 10;
@@ -459,9 +468,10 @@ function buildOgDocument({
   .og-brand {
     display: inline-flex;
     align-items: center;
-    gap: 16px;
+    gap: 18px;
     align-self: flex-start;
-    padding: 14px 28px 14px 22px;
+    min-height: 76px;
+    padding: 16px 32px 16px 28px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.14);
     border: 1.5px solid rgba(255, 255, 255, 0.34);
@@ -469,7 +479,7 @@ function buildOgDocument({
   }
 
   .og-brand-name {
-    font-size: 28px;
+    font-size: 30px;
     font-weight: 700;
     letter-spacing: -0.01em;
     color: #ffffff;
@@ -497,9 +507,9 @@ function buildOgDocument({
   }
 
   .og-desc {
-    font-size: 32px;
+    font-size: 36px;
     font-weight: 400;
-    line-height: 1.35;
+    line-height: 1.32;
     text-wrap: pretty;
     color: rgba(255, 255, 255, 0.9);
     text-shadow: 0 2px 12px rgba(4, 10, 44, 0.3);
@@ -519,7 +529,7 @@ function buildOgDocument({
 
   .og-example-wrap {
     position: absolute;
-    left: 588px;
+    left: 604px;
     right: 52px;
     top: 56px;
     bottom: 56px;
@@ -561,7 +571,7 @@ function buildOgDocument({
     }
     <div class="og-text">
       <div class="og-brand">
-        ${getLibraryLogoHTML(subtitle, 40)}
+        ${getLibraryLogoHTML(subtitle, subtitle === 'React Aria' ? 42 : 36)}
         <span class="og-brand-name">${escapeHtml(subtitle)}</span>
       </div>
       <div class="og-main">
