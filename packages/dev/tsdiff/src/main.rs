@@ -1,19 +1,19 @@
 //! tsdiff: TypeScript API comparison tool for JS/TS monorepos.
 //!
 //! Compares the public TypeScript API surface of a repo's packages between
-//! two points — published npm, a built git ref, or the local build — and
-//! produces a human-readable diff.
+//! two points — published npm, or a checkout that was built ahead of time —
+//! and produces a human-readable diff. tsdiff never installs or builds the
+//! repo itself; callers build first.
 //!
-//! Repo-agnostic: workspace layout, package manager, install/build commands
-//! and declarations conventions are all resolved per repo (see `config.rs`),
-//! with an optional `tsdiff.json` at the repo root to override the defaults.
+//! Repo-agnostic: workspace layout, package manager and declarations
+//! conventions are all resolved per repo (see `config.rs`), with an optional
+//! `tsdiff.json` at the repo root to override the defaults.
 //!
 //! # Commands
 //!
 //! - `inspect` — Show the resolved config and discovered packages for a repo
 //! - `get-published-api` — Download published packages from npm, extract `.d.ts` API
 //! - `get-local-api` — Extract API from a local build's `.d.ts` files
-//! - `get-ref-api` — Build an arbitrary git ref's API into a snapshot directory
 //! - `compare` — Diff two API snapshots and show changes
 
 use std::path::PathBuf;
@@ -107,7 +107,8 @@ enum Commands {
     ///
     /// Assumes you've already run your build (e.g. `yarn build`). The tool
     /// reads `.d.ts` entry points from each package's `package.json` and
-    /// produces api.json files.
+    /// produces api.json files. To extract another git ref, build it in its
+    /// own checkout first and point `--repo-root` at that checkout.
     #[command(name = "get-local-api")]
     GetLocalApi {
         /// Root of the repo.
@@ -135,55 +136,6 @@ enum Commands {
         /// Print a per-phase timing breakdown when the command finishes.
         #[arg(long)]
         timing: bool,
-    },
-
-    /// Build an arbitrary git ref's API into a snapshot directory.
-    ///
-    /// Snapshots the ref's tracked files via `git archive` (a pure read of
-    /// the object store — the working tree, root `node_modules`, and `.git`
-    /// are never touched), builds it in an isolated temp directory with its
-    /// own configured install + build, then extracts its type API the
-    /// same way `get-local-api` does. Lets you `compare` your branch against
-    /// a *built* ref instead of against published npm.
-    #[command(name = "get-ref-api")]
-    GetRefApi {
-        /// Root of the repo (source of the git ref).
-        #[arg(long, default_value = ".")]
-        repo_root: PathBuf,
-
-        /// Output directory for the extracted API files.
-        #[arg(long, short, default_value = "dist/base-api")]
-        output: PathBuf,
-
-        /// Explicit config file. Defaults to the `tsdiff.json` inside the
-        /// snapshot, so a ref is built with its own configuration.
-        #[arg(long)]
-        config: Option<PathBuf>,
-
-        /// Repo supplying the parcel3 toolchain (defaults to the snapshot).
-        #[arg(long)]
-        toolchain_root: Option<PathBuf>,
-
-        /// Git ref (branch, tag, or SHA) to build.
-        #[arg(long = "ref", default_value = "main")]
-        git_ref: String,
-
-        /// Run `git fetch` first, so e.g. `--ref origin/main` is truly latest.
-        /// Off by default; the only thing this flag is allowed to touch is
-        /// `.git`, and only remote-tracking refs.
-        #[arg(long)]
-        fetch: bool,
-
-        /// Keep the temp build directory instead of removing it when the
-        /// command finishes. Useful for debugging a failed build.
-        #[arg(long)]
-        keep: bool,
-
-        /// Report packages that fail to extract and carry on, instead of
-        /// aborting. The failures are listed at the end; those packages are
-        /// absent from the output, so a diff cannot see changes in them.
-        #[arg(long)]
-        allow_failures: bool,
     },
 
     /// Collect environment + per-package state so CI and local runs can be
@@ -319,29 +271,6 @@ async fn main() -> anyhow::Result<()> {
                 toolchain_root,
                 allow_failures,
                 timing,
-            })
-            .await?;
-        }
-
-        Commands::GetRefApi {
-            repo_root,
-            output,
-            config,
-            toolchain_root,
-            git_ref,
-            fetch,
-            keep,
-            allow_failures,
-        } => {
-            commands::get_ref::execute(commands::get_ref::GetRefOpts {
-                repo_root,
-                output_dir: output,
-                config,
-                toolchain_root,
-                git_ref,
-                fetch,
-                keep,
-                allow_failures,
             })
             .await?;
         }

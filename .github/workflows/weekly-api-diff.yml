@@ -17,8 +17,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # Full history is required to (a) resolve the last release tag's commit
-          # for the baseline, (b) let `get-ref-api` `git archive` that commit, and
-          # (c) find the last `Publish` commit for the delta bookkeeping below.
+          # for the baseline, (b) check that commit (and last week's main) out
+          # with `scripts/build-ref-api.sh`, and (c) find the last `Publish`
+          # commit for the delta bookkeeping below.
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -41,13 +42,14 @@ jobs:
           packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root . --output dist/branch-api
 
       # Build the release baseline from the last minor/major release commit
-      # (skips patch-only releases). get-ref-api snapshots that commit with
-      # `git archive`, builds it in a temp dir, and extracts into dist/base-api.
+      # (skips patch-only releases). tsdiff never builds, so
+      # scripts/build-ref-api.sh checks that commit out in a temporary git
+      # worktree, installs and builds it there, and extracts into dist/base-api.
       - name: Build release baseline
         run: |
           BASELINE_REF=$(git rev-list -n 1 $(git tag -l 'react-aria-components@*' | grep -E '@[0-9]+\.[0-9]+\.0$' | sort -V | tail -1))
           echo "Baseline ref (last react-aria-components minor/major release): $BASELINE_REF"
-          packages/dev/tsdiff/target/release/tsdiff get-ref-api --repo-root . --ref "$BASELINE_REF" --output dist/base-api
+          scripts/build-ref-api.sh "$BASELINE_REF" dist/base-api
 
       - name: Generate diff
         run: |
@@ -112,7 +114,7 @@ jobs:
             elif [ "$PREV_MAIN" = "$CURRENT_MAIN" ]; then
               : > /tmp/weekly-delta.txt   # main unchanged since last run
             else
-              packages/dev/tsdiff/target/release/tsdiff get-ref-api --repo-root . --ref "$PREV_MAIN" --output dist/last-week-api
+              scripts/build-ref-api.sh "$PREV_MAIN" dist/last-week-api
               packages/dev/tsdiff/target/release/tsdiff compare \
                 --base-api-dir dist/last-week-api \
                 --branch-api-dir dist/branch-api \

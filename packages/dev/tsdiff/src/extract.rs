@@ -219,8 +219,8 @@ pub const TOOLCHAIN_ROOT_ENV: &str = "TSDIFF_TOOLCHAIN_ROOT";
 /// Decide which root supplies parcel3 and its plugins.
 ///
 /// The repo being diffed wins over the launcher's toolchain whenever it has one
-/// of its own: react-spectrum builds with Parcel and `get-ref-api` installs a
-/// full toolchain inside each snapshot, and using that keeps a run
+/// of its own: react-spectrum builds with Parcel and each ref checkout built by
+/// `scripts/build-ref-api.sh` has its own install, and using that keeps a run
 /// self-contained rather than reaching back into whatever happened to launch
 /// it. Repos with no Parcel of their own — the reason `--toolchain-root` exists
 /// — fall through to the launcher's copy and need no flag at all.
@@ -724,7 +724,7 @@ impl ExtractOpts {
         self.repo_root = cfg.repo_root.clone();
         self.types_from_source = cfg.types_from_source.clone();
         self.source_globs = cfg.source_globs.clone();
-        self.build_hint = cfg.build.join(" ");
+        self.build_hint = cfg.package_manager.build_hint().to_string();
         self.allow_failures = cfg.allow_failures;
         self
     }

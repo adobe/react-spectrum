@@ -68,7 +68,7 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
             "No built declarations found for any of the {} discovered packages. \
              Run the build first (e.g. `{}`) to generate type declarations.",
             entries.len(),
-            cfg.build.join(" ")
+            cfg.package_manager.build_hint()
         );
     }
 

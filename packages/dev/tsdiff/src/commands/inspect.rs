@@ -129,11 +129,6 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
         }
     );
     println!("{}", report.config.describe());
-    println!(
-        "Install: {} | build: {}",
-        report.config.install.join(" "),
-        report.config.build.join(" ")
-    );
     println!();
 
     if report.packages.is_empty() {
@@ -174,7 +169,7 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
     if report.summary.built < report.summary.with_types_entry {
         println!(
             "Run `{}` to build the rest before `get-local-api`.",
-            report.config.build.join(" ")
+            report.config.package_manager.build_hint()
         );
     }
 

@@ -65,25 +65,15 @@ impl PackageManager {
         }
     }
 
-    /// Install argv used when building a snapshot of a git ref. Each variant
-    /// deliberately relaxes lockfile immutability: a snapshot is built in a
-    /// throwaway directory and the point is to get it to build at all.
-    fn default_install(self) -> Vec<String> {
-        let argv: &[&str] = match self {
-            PackageManager::Yarn => &["yarn", "install", "--no-immutable"],
-            PackageManager::Npm => &["npm", "install", "--no-audit", "--no-fund"],
-            PackageManager::Pnpm => &["pnpm", "install", "--no-frozen-lockfile"],
-            PackageManager::Bun => &["bun", "install"],
-        };
-        argv.iter().map(|s| s.to_string()).collect()
-    }
-
-    fn default_build(self) -> Vec<String> {
-        vec![
-            self.bin().to_string(),
-            "run".to_string(),
-            "build".to_string(),
-        ]
+    /// Conventional command for running the repo's `build` script. Only ever
+    /// shown in "build first" hints; tsdiff never runs it.
+    pub fn build_hint(self) -> &'static str {
+        match self {
+            PackageManager::Yarn => "yarn build",
+            PackageManager::Npm => "npm run build",
+            PackageManager::Pnpm => "pnpm build",
+            PackageManager::Bun => "bun run build",
+        }
     }
 
     /// Detect from the lockfile at `repo_root`, falling back to the
@@ -131,10 +121,6 @@ struct ConfigFile {
     /// Globs of workspace locations to leave out of the API surface.
     exclude: Option<Vec<String>>,
     package_manager: Option<PackageManager>,
-    /// argv used to install a snapshot's dependencies in `get-ref-api`.
-    install: Option<Vec<String>>,
-    /// argv used to build a snapshot in `get-ref-api`.
-    build: Option<Vec<String>>,
     types_from_source: Option<Vec<String>>,
     source_globs: Option<Vec<String>>,
     /// Extra packages installed alongside the published tarballs in
@@ -157,8 +143,6 @@ pub struct RepoConfig {
     pub workspaces: Vec<String>,
     pub exclude: Vec<String>,
     pub package_manager: PackageManager,
-    pub install: Vec<String>,
-    pub build: Vec<String>,
     pub types_from_source: Vec<String>,
     pub source_globs: Vec<String>,
     pub pinned_peers: Vec<String>,
@@ -168,7 +152,7 @@ pub struct RepoConfig {
 impl RepoConfig {
     /// Resolve the config for `repo_root`. `explicit` overrides the root
     /// probe, so a caller can point at a config that doesn't live in the repo
-    /// being inspected (e.g. when snapshotting a git ref).
+    /// being inspected.
     pub fn load(repo_root: &Path, explicit: Option<&Path>) -> Result<RepoConfig> {
         let (file, config_path): (ConfigFile, Option<PathBuf>) = match explicit {
             Some(path) => (read_config(path)?, Some(path.to_path_buf())),
@@ -206,12 +190,6 @@ impl RepoConfig {
             workspaces,
             exclude,
             package_manager,
-            install: file
-                .install
-                .unwrap_or_else(|| package_manager.default_install()),
-            build: file
-                .build
-                .unwrap_or_else(|| package_manager.default_build()),
             types_from_source: file
                 .types_from_source
                 .unwrap_or_else(default_types_from_source),
@@ -515,8 +493,6 @@ mod tests {
         assert_eq!(cfg.workspaces, vec!["packages/*".to_string()]);
         assert!(cfg.exclude.is_empty());
         assert_eq!(cfg.package_manager, PackageManager::Yarn);
-        assert_eq!(cfg.install, vec!["yarn", "install", "--no-immutable"]);
-        assert_eq!(cfg.build, vec!["yarn", "run", "build"]);
         assert!(cfg.pinned_peers.is_empty());
     }
 
@@ -530,7 +506,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             dir.path().join("tsdiff.json"),
-            r#"{"exclude":["packages/dev/**"],"pinnedPeers":["react"],"build":["make","build"]}"#,
+            r#"{"exclude":["packages/dev/**"],"pinnedPeers":["react"]}"#,
         )
         .unwrap();
 
@@ -538,7 +514,6 @@ mod tests {
         assert_eq!(cfg.config_path, Some(dir.path().join("tsdiff.json")));
         assert_eq!(cfg.exclude, vec!["packages/dev/**".to_string()]);
         assert_eq!(cfg.pinned_peers, vec!["react".to_string()]);
-        assert_eq!(cfg.build, vec!["make".to_string(), "build".to_string()]);
     }
 
     #[test]

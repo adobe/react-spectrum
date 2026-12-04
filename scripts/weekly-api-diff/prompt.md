@@ -42,14 +42,15 @@ packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root . --output d
 ## Step 4: Build the release baseline
 
 Resolve the last react-aria-components minor/major release commit and build its
-API. `get-ref-api` snapshots that commit with `git archive`, builds it in a temp
-dir, and extracts into dist/base-api:
+API. tsdiff never builds, so `scripts/build-ref-api.sh` checks that commit out in
+a temporary git worktree, installs and builds it there, and extracts into
+dist/base-api:
 
 ```bash
 cd $HOME/dev/react-spectrum
 BASELINE_REF=$(git rev-list -n 1 $(git tag -l 'react-aria-components@*' | grep -E '@[0-9]+\.[0-9]+\.0$' | sort -V | tail -1))
 echo "Baseline ref: $BASELINE_REF"
-packages/dev/tsdiff/target/release/tsdiff get-ref-api --repo-root . --ref "$BASELINE_REF" --output dist/base-api
+scripts/build-ref-api.sh "$BASELINE_REF" dist/base-api
 ```
 
 This also takes 10-30 minutes.
@@ -99,7 +100,7 @@ cat $HOME/dev/react-spectrum-api-snapshots/last-main-hash.txt 2>/dev/null   # PR
 
 ```bash
 cd $HOME/dev/react-spectrum
-packages/dev/tsdiff/target/release/tsdiff get-ref-api --repo-root . --ref "$PREV_MAIN" --output dist/last-week-api
+scripts/build-ref-api.sh "$PREV_MAIN" dist/last-week-api
 packages/dev/tsdiff/target/release/tsdiff compare \
   --base-api-dir dist/last-week-api \
   --branch-api-dir dist/branch-api \

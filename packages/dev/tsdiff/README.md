@@ -1,10 +1,14 @@
 # tsdiff
 
 TypeScript API comparison tool for JS/TS monorepos. Point `--repo-root` at any
-TypeScript workspace and it discovers that repo's packages, package manager and
-build command on its own, extracts every package's public type surface, and
-diffs two snapshots of it. Types are extracted via Parcel 3's
+TypeScript workspace and it discovers that repo's packages and package manager
+on its own, extracts every package's public type surface, and diffs two
+snapshots of it. Types are extracted via Parcel 3's
 `@parcel/transformer-ts-doc` plugin.
+
+tsdiff never installs or builds the repo it reads. It extracts either from the
+published npm packages or from a checkout whose declarations were built ahead of
+time, so build first and then point tsdiff at the result.
 
 It was built for [react-spectrum](https://github.com/adobe/react-spectrum) —
 where it replaces the Node.js scripts (`buildPublishedAPI.js`,
@@ -79,7 +83,7 @@ independent of the repo being diffed, and is picked in this order:
    Parcel (like react-spectrum) behaving exactly as before.
 3. `$TSDIFF_TOOLCHAIN_ROOT`, which the npm launcher sets to the package's own
    install location.
-4. The command's default (the repo root, or the snapshot dir for `get-ref-api`).
+4. The repo root.
 
 When the toolchain and the target are different directories, the extractor
 builds a work directory whose `node_modules` symlinks both trees together, so
@@ -103,7 +107,7 @@ path usually just works:
 | --- | --- |
 | Workspace packages | `package.json#workspaces`, then `pnpm-workspace.yaml`, then `packages/*` + `packages/*/*`, then the repo root itself |
 | Package manager | the lockfile (`yarn.lock`, `pnpm-lock.yaml`, `bun.lock[b]`, `package-lock.json`), then `package.json#packageManager`, then npm |
-| Install / build commands | the detected package manager (`yarn install --no-immutable`, `<pm> run build`, …) |
+| Build hint in "build first" errors | the detected package manager (`yarn build`, `npm run build`, `pnpm build`, `bun run build`); tsdiff never runs it |
 | Declarations entry | `exports["."]` / `types` / `typings`, else `dist/types/{stem}.d.ts`, `dist/{stem}.d.ts`, `{stem}.d.ts` derived from `source` |
 
 Start with `inspect`, which is read-only and answers "did it find my packages,
@@ -124,9 +128,6 @@ optional:
   "exclude": ["packages/dev/**"],
   // "yarn" | "npm" | "pnpm" | "bun" — normally detected from the lockfile.
   "packageManager": "yarn",
-  // argv used by `get-ref-api` inside its throwaway snapshot.
-  "install": ["yarn", "install", "--no-immutable"],
-  "build": ["yarn", "build"],
   // Where the build puts declarations, for packages that don't declare `types`.
   "typesFromSource": ["dist/types/{stem}.d.ts"],
   // Sources whose mtimes decide whether a local build is stale.
@@ -174,7 +175,10 @@ Then extract:
 tsdiff get-local-api --repo-root .
 ```
 
-Output goes to `dist/branch-api/` by default.
+Output goes to `dist/branch-api/` by default. tsdiff doesn't run the build
+itself. If a package's declared types entry is missing, or one of its sources is
+newer than that entry, extraction stops and asks you to rebuild. Pass
+`--allow-failures` to report those packages and carry on.
 
 ### 3. Compare
 
@@ -204,17 +208,16 @@ tsdiff compare
 
 ### All-in-one (main branch vs local)
 
-Build the main branch API first, then your branch:
+To compare against another branch, tag or commit, build that ref in its own
+checkout and point `--repo-root` at it. In react-spectrum,
+`scripts/build-ref-api.sh` does that: it checks the ref out in a temporary git
+worktree, installs and builds it there, and runs `get-local-api` on it with
+`packages/dev/tsdiff/target/release/tsdiff` (or `$TSDIFF`).
 
 ```sh
-# On your branch:
+# On your branch, after `yarn build`:
 tsdiff get-local-api --repo-root . --output dist/branch-api
-git stash
-git checkout main
-yarn build
-tsdiff get-local-api --repo-root . --output dist/base-api
-git checkout -
-git stash pop
+scripts/build-ref-api.sh main dist/base-api
 tsdiff compare
 ```
 

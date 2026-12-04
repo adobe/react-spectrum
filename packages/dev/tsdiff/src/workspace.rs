@@ -6,38 +6,6 @@ use std::process::Stdio;
 use anyhow::{bail, Context, Result};
 use tokio::process::Command;
 
-/// Run a command, inheriting stdio. Fails if exit code is non-zero.
-///
-/// For the long-running, chatty subprocesses (`git fetch`, `yarn install`,
-/// `yarn build`, …) where the user wants to see live output rather than a
-/// captured blob after the fact.
-pub async fn run(cmd: &str, args: &[&str], cwd: &Path) -> Result<()> {
-    println!("  $ {} {}", cmd, args.join(" "));
-    let status = Command::new(cmd)
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .status()
-        .await
-        .context(format!("failed to spawn `{cmd}`"))?;
-
-    if !status.success() {
-        bail!("`{cmd} {}` exited with {status}", args.join(" "));
-    }
-    Ok(())
-}
-
-/// [`run`] for a configured argv (e.g. `RepoConfig::install`), where the
-/// program and its arguments arrive as one owned list rather than a
-/// compile-time `&[&str]`.
-pub async fn run_argv(argv: &[String], cwd: &Path) -> Result<()> {
-    let Some((cmd, args)) = argv.split_first() else {
-        bail!("empty command \u{2014} check `install`/`build` in your tsdiff.json");
-    };
-    let args: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    run(cmd, &args, cwd).await
-}
-
 /// Run `npm install …`, capturing stderr. On failure, parse the output for
 /// 404 / ETARGET entries so we can tell the user *which* package(s) npm could
 /// not resolve — not just "the whole thing exploded".

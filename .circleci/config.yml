@@ -510,9 +510,10 @@ jobs:
   # compares this branch against main via `ts-build-branch` (the fork-point job
   # the old comment here anticipated). This job is kept as a defined-but-
   # unreferenced job so a "compare against the last npm release" path stays
-  # available. The recurring published comparison runs weekly in
-  # .github/workflows/weekly-api-diff.yml (yarn build:api-published +
-  # compare:apis), independent of this CircleCI job.
+  # available. The recurring release comparison runs weekly in
+  # .github/workflows/weekly-api-diff.yml (it builds main and the last
+  # minor/major release commit, then runs `tsdiff compare`), independent of
+  # this CircleCI job.
   ts-get-published:
     executor: rsp-large
     steps:
@@ -542,11 +543,14 @@ jobs:
           paths:
             - dist/base-api/
 
-  # Build the latest main as the API baseline so ts-diff compares THIS branch
-  # against main (fork point), not the npm release. get-ref-api snapshots the ref
-  # with `git archive` (pure read — doesn't touch the working tree), then yarn
-  # installs + builds it in a temp dir and extracts the api into dist/base-api;
-  # the only write back into the repo is that api.json tree.
+  # Build this branch's fork point (its merge-base with origin/main) as the API
+  # baseline, so ts-diff shows only what this branch changes. CircleCI builds the
+  # branch head without merging main, so diffing against main's tip would also
+  # show everything that landed on main since the fork, reversed.
+  # scripts/build-ref-api.sh checks the fork point out in a temporary git
+  # worktree, yarn installs + builds it there, and extracts its API into
+  # dist/base-api with the tsdiff binary attached from ts-build-binary (its
+  # default TSDIFF path); tsdiff itself never builds.
   ts-build-branch:
     executor: rsp-2xlarge
     steps:
@@ -557,12 +561,14 @@ jobs:
       - run:
           name: build main API baseline (fork point)
           command: |
-            # `get-ref-api --fetch` shells out to `git fetch` over SSH, so
-            # github.com has to be a known host or the fetch stalls on the
-            # host-key prompt. Same keyscan the old ts-build-fork-point job did.
+            # The fetch goes over SSH, so github.com has to be a known host, and
+            # BatchMode makes ssh fail rather than prompt. It's best-effort: if
+            # it fails, merge-base uses the origin/main from the checkout.
             mkdir -p ~/.ssh
             ssh-keyscan -t rsa,ed25519 github.com >> ~/.ssh/known_hosts
-            packages/dev/tsdiff/target/release/tsdiff get-ref-api --repo-root . --ref origin/main --fetch --output dist/base-api
+            git -c core.sshCommand="ssh -o BatchMode=yes" fetch --quiet origin || true
+            BASE_REF=$(git merge-base HEAD origin/main)
+            scripts/build-ref-api.sh "$BASE_REF" dist/base-api
       - store_artifacts:
           path: dist/base-api
           destination: base-api
