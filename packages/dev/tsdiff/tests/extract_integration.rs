@@ -1,7 +1,18 @@
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{json, Value};
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs};
-use tsdiff::extract::{extract_packages, run_ts_doc, ts_doc_available, ExtractOpts, PackageEntry};
+use tsdiff::extract::{
+    extract_packages, run_ts_doc, ts_doc_available, ExtractOpts, Extractor, PackageEntry,
+};
+
+/// The default extractor's toolchain root. Nothing exists there, so a test
+/// fails if that extractor consults it.
+const NO_TOOLCHAIN: &str = "/nonexistent/tsdiff-toolchain";
 
 fn repo_root() -> PathBuf {
     // Nearest ancestor of the crate dir holding `.git`, so moving the crate
@@ -31,6 +42,28 @@ fn relative_repo_root() -> PathBuf {
         return PathBuf::from(".");
     }
     std::iter::repeat_n("..", depth).collect()
+}
+
+/// The default extractor, plus parcel3 where its toolchain is installed.
+fn extractors() -> Vec<Extractor> {
+    if ts_doc_available(&repo_root()) {
+        vec![Extractor::TsDoc, Extractor::Parcel3]
+    } else {
+        eprintln!("skipping parcel3: parcel3 / @parcel/transformer-ts-doc not installed");
+        vec![Extractor::TsDoc]
+    }
+}
+
+/// Options for `extractor` writing to `out`. parcel3 runs from this repo.
+fn opts(extractor: Extractor, out: &Path) -> ExtractOpts {
+    let toolchain_root = match extractor {
+        Extractor::TsDoc => PathBuf::from(NO_TOOLCHAIN),
+        Extractor::Parcel3 => repo_root(),
+    };
+    ExtractOpts {
+        extractor,
+        ..ExtractOpts::new(toolchain_root, out.to_path_buf())
+    }
 }
 
 #[tokio::test]
@@ -86,7 +119,13 @@ async fn run_ts_doc_extracts_dts_with_cross_file_link() {
     let _api: tsdiff::api_json::ApiJson = serde_json::from_str(&json).unwrap();
 }
 
-fn write_pkg(root: &std::path::Path, name: &str, dts: &str) -> PackageEntry {
+fn write_pkg(root: &Path, name: &str, dts: &str) -> PackageEntry {
+    write_pkg_files(root, name, &[("index.d.ts", dts)])
+}
+
+/// A built package at `<root>/<name>` with `files` in `dist/types`, where
+/// `index.d.ts` is its types entry.
+fn write_pkg_files(root: &Path, name: &str, files: &[(&str, &str)]) -> PackageEntry {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join("dist/types")).unwrap();
     std::fs::write(
@@ -94,7 +133,9 @@ fn write_pkg(root: &std::path::Path, name: &str, dts: &str) -> PackageEntry {
         format!(r#"{{"name":"{name}","types":"dist/types/index.d.ts"}}"#),
     )
     .unwrap();
-    std::fs::write(dir.join("dist/types/index.d.ts"), dts).unwrap();
+    for (file, source) in files {
+        std::fs::write(dir.join("dist/types").join(file), source).unwrap();
+    }
     PackageEntry {
         name: name.to_string(),
         dir,
@@ -102,53 +143,51 @@ fn write_pkg(root: &std::path::Path, name: &str, dts: &str) -> PackageEntry {
     }
 }
 
+/// Installs `<root>/node_modules/<name>` without declarations, as `react`
+/// is installed, so names imported from it stay plain identifiers.
+fn write_stub(root: &Path, name: &str) {
+    let dir = root.join("node_modules").join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("package.json"), format!(r#"{{"name":"{name}"}}"#)).unwrap();
+}
+
 #[tokio::test]
 async fn extract_packages_writes_compare_layout_and_self_diffs_clean() {
-    let root = repo_root();
-    if !ts_doc_available(&root) {
-        eprintln!("skipping: parcel3 not installed");
-        return;
-    }
-    let pkgs_tmp = TempDir::new().unwrap();
-    let entries = vec![
-        write_pkg(
-            pkgs_tmp.path(),
-            "@fix/button",
-            "export interface ButtonProps { isDisabled?: boolean; }\n",
-        ),
-        write_pkg(
-            pkgs_tmp.path(),
-            "@fix/toggle",
-            "export interface ToggleProps { isSelected?: boolean; }\n",
-        ),
-    ];
+    for extractor in extractors() {
+        let pkgs_tmp = TempDir::new().unwrap();
+        let entries = vec![
+            write_pkg(
+                pkgs_tmp.path(),
+                "@fix/button",
+                "export interface ButtonProps { isDisabled?: boolean; }\n",
+            ),
+            write_pkg(
+                pkgs_tmp.path(),
+                "@fix/toggle",
+                "export interface ToggleProps { isSelected?: boolean; }\n",
+            ),
+        ];
 
-    let out = TempDir::new().unwrap();
-    extract_packages(
-        &entries,
-        &ExtractOpts {
-            check_build_freshness: false,
-            allow_empty: false,
-            ..ExtractOpts::new(root.clone(), out.path().to_path_buf())
-        },
-    )
-    .await
-    .expect("extract_packages failed");
+        let out = TempDir::new().unwrap();
+        extract_packages(&entries, &opts(extractor, out.path()))
+            .await
+            .unwrap_or_else(|e| panic!("{extractor:?}: {e:#}"));
 
-    // Layout: <out>/<name>/dist/api.json + <out>/<name>/package.json
-    assert!(out.path().join("@fix/button/dist/api.json").exists());
-    assert!(out.path().join("@fix/button/package.json").exists());
+        // Layout: <out>/<name>/dist/api.json + <out>/<name>/package.json
+        assert!(out.path().join("@fix/button/dist/api.json").exists());
+        assert!(out.path().join("@fix/button/package.json").exists());
 
-    // Extract-vs-itself must diff clean through the real differ.
-    let pairs = discover_pairs(out.path(), out.path()).unwrap();
-    assert_eq!(pairs.len(), 2);
-    for p in &pairs {
-        let d = diff_package(&p.package_name, &p.base, &p.branch, true);
-        assert!(
-            d.diffs.is_empty(),
-            "self-diff for {} should be empty",
-            p.package_name
-        );
+        // Extract-vs-itself must diff clean through the real differ.
+        let pairs = discover_pairs(out.path(), out.path()).unwrap();
+        assert_eq!(pairs.len(), 2);
+        for p in &pairs {
+            let d = diff_package(&p.package_name, &p.base, &p.branch, true);
+            assert!(
+                d.diffs.is_empty(),
+                "{extractor:?}: self-diff for {} should be empty",
+                p.package_name
+            );
+        }
     }
 }
 
@@ -175,12 +214,6 @@ async fn extract_packages_errors_on_empty_unless_allowed() {
 /// instead of silently dropping the package from both sides of the diff.
 #[tokio::test]
 async fn extract_packages_freshness_bails_on_missing_declared_types() {
-    let root = repo_root();
-    if !ts_doc_available(&root) {
-        eprintln!("skipping: parcel3 not installed");
-        return;
-    }
-
     let pkgs_tmp = TempDir::new().unwrap();
     let dir = pkgs_tmp.path().join("@fix/incomplete");
     std::fs::create_dir_all(&dir).unwrap();
@@ -202,8 +235,7 @@ async fn extract_packages_freshness_bails_on_missing_declared_types() {
         &entries,
         &ExtractOpts {
             check_build_freshness: true,
-            allow_empty: false,
-            ..ExtractOpts::new(root, out.path().to_path_buf())
+            ..opts(Extractor::TsDoc, out.path())
         },
     )
     .await;
@@ -217,221 +249,183 @@ async fn extract_packages_freshness_bails_on_missing_declared_types() {
     );
 }
 
-/// Hermetic regression test for the open risk flagged in Task 6: `get-published-api`
-/// points `PackageEntry::dir` at a tmp install's `node_modules/<name>` (NOT the repo's
-/// node_modules). `run_ts_doc` symlinks each package's `.d.ts` directory into its parcel
-/// work dir and references it via a relative `docs:` specifier — whether a *bare*
-/// cross-package import (`import {X} from '@scope/other'`) still resolves from the real
-/// install root (rather than failing, or silently resolving against the repo's own
-/// node_modules) depends on whether parcel's resolver follows the symlink's realpath.
+/// `get-published-api` points each `PackageEntry::dir` at an install's
+/// `node_modules/<name>`, outside the repo. A bare cross-package import
+/// (`import {DepType} from '@fix/dep'`) must resolve from that install root,
+/// neither failing nor resolving against the repo's own `node_modules`.
 ///
-/// We build two packages that exist ONLY inside a throwaway install root — their names
-/// are absent from the repo's node_modules — so any successful resolution of `@fix/dep`
-/// from inside `@fix/main` can only have come from the install root itself.
+/// Both packages exist only inside a throwaway install root, so a resolved
+/// `DepType` can only have come from there.
 #[tokio::test]
 async fn extract_published_style_cross_package_resolves() {
-    let root = repo_root();
-    if !ts_doc_available(&root) {
-        eprintln!("skipping: parcel3 / @parcel/transformer-ts-doc not installed");
-        return;
-    }
+    for extractor in extractors() {
+        let install = TempDir::new().unwrap();
+        let entries = write_published_install(install.path());
 
-    // Simulate a published-tarball install root: a node_modules/ containing two
-    // packages, one importing a type from the other via a bare specifier.
-    let install = TempDir::new().unwrap();
-    let entries = write_published_install(install.path());
+        let out = TempDir::new().unwrap();
+        extract_packages(&entries, &opts(extractor, out.path()))
+            .await
+            .unwrap_or_else(|e| {
+                panic!("{extractor:?} failed on a published-style install layout: {e:#}")
+            });
 
-    let out = TempDir::new().unwrap();
-    let result = extract_packages(
-        &entries,
-        &ExtractOpts {
-            check_build_freshness: false,
-            allow_empty: false,
-            ..ExtractOpts::new(root, out.path().to_path_buf())
-        },
-    )
-    .await;
-    assert!(
-        result.is_ok(),
-        "extract_packages failed on a published-style install layout \
-         (this is the cross-package resolution risk Task 6 flagged):\n{:?}",
-        result.err()
-    );
+        let dep_api = out.path().join("@fix/dep/dist/api.json");
+        let main_api = out.path().join("@fix/main/dist/api.json");
+        assert!(dep_api.exists(), "missing {}", dep_api.display());
+        assert!(main_api.exists(), "missing {}", main_api.display());
 
-    let dep_api = out.path().join("@fix/dep/dist/api.json");
-    let main_api = out.path().join("@fix/main/dist/api.json");
-    assert!(dep_api.exists(), "missing {}", dep_api.display());
-    assert!(main_api.exists(), "missing {}", main_api.display());
+        // Both packages must also self-diff clean through the real differ.
+        let pairs = discover_pairs(out.path(), out.path()).unwrap();
+        assert_eq!(pairs.len(), 2);
+        for p in &pairs {
+            let d = diff_package(&p.package_name, &p.base, &p.branch, true);
+            assert!(
+                d.diffs.is_empty(),
+                "{extractor:?}: self-diff for {} should be empty",
+                p.package_name
+            );
+        }
 
-    // Both packages must also self-diff clean through the real differ.
-    let pairs = discover_pairs(out.path(), out.path()).unwrap();
-    assert_eq!(pairs.len(), 2);
-    for p in &pairs {
-        let d = diff_package(&p.package_name, &p.base, &p.branch, true);
+        // The crux: `MainProps.dep` must reference or inline `DepType`, not
+        // come back as `any`.
+        let main_json = std::fs::read_to_string(&main_api).unwrap();
+        let v: Value = serde_json::from_str(&main_json).unwrap();
+        let dep_value = &v["exports"]["MainProps"]["properties"]["dep"]["value"];
+        let dep_value_str = serde_json::to_string_pretty(dep_value).unwrap();
+        let has_x_and_y_props = dep_value
+            .get("properties")
+            .map(|p| p.get("x").is_some() && p.get("y").is_some())
+            .unwrap_or(false);
+        assert_ne!(
+            dep_value["type"], "any",
+            "{extractor:?}: MainProps.dep resolved to `any` instead of DepType:\n{main_json}"
+        );
         assert!(
-            d.diffs.is_empty(),
-            "self-diff for {} should be empty",
-            p.package_name
+            dep_value_str.contains("DepType") || has_x_and_y_props,
+            "{extractor:?}: MainProps.dep neither references nor inlines DepType:\n{main_json}"
         );
     }
-
-    // The crux of the test: did `MainProps.dep` actually resolve `DepType` from the
-    // install root, or did it come back unresolved?
-    let main_json = std::fs::read_to_string(&main_api).unwrap();
-    let v: serde_json::Value = serde_json::from_str(&main_json).unwrap();
-    let dep_value = &v["exports"]["MainProps"]["properties"]["dep"]["value"];
-    let dep_value_str = serde_json::to_string_pretty(dep_value).unwrap();
-    println!("MainProps.dep value node:\n{dep_value_str}");
-
-    let type_field = dep_value
-        .get("type")
-        .and_then(|t| t.as_str())
-        .unwrap_or("<missing>");
-    let mentions_dep_type = dep_value_str.contains("DepType");
-    let has_x_and_y_props = dep_value
-        .get("properties")
-        .map(|p| p.get("x").is_some() && p.get("y").is_some())
-        .unwrap_or(false);
-
-    assert!(
-        type_field != "any",
-        "cross-package resolution from the install root is BROKEN: MainProps.dep \
-         resolved to `any` instead of DepType.\nvalue node:\n{dep_value_str}\n\n\
-         full @fix/main api.json:\n{main_json}"
-    );
-    assert!(
-        mentions_dep_type || has_x_and_y_props,
-        "MainProps.dep did not reference or inline DepType (expected a link/reference/\
-         identifier mentioning \"DepType\", or an inlined interface/object with x/y).\n\
-         value node:\n{dep_value_str}\n\nfull @fix/main api.json:\n{main_json}"
-    );
 }
 
 /// A published-tarball install under `install`: `node_modules/@fix/dep`, and
 /// `node_modules/@fix/main`, whose `MainProps.dep` imports `DepType` from
 /// `@fix/dep` by bare specifier.
-fn write_published_install(install: &std::path::Path) -> Vec<PackageEntry> {
-    let nm = install.join("node_modules");
-    [
-        ("@fix/dep", "export interface DepType { x: number; y: number; }\n"),
-        (
-            "@fix/main",
-            "import {DepType} from '@fix/dep';\nexport interface MainProps { dep: DepType; label: string; }\n",
-        ),
-    ]
-    .into_iter()
-    .map(|(name, dts)| {
-        let dir = nm.join(name);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("package.json"),
-            format!(r#"{{"name":"{name}","types":"index.d.ts"}}"#),
-        )
-        .unwrap();
-        std::fs::write(dir.join("index.d.ts"), dts).unwrap();
-        PackageEntry {
-            name: name.to_string(),
-            dir,
-            private: false,
-        }
-    })
-    .collect()
+fn write_published_install(install: &Path) -> Vec<PackageEntry> {
+    write_install(
+        install,
+        &[
+            ("@fix/dep", "export interface DepType { x: number; y: number; }\n"),
+            (
+                "@fix/main",
+                "import {DepType} from '@fix/dep';\nexport interface MainProps { dep: DepType; label: string; }\n",
+            ),
+        ],
+    )
 }
 
-/// transformer-ts-doc ids embed each declaration's absolute file path, so base
-/// and branch extracted from different directories would disagree on every
-/// id. `extract_packages` rewrites them to `<package>:<Name>`.
+/// `(name, index.d.ts)` packages installed under `install/node_modules`.
+fn write_install(install: &Path, packages: &[(&str, &str)]) -> Vec<PackageEntry> {
+    packages
+        .iter()
+        .map(|(name, dts)| {
+            let dir = install.join("node_modules").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                dir.join("package.json"),
+                format!(r#"{{"name":"{name}","types":"index.d.ts"}}"#),
+            )
+            .unwrap();
+            std::fs::write(dir.join("index.d.ts"), dts).unwrap();
+            PackageEntry {
+                name: name.to_string(),
+                dir,
+                private: false,
+            }
+        })
+        .collect()
+}
+
+/// ts-doc's ids embed each declaration's absolute file path, so base and
+/// branch extracted from different directories would disagree on every id.
+/// Both extractors rewrite them to `<package>:<Name>`.
 #[tokio::test]
 async fn extract_packages_link_ids_do_not_depend_on_the_checkout_dir() {
-    let root = repo_root();
-    if !ts_doc_available(&root) {
-        eprintln!("skipping: parcel3 / @parcel/transformer-ts-doc not installed");
-        return;
-    }
+    for extractor in extractors() {
+        let mut outputs = Vec::new();
+        for _ in 0..2 {
+            let install = TempDir::new().unwrap();
+            let out = TempDir::new().unwrap();
+            extract_packages(
+                &write_published_install(install.path()),
+                &opts(extractor, out.path()),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("{extractor:?}: {e:#}"));
+            outputs
+                .push(std::fs::read_to_string(out.path().join("@fix/main/dist/api.json")).unwrap());
+        }
 
-    let mut outputs = Vec::new();
-    for _ in 0..2 {
-        let install = TempDir::new().unwrap();
-        let out = TempDir::new().unwrap();
-        extract_packages(
-            &write_published_install(install.path()),
-            &ExtractOpts {
-                check_build_freshness: false,
-                allow_empty: false,
-                ..ExtractOpts::new(root.clone(), out.path().to_path_buf())
-            },
-        )
-        .await
-        .unwrap();
-        outputs.push(std::fs::read_to_string(out.path().join("@fix/main/dist/api.json")).unwrap());
+        assert_eq!(outputs[0], outputs[1], "{extractor:?}");
+        let v: Value = serde_json::from_str(&outputs[0]).unwrap();
+        assert_eq!(v["exports"]["MainProps"]["id"], "@fix/main:MainProps");
+        assert_eq!(
+            v["exports"]["MainProps"]["properties"]["dep"]["value"]["id"],
+            "@fix/dep:DepType"
+        );
+        assert!(
+            v["links"].get("@fix/dep:DepType").is_some(),
+            "{extractor:?}: {}",
+            outputs[0]
+        );
     }
-
-    assert_eq!(outputs[0], outputs[1]);
-    let v: serde_json::Value = serde_json::from_str(&outputs[0]).unwrap();
-    assert_eq!(v["exports"]["MainProps"]["id"], "@fix/main:MainProps");
-    assert_eq!(
-        v["exports"]["MainProps"]["properties"]["dep"]["value"]["id"],
-        "@fix/dep:DepType"
-    );
-    assert!(
-        v["links"].get("@fix/dep:DepType").is_some(),
-        "{}",
-        outputs[0]
-    );
 }
 
-/// Regression: the CLI passes RELATIVE paths — `--repo-root .` (CI uses `..`)
-/// and a relative `--output` (default `dist/branch-api`). Both must be made
-/// absolute internally, or two distinct failures appear:
-///   1. a relative repo root makes the work-dir `node_modules` symlink target
-///      relative, so it resolves against the work dir and loops on itself
-///      (ELOOP: "Too many levels of symbolic links");
-///   2. a relative output/work dir makes parcel — which runs with cwd = work
-///      dir — resolve `--dist-dir`/`--config`/entry against that cwd and double
-///      the path (`.../.parcel-work/dist/branch-api/.parcel-work/...`), after
-///      which the Rust side can't find the emitted dist dir.
-/// This drives the real `extract_packages` path with both relative, exactly as
-/// the CLI does. The test process runs from the crate dir, so the repo root is
-/// some number of `..` above it; the throwaway output lives under the
-/// gitignored `target/` dir.
+/// The CLI passes relative paths: `--repo-root .` (CI uses `..`), which makes
+/// every package dir relative, and a relative `--output` (default
+/// `dist/branch-api`). Both extractors must cope. parcel3 runs with its work
+/// dir as cwd, so a relative toolchain root once made its `node_modules`
+/// symlink loop on itself (ELOOP), and a relative output dir got doubled.
+///
+/// The test runs from the crate dir, so the repo root is some number of `..`
+/// above it, and everything it writes lives under the gitignored `target/`.
 #[tokio::test]
 async fn extract_packages_works_with_relative_cli_paths() {
-    let root = repo_root();
-    if !ts_doc_available(&root) {
-        eprintln!("skipping: parcel3 / @parcel/transformer-ts-doc not installed");
-        return;
+    for extractor in extractors() {
+        let rel = PathBuf::from(format!(
+            "target/reltest-extract-{}-{extractor:?}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&rel);
+        let entry = write_pkg(
+            &rel.join("pkgs"),
+            "@fix/relthing",
+            "export interface RelThing { a: number; }\n",
+        );
+        let out = rel.join("out");
+        let toolchain_root = match extractor {
+            Extractor::TsDoc => PathBuf::from(NO_TOOLCHAIN),
+            Extractor::Parcel3 => relative_repo_root(),
+        };
+        let result = extract_packages(
+            &[entry],
+            &ExtractOpts {
+                extractor,
+                ..ExtractOpts::new(toolchain_root, out.clone())
+            },
+        )
+        .await;
+
+        let produced = out.join("@fix/relthing/dist/api.json");
+        let produced_exists = produced.exists();
+        let _ = std::fs::remove_dir_all(&rel); // clean up regardless of outcome
+
+        result.unwrap_or_else(|e| panic!("{extractor:?} with relative paths: {e:#}"));
+        assert!(
+            produced_exists,
+            "{extractor:?}: expected api.json at {}",
+            produced.display()
+        );
     }
-
-    let pkgs = TempDir::new().unwrap();
-    let entry = write_pkg(
-        pkgs.path(),
-        "@fix/relthing",
-        "export interface RelThing { a: number; }\n",
-    );
-
-    let rel_out =
-        std::path::PathBuf::from(format!("target/reltest-extract-out-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&rel_out);
-    let result = extract_packages(
-        &[entry],
-        &ExtractOpts {
-            check_build_freshness: false,
-            allow_empty: false,
-            ..ExtractOpts::new(relative_repo_root(), rel_out.clone())
-        },
-    )
-    .await;
-
-    let produced = rel_out.join("@fix/relthing/dist/api.json");
-    let produced_exists = produced.exists();
-    let _ = std::fs::remove_dir_all(&rel_out); // clean up regardless of outcome
-
-    result.expect("extract_packages must work with a relative repo_root + output_dir");
-    assert!(
-        produced_exists,
-        "expected api.json at {}",
-        produced.display()
-    );
 }
 
 /// `@parcel/transformer-ts-doc` cannot resolve an `import("react").Foo` type
@@ -506,23 +500,13 @@ async fn import_type_queries_survive_extraction() {
     }
 }
 
-/// The full pipeline for the shape that used to fail silently:
-/// `.d.ts` -> `import("react")` rewrite -> transformer -> `api.json` ->
-/// component normalization -> rendered diff.
-///
-/// `tsc` spells a forwardRef component this way whenever the source file has
-/// no `React` binding in scope. The transformer erases the type query to
-/// `any`, which dropped every prop of the affected components from the report
-/// without any error — the extract still "succeeded". This asserts the props
-/// make it all the way to the diff text.
+/// The full pipeline for a forwardRef component as `tsc` emits it when the
+/// source has no `React` binding in scope: `.d.ts` with `import("react")`
+/// type queries -> `api.json` -> component normalization -> rendered diff.
+/// The props must reach the diff text; a type query erased to `any` would
+/// drop them while the extraction still succeeded.
 #[tokio::test]
 async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
-    let root = repo_root();
-    if !ts_doc_available(&root) {
-        eprintln!("skipping: parcel3 not installed");
-        return;
-    }
-
     let component_dts = |extra_prop: &str| {
         format!(
             "export interface ButtonProps {{ isDisabled?: boolean; {extra_prop} }}\n\
@@ -536,18 +520,12 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
     let mut pkg_tmps = Vec::new();
     for dts in [component_dts(""), component_dts("isFoo?: boolean;")] {
         let pkgs_tmp = TempDir::new().unwrap();
+        write_stub(pkgs_tmp.path(), "react");
         let entries = vec![write_pkg(pkgs_tmp.path(), "@fix/button", &dts)];
         let out = TempDir::new().unwrap();
-        extract_packages(
-            &entries,
-            &ExtractOpts {
-                check_build_freshness: false,
-                allow_empty: false,
-                ..ExtractOpts::new(root.clone(), out.path().to_path_buf())
-            },
-        )
-        .await
-        .expect("extract_packages failed");
+        extract_packages(&entries, &opts(Extractor::TsDoc, out.path()))
+            .await
+            .unwrap_or_else(|e| panic!("{e:#}"));
         out_dirs.push(out);
         pkg_tmps.push(pkgs_tmp);
     }
@@ -600,5 +578,227 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
         button.diff_text.contains("isDisabled"),
         "existing props should be rendered as context:\n{}",
         button.diff_text
+    );
+}
+
+/// Every file under `dir`, by its path relative to `dir`.
+fn read_tree(dir: &Path) -> BTreeMap<PathBuf, String> {
+    let mut files = BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                let contents = std::fs::read_to_string(&path).unwrap();
+                files.insert(path.strip_prefix(dir).unwrap().to_path_buf(), contents);
+            }
+        }
+    }
+    files
+}
+
+/// Workers take packages in whatever order they free up, and each keeps its
+/// own resolver cache, so two runs spread the packages differently. The
+/// bytes written must not change.
+#[tokio::test]
+async fn extract_packages_writes_the_same_bytes_every_run() {
+    let packages: Vec<(String, String)> = (0..12)
+        .map(|i| {
+            let dts = match i {
+                0 => "export interface T0 { v: number; }\n".to_string(),
+                _ => format!(
+                    "import {{ T{p} }} from '@fix/p{p}';\nexport interface T{i} {{ prev: T{p}; }}\n",
+                    p = i - 1
+                ),
+            };
+            (format!("@fix/p{i}"), dts)
+        })
+        .collect();
+    let install = TempDir::new().unwrap();
+    let entries = write_install(
+        install.path(),
+        &packages
+            .iter()
+            .map(|(name, dts)| (name.as_str(), dts.as_str()))
+            .collect::<Vec<_>>(),
+    );
+
+    let mut trees = Vec::new();
+    for _ in 0..2 {
+        let out = TempDir::new().unwrap();
+        extract_packages(&entries, &opts(Extractor::TsDoc, out.path()))
+            .await
+            .unwrap_or_else(|e| panic!("{e:#}"));
+        trees.push(read_tree(out.path()));
+    }
+
+    assert_eq!(trees[0].len(), 2 * entries.len());
+    assert!(
+        trees[0][Path::new("@fix/p11/dist/api.json")].contains("\"@fix/p10:T10\""),
+        "{:#?}",
+        trees[0]
+    );
+    assert_eq!(trees[0], trees[1]);
+}
+
+/// Set in a child process to the test it runs.
+const CASE: &str = "TSDIFF_EXTRACT_CASE";
+const START: &str = "<<<tsdiff-extract-outcome>>>";
+const END: &str = "<<<end-tsdiff-extract-outcome>>>";
+
+/// A package name and its `dist/types` files.
+type Package<'a> = (&'a str, &'a [(&'a str, &'a str)]);
+
+const BEFORE: Package<'static> = (
+    "@fix/before",
+    &[("index.d.ts", "export interface Before { a: string; }")],
+);
+const AFTER: Package<'static> = (
+    "@fix/after",
+    &[("index.d.ts", "export interface After { a: string; }")],
+);
+
+/// `X` reached through an `export *` cycle between `a` and `b`, which on its
+/// own ts-doc's pinned rev follows until the stack overflows.
+const STAR_CYCLE: Package<'static> = (
+    "@fix/star-cycle",
+    &[
+        ("index.d.ts", "export { X } from './a';"),
+        ("a.d.ts", "export * from './b';\nexport * from './c';"),
+        ("b.d.ts", "export * from './a';"),
+        ("c.d.ts", "export interface X { x: string; }"),
+    ],
+);
+
+/// `X` re-exported around a loop that never reaches a declaration.
+const NAMED_CYCLE: Package<'static> = (
+    "@fix/named-cycle",
+    &[
+        ("index.d.ts", "export { X } from './a';"),
+        ("a.d.ts", "export { X } from './b';"),
+        ("b.d.ts", "export { X } from './a';"),
+    ],
+);
+
+/// Extracts `packages` from a temp repo as `{error, written}`: the run's
+/// error, if any, and each `api.json` written, by package name.
+async fn extract_repo(packages: &[Package<'_>], allow_failures: bool) -> Value {
+    let repo = TempDir::new().unwrap();
+    let entries: Vec<_> = packages
+        .iter()
+        .map(|(name, files)| write_pkg_files(repo.path(), name, files))
+        .collect();
+    let out = TempDir::new().unwrap();
+    let result = extract_packages(
+        &entries,
+        &ExtractOpts {
+            allow_failures,
+            ..opts(Extractor::TsDoc, out.path())
+        },
+    )
+    .await;
+    let written: serde_json::Map<String, Value> = entries
+        .iter()
+        .filter_map(|entry| {
+            let api = std::fs::read_to_string(out.path().join(&entry.name).join("dist/api.json"));
+            Some((
+                entry.name.clone(),
+                serde_json::from_str(&api.ok()?).unwrap(),
+            ))
+        })
+        .collect();
+    json!({ "error": result.err().map(|e| format!("{e:#}")), "written": written })
+}
+
+/// [`extract_repo`], run in a child process that runs only `test`, so a
+/// stack overflow from a regressed cycle check fails `test` rather than
+/// aborting this binary.
+async fn isolated(test: &str, packages: &[Package<'_>], allow_failures: bool) -> Value {
+    if std::env::var(CASE).as_deref() == Ok(test) {
+        println!(
+            "{START}{}{END}",
+            extract_repo(packages, allow_failures).await
+        );
+        std::io::stdout().flush().unwrap();
+        std::process::exit(0);
+    }
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--nocapture", "--test-threads=1"])
+        .env(CASE, test)
+        .output()
+        .unwrap();
+    assert!(
+        child.status.success(),
+        "{test} crashed ({}):\n{}",
+        child.status,
+        String::from_utf8_lossy(&child.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    let printed = stdout
+        .split_once(START)
+        .and_then(|(_, rest)| rest.split_once(END))
+        .unwrap_or_else(|| panic!("{test} printed no outcome:\n{stdout}"))
+        .0;
+    serde_json::from_str(printed).unwrap()
+}
+
+/// The packages an [`extract_repo`] outcome wrote, sorted.
+fn written(outcome: &Value) -> Vec<&str> {
+    let mut names: Vec<_> = outcome["written"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+#[tokio::test]
+async fn export_star_cycle_package_extracts() {
+    let outcome = isolated(
+        "export_star_cycle_package_extracts",
+        &[BEFORE, STAR_CYCLE, AFTER],
+        false,
+    )
+    .await;
+    assert_eq!(outcome["error"], Value::Null, "{outcome:#}");
+    assert_eq!(
+        written(&outcome),
+        ["@fix/after", "@fix/before", "@fix/star-cycle"]
+    );
+    assert_eq!(
+        outcome["written"]["@fix/star-cycle"]["exports"]["X"]["id"], "@fix/star-cycle:X",
+        "{outcome:#}"
+    );
+}
+
+#[tokio::test]
+async fn named_reexport_cycle_fails_only_its_package_under_allow_failures() {
+    let outcome = isolated(
+        "named_reexport_cycle_fails_only_its_package_under_allow_failures",
+        &[BEFORE, NAMED_CYCLE, AFTER],
+        true,
+    )
+    .await;
+    assert_eq!(outcome["error"], Value::Null, "{outcome:#}");
+    assert_eq!(written(&outcome), ["@fix/after", "@fix/before"]);
+}
+
+#[tokio::test]
+async fn named_reexport_cycle_fails_a_strict_run_naming_its_package() {
+    let outcome = isolated(
+        "named_reexport_cycle_fails_a_strict_run_naming_its_package",
+        &[BEFORE, NAMED_CYCLE, AFTER],
+        false,
+    )
+    .await;
+    assert_eq!(
+        outcome["error"],
+        "extracting @fix/named-cycle: circular re-export: \
+         dist/types/a.d.ts:X → dist/types/b.d.ts:X → dist/types/a.d.ts:X",
+        "{outcome:#}"
     );
 }

@@ -1,12 +1,16 @@
-//! Converts the in-process ts-doc crate's output into tsdiff's [`ApiJson`].
+//! Runs the in-process ts-doc crate over a [`TsdiffGraph`] and serializes its
+//! output as `api.json` text.
 //!
 //! This module and [`crate::graph`] are the only `src/` modules that use
 //! `ts_doc`, so a crate bump is reconciled in them.
+
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use ts_doc::PackageOutput;
 
 use crate::api_json::ApiJson;
+use crate::graph::{GraphOptions, TsdiffGraph};
 use crate::link_ids::{self, PackageResolver};
 
 /// The ts-doc git revision pinned in `Cargo.toml`.
@@ -23,8 +27,26 @@ pub fn package_to_api_json(output: &PackageOutput) -> Result<ApiJson> {
     serde_json::from_value(value).context("ts-doc output does not match the api.json schema")
 }
 
-/// The `api.json` text for a packaged [`TsdiffGraph`](crate::graph::TsdiffGraph),
-/// with real file paths in its ids, stabilized by [`link_ids::stabilize`].
+/// Packages the declarations graph rooted at `dts`, returning its `api.json`
+/// text and the graph's warnings.
+///
+/// Extraction, `dump-api` and the test harness all run this, so tests see
+/// exactly what tsdiff writes.
+pub fn extract_api_json(
+    dts: &Path,
+    options: &GraphOptions,
+    resolver: &mut PackageResolver,
+) -> Result<(String, Vec<String>)> {
+    let graph = TsdiffGraph::load(dts, options)?;
+    let json = serialize_output(&ts_doc::package(&graph), resolver)?;
+    Ok((json, graph.warnings().to_vec()))
+}
+
+/// The `api.json` text for a packaged [`TsdiffGraph`]: real file paths in its
+/// ids, stabilized by [`link_ids::stabilize`].
+///
+/// Every `api.json` tsdiff extracts in-process passes through here, so fixups
+/// to ts-doc's output belong here too.
 pub fn serialize_output(output: &PackageOutput, resolver: &mut PackageResolver) -> Result<String> {
     let json = serde_json::to_string_pretty(output).context("serializing ts-doc output")?;
     link_ids::stabilize(&crate::graph::restore_parse_paths(&json), resolver)

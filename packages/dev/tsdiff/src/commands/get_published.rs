@@ -7,7 +7,9 @@ use anyhow::{Context, Result};
 use tempfile::TempDir;
 
 use crate::config::RepoConfig;
-use crate::extract::{extract_packages, resolve_toolchain_root, ExtractOpts, PackageEntry};
+use crate::extract::{
+    extract_packages, resolve_toolchain_root, ExtractOpts, Extractor, PackageEntry,
+};
 use crate::npm::get_published_packages;
 use crate::output_dir::clear_output_dir;
 use crate::workspace::{run_npm_install, write_package_json};
@@ -21,8 +23,14 @@ pub struct GetPublishedOpts {
     pub output_dir: PathBuf,
     /// Explicit config file, overriding the `tsdiff.json` probe at the root.
     pub config: Option<PathBuf>,
-    /// Repo supplying the parcel3 toolchain (defaults to `repo_root`).
+    /// Repo supplying the parcel3 toolchain (defaults to `repo_root`). Only
+    /// [`Extractor::Parcel3`] uses it.
     pub toolchain_root: Option<PathBuf>,
+    /// Which extractor to run.
+    pub extractor: Extractor,
+    /// Install into this directory and keep it, or reuse the install already
+    /// there, instead of installing into a temporary directory.
+    pub install_dir: Option<PathBuf>,
     /// Max concurrent npm registry requests.
     pub concurrency: usize,
     /// npm dist-tag to install (e.g. "latest", "nightly").
@@ -69,10 +77,21 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     let t_total = std::time::Instant::now();
     let cfg = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?;
     println!("{}", cfg.describe());
-    let toolchain_root = resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
+    let toolchain_root = match opts.extractor {
+        Extractor::Parcel3 => Some(resolve_toolchain_root(
+            opts.toolchain_root.as_deref(),
+            &opts.repo_root,
+        )),
+        Extractor::TsDoc => None,
+    };
 
     // Clean output directory
-    clear_output_dir(&opts.output_dir, &[&opts.repo_root, &toolchain_root])?;
+    let protected: Vec<&Path> = std::iter::once(opts.repo_root.as_path())
+        .chain(toolchain_root.as_deref())
+        .chain(opts.toolchain_root.as_deref())
+        .chain(opts.install_dir.as_deref())
+        .collect();
+    clear_output_dir(&opts.output_dir, &protected)?;
 
     // 1. Discover the repo's publishable workspace package names.
     let t_discover = std::time::Instant::now();
@@ -95,10 +114,16 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     }
     let discover_elapsed = t_discover.elapsed();
 
-    // 2. Create temp workspace and install from npm
-    let tmp = TempDir::new().context("creating temp directory")?;
-    let tmp_dir = tmp.path();
-    println!("Working in {}", tmp_dir.display());
+    // 2. Install from npm into a temp workspace, or into --install-dir.
+    let tmp;
+    let install_dir = match &opts.install_dir {
+        Some(dir) => dir.as_path(),
+        None => {
+            tmp = TempDir::new().context("creating temp directory")?;
+            tmp.path()
+        }
+    };
+    println!("Working in {}", install_dir.display());
 
     let tag = &opts.tag;
     let mut deps: Vec<(String, String)> = published
@@ -139,23 +164,27 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         }
     }
 
-    write_package_json(tmp_dir, &deps)?;
-
-    println!("Installing {} packages from npm...", deps.len());
+    let nm_dir = install_dir.join("node_modules");
     let t_install = std::time::Instant::now();
-    run_npm_install(
-        &["install", "--no-audit", "--no-fund", "--ignore-scripts"],
-        tmp_dir,
-    )
-    .await?;
+    if opts.install_dir.is_some() && nm_dir.is_dir() {
+        println!("Reusing the install in {}", install_dir.display());
+    } else {
+        std::fs::create_dir_all(install_dir)
+            .with_context(|| format!("creating {}", install_dir.display()))?;
+        write_package_json(install_dir, &deps)?;
+
+        println!("Installing {} packages from npm...", deps.len());
+        run_npm_install(
+            &["install", "--no-audit", "--no-fund", "--ignore-scripts"],
+            install_dir,
+        )
+        .await?;
+    }
     let install_elapsed = t_install.elapsed();
 
-    // 3. Extract each installed package's .d.ts via the parcel3 driver.
-    //    Entries point at the tmp install's node_modules; transformer-ts-doc
-    //    resolves cross-package types from there, while its plugin + the
-    //    parcel3 binary resolve from the toolchain root's node_modules.
+    // 3. Extract each installed package's .d.ts. Entries point at the
+    //    install's node_modules, which cross-package types resolve from.
     //    check_build_freshness = false: published tarballs are immutable.
-    let nm_dir = tmp_dir.join("node_modules");
     let entries: Vec<PackageEntry> = published
         .iter()
         .map(|p| PackageEntry {
@@ -168,9 +197,15 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     let t_extract = std::time::Instant::now();
     extract_packages(
         &entries,
-        &ExtractOpts::new(toolchain_root, opts.output_dir.clone())
+        &ExtractOpts {
+            extractor: opts.extractor,
+            ..ExtractOpts::new(
+                toolchain_root.unwrap_or_else(|| opts.repo_root.clone()),
+                opts.output_dir.clone(),
+            )
             .with_config(&cfg)
-            .allowing_failures(opts.allow_failures),
+            .allowing_failures(opts.allow_failures)
+        },
     )
     .await?;
     let extract_elapsed = t_extract.elapsed();

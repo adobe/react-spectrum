@@ -1,9 +1,15 @@
-//! Drives Parcel 3's `@parcel/transformer-ts-doc` to extract per-package
-//! `api.json`, replacing the old Node `ts-extractor`.
+//! Extracts each package's `api.json`. By default ts-doc runs in-process
+//! over a [`TsdiffGraph`](crate::graph::TsdiffGraph), on worker threads; the
+//! hidden `--extractor parcel3` drives Parcel 3's `@parcel/transformer-ts-doc`
+//! instead.
 
-use std::collections::{HashMap, HashSet};
+use std::any::Any;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageEntry {
@@ -12,13 +18,15 @@ pub struct PackageEntry {
     pub private: bool,
 }
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde_json::Value;
 use tokio::process::Command;
 
 use crate::api_json::{ApiJson, TypeNode};
 use crate::config::{render_template, RepoConfig};
-use crate::link_ids;
+use crate::graph::GraphOptions;
+use crate::link_ids::{self, PackageResolver};
+use crate::ts_doc_adapter;
 
 const NON_TYPES_ENV_KEYS: &[&str] = &[
     "react-native",
@@ -114,7 +122,7 @@ pub struct TypesEntry {
 /// `templates` comes from `RepoConfig::types_from_source`, so each repo
 /// describes where its own build puts declarations. The first template whose
 /// file actually exists wins; when none do we still return the first
-/// candidate so the caller can report a useful "types entry missing: <path>".
+/// candidate so the caller can report a useful `types entry missing: <path>`.
 pub fn resolve_types_entry_or_convention(
     pkg_json: &Value,
     pkg_dir: &Path,
@@ -672,11 +680,25 @@ fn find_emitted_json(dist: &Path) -> Result<PathBuf> {
     }
 }
 
+/// How [`extract_packages`] turns declarations into `api.json`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Extractor {
+    /// The ts-doc crate, in-process, over a [`TsdiffGraph`](crate::graph::TsdiffGraph).
+    #[default]
+    TsDoc,
+    /// The `parcel3` CLI with `@parcel/transformer-ts-doc`, from
+    /// [`ExtractOpts::toolchain_root`].
+    Parcel3,
+}
+
 #[derive(Debug, Clone)]
 pub struct ExtractOpts {
-    /// Repo supplying the parcel3 binary and `@parcel/transformer-ts-doc`.
-    /// Usually the repo being extracted, but it can be a separate checkout
-    /// when the target repo doesn't install the Parcel toolchain itself.
+    /// Which extractor to run.
+    pub extractor: Extractor,
+    /// Repo supplying the parcel3 binary and `@parcel/transformer-ts-doc`
+    /// for [`Extractor::Parcel3`]. Usually the repo being extracted, but it
+    /// can be a separate checkout when the target repo doesn't install the
+    /// Parcel toolchain itself.
     pub toolchain_root: PathBuf,
     /// Repo whose `.d.ts` files are being read, and whose `node_modules` their
     /// imports resolve against. Equal to `toolchain_root` unless the caller
@@ -691,7 +713,7 @@ pub struct ExtractOpts {
     /// all at the end instead of aborting on the first. Off by default: in a
     /// repo whose packages are known to work, a failure is a real regression
     /// and should stop the run. Turn it on for a repo where some package
-    /// reliably defeats the transformer, so the other N-1 still diff.
+    /// reliably defeats the extractor, so the other N-1 still diff.
     pub allow_failures: bool,
     /// Templates for inferring a declarations entry, from `RepoConfig`.
     pub types_from_source: Vec<String>,
@@ -707,6 +729,7 @@ impl ExtractOpts {
     /// churn every call site.
     pub fn new(toolchain_root: PathBuf, output_dir: PathBuf) -> ExtractOpts {
         ExtractOpts {
+            extractor: Extractor::default(),
             repo_root: toolchain_root.clone(),
             toolchain_root,
             output_dir,
@@ -788,6 +811,187 @@ fn stale_source(
     }
 }
 
+/// Whether a package has declarations to extract.
+enum Prepared {
+    /// The declarations entry to extract.
+    Ready(PathBuf),
+    /// Nothing to extract, for the given reason.
+    Skip(String),
+}
+
+/// Finds `entry`'s declarations entry and, when `opts` asks, checks that it
+/// is newer than its sources.
+fn prepare(entry: &PackageEntry, opts: &ExtractOpts) -> Result<Prepared> {
+    let pkg_json_path = entry.dir.join("package.json");
+    let pkg_json: Value = serde_json::from_str(
+        &std::fs::read_to_string(&pkg_json_path)
+            .with_context(|| format!("reading {}", pkg_json_path.display()))?,
+    )
+    .with_context(|| format!("parsing {}", pkg_json_path.display()))?;
+
+    let Some(types_entry) =
+        resolve_types_entry_or_convention(&pkg_json, &entry.dir, &opts.types_from_source)
+    else {
+        return Ok(Prepared::Skip("no types entry".to_string()));
+    };
+    let types_abs = entry.dir.join(&types_entry.rel);
+    if !types_abs.exists() {
+        if opts.check_build_freshness && types_entry.declared {
+            bail!(
+                "Build incomplete for {}: declared types entry {} is missing. Run `{}` before extracting.",
+                entry.name, types_abs.display(), opts.build_hint
+            );
+        }
+        return Ok(Prepared::Skip(format!(
+            "types entry missing: {}",
+            types_abs.display()
+        )));
+    }
+
+    if opts.check_build_freshness {
+        if let Some(src) = stale_source(&entry.dir, &types_abs, &opts.source_globs)? {
+            bail!(
+                "Build is stale for {}: {} is newer than {}. Run `{}` before extracting.",
+                entry.name,
+                src.display(),
+                types_abs.display(),
+                opts.build_hint
+            );
+        }
+    }
+    Ok(Prepared::Ready(types_abs))
+}
+
+/// A package's `api.json` text, with what the run reports about it.
+struct Extracted {
+    json: String,
+    warnings: Vec<String>,
+    /// Top-level exports, and how many of them are a bare `any`.
+    exports: usize,
+    any: usize,
+}
+
+impl Extracted {
+    /// Validates `json` against [`ApiJson`] and takes its health counts. Our
+    /// own model falls back to `Unknown` for novel nodes rather than failing.
+    fn new(name: &str, json: String, warnings: Vec<String>) -> Result<Extracted> {
+        let api: ApiJson = serde_json::from_str(&json)
+            .with_context(|| format!("parsing extracted api.json for {name}"))?;
+        let (exports, any) = count_top_level_any(&api);
+        Ok(Extracted {
+            json,
+            warnings,
+            exports,
+            any,
+        })
+    }
+}
+
+/// What became of one package.
+enum Outcome {
+    Extracted(Extracted),
+    /// Nothing to extract, for the given reason.
+    Skipped(String),
+}
+
+/// Writes each package's outcome and tallies the run.
+struct Report<'a> {
+    opts: &'a ExtractOpts,
+    total_exports: usize,
+    total_any: usize,
+    failures: Vec<String>,
+}
+
+impl<'a> Report<'a> {
+    fn new(opts: &'a ExtractOpts) -> Report<'a> {
+        Report {
+            opts,
+            total_exports: 0,
+            total_any: 0,
+            failures: Vec::new(),
+        }
+    }
+
+    /// Writes or reports one package. Its error ends the run unless
+    /// `allow_failures` is set, so it is returned.
+    fn record(&mut self, entry: &PackageEntry, outcome: Result<Outcome>) -> Result<()> {
+        let extracted = match outcome {
+            Ok(Outcome::Extracted(extracted)) => extracted,
+            Ok(Outcome::Skipped(reason)) => {
+                eprintln!("  skip {} ({reason})", entry.name);
+                return Ok(());
+            }
+            Err(e) if self.opts.allow_failures => {
+                eprintln!("  ✗ {} — {e:#}", entry.name);
+                self.failures.push(entry.name.clone());
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
+        for warning in &extracted.warnings {
+            eprintln!("  warn {}: {warning}", entry.name);
+        }
+        self.total_exports += extracted.exports;
+        self.total_any += extracted.any;
+
+        let out_base = self.opts.output_dir.join(&entry.name);
+        std::fs::create_dir_all(out_base.join("dist"))
+            .with_context(|| format!("writing output for {}", entry.name))?;
+        std::fs::write(out_base.join("dist").join("api.json"), &extracted.json)
+            .with_context(|| format!("writing output for {}", entry.name))?;
+        std::fs::write(
+            out_base.join("package.json"),
+            serde_json::to_string_pretty(&serde_json::json!({
+                "name": entry.name,
+                "private": entry.private,
+            }))?,
+        )
+        .with_context(|| format!("writing output for {}", entry.name))?;
+        println!("  ✓ {}", entry.name);
+        Ok(())
+    }
+
+    /// Lists the packages that failed, and fails a run whose top-level
+    /// exports mostly resolved to `any`.
+    fn finish(self) -> Result<()> {
+        if !self.failures.is_empty() {
+            eprintln!();
+            eprintln!(
+                "!! {} package(s) failed to extract and are ABSENT from {}:",
+                self.failures.len(),
+                self.opts.output_dir.display()
+            );
+            for name in &self.failures {
+                eprintln!("!!   {name}");
+            }
+            eprintln!(
+                "!! A diff produced from this directory cannot report changes in those packages."
+            );
+            eprintln!();
+        }
+
+        if self.total_exports > 0 {
+            let ratio = self.total_any as f64 / self.total_exports as f64;
+            if ratio > 0.5 {
+                bail!(
+                    "{}/{} ({:.1}%) of top-level exports resolved to 'any'. \
+                     Type resolution is broken — ensure @types/react is installed so component prop \
+                     types resolve.",
+                    self.total_any,
+                    self.total_exports,
+                    ratio * 100.0
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Stack size for extraction threads. swc and ts-doc recurse over syntax
+/// trees and type graphs, which in large packages such as S2 runs far deeper
+/// than a spawned thread's default stack allows.
+pub(crate) const WORKER_STACK_SIZE: usize = 128 << 20;
+
 /// Extract `api.json` for every package into the `compare`-compatible tree:
 /// `<output_dir>/<name>/dist/api.json` + `<output_dir>/<name>/package.json`.
 pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> Result<()> {
@@ -801,6 +1005,133 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
              (set them in tsdiff.json if its layout is unusual), or pass allow_empty."
         );
     }
+    match opts.extractor {
+        Extractor::TsDoc => {
+            let (entries, opts) = (entries.to_vec(), opts.clone());
+            tokio::task::spawn_blocking(move || {
+                let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+                extract_in_process(&entries, &opts, workers, extract_package)
+            })
+            .await
+            .context("the extraction thread panicked")?
+        }
+        Extractor::Parcel3 => extract_with_parcel3(entries, opts).await,
+    }
+}
+
+/// Extracts one package in-process.
+fn extract_package(
+    entry: &PackageEntry,
+    opts: &ExtractOpts,
+    resolver: &mut PackageResolver,
+) -> Result<Outcome> {
+    let types_abs = match prepare(entry, opts)? {
+        Prepared::Ready(types_abs) => types_abs,
+        Prepared::Skip(reason) => return Ok(Outcome::Skipped(reason)),
+    };
+    let options = GraphOptions {
+        types_from_source: opts.types_from_source.clone(),
+        display_root: Some(entry.dir.clone()),
+    };
+    let (json, warnings) = ts_doc_adapter::extract_api_json(&types_abs, &options, resolver)
+        .with_context(|| format!("extracting {}", entry.name))?;
+    Extracted::new(&entry.name, json, warnings).map(Outcome::Extracted)
+}
+
+/// Runs `extract` for every package on up to `workers` threads, and writes
+/// and reports the outcomes in `entries` order.
+fn extract_in_process<F>(
+    entries: &[PackageEntry],
+    opts: &ExtractOpts,
+    workers: usize,
+    extract: F,
+) -> Result<()>
+where
+    F: Fn(&PackageEntry, &ExtractOpts, &mut PackageResolver) -> Result<Outcome> + Sync,
+{
+    let mut report = Report::new(opts);
+    run_workers(
+        entries,
+        workers,
+        |entry, resolver| extract(entry, opts, resolver),
+        |entry, outcome| report.record(entry, outcome),
+    )?;
+    report.finish()
+}
+
+/// Runs `extract` for each entry on up to `workers` threads with
+/// [`WORKER_STACK_SIZE`] stacks, and passes the outcomes to `record` in
+/// `entries` order. A panic becomes its entry's error. Once `record` fails,
+/// no further entries start and its error is returned.
+fn run_workers<E, R>(
+    entries: &[PackageEntry],
+    workers: usize,
+    extract: E,
+    mut record: R,
+) -> Result<()>
+where
+    E: Fn(&PackageEntry, &mut PackageResolver) -> Result<Outcome> + Sync,
+    R: FnMut(&PackageEntry, Result<Outcome>) -> Result<()>,
+{
+    let next = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let (sender, outcomes) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for n in 0..workers.min(entries.len()).max(1) {
+            let (next, stop, extract, sender) = (&next, &stop, &extract, sender.clone());
+            std::thread::Builder::new()
+                .name(format!("extract-{n}"))
+                .stack_size(WORKER_STACK_SIZE)
+                .spawn_scoped(scope, move || {
+                    // Only a cache, so each worker keeps its own.
+                    let mut resolver = PackageResolver::default();
+                    while !stop.load(Ordering::Relaxed) {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(entry) = entries.get(index) else {
+                            break;
+                        };
+                        let outcome =
+                            catch_unwind(AssertUnwindSafe(|| extract(entry, &mut resolver)))
+                                .unwrap_or_else(|payload| {
+                                    resolver = PackageResolver::default();
+                                    Err(anyhow!("panicked: {}", panic_message(payload.as_ref()))
+                                        .context(format!("extracting {}", entry.name)))
+                                });
+                        if sender.send((index, outcome)).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .context("spawning an extraction thread")?;
+        }
+        drop(sender);
+
+        let mut finished = BTreeMap::new();
+        let mut cursor = 0;
+        for (index, outcome) in outcomes {
+            finished.insert(index, outcome);
+            while let Some(outcome) = finished.remove(&cursor) {
+                if let Err(e) = record(&entries[cursor], outcome) {
+                    stop.store(true, Ordering::Relaxed);
+                    return Err(e);
+                }
+                cursor += 1;
+            }
+        }
+        Ok(())
+    })
+}
+
+fn panic_message(payload: &(dyn Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("a non-string payload")
+}
+
+/// Extracts each package with the `parcel3` CLI, one at a time.
+async fn extract_with_parcel3(entries: &[PackageEntry], opts: &ExtractOpts) -> Result<()> {
     if !ts_doc_available(&opts.toolchain_root) {
         bail!(
             "parcel3 or @parcel/transformer-ts-doc not found under {}. Install the \
@@ -816,57 +1147,14 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
     // return *from this block*, not the function — letting the work_dir
     // cleanup below run unconditionally, on every early-return path too.
     let result: Result<()> = async {
-        let mut total_exports = 0usize;
-        let mut total_any = 0usize;
-        let mut failures: Vec<String> = Vec::new();
-        let mut resolver = link_ids::PackageResolver::default();
-
+        let mut report = Report::new(opts);
+        let mut resolver = PackageResolver::default();
         for entry in entries {
-            // One fallible unit per package, so `allow_failures` covers every
-            // way a single package can fail — including a missing or stale
-            // build output, not just a transformer crash. `Ok(None)` is a
-            // deliberate skip (nothing to extract), which is never a failure.
-            let extracted = async {
-                let pkg_json_path = entry.dir.join("package.json");
-                let pkg_json: Value = serde_json::from_str(
-                    &std::fs::read_to_string(&pkg_json_path)
-                        .with_context(|| format!("reading {}", pkg_json_path.display()))?,
-                )
-                .with_context(|| format!("parsing {}", pkg_json_path.display()))?;
-
-                let Some(types_entry) = resolve_types_entry_or_convention(
-                    &pkg_json,
-                    &entry.dir,
-                    &opts.types_from_source,
-                ) else {
-                    eprintln!("  skip {} (no types entry)", entry.name);
-                    return Ok(None);
+            let outcome = async {
+                let types_abs = match prepare(entry, opts)? {
+                    Prepared::Ready(types_abs) => types_abs,
+                    Prepared::Skip(reason) => return Ok(Outcome::Skipped(reason)),
                 };
-                let types_abs = entry.dir.join(&types_entry.rel);
-                if !types_abs.exists() {
-                    if opts.check_build_freshness && types_entry.declared {
-                        bail!(
-                            "Build incomplete for {}: declared types entry {} is missing. Run `{}` before extracting.",
-                            entry.name, types_abs.display(), opts.build_hint
-                        );
-                    }
-                    eprintln!(
-                        "  skip {} (types entry missing: {})",
-                        entry.name,
-                        types_abs.display()
-                    );
-                    return Ok(None);
-                }
-
-                if opts.check_build_freshness {
-                    if let Some(src) = stale_source(&entry.dir, &types_abs, &opts.source_globs)? {
-                        bail!(
-                            "Build is stale for {}: {} is newer than {}. Run `{}` before extracting.",
-                            entry.name, src.display(), types_abs.display(), opts.build_hint
-                        );
-                    }
-                }
-
                 let json = run_ts_doc(
                     &opts.toolchain_root,
                     &opts.repo_root,
@@ -879,75 +1167,12 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
                 // through the mirror's `package.json`.
                 let json = link_ids::stabilize(&json, &mut resolver)
                     .with_context(|| format!("stabilizing link ids for {}", entry.name))?;
-
-                // Validate + health-count via our own model (also exercises the
-                // Unknown fallback rather than hard-failing on novel nodes).
-                let api: ApiJson = serde_json::from_str(&json)
-                    .with_context(|| format!("parsing extracted api.json for {}", entry.name))?;
-                anyhow::Ok(Some((json, api)))
+                Extracted::new(&entry.name, json, Vec::new()).map(Outcome::Extracted)
             }
             .await;
-
-            let (json, api) = match extracted {
-                Ok(Some(v)) => v,
-                Ok(None) => continue,
-                Err(e) if opts.allow_failures => {
-                    eprintln!("  ✗ {} — {e:#}", entry.name);
-                    failures.push(entry.name.clone());
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-
-            let (n, any) = count_top_level_any(&api);
-            total_exports += n;
-            total_any += any;
-
-            let out_base = opts.output_dir.join(&entry.name);
-            std::fs::create_dir_all(out_base.join("dist"))
-                .with_context(|| format!("writing output for {}", entry.name))?;
-            std::fs::write(out_base.join("dist").join("api.json"), &json)
-                .with_context(|| format!("writing output for {}", entry.name))?;
-            std::fs::write(
-                out_base.join("package.json"),
-                serde_json::to_string_pretty(&serde_json::json!({
-                    "name": entry.name,
-                    "private": entry.private,
-                }))?,
-            )
-            .with_context(|| format!("writing output for {}", entry.name))?;
-            println!("  ✓ {}", entry.name);
+            report.record(entry, outcome)?;
         }
-
-        if !failures.is_empty() {
-            eprintln!();
-            eprintln!(
-                "!! {} package(s) failed to extract and are ABSENT from {}:",
-                failures.len(),
-                opts.output_dir.display()
-            );
-            for name in &failures {
-                eprintln!("!!   {name}");
-            }
-            eprintln!(
-                "!! A diff produced from this directory cannot report changes in those packages."
-            );
-            eprintln!();
-        }
-
-        if total_exports > 0 {
-            let ratio = total_any as f64 / total_exports as f64;
-            if ratio > 0.5 {
-                bail!(
-                    "{total_any}/{total_exports} ({:.1}%) of top-level exports resolved to 'any'. \
-                     Type resolution is broken — ensure @types/react is installed so component prop \
-                     types resolve.",
-                    ratio * 100.0
-                );
-            }
-        }
-
-        Ok(())
+        report.finish()
     }
     .await;
 
@@ -1231,5 +1456,76 @@ mod tests {
             "import * as React from 'react';\ndeclare const A: import(\"react\").FC;\n"
         )
         .is_none());
+    }
+
+    fn entries(names: &[&str]) -> Vec<PackageEntry> {
+        names
+            .iter()
+            .map(|name| PackageEntry {
+                name: name.to_string(),
+                dir: PathBuf::from(name),
+                private: false,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn workers_record_in_order_and_turn_a_panic_into_its_package_error() {
+        let mut recorded = Vec::new();
+        run_workers(
+            &entries(&["a", "b", "c"]),
+            3,
+            |entry, _| match entry.name.as_str() {
+                // Finishes last, so the others wait for it to be recorded.
+                "a" => {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    Ok(Outcome::Skipped(String::new()))
+                }
+                "b" => panic!("boom"),
+                _ => Ok(Outcome::Skipped(String::new())),
+            },
+            |entry, outcome| {
+                let error = outcome.err().map(|e| format!("{e:#}"));
+                recorded.push((entry.name.clone(), error));
+                Ok(())
+            },
+        )
+        .unwrap();
+
+        let names: Vec<_> = recorded.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        assert_eq!(recorded[0].1, None);
+        assert_eq!(
+            recorded[1].1.as_deref(),
+            Some("extracting b: panicked: boom")
+        );
+        assert_eq!(recorded[2].1, None);
+    }
+
+    #[test]
+    fn a_failed_package_is_left_out_only_under_allow_failures() {
+        let extract = |entry: &PackageEntry, _: &ExtractOpts, _: &mut PackageResolver| {
+            if entry.name == "b" {
+                bail!("cannot extract b");
+            }
+            Extracted::new(&entry.name, "{}".to_string(), Vec::new()).map(Outcome::Extracted)
+        };
+        let packages = entries(&["a", "b", "c"]);
+        let written = |out: &Path, name: &str| out.join(name).join("dist/api.json").is_file();
+
+        let out = tempfile::TempDir::new().unwrap();
+        let opts = ExtractOpts::new(out.path().into(), out.path().into()).allowing_failures(true);
+        extract_in_process(&packages, &opts, 2, extract).unwrap();
+        assert!(written(out.path(), "a"));
+        assert!(!written(out.path(), "b"));
+        assert!(written(out.path(), "c"));
+
+        let out = tempfile::TempDir::new().unwrap();
+        let opts = ExtractOpts::new(out.path().into(), out.path().into());
+        let err = extract_in_process(&packages, &opts, 2, extract).unwrap_err();
+        assert_eq!(format!("{err:#}"), "cannot extract b");
+        // The run stops at the failure, as a sequential run would.
+        assert!(written(out.path(), "a"));
+        assert!(!written(out.path(), "c"));
     }
 }

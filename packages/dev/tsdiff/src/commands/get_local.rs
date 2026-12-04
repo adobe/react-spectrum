@@ -1,14 +1,14 @@
 //! `get-local-api` command: extracts the type API from the local build's
 //! `.d.ts` files. Assumes the build has already been run.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
 use crate::config::RepoConfig;
 use crate::extract::{
     extract_packages, resolve_toolchain_root, resolve_types_entry_or_convention, ExtractOpts,
-    PackageEntry,
+    Extractor, PackageEntry,
 };
 use crate::output_dir::clear_output_dir;
 use crate::workspaces::discover;
@@ -23,8 +23,10 @@ pub struct GetLocalOpts {
     pub config: Option<PathBuf>,
     /// Repo supplying the parcel3 toolchain. Defaults to `repo_root`; point
     /// it at a repo that has `@parcel/transformer-ts-doc` installed when the
-    /// target repo doesn't.
+    /// target repo doesn't. Only [`Extractor::Parcel3`] uses it.
     pub toolchain_root: Option<PathBuf>,
+    /// Which extractor to run.
+    pub extractor: Extractor,
     /// Print per-phase timing breakdown on completion.
     pub timing: bool,
     /// Report packages that fail to extract and continue, rather than
@@ -37,7 +39,13 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
     let cfg = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?;
     println!("{}", cfg.describe());
 
-    let toolchain_root = resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
+    let toolchain_root = match opts.extractor {
+        Extractor::Parcel3 => Some(resolve_toolchain_root(
+            opts.toolchain_root.as_deref(),
+            &opts.repo_root,
+        )),
+        Extractor::TsDoc => None,
+    };
 
     let t_discover = std::time::Instant::now();
     let entries: Vec<PackageEntry> = discover(&cfg, false)
@@ -73,7 +81,11 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
         );
     }
 
-    clear_output_dir(&opts.output_dir, &[&opts.repo_root, &toolchain_root])?;
+    let protected: Vec<&Path> = std::iter::once(opts.repo_root.as_path())
+        .chain(toolchain_root.as_deref())
+        .chain(opts.toolchain_root.as_deref())
+        .collect();
+    clear_output_dir(&opts.output_dir, &protected)?;
     std::fs::create_dir_all(&opts.output_dir).context("creating output directory")?;
 
     // check_build_freshness = true: fail loudly if any package's sources are
@@ -83,9 +95,13 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
         &entries,
         &ExtractOpts {
             check_build_freshness: true,
-            ..ExtractOpts::new(toolchain_root, opts.output_dir.clone())
-                .with_config(&cfg)
-                .allowing_failures(opts.allow_failures)
+            extractor: opts.extractor,
+            ..ExtractOpts::new(
+                toolchain_root.unwrap_or_else(|| opts.repo_root.clone()),
+                opts.output_dir.clone(),
+            )
+            .with_config(&cfg)
+            .allowing_failures(opts.allow_failures)
         },
     )
     .await?;

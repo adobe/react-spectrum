@@ -15,9 +15,11 @@
 //! - `get-published-api` — Download published packages from npm, extract `.d.ts` API
 //! - `get-local-api` — Extract API from a local build's `.d.ts` files
 //! - `compare` — Diff two API snapshots and show changes
+//! - `dump-api` — Print the `api.json` extracted from one `.d.ts` entry
 
 use std::path::PathBuf;
 use tsdiff::commands;
+use tsdiff::extract::Extractor;
 
 use clap::{Parser, Subcommand};
 
@@ -92,6 +94,15 @@ enum Commands {
         #[arg(long, default_value = "latest")]
         tag: String,
 
+        /// Install into this directory and keep it, or reuse the install
+        /// already there, instead of a temporary directory.
+        #[arg(long, hide = true)]
+        install_dir: Option<PathBuf>,
+
+        /// Which extractor to run.
+        #[arg(long, value_enum, default_value_t, hide = true)]
+        extractor: Extractor,
+
         /// Report packages that fail to extract and carry on, instead of
         /// aborting. The failures are listed at the end; those packages are
         /// absent from the output, so a diff cannot see changes in them.
@@ -127,6 +138,10 @@ enum Commands {
         #[arg(long)]
         toolchain_root: Option<PathBuf>,
 
+        /// Which extractor to run.
+        #[arg(long, value_enum, default_value_t, hide = true)]
+        extractor: Extractor,
+
         /// Report packages that fail to extract and carry on, instead of
         /// aborting. The failures are listed at the end; those packages are
         /// absent from the output, so a diff cannot see changes in them.
@@ -158,6 +173,22 @@ enum Commands {
         /// Write the report here. If omitted, dumps JSON to stdout.
         #[arg(long, short)]
         output: Option<PathBuf>,
+    },
+
+    /// Print the api.json extracted from one `.d.ts` entry.
+    ///
+    /// Shows exactly what `get-local-api` writes for a package, with the
+    /// declaration graph's warnings on stderr. For triage and for authoring
+    /// test fixtures.
+    #[command(name = "dump-api")]
+    DumpApi {
+        /// The `.d.ts` entry to extract.
+        entry: PathBuf,
+
+        /// Repo whose config (`tsdiff.json`) applies. Warnings name files
+        /// relative to it.
+        #[arg(long)]
+        repo_root: Option<PathBuf>,
     },
 
     /// Compare two API snapshots and output a diff.
@@ -240,6 +271,8 @@ async fn main() -> anyhow::Result<()> {
             toolchain_root,
             concurrency,
             tag,
+            install_dir,
+            extractor,
             allow_failures,
             timing,
         } => {
@@ -248,6 +281,8 @@ async fn main() -> anyhow::Result<()> {
                 output_dir: output,
                 config,
                 toolchain_root,
+                extractor,
+                install_dir,
                 concurrency,
                 tag,
                 allow_failures,
@@ -261,6 +296,7 @@ async fn main() -> anyhow::Result<()> {
             output,
             config,
             toolchain_root,
+            extractor,
             allow_failures,
             timing,
         } => {
@@ -269,6 +305,7 @@ async fn main() -> anyhow::Result<()> {
                 output_dir: output,
                 config,
                 toolchain_root,
+                extractor,
                 allow_failures,
                 timing,
             })
@@ -286,6 +323,10 @@ async fn main() -> anyhow::Result<()> {
                 output,
             })
             .await?;
+        }
+
+        Commands::DumpApi { entry, repo_root } => {
+            commands::dump_api::execute(commands::dump_api::DumpApiOpts { entry, repo_root })?;
         }
 
         Commands::Compare {
