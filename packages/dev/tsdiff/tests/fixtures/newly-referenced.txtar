@@ -1,0 +1,51 @@
+The branch adds @fixture/a's BProps, which uses @fixture/b's unchanged
+Options and Size, @fixture/b's new Shape and @fixture/a's new Tone.
+Options and Size existed unchanged on the base side, so they aren't
+reported though only the branch's @fixture/a references them.
+-- base/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/b": "^1.0.0"}
+}
+-- base/packages/a/dist/types.d.ts --
+export interface AProps {
+  label: string;
+}
+-- base/packages/b/package.json --
+{"name": "@fixture/b", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- base/packages/b/dist/types.d.ts --
+type Size = 'S' | 'L';
+export interface Options {
+  size: Size;
+}
+export {};
+-- branch/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/b": "^1.0.0"}
+}
+-- branch/packages/a/dist/types.d.ts --
+import {Options, Shape} from '@fixture/b';
+type Tone = 'neutral' | 'accent';
+export interface AProps {
+  label: string;
+}
+export interface BProps {
+  options: Options;
+  shape: Shape;
+  tone: Tone;
+}
+export {};
+-- branch/packages/b/package.json --
+{"name": "@fixture/b", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- branch/packages/b/dist/types.d.ts --
+type Size = 'S' | 'L';
+export interface Options {
+  size: Size;
+}
+export type Shape = 'round' | 'square';
+export {};

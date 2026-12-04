@@ -51,12 +51,36 @@ type Graph<'a> = BTreeMap<Node<'a>, BTreeSet<Node<'a>>>;
 /// Unpaired referenced ids of each side, by package and name.
 type IdGroups<'a> = IndexMap<(&'a str, &'a str), (Vec<&'a str>, Vec<&'a str>)>;
 
-/// Compare a base api.json against a branch api.json for a single package.
-///
-/// Exports match by display name, and referenced declarations by link id
-/// (see `pair_referenced`). Exports are sorted by name and referenced
-/// declarations by id, so the output doesn't depend on the order the
-/// compiler walked the exports.
+/// Every compared package's declarations on one side, by package and name.
+pub struct Declarations<'a> {
+    by_name: HashMap<(&'a str, &'a str), Vec<&'a RebuiltItem>>,
+}
+
+impl<'a> Declarations<'a> {
+    pub fn new(apis: impl IntoIterator<Item = &'a RebuiltApi>) -> Self {
+        let mut by_name: HashMap<_, Vec<_>> = HashMap::new();
+        for api in apis {
+            let exported = api
+                .exported_ids
+                .iter()
+                .filter_map(|(id, name)| Some((id, api.exports.get(name)?)));
+            for (id, item) in exported.chain(&api.referenced) {
+                by_name.entry(group_key(id)).or_default().push(item);
+            }
+        }
+        Self { by_name }
+    }
+
+    /// Whether a declaration with `id`'s package and name has `text`.
+    fn contains(&self, id: &str, text: &str) -> bool {
+        self.by_name
+            .get(&group_key(id))
+            .is_some_and(|items| items.iter().any(|item| item.format() == text))
+    }
+}
+
+/// Compare a base api.json against a branch api.json for a single package,
+/// with no other packages to look its referenced declarations up in.
 pub fn diff_package(
     package_name: &str,
     base_json: &ApiJson,
@@ -65,6 +89,33 @@ pub fn diff_package(
 ) -> PackageDiff {
     let base = rebuild_api(base_json);
     let branch = rebuild_api(branch_json);
+    diff_apis(
+        package_name,
+        &base,
+        &branch,
+        &Declarations::new([&base]),
+        &Declarations::new([&branch]),
+        is_ci,
+    )
+}
+
+/// Compare a package's base and branch APIs.
+///
+/// Exports match by display name, and referenced declarations by link id
+/// (see `pair_referenced`). A referenced declaration that only one side
+/// uses isn't reported when a declaration with its package, name and text
+/// exists in `base_decls` or `branch_decls` for the other side: the
+/// package just started or stopped using it. Exports are sorted by name
+/// and referenced declarations by id, so the output doesn't depend on the
+/// order the compiler walked the exports.
+pub fn diff_apis(
+    package_name: &str,
+    base: &RebuiltApi,
+    branch: &RebuiltApi,
+    base_decls: &Declarations,
+    branch_decls: &Declarations,
+    is_ci: bool,
+) -> PackageDiff {
     let pairs = pair_referenced(&base.referenced, &branch.referenced);
 
     let mut base_canon = HashMap::new();
@@ -87,29 +138,29 @@ pub fn diff_package(
             .or_insert_with(|| (text(base.exports.get(name)), text(branch.exports.get(name))));
     }
     for &(b, r) in &pairs {
-        // A declaration that's exported on the other side is reported once,
-        // as that export.
-        let exported_on_other_side = match (b, r) {
-            (Some(b), None) => branch.exported_ids.contains_key(b),
-            (None, Some(r)) => base.exported_ids.contains_key(r),
+        let Some(canon) = r.or(b) else { continue };
+        let base_text = text(b.map(|b| &base.referenced[b]));
+        let branch_text = text(r.map(|r| &branch.referenced[r]));
+        // A declaration only one side references is reported once, as an
+        // export, if it's exported on the other side, and not at all if it
+        // exists unchanged there.
+        let skip = match (b, r) {
+            (Some(b), None) => {
+                branch.exported_ids.contains_key(b) || branch_decls.contains(b, &base_text)
+            }
+            (None, Some(r)) => {
+                base.exported_ids.contains_key(r) || base_decls.contains(r, &branch_text)
+            }
             _ => false,
         };
-        let Some(canon) = r.or(b) else { continue };
-        if exported_on_other_side {
-            continue;
+        if !skip {
+            texts.insert(Node::Referenced(canon), (base_text, branch_text));
         }
-        texts.insert(
-            Node::Referenced(canon),
-            (
-                text(b.map(|b| &base.referenced[b])),
-                text(r.map(|r| &branch.referenced[r])),
-            ),
-        );
     }
 
     let mut edges = Graph::new();
-    add_edges(&mut edges, &base, &base_canon);
-    add_edges(&mut edges, &branch, &branch_canon);
+    add_edges(&mut edges, base, &base_canon);
+    add_edges(&mut edges, branch, &branch_canon);
     let mut dependents = Graph::new();
     for (&from, tos) in &edges {
         for &to in tos {
@@ -169,7 +220,6 @@ fn pair_referenced<'a>(
 ) -> Vec<(Option<&'a str>, Option<&'a str>)> {
     let mut pairs = Vec::new();
     let mut groups = IdGroups::new();
-    let group_key = |id: &'a String| (id.split(':').next().unwrap_or(id), link_name(id));
 
     for id in base.keys() {
         if branch.contains_key(id) {
@@ -212,6 +262,11 @@ fn pair_referenced<'a>(
     }
 
     pairs
+}
+
+/// The package and name of a link id.
+fn group_key(id: &str) -> (&str, &str) {
+    (id.split(':').next().unwrap_or(id), link_name(id))
 }
 
 /// Add an edge from each declaration in `api` to each declaration it links

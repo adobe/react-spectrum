@@ -1,0 +1,71 @@
+---
+source: tests/fixtures.rs
+description: "The branch adds @fixture/a's BProps, which uses @fixture/b's unchanged Options and Size, @fixture/b's new Shape and @fixture/a's new Tone. Options and Size existed unchanged on the base side, so they aren't reported though only the branch's @fixture/a references them."
+input_file: tests/fixtures/newly-referenced.txtar
+---
+base (local): @fixture/a, @fixture/b
+branch (local): @fixture/a, @fixture/b
+
+
+### @fixture/a
+
+#### @fixture/a:BProps
+changed by:
+ - @fixture/a:Tone
+ - @fixture/b:Shape
+
+```diff
++BProps {
++
++  options: Options
++  shape: Shape
++  tone: Tone
++}
+```
+-----------------------------------
+
+
+### @fixture/b
+
+#### @fixture/b:Shape
+```diff
++Shape {
++
++  Shape: 'round' | 'square'
++}
+```
+-----------------------------------
+
+
+### Referenced (not exported)
+
+#### @fixture/a:Tone
+```diff
++Tone {
++
++  Tone: 'accent' | 'neutral'
++}
+```
+<details>
+  <summary>it changed (1 export in 1 package)</summary>
+   <ul>
+     <li>@fixture/a: BProps</li>
+   </ul>
+</details>
+
+
+#### @fixture/b:Shape
+```diff
++Shape {
++
++  Shape: 'round' | 'square'
++}
+```
+<details>
+  <summary>it changed (1 export in 1 package)</summary>
+   <ul>
+     <li>@fixture/a: BProps</li>
+   </ul>
+</details>
+
+-----------------------------------

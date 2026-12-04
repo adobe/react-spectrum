@@ -222,6 +222,10 @@ otherwise. `changedBy` lists the changed declarations it uses, and `affects` the
 package's exports that use it. `diff` is plain text, even with `--ci`. Unlike the
 text report, a declaration that changed in several packages has an entry in each.
 
+Neither report lists a referenced declaration that only one side of a package
+uses if a compared package has it unchanged on the other side: the package just
+started or stopped using it, which its exports' diffs show.
+
 ### All-in-one (published vs local)
 
 ```sh

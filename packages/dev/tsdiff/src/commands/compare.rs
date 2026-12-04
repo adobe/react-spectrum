@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::differ::{diff_package, discover_pairs, format_output, PackageDiff};
+use crate::differ::{diff_apis, discover_pairs, format_output, Declarations, PackageDiff};
+use crate::interface_builder::rebuild_api;
 
 #[derive(Debug)]
 pub struct CompareOpts {
@@ -74,7 +75,15 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
     let mut all_diffs: Vec<PackageDiff> = Vec::new();
 
     let t_diff = std::time::Instant::now();
-    for pair in pairs {
+    // Filtered-out packages are rebuilt too: referenced declarations are
+    // looked up in every package.
+    let apis: Vec<_> = pairs
+        .iter()
+        .map(|pair| (rebuild_api(&pair.base), rebuild_api(&pair.branch)))
+        .collect();
+    let base_decls = Declarations::new(apis.iter().map(|(base, _)| base));
+    let branch_decls = Declarations::new(apis.iter().map(|(_, branch)| branch));
+    for (pair, (base, branch)) in pairs.iter().zip(&apis) {
         if let Some(ref filter) = opts.package_filter {
             if !pair.package_name.contains(filter.as_str()) {
                 continue;
@@ -85,7 +94,14 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
             eprintln!("Diffing {}...", pair.package_name);
         }
 
-        let mut pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, is_ci);
+        let mut pkg_diff = diff_apis(
+            &pair.package_name,
+            base,
+            branch,
+            &base_decls,
+            &branch_decls,
+            is_ci,
+        );
 
         // Apply interface filter
         if let Some(ref iface_filter) = opts.interface_filter {
