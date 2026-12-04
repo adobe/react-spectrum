@@ -70,12 +70,7 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
             println!("Diffing {}...", pair.package_name);
         }
 
-        let mut pkg_diff = diff_package(
-            &pair.package_name,
-            &pair.base,
-            &pair.branch,
-            opts.is_ci,
-        );
+        let mut pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, opts.is_ci);
 
         // Apply interface filter
         if let Some(ref iface_filter) = opts.interface_filter {

@@ -38,7 +38,10 @@ pub struct Workspace {
 /// `env-report`, which needs to reason about every linked workspace, not just
 /// the publishable ones.
 pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Workspace>> {
-    let root = cfg.repo_root.canonicalize().unwrap_or_else(|_| cfg.repo_root.clone());
+    let root = cfg
+        .repo_root
+        .canonicalize()
+        .unwrap_or_else(|_| cfg.repo_root.clone());
 
     let dirs = match yarn_locations(&root, cfg).await {
         Some(dirs) => dirs,
@@ -386,7 +389,11 @@ mod tests {
         // Regression guard for the old yarn-only path, which had to special
         // case "yarn missing" and "not a yarn project".
         let dir = TempDir::new().unwrap();
-        fs::write(dir.path().join("package.json"), r#"{"name":"test","private":true}"#).unwrap();
+        fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"test","private":true}"#,
+        )
+        .unwrap();
         let cfg = RepoConfig::load(dir.path(), None).unwrap();
         let result = discover(&cfg, false).await.unwrap();
         assert!(result.is_empty());
@@ -395,7 +402,10 @@ mod tests {
     #[tokio::test]
     async fn malformed_manifests_are_skipped_not_fatal() {
         let dir = TempDir::new().unwrap();
-        write_pkg(dir.path(), r#"{"name":"root","private":true,"workspaces":["packages/*"]}"#);
+        write_pkg(
+            dir.path(),
+            r#"{"name":"root","private":true,"workspaces":["packages/*"]}"#,
+        );
         write_pkg(&dir.path().join("packages/good"), r#"{"name":"good"}"#);
         fs::create_dir_all(dir.path().join("packages/bad")).unwrap();
         fs::write(dir.path().join("packages/bad/package.json"), "{not json").unwrap();

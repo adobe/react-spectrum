@@ -31,7 +31,10 @@ const DEFAULT_TYPES_FROM_SOURCE: &[&str] =
 const DEFAULT_SOURCE_GLOBS: &[&str] = &["src/**/*.ts", "src/**/*.tsx"];
 
 pub fn default_types_from_source() -> Vec<String> {
-    DEFAULT_TYPES_FROM_SOURCE.iter().map(|s| s.to_string()).collect()
+    DEFAULT_TYPES_FROM_SOURCE
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
 }
 
 pub fn default_source_globs() -> Vec<String> {
@@ -76,7 +79,11 @@ impl PackageManager {
     }
 
     fn default_build(self) -> Vec<String> {
-        vec![self.bin().to_string(), "run".to_string(), "build".to_string()]
+        vec![
+            self.bin().to_string(),
+            "run".to_string(),
+            "build".to_string(),
+        ]
     }
 
     /// Detect from the lockfile at `repo_root`, falling back to the
@@ -101,7 +108,10 @@ impl PackageManager {
                     .and_then(|p| p.as_str())
                     .map(|s| s.to_string())
             });
-        match declared.as_deref().map(|s| s.split('@').next().unwrap_or(s)) {
+        match declared
+            .as_deref()
+            .map(|s| s.split('@').next().unwrap_or(s))
+        {
             Some("yarn") => PackageManager::Yarn,
             Some("pnpm") => PackageManager::Pnpm,
             Some("bun") => PackageManager::Bun,
@@ -199,7 +209,9 @@ impl RepoConfig {
             install: file
                 .install
                 .unwrap_or_else(|| package_manager.default_install()),
-            build: file.build.unwrap_or_else(|| package_manager.default_build()),
+            build: file
+                .build
+                .unwrap_or_else(|| package_manager.default_build()),
             types_from_source: file
                 .types_from_source
                 .unwrap_or_else(default_types_from_source),
@@ -382,7 +394,10 @@ mod tests {
         assert!(is_excluded(Path::new("packages/dev/mcp"), &p));
         assert!(is_excluded(Path::new("packages/dev/mcp/s2"), &p));
         assert!(!is_excluded(Path::new("packages/@react-aria/button"), &p));
-        assert!(!is_excluded(Path::new("packages/react-aria-components"), &p));
+        assert!(!is_excluded(
+            Path::new("packages/react-aria-components"),
+            &p
+        ));
     }
 
     #[test]
@@ -400,8 +415,10 @@ mod tests {
 
     #[test]
     fn negated_workspace_globs_become_exclusions() {
-        let (include, exclude) =
-            split_negations(vec!["packages/*".to_string(), "!packages/dev/**".to_string()]);
+        let (include, exclude) = split_negations(vec![
+            "packages/*".to_string(),
+            "!packages/dev/**".to_string(),
+        ]);
         assert_eq!(include, vec!["packages/*".to_string()]);
         assert_eq!(exclude, vec!["packages/dev/**".to_string()]);
     }

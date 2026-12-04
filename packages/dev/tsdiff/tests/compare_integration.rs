@@ -1,6 +1,6 @@
-use tsdiff::differ::{diff_package, discover_pairs, format_output};
 use std::fs;
 use tempfile::TempDir;
+use tsdiff::differ::{diff_package, discover_pairs, format_output};
 
 const BASE_API_JSON: &str = r#"{
   "exports": {
@@ -70,7 +70,11 @@ fn make_fixture_dirs(
     for (subdir, api_json) in [("base", base_json), ("branch", branch_json)] {
         let pkg_dir = dir.path().join(subdir).join(&pkg_slug);
         fs::create_dir_all(pkg_dir.join("dist")).unwrap();
-        fs::write(pkg_dir.join("package.json"), format!(r#"{{"name":"{pkg_name}"}}"#)).unwrap();
+        fs::write(
+            pkg_dir.join("package.json"),
+            format!(r#"{{"name":"{pkg_name}"}}"#),
+        )
+        .unwrap();
         fs::write(pkg_dir.join("dist").join("api.json"), api_json).unwrap();
     }
 
@@ -95,11 +99,21 @@ fn compare_fixtures_detects_added_property() {
     let pair = &pairs[0];
     let pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, true);
 
-    assert_eq!(pkg_diff.diffs.len(), 1, "expected exactly one changed export");
+    assert_eq!(
+        pkg_diff.diffs.len(),
+        1,
+        "expected exactly one changed export"
+    );
     let diff = &pkg_diff.diffs[0];
     assert_eq!(diff.qualified_name, "@test/button:ButtonProps");
-    assert!(diff.diff_text.contains("onPress?:"), "expected onPress in diff output");
-    assert!(diff.diff_text.contains('+'), "expected + marker for new property");
+    assert!(
+        diff.diff_text.contains("onPress?:"),
+        "expected onPress in diff output"
+    );
+    assert!(
+        diff.diff_text.contains('+'),
+        "expected + marker for new property"
+    );
 }
 
 #[test]
@@ -112,8 +126,14 @@ fn compare_fixtures_shows_no_diff_for_unchanged_property() {
 
     assert_eq!(pkg_diff.diffs.len(), 1);
     let diff_text = &pkg_diff.diffs[0].diff_text;
-    assert!(!diff_text.contains("-isDisabled"), "unchanged property should not be marked deleted");
-    assert!(!diff_text.contains("+isDisabled"), "unchanged property should not be marked added");
+    assert!(
+        !diff_text.contains("-isDisabled"),
+        "unchanged property should not be marked deleted"
+    );
+    assert!(
+        !diff_text.contains("+isDisabled"),
+        "unchanged property should not be marked added"
+    );
 }
 
 #[test]
@@ -123,7 +143,10 @@ fn compare_identical_json_produces_no_diffs() {
 
     let pair = &pairs[0];
     let pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, true);
-    assert!(pkg_diff.diffs.is_empty(), "identical API should yield no diffs");
+    assert!(
+        pkg_diff.diffs.is_empty(),
+        "identical API should yield no diffs"
+    );
 }
 
 #[test]
@@ -135,6 +158,12 @@ fn format_output_contains_package_name_in_header() {
     let pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, true);
     let output = format_output(&[pkg_diff], true);
 
-    assert!(output.contains("### @test/button"), "output should contain the package header");
-    assert!(output.contains("#### @test/button:ButtonProps"), "output should contain the export header");
+    assert!(
+        output.contains("### @test/button"),
+        "output should contain the package header"
+    );
+    assert!(
+        output.contains("#### @test/button:ButtonProps"),
+        "output should contain the export header"
+    );
 }

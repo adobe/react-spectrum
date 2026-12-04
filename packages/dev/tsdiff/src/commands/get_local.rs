@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 
 use crate::config::RepoConfig;
-use crate::extract::{extract_packages, resolve_toolchain_root, resolve_types_entry_or_convention, ExtractOpts, PackageEntry};
+use crate::extract::{
+    extract_packages, resolve_toolchain_root, resolve_types_entry_or_convention, ExtractOpts,
+    PackageEntry,
+};
 use crate::workspaces::discover;
 
 #[derive(Debug)]
@@ -33,8 +36,7 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
     let cfg = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?;
     println!("{}", cfg.describe());
 
-    let toolchain_root =
-        resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
+    let toolchain_root = resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
 
     let t_discover = std::time::Instant::now();
     let entries: Vec<PackageEntry> = discover(&cfg, false)
@@ -71,8 +73,7 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
     }
 
     if opts.output_dir.exists() {
-        std::fs::remove_dir_all(&opts.output_dir)
-            .context("removing existing output directory")?;
+        std::fs::remove_dir_all(&opts.output_dir).context("removing existing output directory")?;
     }
     std::fs::create_dir_all(&opts.output_dir).context("creating output directory")?;
 

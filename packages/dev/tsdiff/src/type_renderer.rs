@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use crate::api_json::TypeNode;
 
 /// Tracks state while rendering types: dependency links and indentation depth.
+#[derive(Default)]
 pub struct RenderContext {
     /// The fully-qualified name of the export currently being processed
     /// (e.g. `/@react-aria/button:ButtonProps`).
@@ -20,11 +21,7 @@ pub struct RenderContext {
 
 impl RenderContext {
     pub fn new() -> Self {
-        Self {
-            current_export: String::new(),
-            dependencies: HashMap::new(),
-            depth: 0,
-        }
+        Self::default()
     }
 
     /// Record that `current_export` depends on `dep_name`.
@@ -112,10 +109,16 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             }
             ctx.depth -= 2;
             let close_indent = " ".repeat(ctx.depth);
-            let close = if *exact { format!("{close_indent}\\}}") } else { format!("{close_indent}}}") };
+            let close = if *exact {
+                format!("{close_indent}\\}}")
+            } else {
+                format!("{close_indent}}}")
+            };
             format!("{open}\n{}\n{close}", lines.join("\n"))
         }
-        TypeNode::Object { properties: None, .. } => "{}".into(),
+        TypeNode::Object {
+            properties: None, ..
+        } => "{}".into(),
 
         // ── Generics / type-level ───────────────────────────────────
         TypeNode::Application {
@@ -361,16 +364,11 @@ pub fn follow_dependencies(
 }
 
 /// Invert the dependency graph: from `A depends on [B, C]` to `B is depended on by [A]`.
-pub fn invert_dependencies(
-    deps: &HashMap<String, Vec<String>>,
-) -> HashMap<String, Vec<String>> {
+pub fn invert_dependencies(deps: &HashMap<String, Vec<String>>) -> HashMap<String, Vec<String>> {
     let mut inverted: HashMap<String, Vec<String>> = HashMap::new();
     for (key, values) in deps {
         for val in values {
-            inverted
-                .entry(val.clone())
-                .or_default()
-                .push(key.clone());
+            inverted.entry(val.clone()).or_default().push(key.clone());
         }
     }
     inverted
@@ -441,14 +439,21 @@ mod tests {
     #[test]
     fn test_string_with_and_without_value() {
         assert_eq!(render(&TypeNode::String { value: None }), "string");
-        assert_eq!(render(&TypeNode::String { value: Some("hello".into()) }), "'hello'");
+        assert_eq!(
+            render(&TypeNode::String {
+                value: Some("hello".into())
+            }),
+            "'hello'"
+        );
     }
 
     #[test]
     fn test_number_with_and_without_value() {
         assert_eq!(render(&TypeNode::Number { value: None }), "number");
         assert_eq!(
-            render(&TypeNode::Number { value: Some(serde_json::Number::from(42)) }),
+            render(&TypeNode::Number {
+                value: Some(serde_json::Number::from(42))
+            }),
             "42"
         );
     }
@@ -489,16 +494,28 @@ mod tests {
     #[test]
     fn test_tuple() {
         let node = TypeNode::Tuple {
-            elements: vec![TypeNode::String { value: None }, TypeNode::Number { value: None }],
+            elements: vec![
+                TypeNode::String { value: None },
+                TypeNode::Number { value: None },
+            ],
         };
         assert_eq!(render(&node), "[string, number]");
     }
 
     #[test]
     fn test_empty_object() {
-        assert_eq!(render(&TypeNode::Object { properties: None, exact: false }), "{}");
         assert_eq!(
-            render(&TypeNode::Object { properties: Some(IndexMap::new()), exact: false }),
+            render(&TypeNode::Object {
+                properties: None,
+                exact: false
+            }),
+            "{}"
+        );
+        assert_eq!(
+            render(&TypeNode::Object {
+                properties: Some(IndexMap::new()),
+                exact: false
+            }),
             "{}"
         );
     }
@@ -518,7 +535,10 @@ mod tests {
                 default: None,
             },
         );
-        let node = TypeNode::Object { properties: Some(props), exact: false };
+        let node = TypeNode::Object {
+            properties: Some(props),
+            exact: false,
+        };
         let result = render(&node);
         assert_eq!(result, "{\n  x: number\n}");
     }
@@ -528,7 +548,9 @@ mod tests {
     #[test]
     fn test_application() {
         let node = TypeNode::Application {
-            base: Box::new(TypeNode::Identifier { name: "Promise".into() }),
+            base: Box::new(TypeNode::Identifier {
+                name: "Promise".into(),
+            }),
             type_parameters: vec![TypeNode::String { value: None }],
         };
         assert_eq!(render(&node), "Promise<string>");
@@ -537,7 +559,11 @@ mod tests {
     #[test]
     fn test_type_parameter_simple() {
         assert_eq!(
-            render(&TypeNode::TypeParameter { name: "T".into(), constraint: None, default: None }),
+            render(&TypeNode::TypeParameter {
+                name: "T".into(),
+                constraint: None,
+                default: None
+            }),
             "T"
         );
     }
@@ -576,8 +602,12 @@ mod tests {
     #[test]
     fn test_indexed_access() {
         let node = TypeNode::IndexedAccess {
-            object_type: Box::new(TypeNode::Identifier { name: "Props".into() }),
-            index_type: Box::new(TypeNode::String { value: Some("key".into()) }),
+            object_type: Box::new(TypeNode::Identifier {
+                name: "Props".into(),
+            }),
+            index_type: Box::new(TypeNode::String {
+                value: Some("key".into()),
+            }),
         };
         assert_eq!(render(&node), "Props['key']");
     }
@@ -585,7 +615,9 @@ mod tests {
     #[test]
     fn test_keyof() {
         let node = TypeNode::Keyof {
-            keyof: Box::new(TypeNode::Identifier { name: "Props".into() }),
+            keyof: Box::new(TypeNode::Identifier {
+                name: "Props".into(),
+            }),
         };
         assert_eq!(render(&node), "keyof Props");
     }
@@ -594,7 +626,9 @@ mod tests {
     fn test_type_operator() {
         let node = TypeNode::TypeOperator {
             operator: "readonly".into(),
-            value: Box::new(TypeNode::Array { element_type: Box::new(TypeNode::String { value: None }) }),
+            value: Box::new(TypeNode::Array {
+                element_type: Box::new(TypeNode::String { value: None }),
+            }),
         };
         assert_eq!(render(&node), "readonly Array<string>");
     }
@@ -622,9 +656,13 @@ mod tests {
     fn test_template_with_literal_and_interpolation() {
         let node = TypeNode::Template {
             elements: vec![
-                TypeNode::String { value: Some("prefix-".into()) },
+                TypeNode::String {
+                    value: Some("prefix-".into()),
+                },
                 TypeNode::Identifier { name: "T".into() },
-                TypeNode::String { value: Some("-suffix".into()) },
+                TypeNode::String {
+                    value: Some("-suffix".into()),
+                },
             ],
         };
         assert_eq!(render(&node), "`prefix-${T}-suffix`");
@@ -634,18 +672,27 @@ mod tests {
 
     #[test]
     fn test_identifier() {
-        assert_eq!(render(&TypeNode::Identifier { name: "ReactNode".into() }), "ReactNode");
+        assert_eq!(
+            render(&TypeNode::Identifier {
+                name: "ReactNode".into()
+            }),
+            "ReactNode"
+        );
     }
 
     #[test]
     fn test_link_with_colon_extracts_short_name() {
-        let node = TypeNode::Link { id: Some("@react-aria/button:ButtonProps".into()) };
+        let node = TypeNode::Link {
+            id: Some("@react-aria/button:ButtonProps".into()),
+        };
         assert_eq!(render(&node), "ButtonProps");
     }
 
     #[test]
     fn test_link_without_colon_uses_full_id() {
-        let node = TypeNode::Link { id: Some("MyType".into()) };
+        let node = TypeNode::Link {
+            id: Some("MyType".into()),
+        };
         assert_eq!(render(&node), "MyType");
     }
 
@@ -656,7 +703,9 @@ mod tests {
 
     #[test]
     fn test_link_records_dependency_on_current_export() {
-        let node = TypeNode::Link { id: Some("@pkg:ButtonProps".into()) };
+        let node = TypeNode::Link {
+            id: Some("@pkg:ButtonProps".into()),
+        };
         let mut ctx = RenderContext::new();
         ctx.current_export = "ComboBoxProps".into();
         render_type(&node, &mut ctx);
@@ -666,7 +715,9 @@ mod tests {
 
     #[test]
     fn test_link_does_not_record_dependency_without_current_export() {
-        let node = TypeNode::Link { id: Some("@pkg:ButtonProps".into()) };
+        let node = TypeNode::Link {
+            id: Some("@pkg:ButtonProps".into()),
+        };
         let mut ctx = RenderContext::new();
         render_type(&node, &mut ctx);
         assert!(ctx.dependencies.is_empty());
@@ -674,7 +725,9 @@ mod tests {
 
     #[test]
     fn test_link_deduplicates_dependencies() {
-        let node = TypeNode::Link { id: Some("@pkg:ButtonProps".into()) };
+        let node = TypeNode::Link {
+            id: Some("@pkg:ButtonProps".into()),
+        };
         let mut ctx = RenderContext::new();
         ctx.current_export = "A".into();
         render_type(&node, &mut ctx);

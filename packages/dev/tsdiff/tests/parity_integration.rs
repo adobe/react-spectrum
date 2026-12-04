@@ -14,9 +14,9 @@
 //!
 //! The fixtures are minimized from real generator output, not invented.
 
-use tsdiff::differ::{diff_package, discover_pairs, format_output};
 use std::fs;
 use tempfile::TempDir;
+use tsdiff::differ::{diff_package, discover_pairs, format_output};
 
 /// Write a `<base|branch>/<pkg>/dist/api.json` pair and load it through the
 /// real discovery path so both sides get normalized exactly as in production.
@@ -346,7 +346,11 @@ fn a_method_without_a_name_does_not_discard_the_rest_of_the_package() {
             r#","size":{"type":"property","name":"size","value":{"type":"number"},"optional":false}"#,
         ),
     );
-    assert_eq!(diffs.len(), 1, "expected the added `size` to be the only diff");
+    assert_eq!(
+        diffs.len(),
+        1,
+        "expected the added `size` to be the only diff"
+    );
     assert!(diffs[0].1.contains("size:"), "got {}", diffs[0].1);
 }
 
@@ -516,7 +520,12 @@ fn a_genuinely_added_prop_is_reported_and_rendered() {
     }
 
     let pairs = discover_pairs(&dir.path().join("base"), &dir.path().join("branch")).unwrap();
-    let pkg_diff = diff_package(&pairs[0].package_name, &pairs[0].base, &pairs[0].branch, true);
+    let pkg_diff = diff_package(
+        &pairs[0].package_name,
+        &pairs[0].base,
+        &pairs[0].branch,
+        true,
+    );
 
     assert_eq!(pkg_diff.diffs.len(), 1, "expected one changed export");
     assert_eq!(
@@ -653,9 +662,5 @@ fn swapping_two_type_parameters_is_reported_as_a_change() {
         1,
         "reordering type parameters is a breaking change and must be reported"
     );
-    assert!(
-        swapped[0].1.contains("<C, T>"),
-        "got:\n{}",
-        swapped[0].1
-    );
+    assert!(swapped[0].1.contains("<C, T>"), "got:\n{}", swapped[0].1);
 }

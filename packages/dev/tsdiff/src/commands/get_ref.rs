@@ -65,7 +65,12 @@ pub async fn execute(opts: GetRefOpts) -> Result<()> {
         // instead of failing into the warning path below.
         if let Err(e) = run(
             "git",
-            &["-c", "core.sshCommand=ssh -o BatchMode=yes", "fetch", "--quiet"],
+            &[
+                "-c",
+                "core.sshCommand=ssh -o BatchMode=yes",
+                "fetch",
+                "--quiet",
+            ],
             &repo_root,
         )
         .await
@@ -83,7 +88,11 @@ pub async fn execute(opts: GetRefOpts) -> Result<()> {
     // always runs — on success AND on an early `?` return — mirroring
     // `extract_packages`'s work_dir cleanup pattern in `extract.rs`.
     let result: Result<()> = async {
-        println!("Snapshotting `{}` into {}", opts.git_ref, tmp_path.display());
+        println!(
+            "Snapshotting `{}` into {}",
+            opts.git_ref,
+            tmp_path.display()
+        );
         snapshot_ref(&repo_root, &opts.git_ref, &tmp_path)?;
 
         // Clean output directory first (mirrors get_local/get_published):
@@ -116,8 +125,7 @@ pub async fn execute(opts: GetRefOpts) -> Result<()> {
             .collect();
         println!("Discovered {} public packages", entries.len());
 
-        let toolchain_root =
-            resolve_toolchain_root(opts.toolchain_root.as_deref(), &tmp_path);
+        let toolchain_root = resolve_toolchain_root(opts.toolchain_root.as_deref(), &tmp_path);
 
         // check_build_freshness = false: an archived snapshot is immutable,
         // so its src-vs-dist mtimes are meaningless.
@@ -152,9 +160,13 @@ pub async fn execute(opts: GetRefOpts) -> Result<()> {
 /// snapshotting, so a typo'd `--ref` fails fast with a clear message.
 async fn verify_ref(repo_root: &Path, git_ref: &str) -> Result<()> {
     let spec = format!("{git_ref}^{{commit}}");
-    run_capture("git", &["rev-parse", "--verify", "--quiet", &spec], repo_root)
-        .await
-        .with_context(|| format!("unknown git ref `{git_ref}`"))?;
+    run_capture(
+        "git",
+        &["rev-parse", "--verify", "--quiet", &spec],
+        repo_root,
+    )
+    .await
+    .with_context(|| format!("unknown git ref `{git_ref}`"))?;
     Ok(())
 }
 
@@ -169,8 +181,7 @@ pub fn snapshot_ref(repo_root: &Path, git_ref: &str, dest: &Path) -> Result<()> 
     // Write the archive to a private tempfile — auto-deleted on drop, even on
     // an early return below — rather than piping `git archive | tar`, which
     // keeps both subprocess calls plain argv invocations with no shell.
-    let tar_file =
-        NamedTempFile::new().context("creating temp file for git archive")?;
+    let tar_file = NamedTempFile::new().context("creating temp file for git archive")?;
 
     let archive = std::process::Command::new("git")
         .current_dir(repo_root)

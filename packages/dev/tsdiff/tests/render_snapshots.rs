@@ -18,11 +18,11 @@
 //! tested in `type_renderer`; these cases deliberately cover *composition* —
 //! how shapes behave nested inside a real export, through the whole pipeline.
 
+use std::fmt::Write as _;
+use tempfile::TempDir;
 use tsdiff::api_json::ApiJson;
 use tsdiff::interface_builder::{format_interface, rebuild_interfaces};
 use tsdiff::type_renderer::RenderContext;
-use std::fmt::Write as _;
-use tempfile::TempDir;
 
 const SNAPSHOT_PATH: &str = "tests/snapshots/render.snap";
 
@@ -112,7 +112,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-
     // ── degenerate shapes ──────────────────────────────────────────────
     (
         "empty-interface",
@@ -142,7 +141,6 @@ const CASES: &[(&str, &str)] = &[
         "object-with-null-properties",
         r#"{"exports":{"Opaque":{"type":"object","properties":null}},"links":{}}"#,
     ),
-
     // ── extends ────────────────────────────────────────────────────────
     (
         "multiple-extends-with-type-arguments",
@@ -157,7 +155,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-
     // ── generics ───────────────────────────────────────────────────────
     (
         "deeply-nested-generics",
@@ -187,7 +184,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-
     // ── overloads / unions of callables ────────────────────────────────
     (
         "overloaded-function-export",
@@ -202,7 +198,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-
     // ── links ──────────────────────────────────────────────────────────
     (
         "alias-chain-through-links",
@@ -263,7 +258,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-
     // ── component detection boundaries ─────────────────────────────────
     (
         "component-with-no-props-only-ref",
@@ -328,7 +322,6 @@ const CASES: &[(&str, &str)] = &[
           }
         }"#,
     ),
-
     // ── value exports ──────────────────────────────────────────────────
     (
         "primitive-and-literal-const-exports",
@@ -386,7 +379,11 @@ fn render_case(api_json: &str) -> String {
 
     let mut out = String::new();
     for name in names {
-        let _ = writeln!(out, "{}", format_interface(name, &interfaces[name]).trim_end());
+        let _ = writeln!(
+            out,
+            "{}",
+            format_interface(name, &interfaces[name]).trim_end()
+        );
     }
     if out.is_empty() {
         out.push_str("<no exports>\n");

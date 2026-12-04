@@ -64,12 +64,19 @@ async fn check_published(
             // 429 (rate-limit) or 5xx (server error) → retry with back-off
             if status.as_u16() == 429 || status.is_server_error() {
                 if attempt + 1 < MAX_ATTEMPTS {
-                    eprintln!("  warn: HTTP {} for {name} (attempt {}/{MAX_ATTEMPTS}), retrying", status.as_u16(), attempt + 1);
+                    eprintln!(
+                        "  warn: HTTP {} for {name} (attempt {}/{MAX_ATTEMPTS}), retrying",
+                        status.as_u16(),
+                        attempt + 1
+                    );
                     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                     delay_ms *= 2;
                     continue;
                 }
-                return Err(anyhow::anyhow!("HTTP {} from npm registry for {name}", status.as_u16()));
+                return Err(anyhow::anyhow!(
+                    "HTTP {} from npm registry for {name}",
+                    status.as_u16()
+                ));
             }
 
             if !status.is_success() {
@@ -132,9 +139,7 @@ pub async fn get_published_packages(
     tag: &str,
 ) -> Result<Vec<PublishedPackage>> {
     let local_packages = names;
-    let client = reqwest::Client::builder()
-        .user_agent("tsdiff")
-        .build()?;
+    let client = reqwest::Client::builder().user_agent("tsdiff").build()?;
 
     println!(
         "Checking {} packages against npm registry (concurrency: {concurrency})...",

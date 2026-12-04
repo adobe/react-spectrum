@@ -183,13 +183,11 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool) -> String {
     let mut keep = vec![false; n];
     keep[0] = true;
     keep[n - 1] = true;
-    for i in 0..n {
-        if all_lines[i].0 != ChangeTag::Equal {
+    for (i, line) in all_lines.iter().enumerate() {
+        if line.0 != ChangeTag::Equal {
             let lo = i.saturating_sub(DIFF_CONTEXT);
             let hi = (i + DIFF_CONTEXT + 1).min(n);
-            for j in lo..hi {
-                keep[j] = true;
-            }
+            keep[lo..hi].fill(true);
         }
     }
 
@@ -357,7 +355,9 @@ pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
         if !changes.is_empty() {
             let header = format!("\n### {}\n", pkg.package_name);
             let body = changes.join("\n");
-            sections.push(format!("{header}{body}\n-----------------------------------\n"));
+            sections.push(format!(
+                "{header}{body}\n-----------------------------------\n"
+            ));
         }
     }
 
@@ -407,7 +407,10 @@ mod tests {
     fn api(key: &str, node: TypeNode) -> ApiJson {
         let mut exports = IndexMap::new();
         exports.insert(key.into(), node);
-        ApiJson { exports, links: IndexMap::new() }
+        ApiJson {
+            exports,
+            links: IndexMap::new(),
+        }
     }
 
     fn void_fn() -> TypeNode {
@@ -426,18 +429,29 @@ mod tests {
 
     #[test]
     fn test_identical_apis_produce_no_diffs() {
-        let node = iface_with_props(vec![("isDisabled", true, TypeNode::Boolean { value: None })]);
+        let node = iface_with_props(vec![(
+            "isDisabled",
+            true,
+            TypeNode::Boolean { value: None },
+        )]);
         let base = api("@pkg:ButtonProps", node.clone());
         let branch = api("@pkg:ButtonProps", node);
         let result = diff_package("@pkg", &base, &branch, true);
-        assert!(result.diffs.is_empty(), "expected no diffs for identical APIs");
+        assert!(
+            result.diffs.is_empty(),
+            "expected no diffs for identical APIs"
+        );
     }
 
     #[test]
     fn test_added_property_shows_plus_line() {
         let base = api(
             "@pkg:ButtonProps",
-            iface_with_props(vec![("isDisabled", true, TypeNode::Boolean { value: None })]),
+            iface_with_props(vec![(
+                "isDisabled",
+                true,
+                TypeNode::Boolean { value: None },
+            )]),
         );
         let branch = api(
             "@pkg:ButtonProps",
@@ -448,8 +462,14 @@ mod tests {
         );
         let result = diff_package("@pkg", &base, &branch, true);
         assert_eq!(result.diffs.len(), 1);
-        assert!(result.diffs[0].diff_text.contains("onPress?:"), "expected onPress in diff");
-        assert!(result.diffs[0].diff_text.contains('+'), "expected + marker for addition");
+        assert!(
+            result.diffs[0].diff_text.contains("onPress?:"),
+            "expected onPress in diff"
+        );
+        assert!(
+            result.diffs[0].diff_text.contains('+'),
+            "expected + marker for addition"
+        );
     }
 
     #[test]
@@ -463,12 +483,22 @@ mod tests {
         );
         let branch = api(
             "@pkg:ButtonProps",
-            iface_with_props(vec![("isDisabled", true, TypeNode::Boolean { value: None })]),
+            iface_with_props(vec![(
+                "isDisabled",
+                true,
+                TypeNode::Boolean { value: None },
+            )]),
         );
         let result = diff_package("@pkg", &base, &branch, true);
         assert_eq!(result.diffs.len(), 1);
-        assert!(result.diffs[0].diff_text.contains("onPress?:"), "expected onPress in diff");
-        assert!(result.diffs[0].diff_text.contains('-'), "expected - marker for removal");
+        assert!(
+            result.diffs[0].diff_text.contains("onPress?:"),
+            "expected onPress in diff"
+        );
+        assert!(
+            result.diffs[0].diff_text.contains('-'),
+            "expected - marker for removal"
+        );
     }
 
     #[test]
@@ -484,7 +514,10 @@ mod tests {
         let result = diff_package("@pkg", &base, &branch, true);
         assert_eq!(result.diffs.len(), 1);
         let text = &result.diffs[0].diff_text;
-        assert!(text.contains("-  value: string"), "expected old type removed");
+        assert!(
+            text.contains("-  value: string"),
+            "expected old type removed"
+        );
         assert!(text.contains("+  value: number"), "expected new type added");
     }
 
@@ -494,7 +527,10 @@ mod tests {
         // Use name: None so export_name() uses the map key "NewExport"
         let branch = api(
             "@pkg:NewExport",
-            iface_named(None, vec![("label", false, TypeNode::String { value: None })]),
+            iface_named(
+                None,
+                vec![("label", false, TypeNode::String { value: None })],
+            ),
         );
         let result = diff_package("@pkg", &base, &branch, true);
         assert_eq!(result.diffs.len(), 1);
@@ -508,30 +544,52 @@ mod tests {
         let mut base_exports = IndexMap::new();
         base_exports.insert(
             "AProps".into(),
-            iface_named(Some("AProps"), vec![("a", false, TypeNode::String { value: None })]),
+            iface_named(
+                Some("AProps"),
+                vec![("a", false, TypeNode::String { value: None })],
+            ),
         );
         base_exports.insert(
             "ZProps".into(),
-            iface_named(Some("ZProps"), vec![("z", false, TypeNode::Number { value: None })]),
+            iface_named(
+                Some("ZProps"),
+                vec![("z", false, TypeNode::Number { value: None })],
+            ),
         );
-        let base = ApiJson { exports: base_exports, links: IndexMap::new() };
+        let base = ApiJson {
+            exports: base_exports,
+            links: IndexMap::new(),
+        };
 
         let mut branch_exports = IndexMap::new();
         branch_exports.insert(
             "ZProps".into(),
-            iface_named(Some("ZProps"), vec![("z", false, TypeNode::Number { value: None })]),
+            iface_named(
+                Some("ZProps"),
+                vec![("z", false, TypeNode::Number { value: None })],
+            ),
         );
         branch_exports.insert(
             "AProps".into(),
-            iface_named(Some("AProps"), vec![("a", false, TypeNode::String { value: None })]),
+            iface_named(
+                Some("AProps"),
+                vec![("a", false, TypeNode::String { value: None })],
+            ),
         );
-        let branch = ApiJson { exports: branch_exports, links: IndexMap::new() };
+        let branch = ApiJson {
+            exports: branch_exports,
+            links: IndexMap::new(),
+        };
 
         let result = diff_package("@pkg", &base, &branch, true);
         assert!(
             result.diffs.is_empty(),
             "expected no diffs when only export order differs, got: {:?}",
-            result.diffs.iter().map(|d| &d.qualified_name).collect::<Vec<_>>()
+            result
+                .diffs
+                .iter()
+                .map(|d| &d.qualified_name)
+                .collect::<Vec<_>>()
         );
     }
 
@@ -570,7 +628,10 @@ mod tests {
         // Use name: None so export_name() uses the map key "OldExport"
         let base = api(
             "@pkg:OldExport",
-            iface_named(None, vec![("label", false, TypeNode::String { value: None })]),
+            iface_named(
+                None,
+                vec![("label", false, TypeNode::String { value: None })],
+            ),
         );
         let branch = ApiJson::default();
         let result = diff_package("@pkg", &base, &branch, true);
@@ -591,8 +652,14 @@ mod tests {
         );
         let result = diff_package("@pkg", &base, &branch, true);
         let text = &result.diffs[0].diff_text;
-        assert!(text.starts_with("```diff\n"), "CI output should start with code fence");
-        assert!(text.ends_with("```"), "CI output should end with code fence");
+        assert!(
+            text.starts_with("```diff\n"),
+            "CI output should start with code fence"
+        );
+        assert!(
+            text.ends_with("```"),
+            "CI output should end with code fence"
+        );
     }
 
     #[test]
@@ -604,7 +671,11 @@ mod tests {
             let name = Box::leak(format!("prop{i}").into_boxed_str()) as &str;
             base_props.push((name, true, TypeNode::String { value: None }));
             // Change prop5 from string to number
-            let ty = if i == 5 { TypeNode::Number { value: None } } else { TypeNode::String { value: None } };
+            let ty = if i == 5 {
+                TypeNode::Number { value: None }
+            } else {
+                TypeNode::String { value: None }
+            };
             branch_props.push((name, true, ty));
         }
         let base = api("@pkg:BigProps", iface_with_props(base_props));
@@ -613,19 +684,41 @@ mod tests {
         let text = &result.diffs[0].diff_text;
 
         // Changed line must be present
-        assert!(text.contains("-  prop5?: string"), "expected removal of prop5 string");
-        assert!(text.contains("+  prop5?: number"), "expected addition of prop5 number");
+        assert!(
+            text.contains("-  prop5?: string"),
+            "expected removal of prop5 string"
+        );
+        assert!(
+            text.contains("+  prop5?: number"),
+            "expected addition of prop5 number"
+        );
 
         // Distant unchanged lines must be collapsed
-        assert!(text.contains("..."), "expected ellipsis for collapsed context");
-        assert!(!text.contains("prop0"), "prop0 is far from the change and should be elided");
-        assert!(!text.contains("prop9"), "prop9 is far from the change and should be elided");
+        assert!(
+            text.contains("..."),
+            "expected ellipsis for collapsed context"
+        );
+        assert!(
+            !text.contains("prop0"),
+            "prop0 is far from the change and should be elided"
+        );
+        assert!(
+            !text.contains("prop9"),
+            "prop9 is far from the change and should be elided"
+        );
 
         // First and last lines of the interface must always be present.
         // iface_with_props hard-codes the internal name as "ButtonProps".
         let lines: Vec<&str> = text.lines().collect();
-        assert!(lines.first().unwrap().contains("ButtonProps {"), "first line must be the interface header");
-        assert_eq!(lines.last().unwrap().trim(), "}", "last line must be the closing brace");
+        assert!(
+            lines.first().unwrap().contains("ButtonProps {"),
+            "first line must be the interface header"
+        );
+        assert_eq!(
+            lines.last().unwrap().trim(),
+            "}",
+            "last line must be the closing brace"
+        );
     }
 
     #[test]
@@ -640,14 +733,20 @@ mod tests {
         );
         let result = diff_package("@pkg", &base, &branch, false);
         let text = &result.diffs[0].diff_text;
-        assert!(!text.contains("```diff"), "non-CI output should not have markdown fences");
+        assert!(
+            !text.contains("```diff"),
+            "non-CI output should not have markdown fences"
+        );
     }
 
     // ── format_output ──────────────────────────────────────────────────────
 
     #[test]
     fn test_format_output_empty_diffs_produces_empty_string() {
-        let pkg = PackageDiff { package_name: "@pkg".into(), diffs: vec![] };
+        let pkg = PackageDiff {
+            package_name: "@pkg".into(),
+            diffs: vec![],
+        };
         assert!(format_output(&[pkg], false).is_empty());
     }
 
@@ -659,7 +758,10 @@ mod tests {
             changed_by: vec![],
             affects: vec![],
         };
-        let pkg = PackageDiff { package_name: "@pkg".into(), diffs: vec![diff] };
+        let pkg = PackageDiff {
+            package_name: "@pkg".into(),
+            diffs: vec![diff],
+        };
         let out = format_output(&[pkg], true);
         assert!(out.contains("### @pkg"), "missing package header");
         assert!(out.contains("#### @pkg:Props"), "missing export header");
@@ -673,7 +775,10 @@ mod tests {
             changed_by: vec![],
             affects: vec!["@pkg:OtherProps".into()],
         };
-        let pkg = PackageDiff { package_name: "@pkg".into(), diffs: vec![diff] };
+        let pkg = PackageDiff {
+            package_name: "@pkg".into(),
+            diffs: vec![diff],
+        };
         let out = format_output(&[pkg], true);
         assert!(out.contains("<details>"), "CI affects should use <details>");
         assert!(out.contains("@pkg:OtherProps"));
@@ -687,9 +792,15 @@ mod tests {
             changed_by: vec![],
             affects: vec!["@pkg:OtherProps".into()],
         };
-        let pkg = PackageDiff { package_name: "@pkg".into(), diffs: vec![diff] };
+        let pkg = PackageDiff {
+            package_name: "@pkg".into(),
+            diffs: vec![diff],
+        };
         let out = format_output(&[pkg], false);
-        assert!(out.contains("it changed:"), "non-CI affects should use plain text");
+        assert!(
+            out.contains("it changed:"),
+            "non-CI affects should use plain text"
+        );
         assert!(!out.contains("<details>"), "non-CI should not use HTML");
     }
 }

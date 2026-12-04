@@ -61,47 +61,18 @@ fn local_installed_version(repo_root: &Path, package_name: &str) -> Result<Strin
 /// should resolve via the npm `latest` dist-tag instead, with a warning.
 fn is_wildcard_version(version: &str) -> bool {
     let trimmed = version.trim();
-    trimmed.is_empty()
-        || trimmed == "*"
-        || trimmed == "latest"
-        || trimmed.starts_with("workspace:")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wildcard_version_detects_star_and_workspace_forms() {
-        assert!(is_wildcard_version("*"));
-        assert!(is_wildcard_version("workspace:*"));
-        assert!(is_wildcard_version("workspace:^1.2.3"));
-        assert!(is_wildcard_version("workspace:~1.0.0"));
-        assert!(is_wildcard_version(""));
-        assert!(is_wildcard_version("  "));
-        assert!(is_wildcard_version("latest"));
-    }
-
-    #[test]
-    fn wildcard_version_accepts_concrete_semver() {
-        assert!(!is_wildcard_version("1.2.3"));
-        assert!(!is_wildcard_version("^1.2.3"));
-        assert!(!is_wildcard_version("~1.2.3"));
-        assert!(!is_wildcard_version("18.0.0-beta.1"));
-    }
+    trimmed.is_empty() || trimmed == "*" || trimmed == "latest" || trimmed.starts_with("workspace:")
 }
 
 pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     let t_total = std::time::Instant::now();
     let cfg = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?;
     println!("{}", cfg.describe());
-    let toolchain_root =
-        resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
+    let toolchain_root = resolve_toolchain_root(opts.toolchain_root.as_deref(), &opts.repo_root);
 
     // Clean output directory
     if opts.output_dir.exists() {
-        std::fs::remove_dir_all(&opts.output_dir)
-            .context("removing existing output directory")?;
+        std::fs::remove_dir_all(&opts.output_dir).context("removing existing output directory")?;
     }
 
     // 1. Discover the repo's publishable workspace package names.
@@ -145,12 +116,13 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     for peer in &cfg.pinned_peers {
         let peer = peer.as_str();
         if !deps.iter().any(|(n, _)| n == peer) {
-            let version = local_installed_version(&opts.repo_root, peer)
-                .with_context(|| format!(
+            let version = local_installed_version(&opts.repo_root, peer).with_context(|| {
+                format!(
                     "could not resolve local version of `{peer}` — \
                      this must be installed in the monorepo's node_modules/ \
                      so the published run uses matching React types"
-                ))?;
+                )
+            })?;
             // If the local version is non-concrete (e.g. `workspace:*` got
             // copied in by mistake), fall through to npm latest. This should
             // never happen for external React types, but we'd rather tell
@@ -204,10 +176,7 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     .await?;
     let extract_elapsed = t_extract.elapsed();
 
-    println!(
-        "\nPublished API extracted to {}",
-        opts.output_dir.display()
-    );
+    println!("\nPublished API extracted to {}", opts.output_dir.display());
     if opts.timing {
         println!(
             "Timing: discover={:.2}s install={:.2}s extract={:.2}s total={:.2}s",
@@ -218,4 +187,28 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wildcard_version_detects_star_and_workspace_forms() {
+        assert!(is_wildcard_version("*"));
+        assert!(is_wildcard_version("workspace:*"));
+        assert!(is_wildcard_version("workspace:^1.2.3"));
+        assert!(is_wildcard_version("workspace:~1.0.0"));
+        assert!(is_wildcard_version(""));
+        assert!(is_wildcard_version("  "));
+        assert!(is_wildcard_version("latest"));
+    }
+
+    #[test]
+    fn wildcard_version_accepts_concrete_semver() {
+        assert!(!is_wildcard_version("1.2.3"));
+        assert!(!is_wildcard_version("^1.2.3"));
+        assert!(!is_wildcard_version("~1.2.3"));
+        assert!(!is_wildcard_version("18.0.0-beta.1"));
+    }
 }

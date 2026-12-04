@@ -333,10 +333,10 @@ impl<'de> Deserialize<'de> for ParameterMap {
 impl ApiJson {
     pub fn load(path: &std::path::Path) -> anyhow::Result<Self> {
         use anyhow::Context;
-        let data = std::fs::read_to_string(path)
-            .with_context(|| format!("reading {}", path.display()))?;
-        let mut json: Self = serde_json::from_str(&data)
-            .with_context(|| format!("parsing {}", path.display()))?;
+        let data =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let mut json: Self =
+            serde_json::from_str(&data).with_context(|| format!("parsing {}", path.display()))?;
         // Applied to both sides of a comparison so the two stay symmetric.
         // It is a no-op for API JSON that already carries `component` nodes.
         crate::component_normalizer::normalize_components(&mut json);
@@ -357,7 +357,10 @@ mod tests {
     /// `@react-stately/datepicker`'s `SegmentType` is a bare `{"name": ...}`).
     #[test]
     fn test_missing_type_tag_degrades_to_unknown() {
-        assert!(matches!(parse_node(r#"{"name":"SegmentType"}"#), TypeNode::Unknown));
+        assert!(matches!(
+            parse_node(r#"{"name":"SegmentType"}"#),
+            TypeNode::Unknown
+        ));
         assert!(matches!(parse_node("{}"), TypeNode::Unknown));
     }
 
@@ -391,35 +394,55 @@ mod tests {
     fn test_primitive_unit_variants() {
         assert!(matches!(parse_node(r#"{"type":"any"}"#), TypeNode::Any));
         assert!(matches!(parse_node(r#"{"type":"null"}"#), TypeNode::Null));
-        assert!(matches!(parse_node(r#"{"type":"undefined"}"#), TypeNode::Undefined));
+        assert!(matches!(
+            parse_node(r#"{"type":"undefined"}"#),
+            TypeNode::Undefined
+        ));
         assert!(matches!(parse_node(r#"{"type":"void"}"#), TypeNode::Void));
-        assert!(matches!(parse_node(r#"{"type":"unknown"}"#), TypeNode::Unknown));
+        assert!(matches!(
+            parse_node(r#"{"type":"unknown"}"#),
+            TypeNode::Unknown
+        ));
         assert!(matches!(parse_node(r#"{"type":"never"}"#), TypeNode::Never));
         assert!(matches!(parse_node(r#"{"type":"this"}"#), TypeNode::This));
-        assert!(matches!(parse_node(r#"{"type":"symbol"}"#), TypeNode::Symbol));
+        assert!(matches!(
+            parse_node(r#"{"type":"symbol"}"#),
+            TypeNode::Symbol
+        ));
     }
 
     #[test]
     fn test_boolean_variants() {
-        assert!(matches!(parse_node(r#"{"type":"boolean"}"#), TypeNode::Boolean { value: None }));
-        assert!(
-            matches!(parse_node(r#"{"type":"boolean","value":true}"#), TypeNode::Boolean { value: Some(true) })
-        );
-        assert!(
-            matches!(parse_node(r#"{"type":"boolean","value":false}"#), TypeNode::Boolean { value: Some(false) })
-        );
+        assert!(matches!(
+            parse_node(r#"{"type":"boolean"}"#),
+            TypeNode::Boolean { value: None }
+        ));
+        assert!(matches!(
+            parse_node(r#"{"type":"boolean","value":true}"#),
+            TypeNode::Boolean { value: Some(true) }
+        ));
+        assert!(matches!(
+            parse_node(r#"{"type":"boolean","value":false}"#),
+            TypeNode::Boolean { value: Some(false) }
+        ));
     }
 
     #[test]
     fn test_string_variants() {
-        assert!(matches!(parse_node(r#"{"type":"string"}"#), TypeNode::String { value: None }));
+        assert!(matches!(
+            parse_node(r#"{"type":"string"}"#),
+            TypeNode::String { value: None }
+        ));
         let node = parse_node(r#"{"type":"string","value":"hello"}"#);
         assert!(matches!(node, TypeNode::String { value: Some(ref v) } if v == "hello"));
     }
 
     #[test]
     fn test_number_variants() {
-        assert!(matches!(parse_node(r#"{"type":"number"}"#), TypeNode::Number { value: None }));
+        assert!(matches!(
+            parse_node(r#"{"type":"number"}"#),
+            TypeNode::Number { value: None }
+        ));
         let node = parse_node(r#"{"type":"number","value":42}"#);
         assert!(matches!(node, TypeNode::Number { value: Some(_) }));
     }
@@ -434,19 +457,23 @@ mod tests {
 
     #[test]
     fn test_intersection() {
-        let node = parse_node(r#"{"type":"intersection","types":[{"type":"any"},{"type":"never"}]}"#);
+        let node =
+            parse_node(r#"{"type":"intersection","types":[{"type":"any"},{"type":"never"}]}"#);
         assert!(matches!(node, TypeNode::Intersection { types } if types.len() == 2));
     }
 
     #[test]
     fn test_array() {
         let node = parse_node(r#"{"type":"array","elementType":{"type":"string"}}"#);
-        assert!(matches!(node, TypeNode::Array { element_type } if matches!(*element_type, TypeNode::String { .. })));
+        assert!(
+            matches!(node, TypeNode::Array { element_type } if matches!(*element_type, TypeNode::String { .. }))
+        );
     }
 
     #[test]
     fn test_tuple() {
-        let node = parse_node(r#"{"type":"tuple","elements":[{"type":"string"},{"type":"number"}]}"#);
+        let node =
+            parse_node(r#"{"type":"tuple","elements":[{"type":"string"},{"type":"number"}]}"#);
         assert!(matches!(node, TypeNode::Tuple { elements } if elements.len() == 2));
     }
 
@@ -454,13 +481,25 @@ mod tests {
     fn test_object_with_properties() {
         let json = r#"{"type":"object","properties":{"x":{"type":"property","name":"x","value":{"type":"number"}}}}"#;
         let node = parse_node(json);
-        assert!(matches!(node, TypeNode::Object { properties: Some(_), exact: false }));
+        assert!(matches!(
+            node,
+            TypeNode::Object {
+                properties: Some(_),
+                exact: false
+            }
+        ));
     }
 
     #[test]
     fn test_object_no_properties() {
         let node = parse_node(r#"{"type":"object"}"#);
-        assert!(matches!(node, TypeNode::Object { properties: None, .. }));
+        assert!(matches!(
+            node,
+            TypeNode::Object {
+                properties: None,
+                ..
+            }
+        ));
     }
 
     // ── Generic / type-level ───────────────────────────────────────────────
@@ -476,7 +515,9 @@ mod tests {
     fn test_type_parameter() {
         let json = r#"{"type":"typeParameter","name":"T","constraint":{"type":"string"}}"#;
         let node = parse_node(json);
-        assert!(matches!(node, TypeNode::TypeParameter { name, constraint: Some(_), .. } if name == "T"));
+        assert!(
+            matches!(node, TypeNode::TypeParameter { name, constraint: Some(_), .. } if name == "T")
+        );
     }
 
     #[test]
@@ -543,9 +584,15 @@ mod tests {
 
     #[test]
     fn parses_reference_node() {
-        let node = parse_node(r#"{"type":"reference","local":"Foo","imported":"Foo","specifier":"@scope/pkg"}"#);
+        let node = parse_node(
+            r#"{"type":"reference","local":"Foo","imported":"Foo","specifier":"@scope/pkg"}"#,
+        );
         match node {
-            TypeNode::Reference { local, imported, specifier } => {
+            TypeNode::Reference {
+                local,
+                imported,
+                specifier,
+            } => {
                 assert_eq!(local.as_deref(), Some("Foo"));
                 assert_eq!(imported.as_deref(), Some("Foo"));
                 assert_eq!(specifier.as_deref(), Some("@scope/pkg"));
@@ -557,7 +604,10 @@ mod tests {
     #[test]
     fn unknown_node_type_falls_back_to_unknown() {
         let node = parse_node(r#"{"type":"someFutureNode","foo":123}"#);
-        assert!(matches!(node, TypeNode::Unknown), "expected Unknown, got {node:?}");
+        assert!(
+            matches!(node, TypeNode::Unknown),
+            "expected Unknown, got {node:?}"
+        );
     }
 
     // ── Declarations ──────────────────────────────────────────────────────
@@ -579,7 +629,9 @@ mod tests {
             "extends": []
         }"#;
         let node = parse_node(json);
-        assert!(matches!(node, TypeNode::Interface { name: Some(ref n), .. } if n == "ButtonProps"));
+        assert!(
+            matches!(node, TypeNode::Interface { name: Some(ref n), .. } if n == "ButtonProps")
+        );
         if let TypeNode::Interface { properties, .. } = node {
             assert!(properties.contains_key("isDisabled"));
         }
@@ -587,7 +639,8 @@ mod tests {
 
     #[test]
     fn test_component() {
-        let json = r#"{"type":"component","name":"Button","props":{"type":"interface","properties":{}}}"#;
+        let json =
+            r#"{"type":"component","name":"Button","props":{"type":"interface","properties":{}}}"#;
         let node = parse_node(json);
         assert!(matches!(node, TypeNode::Component { name: Some(ref n), .. } if n == "Button"));
     }
@@ -631,7 +684,8 @@ mod tests {
 
     #[test]
     fn test_alias() {
-        let json = r#"{"type":"alias","name":"MyAlias","value":{"type":"string"},"typeParameters":[]}"#;
+        let json =
+            r#"{"type":"alias","name":"MyAlias","value":{"type":"string"},"typeParameters":[]}"#;
         let node = parse_node(json);
         assert!(matches!(node, TypeNode::Alias { name: Some(ref n), .. } if n == "MyAlias"));
     }
@@ -649,7 +703,9 @@ mod tests {
     fn test_method() {
         let json = r#"{"type":"method","name":"onClick","value":{"type":"function","parameters":[]},"optional":false}"#;
         let node = parse_node(json);
-        assert!(matches!(node, TypeNode::Method { ref name, optional: false, .. } if name == "onClick"));
+        assert!(
+            matches!(node, TypeNode::Method { ref name, optional: false, .. } if name == "onClick")
+        );
     }
 
     #[test]

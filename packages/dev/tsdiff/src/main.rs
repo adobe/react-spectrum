@@ -16,8 +16,8 @@
 //! - `get-ref-api` — Build an arbitrary git ref's API into a snapshot directory
 //! - `compare` — Diff two API snapshots and show changes
 
-use tsdiff::commands;
 use std::path::PathBuf;
+use tsdiff::commands;
 
 use clap::{Parser, Subcommand};
 
@@ -234,7 +234,11 @@ enum Commands {
         // placeholder (not the flag) — so `--interface` never actually worked.
         // Keep `--interface-filter` as a hidden alias so the accidental flag
         // that did work doesn't break for anyone relying on it.
-        #[arg(long = "interface", alias = "interface-filter", value_name = "interface")]
+        #[arg(
+            long = "interface",
+            alias = "interface-filter",
+            value_name = "interface"
+        )]
         interface_filter: Option<String>,
 
         /// Output GitHub-flavored markdown (for CI comments).
@@ -342,7 +346,11 @@ async fn main() -> anyhow::Result<()> {
             .await?;
         }
 
-        Commands::EnvReport { repo_root, config, output } => {
+        Commands::EnvReport {
+            repo_root,
+            config,
+            output,
+        } => {
             commands::env_report::execute(commands::env_report::EnvReportOpts {
                 repo_root,
                 config,

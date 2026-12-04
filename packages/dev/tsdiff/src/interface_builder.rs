@@ -120,9 +120,7 @@ fn collect_component_props(
             collect_properties(obj_props, out, ctx);
             true
         }
-        TypeNode::Alias { value, .. } => {
-            collect_component_props(value, links, out, ctx, depth + 1)
-        }
+        TypeNode::Alias { value, .. } => collect_component_props(value, links, out, ctx, depth + 1),
         // `Props & StyleProps`: legacy inlined every member.
         TypeNode::Intersection { types } => {
             let mut any = false;
@@ -288,10 +286,7 @@ fn rebuild_single(
             let extends_str = if extends.is_empty() {
                 None
             } else {
-                let parts: Vec<String> = extends
-                    .iter()
-                    .map(|e| render_type(e, ctx))
-                    .collect();
+                let parts: Vec<String> = extends.iter().map(|e| render_type(e, ctx)).collect();
                 Some(format!("extends {}", parts.join(", ")))
             };
 
@@ -328,10 +323,8 @@ fn rebuild_single(
                     let extends_str = if extends.is_empty() {
                         None
                     } else {
-                        let parts: Vec<String> = extends
-                            .iter()
-                            .map(|e| render_type(e, ctx))
-                            .collect();
+                        let parts: Vec<String> =
+                            extends.iter().map(|e| render_type(e, ctx)).collect();
                         Some(format!("extends {}", parts.join(", ")))
                     };
 
@@ -451,7 +444,11 @@ fn collect_sorted_properties(
     collect_properties(props, out, ctx);
 }
 
-fn add_property(prop: &TypeNode, out: &mut IndexMap<String, PropertyData>, ctx: &mut RenderContext) {
+fn add_property(
+    prop: &TypeNode,
+    out: &mut IndexMap<String, PropertyData>,
+    ctx: &mut RenderContext,
+) {
     match prop {
         TypeNode::Property {
             name,
@@ -508,8 +505,9 @@ fn add_property(prop: &TypeNode, out: &mut IndexMap<String, PropertyData>, ctx: 
 
 fn is_private(node: &TypeNode) -> bool {
     match node {
-        TypeNode::Property { access, .. }
-        | TypeNode::Method { access, .. } => is_access_private(access.as_deref()),
+        TypeNode::Property { access, .. } | TypeNode::Method { access, .. } => {
+            is_access_private(access.as_deref())
+        }
         _ => false,
     }
 }
@@ -553,6 +551,59 @@ fn extract_extends(props: Option<&TypeNode>, ctx: &mut RenderContext) -> Option<
 
 // ── Formatting for diff output ──────────────────────────────────────────────
 
+/// Format a single property as a display line.
+pub fn format_prop(name: &str, prop: &PropertyData) -> String {
+    let opt = if prop.optional { "?" } else { "" };
+    let def = match &prop.default_val {
+        Some(d) => format!(" = {d}"),
+        None => String::new(),
+    };
+    format!("  {name}{opt}: {}{def}", prop.value)
+}
+
+/// Format an entire interface for diffing. The format is:
+/// ```text
+/// Name <TypeParams> extends Foo {
+///
+///   propA?: string
+///   propB: number = 42
+/// }
+/// ```
+pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
+    match export {
+        RebuiltExport::Interface {
+            type_params,
+            extends,
+            properties,
+        } => {
+            let mut header = name.to_string();
+            if let Some(tp) = type_params {
+                header.push(' ');
+                header.push_str(tp);
+            }
+            if let Some(ext) = extends {
+                header.push(' ');
+                header.push_str(ext);
+            }
+            // Extra blank line after header so interface names always diff together
+            header.push_str(" {\n\n");
+
+            // Sort by name so that merely reordering members in the source does not
+            // register as an API change.
+            let mut entries: Vec<(&String, &PropertyData)> = properties.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            let props: Vec<String> = entries
+                .into_iter()
+                .map(|(k, v)| format_prop(k, v))
+                .collect();
+            format!("{header}{}\n}}\n", props.join("\n"))
+        }
+        RebuiltExport::Untyped => {
+            format!("{name} {{\n\n  UNTYPED\n}}\n")
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,7 +611,12 @@ mod tests {
     use crate::type_renderer::RenderContext;
     use indexmap::IndexMap;
 
-    fn make_property(name: &str, optional: bool, access: Option<&str>, value: TypeNode) -> TypeNode {
+    fn make_property(
+        name: &str,
+        optional: bool,
+        access: Option<&str>,
+        value: TypeNode,
+    ) -> TypeNode {
         TypeNode::Property {
             name: name.into(),
             index_type: None,
@@ -591,7 +647,10 @@ mod tests {
     fn rebuild(node: TypeNode) -> (String, RebuiltExport) {
         let mut exports = IndexMap::new();
         exports.insert("TheExport".into(), node);
-        let json = ApiJson { exports, links: IndexMap::new() };
+        let json = ApiJson {
+            exports,
+            links: IndexMap::new(),
+        };
         let mut ctx = RenderContext::new();
         let mut result = rebuild_interfaces(&json, &mut ctx);
         result.pop().unwrap()
@@ -618,9 +677,28 @@ mod tests {
     #[test]
     fn test_interface_filters_private_properties() {
         let mut props = IndexMap::new();
-        props.insert("pub".into(), make_property("pub", false, None, TypeNode::String { value: None }));
-        props.insert("sec".into(), make_property("sec", false, Some("private"), TypeNode::String { value: None }));
-        props.insert("pro".into(), make_property("pro", false, Some("protected"), TypeNode::String { value: None }));
+        props.insert(
+            "pub".into(),
+            make_property("pub", false, None, TypeNode::String { value: None }),
+        );
+        props.insert(
+            "sec".into(),
+            make_property(
+                "sec",
+                false,
+                Some("private"),
+                TypeNode::String { value: None },
+            ),
+        );
+        props.insert(
+            "pro".into(),
+            make_property(
+                "pro",
+                false,
+                Some("protected"),
+                TypeNode::String { value: None },
+            ),
+        );
 
         let node = TypeNode::Interface {
             id: None,
@@ -646,7 +724,9 @@ mod tests {
             name: None,
             properties: IndexMap::new(),
             type_parameters: vec![],
-            extends: vec![TypeNode::Identifier { name: "HTMLAttributes".into() }],
+            extends: vec![TypeNode::Identifier {
+                name: "HTMLAttributes".into(),
+            }],
             description: None,
             access: None,
         };
@@ -661,7 +741,10 @@ mod tests {
     #[test]
     fn test_component_extracts_inline_props() {
         let mut prop_map = IndexMap::new();
-        prop_map.insert("label".into(), make_property("label", false, None, TypeNode::String { value: None }));
+        prop_map.insert(
+            "label".into(),
+            make_property("label", false, None, TypeNode::String { value: None }),
+        );
 
         let node = TypeNode::Component {
             id: None,
@@ -739,7 +822,10 @@ mod tests {
     #[test]
     fn test_alias_wrapping_interface_is_structured() {
         let mut inner_props = IndexMap::new();
-        inner_props.insert("x".into(), make_property("x", false, None, TypeNode::Number { value: None }));
+        inner_props.insert(
+            "x".into(),
+            make_property("x", false, None, TypeNode::Number { value: None }),
+        );
 
         let node = TypeNode::Alias {
             id: None,
@@ -785,13 +871,21 @@ mod tests {
 
     #[test]
     fn test_format_prop_required_no_default() {
-        let prop = PropertyData { optional: false, default_val: None, value: "string".into() };
+        let prop = PropertyData {
+            optional: false,
+            default_val: None,
+            value: "string".into(),
+        };
         assert_eq!(format_prop("name", &prop), "  name: string");
     }
 
     #[test]
     fn test_format_prop_optional_no_default() {
-        let prop = PropertyData { optional: true, default_val: None, value: "number".into() };
+        let prop = PropertyData {
+            optional: true,
+            default_val: None,
+            value: "number".into(),
+        };
         assert_eq!(format_prop("count", &prop), "  count?: number");
     }
 
@@ -810,8 +904,19 @@ mod tests {
     #[test]
     fn test_format_interface_basic() {
         let mut properties = IndexMap::new();
-        properties.insert("foo".into(), PropertyData { optional: true, default_val: None, value: "string".into() });
-        let export = RebuiltExport::Interface { type_params: None, extends: None, properties };
+        properties.insert(
+            "foo".into(),
+            PropertyData {
+                optional: true,
+                default_val: None,
+                value: "string".into(),
+            },
+        );
+        let export = RebuiltExport::Interface {
+            type_params: None,
+            extends: None,
+            properties,
+        };
         let out = format_interface("MyInterface", &export);
         assert!(out.starts_with("MyInterface {"));
         assert!(out.contains("foo?: string"));
@@ -990,58 +1095,5 @@ mod tests {
         let mut ctx = RenderContext::new();
         let out = rebuild_single("Mystery", &TypeNode::Unknown, &links, &mut ctx);
         assert!(matches!(out, RebuiltExport::Untyped));
-    }
-}
-
-/// Format a single property as a display line.
-pub fn format_prop(name: &str, prop: &PropertyData) -> String {
-    let opt = if prop.optional { "?" } else { "" };
-    let def = match &prop.default_val {
-        Some(d) => format!(" = {d}"),
-        None => String::new(),
-    };
-    format!("  {name}{opt}: {}{def}", prop.value)
-}
-
-/// Format an entire interface for diffing. The format is:
-/// ```text
-/// Name <TypeParams> extends Foo {
-///
-///   propA?: string
-///   propB: number = 42
-/// }
-/// ```
-pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
-    match export {
-        RebuiltExport::Interface {
-            type_params,
-            extends,
-            properties,
-        } => {
-            let mut header = name.to_string();
-            if let Some(tp) = type_params {
-                header.push(' ');
-                header.push_str(tp);
-            }
-            if let Some(ext) = extends {
-                header.push(' ');
-                header.push_str(ext);
-            }
-            // Extra blank line after header so interface names always diff together
-            header.push_str(" {\n\n");
-
-            // Sort by name so that merely reordering members in the source does not
-            // register as an API change.
-            let mut entries: Vec<(&String, &PropertyData)> = properties.iter().collect();
-            entries.sort_by(|a, b| a.0.cmp(b.0));
-            let props: Vec<String> = entries
-                .into_iter()
-                .map(|(k, v)| format_prop(k, v))
-                .collect();
-            format!("{header}{}\n}}\n", props.join("\n"))
-        }
-        RebuiltExport::Untyped => {
-            format!("{name} {{\n\n  UNTYPED\n}}\n")
-        }
     }
 }

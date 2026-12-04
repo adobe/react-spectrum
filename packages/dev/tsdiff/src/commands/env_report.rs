@@ -212,23 +212,27 @@ fn short_summary(r: &EnvReport) -> String {
 }
 
 async fn collect_tool_versions(repo_root: &Path) -> ToolVersions {
-    let mut v = ToolVersions::default();
-    v.node = first_line(run_capture("node", &["--version"], repo_root).await.ok());
-    v.npm = first_line(run_capture("npm", &["--version"], repo_root).await.ok());
-    v.yarn = first_line(run_capture("yarn", &["--version"], repo_root).await.ok());
-    v.tsc = first_line(
-        run_capture("npx", &["--no-install", "tsc", "--version"], repo_root)
-            .await
-            .ok(),
-    );
-    v.tsx = first_line(
-        run_capture("npx", &["--no-install", "tsx", "--version"], repo_root)
-            .await
-            .ok(),
-    );
-    v.rustc = first_line(run_capture("rustc", &["--version"], repo_root).await.ok());
-    v.os = Some(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-    v
+    ToolVersions {
+        node: first_line(run_capture("node", &["--version"], repo_root).await.ok()),
+        npm: first_line(run_capture("npm", &["--version"], repo_root).await.ok()),
+        yarn: first_line(run_capture("yarn", &["--version"], repo_root).await.ok()),
+        tsc: first_line(
+            run_capture("npx", &["--no-install", "tsc", "--version"], repo_root)
+                .await
+                .ok(),
+        ),
+        tsx: first_line(
+            run_capture("npx", &["--no-install", "tsx", "--version"], repo_root)
+                .await
+                .ok(),
+        ),
+        rustc: first_line(run_capture("rustc", &["--version"], repo_root).await.ok()),
+        os: Some(format!(
+            "{} {}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )),
+    }
 }
 
 fn first_line(s: Option<String>) -> Option<String> {
@@ -237,13 +241,19 @@ fn first_line(s: Option<String>) -> Option<String> {
 }
 
 async fn collect_git_info(repo_root: &Path) -> GitInfo {
-    let mut g = GitInfo::default();
-    g.head_sha = first_line(run_capture("git", &["rev-parse", "HEAD"], repo_root).await.ok());
-    g.branch = first_line(
-        run_capture("git", &["rev-parse", "--abbrev-ref", "HEAD"], repo_root)
-            .await
-            .ok(),
-    );
+    let mut g = GitInfo {
+        head_sha: first_line(
+            run_capture("git", &["rev-parse", "HEAD"], repo_root)
+                .await
+                .ok(),
+        ),
+        branch: first_line(
+            run_capture("git", &["rev-parse", "--abbrev-ref", "HEAD"], repo_root)
+                .await
+                .ok(),
+        ),
+        ..Default::default()
+    };
     if let Ok(porcelain) = run_capture("git", &["status", "--porcelain"], repo_root).await {
         let lines: Vec<&str> = porcelain.lines().collect();
         g.working_tree_changes = lines.len();
@@ -282,7 +292,10 @@ fn inspect_package(
         .and_then(|v| v.as_str())
         .unwrap_or("<unnamed>")
         .to_string();
-    let private = pkg.get("private").and_then(|v| v.as_bool()).unwrap_or(false);
+    let private = pkg
+        .get("private")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
 
     let types_entry = resolve_types_entry(&pkg);
     let (types_entry_exists, types_entry_mtime) = match &types_entry {
@@ -348,9 +361,7 @@ fn collect_dist_types_files(pkg_dir: &Path) -> Option<Vec<DistTypesFile>> {
                 Ok(ft) if ft.is_dir() => walk(root, &path, out, depth + 1),
                 Ok(ft) if ft.is_file() => {
                     if path.extension().and_then(|s| s.to_str()) == Some("ts")
-                        && path
-                            .to_string_lossy()
-                            .ends_with(".d.ts")
+                        && path.to_string_lossy().ends_with(".d.ts")
                     {
                         if let Ok(meta) = entry.metadata() {
                             let rel = path
@@ -443,7 +454,7 @@ fn newest_src_mtime(pkg_dir: &Path) -> Option<u64> {
                     if is_src {
                         if let Ok(m) = entry.metadata() {
                             let t = mtime_secs(&m);
-                            if newest.map_or(true, |n| t > n) {
+                            if newest.is_none_or(|n| t > n) {
                                 *newest = Some(t);
                             }
                         }
@@ -535,9 +546,11 @@ fn summarize(packages: &[PackageState]) -> Summary {
     let total_packages = packages.len();
     let public_packages = packages.iter().filter(|p| !p.private).count();
     let packages_with_types_entry = packages.iter().filter(|p| p.has_types_entry).count();
-    let packages_with_types_on_disk =
-        packages.iter().filter(|p| p.types_entry_exists).count();
-    let packages_with_stale_types = packages.iter().filter(|p| p.source_newer_than_types).count();
+    let packages_with_types_on_disk = packages.iter().filter(|p| p.types_entry_exists).count();
+    let packages_with_stale_types = packages
+        .iter()
+        .filter(|p| p.source_newer_than_types)
+        .count();
     let unresolved_workspace_deps = packages
         .iter()
         .flat_map(|p| p.workspace_dep_resolution.iter())

@@ -57,9 +57,13 @@ struct Summary {
 }
 
 pub async fn execute(opts: InspectOpts) -> Result<()> {
-    let repo_root = std::fs::canonicalize(&opts.repo_root).unwrap_or_else(|_| opts.repo_root.clone());
+    let repo_root =
+        std::fs::canonicalize(&opts.repo_root).unwrap_or_else(|_| opts.repo_root.clone());
     let cfg = RepoConfig::load(&repo_root, opts.config.as_deref())?;
-    let toolchain_root = opts.toolchain_root.clone().unwrap_or_else(|| repo_root.clone());
+    let toolchain_root = opts
+        .toolchain_root
+        .clone()
+        .unwrap_or_else(|| repo_root.clone());
 
     let packages: Vec<PackageInfo> = discover(&cfg, opts.include_private)
         .await?
@@ -140,7 +144,7 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
         return Ok(());
     }
 
-    println!("{:<44} {:<8} {}", "PACKAGE", "BUILT", "TYPES ENTRY");
+    println!("{:<44} {:<8} TYPES ENTRY", "PACKAGE", "BUILT");
     for p in &report.packages {
         let built = if p.types_entry.is_none() {
             "n/a"

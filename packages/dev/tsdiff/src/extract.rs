@@ -19,7 +19,14 @@ use tokio::process::Command;
 use crate::api_json::{ApiJson, TypeNode};
 use crate::config::{render_template, RepoConfig};
 
-const NON_TYPES_ENV_KEYS: &[&str] = &["react-native", "node-addons", "worker", "browser", "deno", "bun"];
+const NON_TYPES_ENV_KEYS: &[&str] = &[
+    "react-native",
+    "node-addons",
+    "worker",
+    "browser",
+    "deno",
+    "bun",
+];
 
 fn is_dts(s: &str) -> bool {
     s.ends_with(".d.ts") || s.ends_with(".d.mts") || s.ends_with(".d.cts")
@@ -184,11 +191,13 @@ const PARCELRC: &str = r#"{
 }
 "#;
 
-
 /// Absolute path to the toolchain root's parcel3 binary (never rely on PATH
 /// — node is often provided by a version manager such as mise).
 pub fn parcel_bin(toolchain_root: &Path) -> PathBuf {
-    toolchain_root.join("node_modules").join(".bin").join("parcel3")
+    toolchain_root
+        .join("node_modules")
+        .join(".bin")
+        .join("parcel3")
 }
 
 /// True when the parcel3 binary and the transformer-ts-doc plugin are
@@ -310,7 +319,10 @@ fn link_merged_node_modules(toolchain_root: &Path, repo_root: &Path, nm: &Path) 
     // target has one of its own.
     let scope = nm.join("@parcel");
     std::fs::create_dir_all(&scope).context("creating @parcel scope")?;
-    for (src, _from_toolchain) in [(target_nm.join("@parcel"), false), (toolchain_nm.join("@parcel"), true)] {
+    for (src, _from_toolchain) in [
+        (target_nm.join("@parcel"), false),
+        (toolchain_nm.join("@parcel"), true),
+    ] {
         if !src.is_dir() {
             continue;
         }
@@ -420,9 +432,7 @@ fn mirror_dir(
 ) -> Result<()> {
     std::fs::create_dir_all(dst)
         .with_context(|| format!("creating mirror dir {}", dst.display()))?;
-    for entry in
-        std::fs::read_dir(src).with_context(|| format!("reading {}", src.display()))?
-    {
+    for entry in std::fs::read_dir(src).with_context(|| format!("reading {}", src.display()))? {
         let entry = entry?;
         let from = entry.path();
         let to = dst.join(entry.file_name());
@@ -626,8 +636,12 @@ pub async fn run_ts_doc(
             break;
         }
     }
-    let json_path = json_path
-        .with_context(|| format!("transformer-ts-doc emitted no JSON for {}", dts_abs.display()))?;
+    let json_path = json_path.with_context(|| {
+        format!(
+            "transformer-ts-doc emitted no JSON for {}",
+            dts_abs.display()
+        )
+    })?;
     std::fs::read_to_string(&json_path).context("reading emitted api json")
 }
 
@@ -943,9 +957,13 @@ mod tests {
         let launcher = tempfile::TempDir::new().unwrap();
         install_fake_toolchain(launcher.path());
 
-        temp_env_var(TOOLCHAIN_ROOT_ENV, launcher.path().to_str().unwrap(), || {
-            assert_eq!(resolve_toolchain_root(None, repo.path()), repo.path());
-        });
+        temp_env_var(
+            TOOLCHAIN_ROOT_ENV,
+            launcher.path().to_str().unwrap(),
+            || {
+                assert_eq!(resolve_toolchain_root(None, repo.path()), repo.path());
+            },
+        );
     }
 
     #[test]
@@ -956,9 +974,13 @@ mod tests {
         let launcher = tempfile::TempDir::new().unwrap();
         install_fake_toolchain(launcher.path());
 
-        temp_env_var(TOOLCHAIN_ROOT_ENV, launcher.path().to_str().unwrap(), || {
-            assert_eq!(resolve_toolchain_root(None, repo.path()), launcher.path());
-        });
+        temp_env_var(
+            TOOLCHAIN_ROOT_ENV,
+            launcher.path().to_str().unwrap(),
+            || {
+                assert_eq!(resolve_toolchain_root(None, repo.path()), launcher.path());
+            },
+        );
     }
 
     #[test]
@@ -997,13 +1019,19 @@ mod tests {
         let pkg = json!({
             "exports": { ".": { "types": "./dist/types/index.d.ts", "import": "./dist/index.mjs" } }
         });
-        assert_eq!(resolve_types_entry(&pkg).as_deref(), Some("./dist/types/index.d.ts"));
+        assert_eq!(
+            resolve_types_entry(&pkg).as_deref(),
+            Some("./dist/types/index.d.ts")
+        );
     }
 
     #[test]
     fn resolve_types_falls_back_to_top_level_types_field() {
         let pkg = json!({ "types": "dist/types/src/index.d.ts" });
-        assert_eq!(resolve_types_entry(&pkg).as_deref(), Some("dist/types/src/index.d.ts"));
+        assert_eq!(
+            resolve_types_entry(&pkg).as_deref(),
+            Some("dist/types/src/index.d.ts")
+        );
     }
 
     #[test]
@@ -1011,7 +1039,10 @@ mod tests {
         let pkg = json!({
             "exports": { ".": { "react-native": "./rn.d.ts", "default": "./dist/index.d.ts" } }
         });
-        assert_eq!(resolve_types_entry(&pkg).as_deref(), Some("./dist/index.d.ts"));
+        assert_eq!(
+            resolve_types_entry(&pkg).as_deref(),
+            Some("./dist/index.d.ts")
+        );
     }
 
     #[test]
@@ -1102,7 +1133,10 @@ mod tests {
         .expect("a file containing an import(\"react\") query must be rewritten");
         assert!(out.starts_with(REACT_NAMESPACE_IMPORT), "got {out}");
         assert!(!out.contains("import(\"react\")"), "got {out}");
-        assert!(out.contains("React.ForwardRefExoticComponent<P>"), "got {out}");
+        assert!(
+            out.contains("React.ForwardRefExoticComponent<P>"),
+            "got {out}"
+        );
     }
 
     #[test]

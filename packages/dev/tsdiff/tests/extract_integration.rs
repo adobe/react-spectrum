@@ -1,7 +1,7 @@
-use tsdiff::differ::{diff_package, discover_pairs};
-use tsdiff::extract::{extract_packages, run_ts_doc, ts_doc_available, ExtractOpts, PackageEntry};
 use std::path::PathBuf;
 use tempfile::TempDir;
+use tsdiff::differ::{diff_package, discover_pairs};
+use tsdiff::extract::{extract_packages, run_ts_doc, ts_doc_available, ExtractOpts, PackageEntry};
 
 fn repo_root() -> PathBuf {
     // Nearest ancestor of the crate dir holding `.git`, so moving the crate
@@ -30,7 +30,7 @@ fn relative_repo_root() -> PathBuf {
     if depth == 0 {
         return PathBuf::from(".");
     }
-    std::iter::repeat("..").take(depth).collect()
+    std::iter::repeat_n("..", depth).collect()
 }
 
 #[tokio::test]
@@ -46,7 +46,8 @@ async fn run_ts_doc_extracts_dts_with_cross_file_link() {
     std::fs::write(
         fixture.path().join("events.d.ts"),
         "export interface PressEvent { x: number; y: number; }\n",
-    ).unwrap();
+    )
+    .unwrap();
     std::fs::write(
         fixture.path().join("button.d.ts"),
         "import {PressEvent} from './events';\n\
@@ -54,7 +55,8 @@ async fn run_ts_doc_extracts_dts_with_cross_file_link() {
            variant?: 'primary' | 'secondary';\n\
            onPress?: (e: PressEvent) => void;\n\
          }\n",
-    ).unwrap();
+    )
+    .unwrap();
 
     let work = TempDir::new().unwrap();
     let json = run_ts_doc(
@@ -75,7 +77,10 @@ async fn run_ts_doc_extracts_dts_with_cross_file_link() {
     let link_id = props["properties"]["onPress"]["value"]["parameters"][0]["value"]["id"]
         .as_str()
         .unwrap_or("");
-    assert!(link_id.ends_with(":PressEvent"), "unexpected link id: {link_id}");
+    assert!(
+        link_id.ends_with(":PressEvent"),
+        "unexpected link id: {link_id}"
+    );
 
     // And it deserializes into our model without hitting the Unknown fallback.
     let _api: tsdiff::api_json::ApiJson = serde_json::from_str(&json).unwrap();
@@ -84,10 +89,17 @@ async fn run_ts_doc_extracts_dts_with_cross_file_link() {
 fn write_pkg(root: &std::path::Path, name: &str, dts: &str) -> PackageEntry {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join("dist/types")).unwrap();
-    std::fs::write(dir.join("package.json"),
-        format!(r#"{{"name":"{name}","types":"dist/types/index.d.ts"}}"#)).unwrap();
+    std::fs::write(
+        dir.join("package.json"),
+        format!(r#"{{"name":"{name}","types":"dist/types/index.d.ts"}}"#),
+    )
+    .unwrap();
     std::fs::write(dir.join("dist/types/index.d.ts"), dts).unwrap();
-    PackageEntry { name: name.to_string(), dir, private: false }
+    PackageEntry {
+        name: name.to_string(),
+        dir,
+        private: false,
+    }
 }
 
 #[tokio::test]
@@ -99,14 +111,29 @@ async fn extract_packages_writes_compare_layout_and_self_diffs_clean() {
     }
     let pkgs_tmp = TempDir::new().unwrap();
     let entries = vec![
-        write_pkg(pkgs_tmp.path(), "@fix/button",
-            "export interface ButtonProps { isDisabled?: boolean; }\n"),
-        write_pkg(pkgs_tmp.path(), "@fix/toggle",
-            "export interface ToggleProps { isSelected?: boolean; }\n"),
+        write_pkg(
+            pkgs_tmp.path(),
+            "@fix/button",
+            "export interface ButtonProps { isDisabled?: boolean; }\n",
+        ),
+        write_pkg(
+            pkgs_tmp.path(),
+            "@fix/toggle",
+            "export interface ToggleProps { isSelected?: boolean; }\n",
+        ),
     ];
 
     let out = TempDir::new().unwrap();
-    extract_packages(&entries, &ExtractOpts { check_build_freshness: false, allow_empty: false, ..ExtractOpts::new(root.clone(), out.path().to_path_buf()) }).await.expect("extract_packages failed");
+    extract_packages(
+        &entries,
+        &ExtractOpts {
+            check_build_freshness: false,
+            allow_empty: false,
+            ..ExtractOpts::new(root.clone(), out.path().to_path_buf())
+        },
+    )
+    .await
+    .expect("extract_packages failed");
 
     // Layout: <out>/<name>/dist/api.json + <out>/<name>/package.json
     assert!(out.path().join("@fix/button/dist/api.json").exists());
@@ -117,7 +144,11 @@ async fn extract_packages_writes_compare_layout_and_self_diffs_clean() {
     assert_eq!(pairs.len(), 2);
     for p in &pairs {
         let d = diff_package(&p.package_name, &p.base, &p.branch, true);
-        assert!(d.diffs.is_empty(), "self-diff for {} should be empty", p.package_name);
+        assert!(
+            d.diffs.is_empty(),
+            "self-diff for {} should be empty",
+            p.package_name
+        );
     }
 }
 
@@ -125,9 +156,16 @@ async fn extract_packages_writes_compare_layout_and_self_diffs_clean() {
 async fn extract_packages_errors_on_empty_unless_allowed() {
     let root = repo_root();
     let out = TempDir::new().unwrap();
-    let opts = ExtractOpts { check_build_freshness: false, allow_empty: false, ..ExtractOpts::new(root, out.path().to_path_buf()) };
+    let opts = ExtractOpts {
+        check_build_freshness: false,
+        allow_empty: false,
+        ..ExtractOpts::new(root, out.path().to_path_buf())
+    };
     assert!(extract_packages(&[], &opts).await.is_err());
-    let opts_ok = ExtractOpts { allow_empty: true, ..opts };
+    let opts_ok = ExtractOpts {
+        allow_empty: true,
+        ..opts
+    };
     assert!(extract_packages(&[], &opts_ok).await.is_ok());
 }
 
@@ -153,19 +191,30 @@ async fn extract_packages_freshness_bails_on_missing_declared_types() {
     .unwrap();
     // Deliberately do NOT write dist/types/index.d.ts: the types entry is
     // declared in package.json, but the build never produced the file.
-    let entries = vec![PackageEntry { name: "@fix/incomplete".to_string(), dir, private: false }];
+    let entries = vec![PackageEntry {
+        name: "@fix/incomplete".to_string(),
+        dir,
+        private: false,
+    }];
 
     let out = TempDir::new().unwrap();
     let result = extract_packages(
         &entries,
-        &ExtractOpts { check_build_freshness: true, allow_empty: false, ..ExtractOpts::new(root, out.path().to_path_buf()) },
+        &ExtractOpts {
+            check_build_freshness: true,
+            allow_empty: false,
+            ..ExtractOpts::new(root, out.path().to_path_buf())
+        },
     )
     .await;
 
     let err = result.expect_err(
         "expected extract_packages to bail on a missing declared types entry under freshness checking",
     );
-    assert!(err.to_string().contains("Build incomplete"), "unexpected error message: {err}");
+    assert!(
+        err.to_string().contains("Build incomplete"),
+        "unexpected error message: {err}"
+    );
 }
 
 /// Hermetic regression test for the open risk flagged in Task 6: `get-published-api`
@@ -219,14 +268,26 @@ async fn extract_published_style_cross_package_resolves() {
     .unwrap();
 
     let entries = vec![
-        PackageEntry { name: "@fix/dep".to_string(), dir: dep_dir, private: false },
-        PackageEntry { name: "@fix/main".to_string(), dir: main_dir, private: false },
+        PackageEntry {
+            name: "@fix/dep".to_string(),
+            dir: dep_dir,
+            private: false,
+        },
+        PackageEntry {
+            name: "@fix/main".to_string(),
+            dir: main_dir,
+            private: false,
+        },
     ];
 
     let out = TempDir::new().unwrap();
     let result = extract_packages(
         &entries,
-        &ExtractOpts { check_build_freshness: false, allow_empty: false, ..ExtractOpts::new(root, out.path().to_path_buf()) },
+        &ExtractOpts {
+            check_build_freshness: false,
+            allow_empty: false,
+            ..ExtractOpts::new(root, out.path().to_path_buf())
+        },
     )
     .await;
     assert!(
@@ -246,7 +307,11 @@ async fn extract_published_style_cross_package_resolves() {
     assert_eq!(pairs.len(), 2);
     for p in &pairs {
         let d = diff_package(&p.package_name, &p.base, &p.branch, true);
-        assert!(d.diffs.is_empty(), "self-diff for {} should be empty", p.package_name);
+        assert!(
+            d.diffs.is_empty(),
+            "self-diff for {} should be empty",
+            p.package_name
+        );
     }
 
     // The crux of the test: did `MainProps.dep` actually resolve `DepType` from the
@@ -257,7 +322,10 @@ async fn extract_published_style_cross_package_resolves() {
     let dep_value_str = serde_json::to_string_pretty(dep_value).unwrap();
     println!("MainProps.dep value node:\n{dep_value_str}");
 
-    let type_field = dep_value.get("type").and_then(|t| t.as_str()).unwrap_or("<missing>");
+    let type_field = dep_value
+        .get("type")
+        .and_then(|t| t.as_str())
+        .unwrap_or("<missing>");
     let mentions_dep_type = dep_value_str.contains("DepType");
     let has_x_and_y_props = dep_value
         .get("properties")
@@ -311,7 +379,11 @@ async fn extract_packages_works_with_relative_cli_paths() {
     let _ = std::fs::remove_dir_all(&rel_out);
     let result = extract_packages(
         &[entry],
-        &ExtractOpts { check_build_freshness: false, allow_empty: false, ..ExtractOpts::new(relative_repo_root(), rel_out.clone()) },
+        &ExtractOpts {
+            check_build_freshness: false,
+            allow_empty: false,
+            ..ExtractOpts::new(relative_repo_root(), rel_out.clone())
+        },
     )
     .await;
 
@@ -320,9 +392,12 @@ async fn extract_packages_works_with_relative_cli_paths() {
     let _ = std::fs::remove_dir_all(&rel_out); // clean up regardless of outcome
 
     result.expect("extract_packages must work with a relative repo_root + output_dir");
-    assert!(produced_exists, "expected api.json at {}", produced.display());
+    assert!(
+        produced_exists,
+        "expected api.json at {}",
+        produced.display()
+    );
 }
-
 
 /// `@parcel/transformer-ts-doc` cannot resolve an `import("react").Foo` type
 /// query and erases the whole declaration to `any`, which silently drops every
@@ -430,7 +505,11 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
         let out = TempDir::new().unwrap();
         extract_packages(
             &entries,
-            &ExtractOpts { check_build_freshness: false, allow_empty: false, ..ExtractOpts::new(root.clone(), out.path().to_path_buf()) },
+            &ExtractOpts {
+                check_build_freshness: false,
+                allow_empty: false,
+                ..ExtractOpts::new(root.clone(), out.path().to_path_buf())
+            },
         )
         .await
         .expect("extract_packages failed");
@@ -449,7 +528,12 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
 
     let pairs = discover_pairs(out_dirs[0].path(), out_dirs[1].path()).unwrap();
     assert_eq!(pairs.len(), 1);
-    let diff = diff_package(&pairs[0].package_name, &pairs[0].base, &pairs[0].branch, true);
+    let diff = diff_package(
+        &pairs[0].package_name,
+        &pairs[0].base,
+        &pairs[0].branch,
+        true,
+    );
 
     let button = diff
         .diffs
@@ -458,7 +542,10 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
         .unwrap_or_else(|| {
             panic!(
                 "Button missing from the report: {:?}",
-                diff.diffs.iter().map(|d| &d.qualified_name).collect::<Vec<_>>()
+                diff.diffs
+                    .iter()
+                    .map(|d| &d.qualified_name)
+                    .collect::<Vec<_>>()
             )
         });
 

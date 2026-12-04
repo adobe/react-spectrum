@@ -64,7 +64,10 @@ pub async fn run_npm_install(args: &[&str], cwd: &Path) -> Result<()> {
     let unresolved = extract_unresolved_packages(&stderr);
     if !unresolved.is_empty() {
         eprintln!();
-        eprintln!("npm could not resolve the following package{}:", if unresolved.len() == 1 { "" } else { "s" });
+        eprintln!(
+            "npm could not resolve the following package{}:",
+            if unresolved.len() == 1 { "" } else { "s" }
+        );
         for pkg in &unresolved {
             eprintln!("  • {pkg}");
         }
@@ -101,10 +104,7 @@ fn extract_unresolved_packages(stderr: &str) -> Vec<String> {
         if line.contains("No matching version found for ") {
             if let Some(idx) = line.find("No matching version found for ") {
                 let rest = &line[idx + "No matching version found for ".len()..];
-                let pkg = rest
-                    .trim_end_matches('.')
-                    .trim_end_matches(' ')
-                    .to_string();
+                let pkg = rest.trim_end_matches('.').trim_end_matches(' ').to_string();
                 if !pkg.is_empty() && !out.contains(&pkg) {
                     out.push(pkg);
                 }
@@ -142,13 +142,34 @@ pub async fn run_capture(cmd: &str, args: &[&str], cwd: &Path) -> Result<String>
         .context(format!("failed to spawn `{cmd}`"))?;
 
     if !output.status.success() {
-        bail!(
-            "`{cmd} {}` exited with {}",
-            args.join(" "),
-            output.status
-        );
+        bail!("`{cmd} {}` exited with {}", args.join(" "), output.status);
     }
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+/// Write a minimal package.json for npm install.
+pub fn write_package_json(dir: &Path, deps: &[(String, String)]) -> Result<()> {
+    let mut pkg = serde_json::json!({
+        "name": "tsdiff-workspace",
+        "version": "0.0.0",
+        "private": true,
+        "dependencies": {}
+    });
+
+    let dep_obj = pkg
+        .get_mut("dependencies")
+        .unwrap()
+        .as_object_mut()
+        .unwrap();
+    for (name, version) in deps {
+        dep_obj.insert(name.clone(), serde_json::Value::String(version.clone()));
+    }
+
+    std::fs::write(
+        dir.join("package.json"),
+        serde_json::to_string_pretty(&pkg)?,
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -198,25 +219,4 @@ npm error 404  'a@latest' is not in this registry.
         let stderr = "npm warn deprecated foo@1\nsomething went wrong\n";
         assert!(extract_unresolved_packages(stderr).is_empty());
     }
-}
-
-/// Write a minimal package.json for npm install.
-pub fn write_package_json(dir: &Path, deps: &[(String, String)]) -> Result<()> {
-    let mut pkg = serde_json::json!({
-        "name": "tsdiff-workspace",
-        "version": "0.0.0",
-        "private": true,
-        "dependencies": {}
-    });
-
-    let dep_obj = pkg.get_mut("dependencies").unwrap().as_object_mut().unwrap();
-    for (name, version) in deps {
-        dep_obj.insert(name.clone(), serde_json::Value::String(version.clone()));
-    }
-
-    std::fs::write(
-        dir.join("package.json"),
-        serde_json::to_string_pretty(&pkg)?,
-    )?;
-    Ok(())
 }
