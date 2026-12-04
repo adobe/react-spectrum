@@ -1204,6 +1204,13 @@ mod tests {
             r#"{"main": "dist/main.js", "source": "src/index.ts"}"#,
             &["dist/types/src/index.d.ts"],
         );
+        // Only the second template's output exists.
+        package(
+            root,
+            "built-to-dist",
+            r#"{"source": "src/index.ts"}"#,
+            &["dist/src/index.d.ts"],
+        );
         package(
             root,
             "unbuilt",
@@ -1215,8 +1222,40 @@ mod tests {
             "node_modules/built/dist/types/src/index.d.ts"
         );
         assert_eq!(
+            resolve(root, "i.d.ts", "built-to-dist"),
+            "node_modules/built-to-dist/dist/src/index.d.ts"
+        );
+        assert_eq!(
             resolve(root, "i.d.ts", "unbuilt"),
             "unbuilt: has no declarations at dist/types/src/index.d.ts or dist/src/index.d.ts or src/index.d.ts; build it first"
+        );
+    }
+
+    #[test]
+    fn declared_types_win_over_the_types_from_source_templates() {
+        let root = temp_root();
+        let root = root.path();
+        let manifest = r#"{"source": "src/index.ts", "types": "./dist/types/custom.d.ts"}"#;
+        package(
+            root,
+            "declared",
+            manifest,
+            &["dist/types/custom.d.ts", "dist/types/src/index.d.ts"],
+        );
+        package(
+            root,
+            "declared-unbuilt",
+            manifest,
+            &["dist/types/src/index.d.ts"],
+        );
+        assert_eq!(
+            resolve(root, "i.d.ts", "declared"),
+            "node_modules/declared/dist/types/custom.d.ts"
+        );
+        // A missing declared file is reported, not replaced by a template's output.
+        assert_eq!(
+            resolve(root, "i.d.ts", "declared-unbuilt"),
+            "missing: its declaration file `dist/types/custom.d.ts` does not exist; build the package first"
         );
     }
 

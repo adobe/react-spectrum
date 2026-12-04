@@ -591,6 +591,22 @@ mod tests {
     }
 
     #[test]
+    fn prepare_skips_a_package_without_declarations_even_when_checking_the_build() {
+        let (_dir, entry) = package(r#"{"name": "x", "main": "dist/main.js"}"#, &[]);
+        let out = tempfile::TempDir::new().unwrap();
+        for check_build_freshness in [false, true] {
+            let opts = ExtractOpts {
+                check_build_freshness,
+                ..ExtractOpts::new(out.path().into())
+            };
+            let Prepared::Skip(reason) = prepare(&entry, &opts).unwrap() else {
+                panic!("the package was not skipped");
+            };
+            assert_eq!(reason, "no types entry");
+        }
+    }
+
+    #[test]
     fn extraction_reports_warnings_from_resolving_the_entry() {
         let (_dir, entry) = package(
             r#"{"name": "x", "types": "index.d.ts", "typesVersions": {"*": {"*": ["ts4/*"]}}}"#,
