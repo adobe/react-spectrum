@@ -18,9 +18,11 @@
  * manifest free of them keeps the repo installable; this script produces the
  * published shape.
  *
- *   node scripts/build-npm-packages.mjs            # cross-compile, then stage
- *   node scripts/build-npm-packages.mjs --no-build # stage prebuilt CI artifacts
- *   node scripts/build-npm-packages.mjs --targets=darwin-arm64,linux-x64
+ * ```sh
+ * node scripts/build-npm-packages.mjs            # cross-compile, then stage
+ * node scripts/build-npm-packages.mjs --no-build # stage prebuilt CI artifacts
+ * node scripts/build-npm-packages.mjs --targets=darwin-arm64,linux-x64
+ * ```
  *
  * With --no-build the binaries are expected at target/<rust-target>/release/,
  * which is where `cargo build --target` leaves them and therefore what CI
@@ -31,9 +33,9 @@
  */
 
 import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 
 const CRATE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(CRATE_DIR, 'npm');
@@ -55,9 +57,27 @@ const TARGETS = [
   {suffix: 'darwin-arm64', rust: 'aarch64-apple-darwin', os: 'darwin', cpu: 'arm64'},
   {suffix: 'darwin-x64', rust: 'x86_64-apple-darwin', os: 'darwin', cpu: 'x64'},
   {suffix: 'linux-x64', rust: 'x86_64-unknown-linux-gnu', os: 'linux', cpu: 'x64', libc: 'glibc'},
-  {suffix: 'linux-arm64', rust: 'aarch64-unknown-linux-gnu', os: 'linux', cpu: 'arm64', libc: 'glibc'},
-  {suffix: 'linux-x64-musl', rust: 'x86_64-unknown-linux-musl', os: 'linux', cpu: 'x64', libc: 'musl'},
-  {suffix: 'linux-arm64-musl', rust: 'aarch64-unknown-linux-musl', os: 'linux', cpu: 'arm64', libc: 'musl'}
+  {
+    suffix: 'linux-arm64',
+    rust: 'aarch64-unknown-linux-gnu',
+    os: 'linux',
+    cpu: 'arm64',
+    libc: 'glibc'
+  },
+  {
+    suffix: 'linux-x64-musl',
+    rust: 'x86_64-unknown-linux-musl',
+    os: 'linux',
+    cpu: 'x64',
+    libc: 'musl'
+  },
+  {
+    suffix: 'linux-arm64-musl',
+    rust: 'aarch64-unknown-linux-musl',
+    os: 'linux',
+    cpu: 'arm64',
+    libc: 'musl'
+  }
 ];
 
 const manifest = readJson(path.join(CRATE_DIR, 'package.json'));
@@ -79,7 +99,9 @@ for (const target of targets) {
     // publish time or, worse, install a broken tree.
     throw new Error(
       `missing binary for ${target.suffix} at ${path.relative(CRATE_DIR, binary)}\n` +
-        (shouldBuild ? '' : 'Run without --no-build, or collect the CI artifact for this target first.')
+        (shouldBuild
+          ? ''
+          : 'Run without --no-build, or collect the CI artifact for this target first.')
     );
   }
   staged.push(stagePlatformPackage(target, binary));
@@ -88,7 +110,9 @@ for (const target of targets) {
 stageWrapper(staged);
 
 console.log(`\nStaged ${staged.length + 1} packages in ${path.relative(process.cwd(), OUT_DIR)}`);
-console.log('Publish the platform packages before the wrapper, or its optionalDependencies will not resolve.');
+console.log(
+  'Publish the platform packages before the wrapper, or its optionalDependencies will not resolve.'
+);
 
 function build(target) {
   console.log(`building ${target.rust}`);
@@ -100,19 +124,19 @@ function build(target) {
 
 /** The matrix, narrowed by `--targets=` when given. */
 function selectedTargets() {
-  const arg = process.argv.find((a) => a.startsWith('--targets='));
+  const arg = process.argv.find(a => a.startsWith('--targets='));
   if (!arg) {
     return TARGETS;
   }
 
   const wanted = arg.slice('--targets='.length).split(',').filter(Boolean);
-  const unknown = wanted.filter((w) => !TARGETS.some((t) => t.suffix === w));
+  const unknown = wanted.filter(w => !TARGETS.some(t => t.suffix === w));
   if (unknown.length > 0) {
     throw new Error(
-      `unknown target(s): ${unknown.join(', ')}\nKnown: ${TARGETS.map((t) => t.suffix).join(', ')}`
+      `unknown target(s): ${unknown.join(', ')}\nKnown: ${TARGETS.map(t => t.suffix).join(', ')}`
     );
   }
-  return TARGETS.filter((t) => wanted.includes(t.suffix));
+  return TARGETS.filter(t => wanted.includes(t.suffix));
 }
 
 /** One package per platform, carrying only the executable. */
@@ -159,9 +183,7 @@ function stageWrapper(platformPackages) {
   // Build scripts are meaningless to a consumer and reference files that are
   // not published.
   delete published.scripts;
-  published.optionalDependencies = Object.fromEntries(
-    platformPackages.map((pkg) => [pkg, version])
-  );
+  published.optionalDependencies = Object.fromEntries(platformPackages.map(pkg => [pkg, version]));
 
   writeJson(path.join(dir, 'package.json'), published);
   fs.copyFileSync(path.join(CRATE_DIR, 'bin', name), path.join(dir, 'bin', name));
