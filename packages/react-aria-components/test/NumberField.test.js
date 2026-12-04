@@ -642,11 +642,13 @@ describe('NumberField', () => {
     await user.clear(input);
     await user.keyboard('9');
     announce.mockClear();
-    await act(async () => {
+    // A sync act renders before the queued check runs, like React does outside of act.
+    act(() => {
       after.focus();
       input.focus();
       after.focus();
     });
+    await act(async () => {});
     expect(input).toHaveValue('8');
     expect(announce).toHaveBeenCalledTimes(1);
     expect(announce).toHaveBeenCalledWith('8', 'assertive');
