@@ -62,11 +62,13 @@
 //!
 //! Loading fails on a file it can't read, a non-UTF-8 path, a file named
 //! `__tsdiff_virtual__.d.ts`, a syntax error, a specifier that doesn't
-//! resolve, and a named re-export cycle. It warns, through
-//! [`TsdiffGraph::warnings`], about a workspace dependency that isn't built,
-//! an `export *` from an external module, an imported name a module doesn't
-//! export, an `export *` name conflict, `typesVersions`, and `import()` forms
-//! the rewrite doesn't support.
+//! resolve, and a named re-export cycle. An unbuilt dependency whose
+//! `package.json` names its declarations doesn't resolve. It warns, through
+//! [`TsdiffGraph::warnings`], about an unbuilt dependency whose declarations
+//! only the `types_from_source` templates name, an `export *` from an
+//! external module, an imported name a module doesn't export, an `export *`
+//! name conflict, `typesVersions`, and `import()` forms the rewrite doesn't
+//! support.
 //!
 //! # Cycles
 //!
@@ -765,6 +767,31 @@ mod tests {
         assert_eq!(
             output(root, &graph)["exports"]["P"]["properties"]["x"]["value"]["name"],
             "X"
+        );
+    }
+
+    /// RSP packages name their declarations, so an unbuilt one fails rather
+    /// than warning.
+    #[cfg(unix)]
+    #[test]
+    fn unbuilt_dependencies_that_name_their_declarations_fail() {
+        let root = temp_root();
+        let root = root.path();
+        write(
+            root,
+            "packages/app/dist/types/src/index.d.ts",
+            "import { X } from 'dep';\nexport interface P { x: X }",
+        );
+        write(
+            root,
+            "packages/dep/package.json",
+            r#"{"name":"dep","source":"src/index.ts","types":"dist/types/src/index.d.ts","exports":{".":{"types":"./dist/types/src/index.d.ts","import":"./dist/import.mjs"}}}"#,
+        );
+        fs::create_dir_all(root.join("node_modules")).unwrap();
+        std::os::unix::fs::symlink("../packages/dep", root.join("node_modules/dep")).unwrap();
+        assert_eq!(
+            load_error(root, "packages/app/dist/types/src/index.d.ts"),
+            "cannot resolve `dep` from index.d.ts: its declaration file `dist/types/src/index.d.ts` does not exist; build the package first"
         );
     }
 
