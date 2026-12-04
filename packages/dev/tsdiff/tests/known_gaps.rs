@@ -1,5 +1,5 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U19), and
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23), and
 //! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -22,14 +22,26 @@ fn assert_same_raw(base: &str, branch: &str) {
     );
 }
 
-/// The names that ts-doc exports from `files`.
+/// The names that ts-doc exports from `files`, sorted.
 fn export_names(files: &[(&str, &str)]) -> Vec<String> {
-    raw(files)["exports"]
+    let mut names: Vec<String> = raw(files)["exports"]
         .as_object()
         .expect("exports")
         .keys()
         .cloned()
-        .collect()
+        .collect();
+    names.sort();
+    names
+}
+
+/// Asserts that ts-doc panics on `source`.
+#[track_caller]
+fn assert_panics(source: &str) {
+    let result = std::panic::catch_unwind(|| raw(&[(ENTRY, source)]));
+    assert!(
+        result.is_err(),
+        "ts-doc no longer panics: drop the check in TsdiffGraph"
+    );
 }
 
 /// U9: a type parameter of the export is replaced by its constraint.
@@ -175,6 +187,18 @@ fn f29b_exported_namespace_import_is_opaque() {
     assert_eq!(base, package("export interface B { b: number; }"));
 }
 
+/// U16: an exported namespace declaration is dropped (`visit_export_decl`
+/// has no `Decl::TsModule` arm).
+#[test]
+fn f29c_namespace_declaration_is_dropped() {
+    let names = export_names(&[(
+        ENTRY,
+        "export declare namespace N { interface I { a: string; } }\n\
+         export interface Ok { a: string; }",
+    )]);
+    assert_eq!(names, ["Ok"]);
+}
+
 /// U17: an `extends` base that isn't merged as an interface loses its type
 /// arguments (`merge_interface` keeps the unwrapped base).
 #[test]
@@ -215,4 +239,78 @@ fn f32_extended_interface_loses_its_base_id() {
     assert_eq!(p["extends"], json!([]));
     assert_eq!(p["properties"]["a"]["value"], json!({"type": "string"}));
     assert_eq!(api["links"], json!({}));
+}
+
+/// U20: `export *` brings in `default`, which TypeScript leaves out
+/// (`ensure_processed`, `packager/mod.rs` ~121–130). TsdiffGraph's
+/// flattening leaves it out.
+#[test]
+fn f33_export_star_reexports_default() {
+    let names = export_names(&[
+        (ENTRY, "export * from './a';"),
+        (
+            "/a.d.ts",
+            "export default interface D { d: string; }\n\
+             export interface Y { y: string; }",
+        ),
+    ]);
+    assert_eq!(names, ["Y", "default"]);
+}
+
+/// U21: `ensure_processed` (`packager/mod.rs` ~88–133) caches a module's
+/// `export *` merge while a cycle partner is still an empty placeholder, so
+/// `b` loses `A` and so does the entry, which TypeScript exports as
+/// `A, B, P`. TsdiffGraph's flattening keeps `A` (`graph_cycles.rs`).
+#[test]
+fn f34_export_star_cycle_entered_through_an_import_loses_names() {
+    let names = export_names(&[
+        (
+            ENTRY,
+            "import { A } from './a';\n\
+             export interface P { a: A; }\n\
+             export * from './b';",
+        ),
+        (
+            "/a.d.ts",
+            "export * from './b';\nexport interface A { a: string; }",
+        ),
+        (
+            "/b.d.ts",
+            "export * from './a';\nexport interface B { b: string; }",
+        ),
+    ]);
+    assert_eq!(names, ["B", "P"]);
+}
+
+/// U22: `export default` of an identifier is dropped (`parse.rs` has no
+/// `ExportDefaultExpr` visitor).
+#[test]
+fn f35a_default_export_of_an_identifier_is_dropped() {
+    let names = export_names(&[(
+        ENTRY,
+        "declare const x: number;\nexport default x;\nexport interface K { k: string; }",
+    )]);
+    assert_eq!(names, ["K"]);
+}
+
+/// U22: `export =` is dropped (`parse.rs` has no `TsExportAssignment`
+/// visitor).
+#[test]
+fn f35b_export_assignment_is_dropped() {
+    let output = raw(&[(ENTRY, "declare function f(a: string): void;\nexport = f;")]);
+    assert_eq!(output["exports"], json!({}));
+}
+
+/// U23: a string literal type with a lone surrogate panics (`ty.rs:825`
+/// unwraps `try_into_atom`). TsdiffGraph rejects the package instead.
+#[test]
+fn f36a_lone_surrogate_string_literal_panics() {
+    assert_panics(r#"export type S = "\uD800";"#);
+}
+
+/// U23: a local `export {"a"}` panics (`parse.rs:288` is `unreachable!()`).
+/// TsdiffGraph rejects the package instead.
+#[test]
+fn f36b_local_string_export_name_panics() {
+    assert_panics(r#"export {"a"};"#);
 }
