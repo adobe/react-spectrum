@@ -14,10 +14,14 @@ import {Button} from '../src/Button';
 import {Dialog, DialogTrigger} from '../src/Dialog';
 import {expect, it} from 'vitest';
 import {Heading} from '../src/Heading';
+import {ListBox, ListBoxItem} from '../src/ListBox';
 import {Modal} from '../src/Modal';
-import React from 'react';
+import {Popover} from '../src/Popover';
+import React, {useState} from 'react';
 import {render} from 'vitest-browser-react';
+import {Select, SelectValue} from '../src/Select';
 import {User} from '@react-aria/test-utils';
+import {userEvent} from 'vitest/browser';
 
 function DialogExample() {
   return (
@@ -55,3 +59,73 @@ it.each`
   await tester.close();
   expect(tester.getDialog()).toBeNull();
 });
+
+function OpenAtMount({type}: {type: 'Popover' | 'Select' | 'Modal'}) {
+  if (type === 'Select') {
+    return (
+      <Select aria-label="Animal" defaultOpen>
+        <Button>
+          <SelectValue />
+        </Button>
+        <Popover>
+          <ListBox>
+            <ListBoxItem id="cat">Cat</ListBoxItem>
+          </ListBox>
+        </Popover>
+      </Select>
+    );
+  }
+
+  let Overlay = type === 'Modal' ? Modal : Popover;
+  return (
+    <DialogTrigger defaultOpen>
+      <Button>Open</Button>
+      <Overlay>
+        <Dialog aria-label="Dialog">
+          <Button slot="close">Close</Button>
+        </Dialog>
+      </Overlay>
+    </DialogTrigger>
+  );
+}
+
+it.each(['Popover', 'Select', 'Modal'] as const)(
+  'a %s that was open on mount restores focus to its trigger',
+  async type => {
+    let {getByRole} = await render(<OpenAtMount type={type} />);
+    await expect
+      .poll(() => getByRole('dialog').element().contains(document.activeElement))
+      .toBe(true);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(getByRole('button')).toHaveFocus();
+  }
+);
+
+it.each(['Popover', 'Select', 'Modal'] as const)(
+  'a %s that was open on mount restores focus to the element focused before it',
+  async type => {
+    function Test() {
+      let [isShown, setShown] = useState(false);
+      return (
+        <>
+          <Button autoFocus onPress={() => setShown(true)}>
+            Show
+          </Button>
+          {isShown && <OpenAtMount type={type} />}
+        </>
+      );
+    }
+
+    let {getByRole} = await render(<Test />);
+    let show = getByRole('button', {name: 'Show'});
+    await expect.element(show).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => getByRole('dialog').element().contains(document.activeElement))
+      .toBe(true);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(show).toHaveFocus();
+  }
+);
