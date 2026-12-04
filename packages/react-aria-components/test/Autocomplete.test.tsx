@@ -11,7 +11,7 @@
  */
 
 import './installPointerEvent';
-import {act, pointerMap, render, within} from '@react-spectrum/test-utils-internal';
+import {act, fireEvent, pointerMap, render, within} from '@react-spectrum/test-utils-internal';
 import {AriaAutocompleteTests} from './AriaAutocomplete.test-util';
 import {Autocomplete} from '../src/Autocomplete';
 import {Button} from '../src/Button';
@@ -1724,4 +1724,36 @@ AriaAutocompleteTests({
       )
   },
   ariaPattern: 'grid'
+});
+
+describe('Autocomplete IME composition', () => {
+  it('should ignore composing keydown events including keyCode 229', async () => {
+    let onItemAction = jest.fn();
+    let user = userEvent.setup({delay: null, pointerMap});
+    let {getByRole} = render(
+      <Autocomplete>
+        <SearchField aria-label="Search">
+          <Input />
+        </SearchField>
+        <Menu onAction={onItemAction}>
+          <MenuItem id="1">Foo</MenuItem>
+          <MenuItem id="2">Bar</MenuItem>
+        </Menu>
+      </Autocomplete>
+    );
+
+    let input = getByRole('searchbox');
+    await user.click(input);
+    await user.keyboard('{ArrowDown}');
+
+    fireEvent.keyDown(input, {key: 'Enter', isComposing: true});
+    expect(onItemAction).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, {key: 'Enter', keyCode: 229, isComposing: false});
+    expect(onItemAction).not.toHaveBeenCalled();
+
+    await user.keyboard('{Enter}');
+    expect(onItemAction).toHaveBeenCalledTimes(1);
+    expect(onItemAction.mock.calls[0][0]).toBe('1');
+  });
 });
