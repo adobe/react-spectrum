@@ -2,6 +2,10 @@
 name = "tsdiff"
 version = "0.1.0"
 edition = "2021"
+# CI builds with `cimg/rust:1.86.0`. Resolver 3 keeps `cargo update` on
+# dependency versions that support this `rust-version`.
+rust-version = "1.86"
+resolver = "3"
 description = "Compare the public TypeScript API of a package or monorepo across two builds."
 
 [dependencies]
@@ -17,3 +21,8 @@ colored = "2"
 indexmap = { version = "2", features = ["serde"] }
 anyhow = "1"
 futures = "0.3"
+# Pinned: bump deliberately and keep `ts_doc_adapter::TS_DOC_REV` in sync.
+ts-doc = { git = "https://github.com/parcel-bundler/storybook", rev = "c43d66804a32068fc9e28ca88c576cdd684ae220" }
+
+[dev-dependencies]
+insta = { version = "1", features = ["glob", "json"] }
