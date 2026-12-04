@@ -9,23 +9,11 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use ts_doc::PackageOutput;
 
-use crate::api_json::ApiJson;
 use crate::graph::{GraphOptions, TsdiffGraph};
 use crate::link_ids::{self, PackageResolver};
 
 /// The ts-doc git revision pinned in `Cargo.toml`.
 pub const TS_DOC_REV: &str = "c43d66804a32068fc9e28ca88c576cdd684ae220";
-
-/// Converts a packaged ts-doc graph into an [`ApiJson`].
-///
-/// The output round-trips through `serde_json::Value`, so this accepts and
-/// rejects exactly what reading the same output from an `api.json` file
-/// would. Component normalization is not applied here; like
-/// [`ApiJson::load`], callers that compare APIs apply it.
-pub fn package_to_api_json(output: &PackageOutput) -> Result<ApiJson> {
-    let value = serde_json::to_value(output).context("serializing ts-doc output")?;
-    serde_json::from_value(value).context("ts-doc output does not match the api.json schema")
-}
 
 /// Packages the declarations graph rooted at `dts`, returning its `api.json`
 /// text and the graph's warnings.
@@ -55,8 +43,6 @@ pub fn serialize_output(output: &PackageOutput, resolver: &mut PackageResolver) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api_json::TypeNode;
-    use ts_doc::mock::MockBundleGraph;
 
     /// The `source` of the `ts-doc` entry in `Cargo.lock`.
     fn locked_ts_doc_source() -> String {
@@ -83,27 +69,5 @@ mod tests {
             ),
             "update TS_DOC_REV together with the ts-doc rev in Cargo.toml"
         );
-    }
-
-    #[test]
-    fn converts_mock_graph_to_api_json() {
-        let graph = MockBundleGraph::from_sources(
-            &[("/i.d.ts", "export interface A { x: string }")],
-            "/i.d.ts",
-        );
-        let api = package_to_api_json(&ts_doc::package(&graph)).unwrap();
-
-        assert_eq!(api.exports.keys().collect::<Vec<_>>(), ["A"]);
-        let TypeNode::Interface {
-            name, properties, ..
-        } = &api.exports["A"]
-        else {
-            panic!("expected an interface, got {:?}", api.exports["A"]);
-        };
-        assert_eq!(name.as_deref(), Some("A"));
-        let TypeNode::Property { value, .. } = &properties["x"] else {
-            panic!("expected a property, got {:?}", properties["x"]);
-        };
-        assert!(matches!(**value, TypeNode::String { value: None }));
     }
 }

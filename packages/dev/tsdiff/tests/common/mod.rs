@@ -1,21 +1,30 @@
-//! In-memory harness for API tests.
+//! Harness for API tests.
 //!
-//! Sources go through ts-doc's `MockBundleGraph`, `ts_doc_adapter`, and the
-//! real differ, so tests need no `node_modules` or build output. Building the
-//! mock graph is why this module imports `ts_doc`; in `src/`, only
-//! `ts_doc_adapter` does.
+//! [`api`] writes the sources into a temporary package named [`PACKAGE`] and
+//! extracts it as `get-local-api` extracts a package, then the real differ
+//! compares the results. Tests need no `node_modules` or build output.
 //!
-//! Paths are absolute (`/index.d.ts`); relative imports resolve between the
-//! given files, and bare specifiers stay unresolved unless overridden.
+//! Paths are absolute (`/index.d.ts`), rooted at the package directory, and
+//! relative imports resolve between the given files. Each package imported
+//! by a bare specifier is stubbed without declarations, so its names stay
+//! plain identifiers, unless an override maps the specifier to one of the
+//! files.
+//!
+//! [`raw`] packages ts-doc's `MockBundleGraph` instead, which is why this
+//! module imports `ts_doc`; in `src/`, only `ts_doc_adapter` does.
 
 #![allow(dead_code, unused_macros)]
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde_json::json;
 use ts_doc::mock::MockBundleGraph;
-use ts_doc::PackageOutput;
 use tsdiff::api_json::ApiJson;
-use tsdiff::component_normalizer::normalize_components;
 use tsdiff::differ::{diff_package, format_output};
-use tsdiff::ts_doc_adapter::package_to_api_json;
+use tsdiff::graph::GraphOptions;
+use tsdiff::link_ids::PackageResolver;
+use tsdiff::ts_doc_adapter::extract_api_json;
 
 /// The package name in diff reports.
 pub const PACKAGE: &str = "@test/pkg";
@@ -23,12 +32,12 @@ pub const PACKAGE: &str = "@test/pkg";
 /// The entry file for [`diff_dts`] and the assertion macros.
 pub const ENTRY: &str = "/index.d.ts";
 
-/// The API of `(path, source)` files, starting from the first, normalized
-/// like `ApiJson::load`.
+/// The API of `(path, source)` files, starting from the first, read from the
+/// extracted `api.json` by `ApiJson::load`.
 ///
-/// Panics if nothing is exported, because ts-doc returns an empty API when a
-/// file fails to parse. Use [`raw`] to inspect such output, or
-/// `ApiJson::default()` for a package without exports.
+/// Panics if extraction fails, as on a syntax error, or if nothing is
+/// exported. Use [`raw`] to inspect ts-doc's output, or `ApiJson::default()`
+/// for a package without exports.
 pub fn api(files: &[(&str, &str)]) -> ApiJson {
     api_with(files, &[])
 }
@@ -36,21 +45,34 @@ pub fn api(files: &[(&str, &str)]) -> ApiJson {
 /// [`api`], resolving each bare `(specifier, path)` override to one of the
 /// files.
 pub fn api_with(files: &[(&str, &str)], overrides: &[(&str, &str)]) -> ApiJson {
-    let mut api = package_to_api_json(&package(files, overrides)).unwrap_or_else(|e| {
-        panic!("{e:#}");
-    });
+    let package = tempfile::TempDir::new().expect("creating the package directory");
+    let entry = write_package(package.path(), files, overrides);
+    let (json, warnings) = extract_api_json(
+        &entry,
+        &GraphOptions::default(),
+        &mut PackageResolver::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e:#}"));
+    for warning in &warnings {
+        eprintln!("warn: {warning}");
+    }
+    let path = package.path().join("api.json");
+    std::fs::write(&path, json).expect("writing api.json");
+    let api = ApiJson::load(&path).unwrap_or_else(|e| panic!("{e:#}"));
     assert!(
         !api.exports.is_empty(),
-        "ts-doc found no exports in {}; check the sources for syntax errors",
+        "ts-doc found no exports in {}; use `raw` to see its output",
         files[0].0
     );
-    normalize_components(&mut api);
     api
 }
 
-/// ts-doc's JSON for `files`, without normalization or the export check.
+/// ts-doc's JSON for `files` from its `MockBundleGraph`, without
+/// normalization or the export check.
 pub fn raw(files: &[(&str, &str)]) -> serde_json::Value {
-    serde_json::to_value(package(files, &[])).expect("serializing ts-doc output")
+    let entry = files.first().expect("at least one file").0;
+    let output = ts_doc::package(&MockBundleGraph::from_sources(files, entry));
+    serde_json::to_value(output).expect("serializing ts-doc output")
 }
 
 /// The CI report for `base` → `branch`, as posted on PRs, without its
@@ -66,13 +88,79 @@ pub fn diff_dts(base: &str, branch: &str) -> String {
     diff(&api(&[(ENTRY, base)]), &api(&[(ENTRY, branch)]))
 }
 
-fn package(files: &[(&str, &str)], overrides: &[(&str, &str)]) -> PackageOutput {
+/// Writes `files` into a package named [`PACKAGE`] at `root`, with a
+/// `node_modules` stub for each package they import, and returns the entry.
+fn write_package(root: &Path, files: &[(&str, &str)], overrides: &[(&str, &str)]) -> PathBuf {
+    let write = |path: &str, contents: &str| {
+        let path = root.join(path.trim_start_matches('/'));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    };
+    write("package.json", &json!({ "name": PACKAGE }).to_string());
+    for (path, source) in files {
+        write(path, source);
+    }
+    let mut stubs: BTreeMap<String, serde_json::Value> = imported_packages(files)
+        .into_iter()
+        .map(|name| (name.clone(), json!({ "name": name })))
+        .collect();
+    for (specifier, path) in overrides {
+        // From `node_modules/<specifier>` back up to the package root.
+        let up = "../".repeat(1 + specifier.split('/').count());
+        let types = format!("{up}{}", path.trim_start_matches('/'));
+        stubs.insert(
+            specifier.to_string(),
+            json!({ "name": specifier, "types": types }),
+        );
+    }
+    for (name, manifest) in stubs {
+        write(
+            &format!("node_modules/{name}/package.json"),
+            &manifest.to_string(),
+        );
+    }
     let entry = files.first().expect("at least one file").0;
-    let graph = overrides.iter().fold(
-        MockBundleGraph::from_sources(files, entry),
-        |graph, (specifier, path)| graph.with_override(specifier, path),
-    );
-    ts_doc::package(&graph)
+    root.join(entry.trim_start_matches('/'))
+}
+
+/// The packages `files` import by bare specifier, found lexically: each
+/// quoted string after `from`, `import` or `require`. A false match only adds
+/// an unused stub.
+fn imported_packages(files: &[(&str, &str)]) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for line in files.iter().flat_map(|(_, source)| source.lines()) {
+        let mut rest = line;
+        while let Some(start) = rest.find(['\'', '"']) {
+            let quote = &rest[start..=start];
+            let Some(len) = rest[start + 1..].find(quote) else {
+                break;
+            };
+            let keyword = rest[..start].trim_end().trim_end_matches('(').trim_end();
+            if ["from", "import", "require"]
+                .iter()
+                .any(|k| keyword.ends_with(k))
+            {
+                names.extend(package_name(&rest[start + 1..start + 1 + len]));
+            }
+            rest = &rest[start + len + 2..];
+        }
+    }
+    names
+}
+
+/// The package a bare specifier names: `react` for `react/jsx-runtime`,
+/// `@scope/name` for `@scope/name/sub`.
+fn package_name(specifier: &str) -> Option<String> {
+    if specifier.is_empty() || specifier.starts_with(['.', '/', '#']) || specifier.contains(':') {
+        return None;
+    }
+    let mut segments = specifier.split('/');
+    let first = segments.next()?;
+    if first.starts_with('@') {
+        Some(format!("{first}/{}", segments.next()?))
+    } else {
+        Some(first.to_string())
+    }
 }
 
 /// Asserts that two versions of a single-file package have different APIs

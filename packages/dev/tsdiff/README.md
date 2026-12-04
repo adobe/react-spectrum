@@ -314,10 +314,11 @@ file and its published `.d.ts` get the same id. See `src/link_ids.rs`.
 cargo test
 ```
 
-API tests use the in-memory harness in `tests/common`. It runs `.d.ts`
-sources through the ts-doc crate and the real differ, so these tests need no
-`node_modules` or build output. Only `extract_integration` runs the Parcel 3
-extractor, and it skips its cases when `parcel3` isn't installed.
+API tests use the harness in `tests/common`. It writes `.d.ts` sources into a
+temporary package, extracts it as `get-local-api` does, and runs the real
+differ, so these tests need no `node_modules` or build output. Only
+`extract_integration` also runs the hidden Parcel 3 extractor, and it skips
+those cases when `parcel3` isn't installed.
 
 A regression test is one macro call in a `tests/*.rs` file that declares
 `#[macro_use] mod common;`. Leave the snapshot empty: `cargo test` fails with

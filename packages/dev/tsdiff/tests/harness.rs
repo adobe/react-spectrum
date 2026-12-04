@@ -54,7 +54,13 @@ fn api_normalizes_components_like_api_json_load() {
 #[test]
 #[should_panic(expected = "ts-doc found no exports")]
 fn api_rejects_sources_without_exports() {
-    // The missing `}` makes ts-doc return an empty API instead of an error.
+    api(&[(ENTRY, "interface Internal { a: string }")]);
+}
+
+#[test]
+#[should_panic(expected = "index.d.ts:1:8:")]
+fn api_rejects_sources_with_syntax_errors() {
+    // ts-doc alone would return an empty API for the missing `}`.
     api(&[(ENTRY, "export interface Typo { a: string;")]);
 }
 

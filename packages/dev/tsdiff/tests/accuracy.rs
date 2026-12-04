@@ -296,7 +296,7 @@ fn f21_non_exported_referenced_interface_change_is_reported() {
         @"
     ### Referenced (not exported)
 
-    #### /index.d.ts:Options
+    #### @test/pkg:Options
     ```diff
      Options {
     -  a: string
@@ -521,7 +521,7 @@ fn f22_non_exported_referenced_alias_change_is_reported() {
         @"
     ### Referenced (not exported)
 
-    #### /index.d.ts:Size
+    #### @test/pkg:Size
     ```diff
      Size {
     -  Size: 'M' | 'S'
