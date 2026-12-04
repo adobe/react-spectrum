@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs, format_output};
 
@@ -166,4 +167,127 @@ fn format_output_contains_package_name_in_header() {
         output.contains("#### @test/button:ButtonProps"),
         "output should contain the export header"
     );
+}
+
+/// A directory for one test's `base` and `branch` trees.
+fn temp_dir() -> TempDir {
+    TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+}
+
+/// Write `<root>/<dir>/dist/api.json`, plus `<root>/<dir>/package.json` unless
+/// `package_json` is `None`.
+fn write_package(root: &Path, dir: &str, package_json: Option<&str>, api_json: &str) {
+    let pkg_dir = root.join(dir);
+    fs::create_dir_all(pkg_dir.join("dist")).unwrap();
+    if let Some(package_json) = package_json {
+        fs::write(pkg_dir.join("package.json"), package_json).unwrap();
+    }
+    fs::write(pkg_dir.join("dist").join("api.json"), api_json).unwrap();
+}
+
+#[test]
+fn removed_package_lists_every_export_as_removed() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    write_package(
+        &base,
+        "button",
+        Some(r#"{"name":"@test/button"}"#),
+        BASE_API_JSON,
+    );
+    fs::create_dir_all(&branch).unwrap();
+
+    let diffs: Vec<_> = discover_pairs(&base, &branch)
+        .unwrap()
+        .iter()
+        .map(|pair| diff_package(&pair.package_name, &pair.base, &pair.branch, true))
+        .collect();
+    insta::assert_snapshot!(format_output(&diffs, true), @"
+
+    ### @test/button
+
+    #### @test/button:ButtonProps
+    ```diff
+    -ButtonProps {
+    -
+    -  isDisabled?: boolean
+    -}
+    ```
+    -----------------------------------
+    ");
+}
+
+#[test]
+fn new_private_package_is_skipped() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    fs::create_dir_all(&base).unwrap();
+    write_package(
+        &branch,
+        "private",
+        Some(r#"{"name":"@test/private","private":true}"#),
+        BASE_API_JSON,
+    );
+    write_package(
+        &branch,
+        "public",
+        Some(r#"{"name":"@test/public","private":false}"#),
+        BASE_API_JSON,
+    );
+
+    let names: Vec<String> = discover_pairs(&base, &branch)
+        .unwrap()
+        .into_iter()
+        .map(|pair| pair.package_name)
+        .collect();
+    assert_eq!(names, ["@test/public"]);
+}
+
+#[test]
+fn api_json_without_a_package_name_is_an_error() {
+    for (case, package_json) in [
+        ("missing", None),
+        ("invalid", Some("{")),
+        ("nameless", Some(r#"{"private":false}"#)),
+        ("non-string name", Some(r#"{"name":1}"#)),
+    ] {
+        let dir = temp_dir();
+        let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+        write_package(
+            &base,
+            "button",
+            Some(r#"{"name":"@test/button"}"#),
+            BASE_API_JSON,
+        );
+        write_package(&branch, "button", package_json, BASE_API_JSON);
+
+        let Err(err) = discover_pairs(&base, &branch) else {
+            panic!("{case} package.json: expected an error");
+        };
+        let manifest = branch.join("button").join("package.json");
+        assert!(
+            format!("{err:#}").contains(&manifest.display().to_string()),
+            "{case} package.json: {err:#}"
+        );
+    }
+}
+
+#[test]
+fn two_packages_with_the_same_name_are_an_error() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    for slug in ["a", "b"] {
+        write_package(
+            &base,
+            slug,
+            Some(r#"{"name":"@test/button"}"#),
+            BASE_API_JSON,
+        );
+    }
+    fs::create_dir_all(&branch).unwrap();
+
+    let Err(err) = discover_pairs(&base, &branch) else {
+        panic!("expected an error");
+    };
+    assert!(format!("{err:#}").contains("@test/button"), "{err:#}");
 }

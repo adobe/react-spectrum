@@ -1,8 +1,9 @@
 //! Diff engine: compares two rebuilt interface sets and produces human-readable output.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use anyhow::Context;
 use colored::*;
 use indexmap::IndexMap;
 use similar::{ChangeTag, TextDiff};
@@ -350,6 +351,10 @@ pub struct ApiPair {
 }
 
 /// Discover and pair api.json files from two directories.
+///
+/// Packages pair by name. A package only in `base` is compared with an empty
+/// API, so every export shows as removed; one only in `branch` shows every
+/// export as added, unless it's private and so won't be published.
 pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<ApiPair>> {
     let base_apis = find_api_jsons(base_dir)?;
     let branch_apis = find_api_jsons(branch_dir)?;
@@ -358,46 +363,32 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
     let mut matched_branch: HashSet<String> = HashSet::new();
 
     // Match base → branch
-    for (name, base_path) in &base_apis {
-        if let Some(branch_path) = branch_apis.get(name) {
+    for (name, base) in &base_apis {
+        if let Some(branch) = branch_apis.get(name) {
             matched_branch.insert(name.clone());
             pairs.push(ApiPair {
                 package_name: name.clone(),
-                base: ApiJson::load(base_path)?,
-                branch: ApiJson::load(branch_path)?,
+                base: ApiJson::load(&base.path)?,
+                branch: ApiJson::load(&branch.path)?,
             });
         } else {
             // Package removed in branch
             pairs.push(ApiPair {
                 package_name: name.clone(),
-                base: ApiJson::load(base_path)?,
+                base: ApiJson::load(&base.path)?,
                 branch: ApiJson::default(),
             });
         }
     }
 
     // New packages in branch
-    for (name, branch_path) in &branch_apis {
-        if !matched_branch.contains(name) {
-            // Check if it's a private package
-            let pkg_json_path = branch_path
-                .parent()
-                .and_then(|p| p.parent())
-                .map(|p| p.join("package.json"));
-            let is_private = pkg_json_path
-                .as_ref()
-                .and_then(|p| std::fs::read_to_string(p).ok())
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                .and_then(|v| v.get("private")?.as_bool())
-                .unwrap_or(false);
-
-            if !is_private {
-                pairs.push(ApiPair {
-                    package_name: name.clone(),
-                    base: ApiJson::default(),
-                    branch: ApiJson::load(branch_path)?,
-                });
-            }
+    for (name, branch) in &branch_apis {
+        if !matched_branch.contains(name) && !branch.private {
+            pairs.push(ApiPair {
+                package_name: name.clone(),
+                base: ApiJson::default(),
+                branch: ApiJson::load(&branch.path)?,
+            });
         }
     }
 
@@ -405,29 +396,56 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
     Ok(pairs)
 }
 
-/// Find all api.json files under a directory, keyed by package name.
-pub(crate) fn find_api_jsons(dir: &Path) -> anyhow::Result<IndexMap<String, std::path::PathBuf>> {
-    let mut result = IndexMap::new();
+/// An api.json file found by [`find_api_jsons`].
+struct ApiFile {
+    path: PathBuf,
+    /// The package's `private` field.
+    private: bool,
+}
+
+/// Find all api.json files under a directory, keyed by the name in the
+/// `package.json` next to each `dist/`. A package whose name can't be read,
+/// or that shares its name with another, is an error rather than a package
+/// silently missing from the report.
+fn find_api_jsons(dir: &Path) -> anyhow::Result<IndexMap<String, ApiFile>> {
+    let mut result: IndexMap<String, ApiFile> = IndexMap::new();
     let pattern = dir.join("**").join("dist").join("api.json");
     let pattern_str = pattern.to_string_lossy();
 
     for entry in glob::glob(&pattern_str)? {
         let path = entry?;
-        // Find the package.json next to the dist/ directory
-        let pkg_dir = path.parent().and_then(|p| p.parent());
-        if let Some(pkg_dir) = pkg_dir {
-            let pkg_json = pkg_dir.join("package.json");
-            if let Ok(contents) = std::fs::read_to_string(&pkg_json) {
-                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&contents) {
-                    if let Some(name) = v.get("name").and_then(|n| n.as_str()) {
-                        result.insert(name.to_string(), path);
-                    }
-                }
-            }
+        let manifest = path
+            .ancestors()
+            .nth(2)
+            .expect("`<package>/dist/api.json` has a package directory")
+            .join("package.json");
+        let (name, private) = read_manifest(&manifest)
+            .with_context(|| format!("reading the package name from {}", manifest.display()))?;
+        if let Some(other) = result.get(&name) {
+            anyhow::bail!(
+                "{} and {} are both package {name}",
+                other.path.display(),
+                path.display()
+            );
         }
+        result.insert(name, ApiFile { path, private });
     }
 
     Ok(result)
+}
+
+/// The `name` and `private` fields of a `package.json`.
+fn read_manifest(path: &Path) -> anyhow::Result<(String, bool)> {
+    let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let name = manifest
+        .get("name")
+        .and_then(|name| name.as_str())
+        .context("no string `name` field")?;
+    let private = manifest
+        .get("private")
+        .and_then(|private| private.as_bool())
+        .unwrap_or(false);
+    Ok((name.to_string(), private))
 }
 
 // ── Output formatting ───────────────────────────────────────────────────────
