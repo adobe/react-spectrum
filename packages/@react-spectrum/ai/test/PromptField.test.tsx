@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {act, fireEvent, screen, waitFor} from '@react-spectrum/test-utils-internal';
+import {act, screen, waitFor} from '@react-spectrum/test-utils-internal';
 import {
   AttachFileMenuItem,
   InsertMenuButton,
@@ -18,7 +18,6 @@ import {
   PromptFieldToolbar,
   PromptTokenField
 } from '../src/PromptField';
-import {Button, Content, Dialog, DialogTrigger, Heading} from '@react-spectrum/s2/Dialog';
 import {
   imageAttachment,
   installRangePolyfill,
