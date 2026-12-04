@@ -115,10 +115,15 @@ pub async fn run_capture(cmd: &str, args: &[&str], cwd: &Path) -> Result<String>
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
-/// Write a minimal package.json for npm install.
-pub fn write_package_json(dir: &Path, deps: &[(String, String)]) -> Result<()> {
+/// The `name` in every package.json that [`manifest_json`] builds.
+pub const WORKSPACE_NAME: &str = "tsdiff-workspace";
+
+/// The text of a minimal package.json for npm install. serde_json keeps object
+/// keys sorted (this crate doesn't enable its `preserve_order` feature), so the
+/// text depends only on `deps`, not on their order.
+pub fn manifest_json(deps: &[(String, String)]) -> String {
     let mut pkg = serde_json::json!({
-        "name": "tsdiff-workspace",
+        "name": WORKSPACE_NAME,
         "version": "0.0.0",
         "private": true,
         "dependencies": {}
@@ -133,11 +138,13 @@ pub fn write_package_json(dir: &Path, deps: &[(String, String)]) -> Result<()> {
         dep_obj.insert(name.clone(), serde_json::Value::String(version.clone()));
     }
 
-    std::fs::write(
-        dir.join("package.json"),
-        serde_json::to_string_pretty(&pkg)?,
-    )?;
-    Ok(())
+    serde_json::to_string_pretty(&pkg).expect("a JSON value always serializes")
+}
+
+/// Write `manifest`, from [`manifest_json`], as `dir`'s package.json.
+pub fn write_package_json(dir: &Path, manifest: &str) -> Result<()> {
+    let path = dir.join("package.json");
+    std::fs::write(&path, manifest).with_context(|| format!("writing {}", path.display()))
 }
 
 #[cfg(test)]

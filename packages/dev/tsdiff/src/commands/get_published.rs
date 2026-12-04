@@ -1,9 +1,10 @@
 //! `get-published-api` command: downloads the latest published versions of all
 //! packages from npm and extracts their type API from `.d.ts` files.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use tempfile::TempDir;
 
 use crate::config::RepoConfig;
@@ -12,7 +13,7 @@ use crate::extract::{
 };
 use crate::npm::get_published_packages;
 use crate::output_dir::clear_output_dir;
-use crate::workspace::{run_npm_install, write_package_json};
+use crate::workspace::{manifest_json, run_npm_install, write_package_json, WORKSPACE_NAME};
 use crate::workspaces::discover_names;
 
 #[derive(Debug)]
@@ -28,8 +29,9 @@ pub struct GetPublishedOpts {
     pub toolchain_root: Option<PathBuf>,
     /// Which extractor to run.
     pub extractor: Extractor,
-    /// Install into this directory and keep it, or reuse the install already
-    /// there, instead of installing into a temporary directory.
+    /// Install into this directory and keep it, instead of a temporary
+    /// directory. A later run reuses the install only when it would write the
+    /// same package.json; see `install_plan`.
     pub install_dir: Option<PathBuf>,
     /// Max concurrent npm registry requests.
     pub concurrency: usize,
@@ -71,6 +73,76 @@ fn local_installed_version(repo_root: &Path, package_name: &str) -> Result<Strin
 fn is_wildcard_version(version: &str) -> bool {
     let trimmed = version.trim();
     trimmed.is_empty() || trimmed == "*" || trimmed == "latest" || trimmed.starts_with("workspace:")
+}
+
+/// What to do with an `--install-dir`.
+#[derive(Debug, PartialEq, Eq)]
+enum InstallPlan {
+    /// It holds a finished install of this run's manifest.
+    Reuse,
+    /// It's absent or empty.
+    Install,
+    /// It holds a previous tsdiff install of another manifest, or one without
+    /// `node_modules`. [`remove_previous_install`] clears it first.
+    Reinstall,
+}
+
+/// Decides how to use `dir` for an install of `manifest`, the text from
+/// [`manifest_json`], without changing anything.
+///
+/// Reuses an install only when its package.json is `manifest` byte for byte:
+/// the same packages, tag and pinned peers. Installs only into a directory
+/// that is absent, empty, or a previous tsdiff install, and refuses any other,
+/// so a repo's own packages can't stand in for the published ones.
+fn install_plan(dir: &Path, manifest: &str) -> Result<InstallPlan> {
+    let refuse = |why: &str| {
+        anyhow!(
+            "refusing to use --install-dir {}: it {why}. Pass an empty or new directory.",
+            dir.display()
+        )
+    };
+    let pkg_path = dir.join("package.json");
+    let existing = match std::fs::read(&pkg_path) {
+        Ok(existing) => existing,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return match std::fs::read_dir(dir) {
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(InstallPlan::Install),
+                Err(e) => Err(e).with_context(|| format!("reading {}", dir.display())),
+                Ok(mut entries) => match entries.next() {
+                    None => Ok(InstallPlan::Install),
+                    Some(_) => Err(refuse("isn't empty and has no package.json")),
+                },
+            };
+        }
+        Err(e) => return Err(e).with_context(|| format!("reading {}", pkg_path.display())),
+    };
+    if existing == manifest.as_bytes() && dir.join("node_modules").is_dir() {
+        return Ok(InstallPlan::Reuse);
+    }
+    let ours = serde_json::from_slice::<serde_json::Value>(&existing)
+        .is_ok_and(|pkg| pkg["name"] == WORKSPACE_NAME);
+    if ours {
+        Ok(InstallPlan::Reinstall)
+    } else {
+        Err(refuse("has a package.json that tsdiff didn't write"))
+    }
+}
+
+/// Removes a previous install's `node_modules` and `package-lock.json` from
+/// `dir`, so a stale lock can't pin old versions. Nothing else is touched, and
+/// a symlinked `node_modules` is unlinked, not followed.
+fn remove_previous_install(dir: &Path) -> Result<()> {
+    for name in ["node_modules", "package-lock.json"] {
+        let path = dir.join(name);
+        let removed = match std::fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => Err(e),
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+        };
+        removed.with_context(|| format!("removing {}", path.display()))?;
+    }
+    Ok(())
 }
 
 pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
@@ -164,14 +236,26 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         }
     }
 
+    let manifest = manifest_json(&deps);
+    let plan = match &opts.install_dir {
+        Some(dir) => install_plan(dir, &manifest)?,
+        None => InstallPlan::Install,
+    };
     let nm_dir = install_dir.join("node_modules");
     let t_install = std::time::Instant::now();
-    if opts.install_dir.is_some() && nm_dir.is_dir() {
+    if plan == InstallPlan::Reuse {
         println!("Reusing the install in {}", install_dir.display());
     } else {
+        if plan == InstallPlan::Reinstall {
+            println!(
+                "Replacing the previous install in {}",
+                install_dir.display()
+            );
+            remove_previous_install(install_dir)?;
+        }
         std::fs::create_dir_all(install_dir)
             .with_context(|| format!("creating {}", install_dir.display()))?;
-        write_package_json(install_dir, &deps)?;
+        write_package_json(install_dir, &manifest)?;
 
         println!("Installing {} packages from npm...", deps.len());
         run_npm_install(
@@ -226,6 +310,119 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn manifest(tag: &str) -> String {
+        manifest_json(&[
+            ("react-aria".to_string(), tag.to_string()),
+            ("react".to_string(), "19.1.0".to_string()),
+        ])
+    }
+
+    /// What a finished install of `manifest` leaves behind.
+    fn installed(dir: &Path, manifest: &str) {
+        std::fs::write(dir.join("package.json"), manifest).unwrap();
+        std::fs::write(dir.join("package-lock.json"), "{}").unwrap();
+        std::fs::create_dir_all(dir.join("node_modules/react-aria")).unwrap();
+    }
+
+    fn refusal(dir: &Path) -> String {
+        let err = install_plan(dir, &manifest("latest")).unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(msg.contains(&dir.display().to_string()), "{msg}");
+        assert!(msg.contains("Pass an empty or new directory"), "{msg}");
+        msg
+    }
+
+    #[test]
+    fn install_dir_with_the_same_manifest_is_reused() {
+        let dir = TempDir::new().unwrap();
+        installed(dir.path(), &manifest("latest"));
+        let plan = install_plan(dir.path(), &manifest("latest")).unwrap();
+        assert_eq!(plan, InstallPlan::Reuse);
+    }
+
+    #[test]
+    fn install_dir_with_another_tag_is_reinstalled() {
+        let dir = TempDir::new().unwrap();
+        installed(dir.path(), &manifest("latest"));
+        let plan = install_plan(dir.path(), &manifest("nightly")).unwrap();
+        assert_eq!(plan, InstallPlan::Reinstall);
+    }
+
+    #[test]
+    fn install_dir_with_the_same_manifest_but_no_node_modules_is_reinstalled() {
+        let dir = TempDir::new().unwrap();
+        installed(dir.path(), &manifest("latest"));
+        std::fs::remove_dir_all(dir.path().join("node_modules")).unwrap();
+        let plan = install_plan(dir.path(), &manifest("latest")).unwrap();
+        assert_eq!(plan, InstallPlan::Reinstall);
+    }
+
+    #[test]
+    fn absent_or_empty_install_dir_gets_a_fresh_install() {
+        let dir = TempDir::new().unwrap();
+        let absent = dir.path().join("new");
+        assert_eq!(
+            install_plan(&absent, &manifest("latest")).unwrap(),
+            InstallPlan::Install
+        );
+        assert_eq!(
+            install_plan(dir.path(), &manifest("latest")).unwrap(),
+            InstallPlan::Install
+        );
+    }
+
+    #[test]
+    fn install_dir_with_a_foreign_package_json_is_refused() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"name": "react-spectrum-monorepo", "private": true}"#,
+        )
+        .unwrap();
+        std::fs::create_dir(dir.path().join("node_modules")).unwrap();
+        let msg = refusal(dir.path());
+        assert!(
+            msg.contains("package.json that tsdiff didn't write"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn non_empty_install_dir_without_package_json_is_refused() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "").unwrap();
+        let msg = refusal(dir.path());
+        assert!(msg.contains("isn't empty and has no package.json"), "{msg}");
+    }
+
+    #[test]
+    fn removing_a_previous_install_keeps_everything_but_node_modules_and_the_lock() {
+        let dir = TempDir::new().unwrap();
+        installed(dir.path(), &manifest("latest"));
+        std::fs::write(dir.path().join("notes.txt"), "").unwrap();
+        remove_previous_install(dir.path()).unwrap();
+        let mut left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["notes.txt", "package.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removing_a_previous_install_unlinks_a_symlinked_node_modules_without_following_it() {
+        let dir = TempDir::new().unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(elsewhere.join("react-aria")).unwrap();
+        let install = dir.path().join("install");
+        std::fs::create_dir(&install).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, install.join("node_modules")).unwrap();
+        remove_previous_install(&install).unwrap();
+        assert!(!install.join("node_modules").exists());
+        assert!(elsewhere.join("react-aria").is_dir());
+    }
 
     #[test]
     fn wildcard_version_detects_star_and_workspace_forms() {

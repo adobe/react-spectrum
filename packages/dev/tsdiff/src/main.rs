@@ -94,8 +94,12 @@ enum Commands {
         #[arg(long, default_value = "latest")]
         tag: String,
 
-        /// Install into this directory and keep it, or reuse the install
-        /// already there, instead of a temporary directory.
+        /// Install into this directory and keep it, instead of a temporary
+        /// directory. The directory must be new, empty, or a previous install.
+        /// A later run reuses the install when it would write the same
+        /// package.json (the same packages, tag and pinned peers), and
+        /// reinstalls otherwise. A dist-tag that moved to a new publish isn't
+        /// detected: delete the directory to pick up new publishes.
         #[arg(long, hide = true)]
         install_dir: Option<PathBuf>,
 
