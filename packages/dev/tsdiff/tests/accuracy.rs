@@ -1,5 +1,6 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27).
+//! the tsdiff accuracy review (f01–f27); tests without an id come from the
+//! review's code-reading items.
 //!
 //! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
 //! that fixes the bug and removes the attribute. Run them with
@@ -635,6 +636,39 @@ fn f27_control_function_return_type_change_is_reported() {
      g {
     -  returnVal: string
     +  returnVal: number
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+#[test]
+fn extends_reorder_is_not_reported() {
+    assert_no_api_diff!(
+        base: "import {A, B} from 'ext'; export interface P extends A, B { x: string; }",
+        branch: "import {A, B} from 'ext'; export interface P extends B, A { x: string; }",
+    );
+}
+
+/// The props interface isn't exported, so its bases only show on the component.
+#[test]
+fn component_props_extends_change_is_reported() {
+    assert_api_diff!(
+        base: "import {A, B} from 'ext'; import {ReactElement} from 'react';
+interface InputProps extends A { isFoo?: boolean; }
+export declare function Input(props: InputProps): ReactElement | null;",
+        branch: "import {A, B} from 'ext'; import {ReactElement} from 'react';
+interface InputProps extends B { isFoo?: boolean; }
+export declare function Input(props: InputProps): ReactElement | null;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Input
+    ```diff
+    -Input extends A {
+    +Input extends B {
+       isFoo?: boolean
      }
     ```
     -----------------------------------

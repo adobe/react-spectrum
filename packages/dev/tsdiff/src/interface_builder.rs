@@ -195,13 +195,15 @@ fn resolve_props<'a>(
 }
 
 /// Flatten a component's `props` type into `out`, following links, aliases and
-/// intersections. Returns `false` when the shape carried no properties we
-/// could resolve, so the caller can fall back to rendering it as a single
-/// entry (what legacy did for props it could not see into).
+/// intersections, and render the `extends` of each interface on the way into
+/// `bases`. Returns `false` when the shape carried no properties we could
+/// resolve, so the caller can fall back to rendering it as a single entry
+/// (what legacy did for props it could not see into).
 fn collect_component_props(
     node: &TypeNode,
     links: &IndexMap<String, TypeNode>,
     out: &mut IndexMap<String, PropertyData>,
+    bases: &mut Vec<String>,
     ctx: &mut RenderContext,
     depth: usize,
 ) -> bool {
@@ -214,9 +216,11 @@ fn collect_component_props(
     match node {
         TypeNode::Interface {
             properties: iface_props,
+            extends,
             ..
         } => {
             collect_properties(iface_props, out, ctx);
+            bases.extend(extends.iter().map(|base| render_type(base, ctx)));
             true
         }
         TypeNode::Object {
@@ -226,12 +230,14 @@ fn collect_component_props(
             collect_properties(obj_props, out, ctx);
             true
         }
-        TypeNode::Alias { value, .. } => collect_component_props(value, links, out, ctx, depth + 1),
+        TypeNode::Alias { value, .. } => {
+            collect_component_props(value, links, out, bases, ctx, depth + 1)
+        }
         // `Props & StyleProps`: legacy inlined every member.
         TypeNode::Intersection { types } => {
             let mut any = false;
             for member in types {
-                any |= collect_component_props(member, links, out, ctx, depth + 1);
+                any |= collect_component_props(member, links, out, bases, ctx, depth + 1);
             }
             any
         }
@@ -241,12 +247,12 @@ fn collect_component_props(
             // `resolve_props` cannot follow it — unwrap to `X` first, otherwise
             // every prop of the wrapped type is silently dropped.
             if let Some(inner) = unwrap_props_helper(node) {
-                return collect_component_props(inner, links, out, ctx, depth + 1);
+                return collect_component_props(inner, links, out, bases, ctx, depth + 1);
             }
             match resolve_props(node, links) {
                 Some((id, target)) => {
                     ctx.record_inlined(id);
-                    collect_component_props(target, links, out, ctx, depth + 1)
+                    collect_component_props(target, links, out, bases, ctx, depth + 1)
                 }
                 None => false,
             }
@@ -291,10 +297,12 @@ fn rebuild_single(
             ..
         } => {
             let mut properties = IndexMap::new();
+            let mut bases = Vec::new();
             let display_name = name.as_deref().unwrap_or(key);
 
             if let Some(props_node) = props.as_deref() {
-                if !collect_component_props(props_node, links, &mut properties, ctx, 0) {
+                if !collect_component_props(props_node, links, &mut properties, &mut bases, ctx, 0)
+                {
                     // Props we can't see into (e.g. a link into a package that
                     // isn't part of this extraction) render as a single entry,
                     // matching the legacy output for the same situation.
@@ -315,12 +323,9 @@ fn rebuild_single(
                 }
             }
 
-            let type_params = format_type_params(type_parameters, ctx);
-            let extends = extract_extends(props.as_deref(), ctx);
-
             RebuiltExport::Interface {
-                type_params,
-                extends,
+                type_params: format_type_params(type_parameters, ctx),
+                extends: format_extends(bases),
                 properties,
             }
         }
@@ -378,17 +383,11 @@ fn rebuild_single(
         } => {
             let mut properties = IndexMap::new();
             collect_sorted_properties(iface_props, &mut properties, ctx);
-
-            let extends_str = if extends.is_empty() {
-                None
-            } else {
-                let parts: Vec<String> = extends.iter().map(|e| render_type(e, ctx)).collect();
-                Some(format!("extends {}", parts.join(", ")))
-            };
+            let bases = extends.iter().map(|e| render_type(e, ctx)).collect();
 
             RebuiltExport::Interface {
                 type_params: format_type_params(type_parameters, ctx),
-                extends: extends_str,
+                extends: format_extends(bases),
                 properties,
             }
         }
@@ -416,17 +415,11 @@ fn rebuild_single(
                         format_type_params(inner_tp, ctx)
                     };
 
-                    let extends_str = if extends.is_empty() {
-                        None
-                    } else {
-                        let parts: Vec<String> =
-                            extends.iter().map(|e| render_type(e, ctx)).collect();
-                        Some(format!("extends {}", parts.join(", ")))
-                    };
+                    let bases = extends.iter().map(|e| render_type(e, ctx)).collect();
 
                     RebuiltExport::Interface {
                         type_params: tp,
-                        extends: extends_str,
+                        extends: format_extends(bases),
                         properties,
                     }
                 }
@@ -614,16 +607,18 @@ fn format_type_params(params: &[TypeNode], ctx: &mut RenderContext) -> Option<St
     Some(format!("<{}>", rendered.join(", ")))
 }
 
-fn extract_extends(props: Option<&TypeNode>, ctx: &mut RenderContext) -> Option<String> {
-    match props {
-        Some(TypeNode::Interface { extends, .. }) if !extends.is_empty() => {
-            let parts: Vec<String> = extends.iter().map(|e| render_type(e, ctx)).collect();
-            let mut sorted = parts;
-            sorted.sort();
-            Some(format!("extends {}", sorted.join(", ")))
-        }
-        _ => None,
+/// `extends A, B` for rendered base types, or `None` when there are none.
+///
+/// Sorted and deduplicated: members inherited from two bases must agree, so
+/// base order can only change the order of inherited call signatures. ts-doc
+/// has already merged the bases it resolved to interfaces into the properties.
+fn format_extends(mut bases: Vec<String>) -> Option<String> {
+    if bases.is_empty() {
+        return None;
     }
+    bases.sort();
+    bases.dedup();
+    Some(format!("extends {}", bases.join(", ")))
 }
 
 // ── Formatting for diff output ──────────────────────────────────────────────
@@ -994,6 +989,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_component_extends_every_props_interface_base_once_sorted() {
+        let iface = |bases: &[&str]| TypeNode::Interface {
+            id: None,
+            name: None,
+            properties: IndexMap::new(),
+            type_parameters: vec![],
+            extends: bases
+                .iter()
+                .map(|name| TypeNode::Identifier {
+                    name: (*name).into(),
+                })
+                .collect(),
+            description: None,
+            access: None,
+        };
+        let node = TypeNode::Component {
+            id: None,
+            name: Some("Button".into()),
+            props: Some(Box::new(TypeNode::Intersection {
+                types: vec![iface(&["Z", "Y"]), iface(&["Y"])],
+            })),
+            type_parameters: vec![],
+            ref_type: None,
+            description: None,
+            access: None,
+        };
+        let (_, rebuilt) = rebuild(node);
+        let RebuiltExport::Interface { extends, .. } = rebuilt else {
+            panic!("expected an interface");
+        };
+        assert_eq!(extends.as_deref(), Some("extends Y, Z"));
+    }
+
     // ── Function ──────────────────────────────────────────────────────────
 
     #[test]
@@ -1299,7 +1328,8 @@ mod tests {
 
         let mut out = IndexMap::new();
         let mut ctx = RenderContext::new();
-        let collected = collect_component_props(&node, &links, &mut out, &mut ctx, 0);
+        let collected =
+            collect_component_props(&node, &links, &mut out, &mut Vec::new(), &mut ctx, 0);
         assert!(collected, "PropsWithoutRef<P> should resolve to P");
         assert!(out.contains_key("isQuiet"), "got {out:?}");
     }

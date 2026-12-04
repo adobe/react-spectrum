@@ -1,5 +1,5 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16), and
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16, U17), and
 //! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -173,4 +173,14 @@ fn f29b_exported_namespace_import_is_opaque() {
         json!({ "type": "identifier", "name": "ns" })
     );
     assert_eq!(base, package("export interface B { b: number; }"));
+}
+
+/// U17: an `extends` base that isn't merged as an interface loses its type
+/// arguments (`merge_interface` keeps the unwrapped base).
+#[test]
+fn f30_external_base_type_argument_change_is_lost() {
+    assert_same_raw(
+        "import {Base} from 'ext';\nexport interface P extends Base<string> { x: string; }",
+        "import {Base} from 'ext';\nexport interface P extends Base<number> { x: string; }",
+    );
 }
