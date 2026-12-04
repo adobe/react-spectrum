@@ -22,7 +22,7 @@ import {useGlobalListeners} from '@react-aria/utils';
 
 const iconList = Object.keys(icons).map(name => ({
   id: name.replace(/^S2_Icon_(.*?)(Size\d+)?_2.*/, '$1'),
-  icon: icons[name].default
+  icon: icons[name].default || icons[name]
 }));
 const iconMap = Object.fromEntries(iconList.map(item => [item.id, item.icon]));
 export const Icon = ({icon}) => createElement(iconMap[icon]);
