@@ -1,5 +1,5 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16, U17), and
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U18), and
 //! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -183,4 +183,19 @@ fn f30_external_base_type_argument_change_is_lost() {
         "import {Base} from 'ext';\nexport interface P extends Base<string> { x: string; }",
         "import {Base} from 'ext';\nexport interface P extends Base<number> { x: string; }",
     );
+}
+
+/// U18: for a component that ts-doc recognizes (a `JSX.Element` return), a
+/// props alias is replaced by its value, which drops the alias's id, so the
+/// component doesn't depend on the alias.
+#[test]
+fn f31_component_props_alias_loses_its_id() {
+    let api = raw(&[(
+        ENTRY,
+        "export type ButtonProps = { a: string; };\n\
+         export declare function Button(props: ButtonProps): JSX.Element;",
+    )]);
+    let props = &api["exports"]["Button"]["props"];
+    assert_eq!(props["type"], "object");
+    assert_eq!(props.get("id"), None);
 }
