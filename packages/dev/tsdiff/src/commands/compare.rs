@@ -1,9 +1,10 @@
-//! `compare` command: reads two directories of `api.json` files and produces
-//! a human-readable diff of all API changes.
+//! `compare` command: reads two directories of `api.json` files and reports
+//! every API change as text, CI markdown or JSON.
 
 use std::path::PathBuf;
 
 use anyhow::Result;
+use serde::Serialize;
 
 use crate::differ::{diff_package, discover_pairs, format_output, PackageDiff};
 
@@ -21,7 +22,7 @@ pub struct CompareOpts {
     pub is_ci: bool,
     /// Print extra debug info.
     pub verbose: bool,
-    /// Output as JSON instead of text.
+    /// Output as JSON instead of text. Overrides `is_ci`.
     pub json: bool,
     /// Print per-phase timing breakdown on completion.
     pub timing: bool,
@@ -46,14 +47,21 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
 
     let t_discover = std::time::Instant::now();
     let pairs = discover_pairs(&opts.base_dir, &opts.branch_dir)?;
-    if pairs.is_empty() {
+    if pairs.is_empty() && !opts.json {
         println!("No API files found to compare.");
         return Ok(());
     }
     let discover_elapsed = t_discover.elapsed();
 
+    // Diagnostics go to stderr so they never mix with `--json` output.
     if opts.verbose {
-        println!("Found {} package pairs to compare", pairs.len());
+        eprintln!("Found {} package pairs to compare", pairs.len());
+    }
+
+    // JSON carries plain diff text: no colors and no markdown fence.
+    let is_ci = opts.is_ci && !opts.json;
+    if opts.json {
+        colored::control::set_override(false);
     }
 
     let mut all_diffs: Vec<PackageDiff> = Vec::new();
@@ -67,10 +75,10 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
         }
 
         if opts.verbose {
-            println!("Diffing {}...", pair.package_name);
+            eprintln!("Diffing {}...", pair.package_name);
         }
 
-        let mut pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, opts.is_ci);
+        let mut pkg_diff = diff_package(&pair.package_name, &pair.base, &pair.branch, is_ci);
 
         // Apply interface filter
         if let Some(ref iface_filter) = opts.interface_filter {
@@ -89,9 +97,12 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
 
     let t_format = std::time::Instant::now();
     if opts.json {
-        print_json(&all_diffs)?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json_report(&all_diffs))?
+        );
     } else {
-        let output = format_output(&all_diffs, opts.is_ci);
+        let output = format_output(&all_diffs, is_ci);
         if output.is_empty() {
             println!("No API changes detected.");
         } else {
@@ -113,18 +124,39 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
     Ok(())
 }
 
-fn print_json(diffs: &[PackageDiff]) -> Result<()> {
-    let mut output = Vec::new();
-    for pkg in diffs {
-        for diff in &pkg.diffs {
-            output.push(serde_json::json!({
-                "package": pkg.package_name,
-                "export": diff.qualified_name,
-                "changedBy": diff.changed_by,
-                "affects": diff.affects,
-            }));
-        }
-    }
-    println!("{}", serde_json::to_string_pretty(&output)?);
-    Ok(())
+/// One changed declaration of one package in `--json` output.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonEntry<'a> {
+    package: &'a str,
+    /// `export`, or `referenced` for a declaration the package uses but
+    /// doesn't export.
+    kind: &'static str,
+    /// `<package>:<ExportName>` for an export, or the declaration's link id.
+    name: &'a str,
+    changed_by: &'a [String],
+    affects: &'a [String],
+    diff: &'a str,
+}
+
+/// Every changed declaration, package by package. Unlike the text report,
+/// a declaration that changed in several packages has an entry in each.
+fn json_report(diffs: &[PackageDiff]) -> Vec<JsonEntry<'_>> {
+    diffs
+        .iter()
+        .flat_map(|pkg| {
+            pkg.diffs.iter().map(|diff| JsonEntry {
+                package: &pkg.package_name,
+                kind: if diff.referenced {
+                    "referenced"
+                } else {
+                    "export"
+                },
+                name: &diff.qualified_name,
+                changed_by: &diff.changed_by,
+                affects: &diff.affects,
+                diff: &diff.diff_text,
+            })
+        })
+        .collect()
 }

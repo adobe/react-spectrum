@@ -1,5 +1,7 @@
+use serde_json::json;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs, format_output};
 
@@ -290,4 +292,110 @@ fn two_packages_with_the_same_name_are_an_error() {
         panic!("expected an error");
     };
     assert!(format!("{err:#}").contains("@test/button"), "{err:#}");
+}
+
+/// `ButtonProps` uses `PressEvent`, which `@test/button` doesn't export.
+const PRESS_BASE_API_JSON: &str = r#"{
+  "exports": {
+    "ButtonProps": {"type": "interface", "id": "@test/button:ButtonProps", "name": "ButtonProps",
+      "extends": [], "typeParameters": [],
+      "properties": {
+        "lastPress": {"type": "property", "name": "lastPress", "optional": true,
+          "value": {"type": "link", "id": "@test/shared:PressEvent"}}
+      }}
+  },
+  "links": {
+    "@test/shared:PressEvent": {"type": "interface", "id": "@test/shared:PressEvent", "name": "PressEvent",
+      "extends": [], "typeParameters": [],
+      "properties": {
+        "pointerType": {"type": "property", "name": "pointerType", "value": {"type": "string"}}
+      }}
+  }
+}"#;
+
+/// [`PRESS_BASE_API_JSON`] with a property added to each declaration.
+const PRESS_BRANCH_API_JSON: &str = r#"{
+  "exports": {
+    "ButtonProps": {"type": "interface", "id": "@test/button:ButtonProps", "name": "ButtonProps",
+      "extends": [], "typeParameters": [],
+      "properties": {
+        "lastPress": {"type": "property", "name": "lastPress", "optional": true,
+          "value": {"type": "link", "id": "@test/shared:PressEvent"}},
+        "isDisabled": {"type": "property", "name": "isDisabled", "optional": true,
+          "value": {"type": "boolean"}}
+      }}
+  },
+  "links": {
+    "@test/shared:PressEvent": {"type": "interface", "id": "@test/shared:PressEvent", "name": "PressEvent",
+      "extends": [], "typeParameters": [],
+      "properties": {
+        "pointerType": {"type": "property", "name": "pointerType", "value": {"type": "string"}},
+        "shiftKey": {"type": "property", "name": "shiftKey", "value": {"type": "boolean"}}
+      }}
+  }
+}"#;
+
+/// Run `tsdiff compare --json` plus `args`, with colors forced on, and parse
+/// its output.
+fn compare_json(base: &Path, branch: &Path, args: &[&str]) -> serde_json::Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_tsdiff"))
+        .arg("compare")
+        .arg("--base-api-dir")
+        .arg(base)
+        .arg("--branch-api-dir")
+        .arg(branch)
+        .arg("--json")
+        .args(args)
+        .env("CLICOLOR_FORCE", "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_str(&stdout).unwrap_or_else(|err| panic!("{err}:\n{stdout}"))
+}
+
+#[test]
+fn json_output_labels_each_kind_with_a_plain_diff() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let package_json = Some(r#"{"name":"@test/button"}"#);
+    write_package(&base, "button", package_json, PRESS_BASE_API_JSON);
+    write_package(&branch, "button", package_json, PRESS_BRANCH_API_JSON);
+
+    let report = compare_json(&base, &branch, &["--ci", "--verbose"]);
+    assert_eq!(
+        report,
+        json!([
+            {
+                "package": "@test/button",
+                "kind": "export",
+                "name": "@test/button:ButtonProps",
+                "changedBy": ["@test/shared:PressEvent"],
+                "affects": [],
+                "diff": " ButtonProps {\n+  isDisabled?: boolean\n   lastPress?: PressEvent\n }",
+            },
+            {
+                "package": "@test/button",
+                "kind": "referenced",
+                "name": "@test/shared:PressEvent",
+                "changedBy": [],
+                "affects": ["@test/button:ButtonProps"],
+                "diff": " PressEvent {\n   pointerType: string\n+  shiftKey: boolean\n }",
+            },
+        ])
+    );
+}
+
+#[test]
+fn json_output_without_packages_is_an_empty_list() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    fs::create_dir_all(&base).unwrap();
+    fs::create_dir_all(&branch).unwrap();
+
+    assert_eq!(compare_json(&base, &branch, &[]), json!([]));
 }

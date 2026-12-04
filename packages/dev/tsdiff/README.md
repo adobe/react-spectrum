@@ -199,8 +199,28 @@ Options:
 | `--package <name>` | Filter to a specific package (substring match) |
 | `--interface <name>` | Filter to a specific interface/export name |
 | `--ci` | Output GitHub-flavored markdown with collapsible sections |
-| `--json` | Output machine-readable JSON |
-| `--verbose` | Extra debug output |
+| `--json` | Output JSON instead (see below) |
+| `--verbose` | Extra debug output, on stderr |
+
+With `--json`, the output is a list with an entry for each changed declaration
+of each package:
+
+```json
+{
+  "package": "@react-aria/button",
+  "kind": "referenced",
+  "name": "@react-types/shared:PressEvent",
+  "changedBy": [],
+  "affects": ["@react-aria/button:AriaButtonProps"],
+  "diff": " PressEvent {\n   pointerType: PointerType\n+  shiftKey: boolean\n }"
+}
+```
+
+`kind` is `export`, or `referenced` for a declaration the package uses but
+doesn't export. `name` is `<package>:<Export>` for an export, and the link id
+otherwise. `changedBy` lists the changed declarations it uses, and `affects` the
+package's exports that use it. `diff` is plain text, even with `--ci`. Unlike the
+text report, a declaration that changed in several packages has an entry in each.
 
 ### All-in-one (published vs local)
 
