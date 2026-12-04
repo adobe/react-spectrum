@@ -29,6 +29,14 @@ pub struct CompareOpts {
 }
 
 pub async fn execute(opts: CompareOpts) -> Result<()> {
+    print!("{}", report(&opts)?);
+    Ok(())
+}
+
+/// What `compare` prints to stdout: the report, or a line saying there was
+/// nothing to compare or nothing changed. `verbose` and `timing` diagnostics
+/// go to stderr.
+pub fn report(opts: &CompareOpts) -> Result<String> {
     let t_total = std::time::Instant::now();
     if !opts.base_dir.exists() {
         anyhow::bail!(
@@ -48,8 +56,7 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
     let t_discover = std::time::Instant::now();
     let pairs = discover_pairs(&opts.base_dir, &opts.branch_dir)?;
     if pairs.is_empty() && !opts.json {
-        println!("No API files found to compare.");
-        return Ok(());
+        return Ok("No API files found to compare.\n".to_string());
     }
     let discover_elapsed = t_discover.elapsed();
 
@@ -96,19 +103,19 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
     let diff_elapsed = t_diff.elapsed();
 
     let t_format = std::time::Instant::now();
-    if opts.json {
-        println!(
-            "{}",
+    let output = if opts.json {
+        format!(
+            "{}\n",
             serde_json::to_string_pretty(&json_report(&all_diffs))?
-        );
+        )
     } else {
         let output = format_output(&all_diffs, is_ci);
         if output.is_empty() {
-            println!("No API changes detected.");
+            "No API changes detected.\n".to_string()
         } else {
-            print!("{output}");
+            output
         }
-    }
+    };
     let format_elapsed = t_format.elapsed();
 
     if opts.timing {
@@ -121,7 +128,7 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
         );
     }
 
-    Ok(())
+    Ok(output)
 }
 
 /// One changed declaration of one package in `--json` output.

@@ -266,30 +266,17 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     }
     let install_elapsed = t_install.elapsed();
 
-    // 3. Extract each installed package's .d.ts. Entries point at the
-    //    install's node_modules, which cross-package types resolve from.
-    //    check_build_freshness = false: published tarballs are immutable.
-    let entries: Vec<PackageEntry> = published
-        .iter()
-        .map(|p| PackageEntry {
-            name: p.name.clone(),
-            dir: nm_dir.join(&p.name),
-            private: false,
-        })
-        .collect();
-
+    // 3. Extract each installed package's .d.ts.
     let t_extract = std::time::Instant::now();
-    extract_packages(
-        &entries,
-        &ExtractOpts {
-            extractor: opts.extractor,
-            ..ExtractOpts::new(
-                toolchain_root.unwrap_or_else(|| opts.repo_root.clone()),
-                opts.output_dir.clone(),
-            )
-            .with_config(&cfg)
-            .allowing_failures(opts.allow_failures)
-        },
+    let names: Vec<String> = published.iter().map(|p| p.name.clone()).collect();
+    extract_installed(
+        &cfg,
+        &names,
+        &nm_dir,
+        &opts.output_dir,
+        opts.extractor,
+        toolchain_root,
+        opts.allow_failures,
     )
     .await?;
     let extract_elapsed = t_extract.elapsed();
@@ -305,6 +292,43 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// Extracts the packages `names`, installed from npm into `nm_dir`, to
+/// `output_dir` with `cfg`'s conventions, as `get-published-api` does after
+/// installing. Imports resolve from the install, and freshness isn't checked:
+/// published tarballs are immutable. Only [`Extractor::Parcel3`] uses
+/// `toolchain_root`, which defaults to the repo root.
+pub async fn extract_installed(
+    cfg: &RepoConfig,
+    names: &[String],
+    nm_dir: &Path,
+    output_dir: &Path,
+    extractor: Extractor,
+    toolchain_root: Option<PathBuf>,
+    allow_failures: bool,
+) -> Result<()> {
+    let entries: Vec<PackageEntry> = names
+        .iter()
+        .map(|name| PackageEntry {
+            name: name.clone(),
+            dir: nm_dir.join(name),
+            private: false,
+        })
+        .collect();
+    extract_packages(
+        &entries,
+        &ExtractOpts {
+            extractor,
+            ..ExtractOpts::new(
+                toolchain_root.unwrap_or_else(|| cfg.repo_root.clone()),
+                output_dir.to_path_buf(),
+            )
+            .with_config(cfg)
+            .allowing_failures(allow_failures)
+        },
+    )
+    .await
 }
 
 #[cfg(test)]
