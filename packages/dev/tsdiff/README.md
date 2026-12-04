@@ -258,6 +258,15 @@ captures the emitted `{ exports, links }` JSON as that package's `api.json`.
 This works for published tarballs that ship only `.d.ts` (e.g.
 `react-aria-components`) and requires no Node/TypeScript of our own.
 
+transformer-ts-doc identifies each declaration as `<absolute file>:<Name>`, so
+the same type would get a different id in every checkout or install
+directory. Before writing `api.json`, the tool rewrites those ids to
+`<package>:<Name>`, using the nearest `package.json` with a `name`. When one
+`api.json` has two same-named declarations from one package, both get the
+file's path within the package: `react-stately:src/calendar/types:DateValue`.
+A leading `dist/types/` and the extension are dropped, so a workspace source
+file and its published `.d.ts` get the same id. See `src/link_ids.rs`.
+
 ## Differences from the original scripts
 
 | Aspect | Old (Node.js) | New (Rust + Parcel 3) |

@@ -239,46 +239,7 @@ async fn extract_published_style_cross_package_resolves() {
     // Simulate a published-tarball install root: a node_modules/ containing two
     // packages, one importing a type from the other via a bare specifier.
     let install = TempDir::new().unwrap();
-    let nm = install.path().join("node_modules");
-
-    let dep_dir = nm.join("@fix/dep");
-    std::fs::create_dir_all(&dep_dir).unwrap();
-    std::fs::write(
-        dep_dir.join("package.json"),
-        r#"{"name":"@fix/dep","types":"index.d.ts"}"#,
-    )
-    .unwrap();
-    std::fs::write(
-        dep_dir.join("index.d.ts"),
-        "export interface DepType { x: number; y: number; }\n",
-    )
-    .unwrap();
-
-    let main_dir = nm.join("@fix/main");
-    std::fs::create_dir_all(&main_dir).unwrap();
-    std::fs::write(
-        main_dir.join("package.json"),
-        r#"{"name":"@fix/main","types":"index.d.ts"}"#,
-    )
-    .unwrap();
-    std::fs::write(
-        main_dir.join("index.d.ts"),
-        "import {DepType} from '@fix/dep';\nexport interface MainProps { dep: DepType; label: string; }\n",
-    )
-    .unwrap();
-
-    let entries = vec![
-        PackageEntry {
-            name: "@fix/dep".to_string(),
-            dir: dep_dir,
-            private: false,
-        },
-        PackageEntry {
-            name: "@fix/main".to_string(),
-            dir: main_dir,
-            private: false,
-        },
-    ];
+    let entries = write_published_install(install.path());
 
     let out = TempDir::new().unwrap();
     let result = extract_packages(
@@ -343,6 +304,79 @@ async fn extract_published_style_cross_package_resolves() {
         "MainProps.dep did not reference or inline DepType (expected a link/reference/\
          identifier mentioning \"DepType\", or an inlined interface/object with x/y).\n\
          value node:\n{dep_value_str}\n\nfull @fix/main api.json:\n{main_json}"
+    );
+}
+
+/// A published-tarball install under `install`: `node_modules/@fix/dep`, and
+/// `node_modules/@fix/main`, whose `MainProps.dep` imports `DepType` from
+/// `@fix/dep` by bare specifier.
+fn write_published_install(install: &std::path::Path) -> Vec<PackageEntry> {
+    let nm = install.join("node_modules");
+    [
+        ("@fix/dep", "export interface DepType { x: number; y: number; }\n"),
+        (
+            "@fix/main",
+            "import {DepType} from '@fix/dep';\nexport interface MainProps { dep: DepType; label: string; }\n",
+        ),
+    ]
+    .into_iter()
+    .map(|(name, dts)| {
+        let dir = nm.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("package.json"),
+            format!(r#"{{"name":"{name}","types":"index.d.ts"}}"#),
+        )
+        .unwrap();
+        std::fs::write(dir.join("index.d.ts"), dts).unwrap();
+        PackageEntry {
+            name: name.to_string(),
+            dir,
+            private: false,
+        }
+    })
+    .collect()
+}
+
+/// transformer-ts-doc ids embed each declaration's absolute file path, so base
+/// and branch extracted from different directories would disagree on every
+/// id. `extract_packages` rewrites them to `<package>:<Name>`.
+#[tokio::test]
+async fn extract_packages_link_ids_do_not_depend_on_the_checkout_dir() {
+    let root = repo_root();
+    if !ts_doc_available(&root) {
+        eprintln!("skipping: parcel3 / @parcel/transformer-ts-doc not installed");
+        return;
+    }
+
+    let mut outputs = Vec::new();
+    for _ in 0..2 {
+        let install = TempDir::new().unwrap();
+        let out = TempDir::new().unwrap();
+        extract_packages(
+            &write_published_install(install.path()),
+            &ExtractOpts {
+                check_build_freshness: false,
+                allow_empty: false,
+                ..ExtractOpts::new(root.clone(), out.path().to_path_buf())
+            },
+        )
+        .await
+        .unwrap();
+        outputs.push(std::fs::read_to_string(out.path().join("@fix/main/dist/api.json")).unwrap());
+    }
+
+    assert_eq!(outputs[0], outputs[1]);
+    let v: serde_json::Value = serde_json::from_str(&outputs[0]).unwrap();
+    assert_eq!(v["exports"]["MainProps"]["id"], "@fix/main:MainProps");
+    assert_eq!(
+        v["exports"]["MainProps"]["properties"]["dep"]["value"]["id"],
+        "@fix/dep:DepType"
+    );
+    assert!(
+        v["links"].get("@fix/dep:DepType").is_some(),
+        "{}",
+        outputs[0]
     );
 }
 

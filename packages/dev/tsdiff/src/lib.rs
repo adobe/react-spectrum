@@ -5,6 +5,7 @@ pub mod config;
 pub mod differ;
 pub mod extract;
 pub mod interface_builder;
+pub mod link_ids;
 pub mod npm;
 pub mod type_renderer;
 pub mod workspace;

@@ -18,6 +18,7 @@ use tokio::process::Command;
 
 use crate::api_json::{ApiJson, TypeNode};
 use crate::config::{render_template, RepoConfig};
+use crate::link_ids;
 
 const NON_TYPES_ENV_KEYS: &[&str] = &[
     "react-native",
@@ -818,6 +819,7 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
         let mut total_exports = 0usize;
         let mut total_any = 0usize;
         let mut failures: Vec<String> = Vec::new();
+        let mut resolver = link_ids::PackageResolver::default();
 
         for entry in entries {
             // One fallible unit per package, so `allow_failures` covers every
@@ -873,6 +875,10 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
                     &slug(&entry.name),
                 )
                 .await?;
+                // Must run before the work dir is removed: mirror ids resolve
+                // through the mirror's `package.json`.
+                let json = link_ids::stabilize(&json, &mut resolver)
+                    .with_context(|| format!("stabilizing link ids for {}", entry.name))?;
 
                 // Validate + health-count via our own model (also exercises the
                 // Unknown fallback rather than hard-failing on novel nodes).
