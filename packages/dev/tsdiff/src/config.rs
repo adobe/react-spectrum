@@ -129,8 +129,8 @@ struct ConfigFile {
     /// change (e.g. `react`, `@types/react`).
     pinned_peers: Option<Vec<String>>,
     /// Continue past a package that fails to extract instead of aborting the
-    /// whole run. Repos with a package that reliably defeats the doc
-    /// transformer set this so the remainder still diffs.
+    /// whole run. Repos with a package that reliably defeats the extractor set
+    /// this so the remainder still diffs.
     allow_failures: Option<bool>,
 }
 

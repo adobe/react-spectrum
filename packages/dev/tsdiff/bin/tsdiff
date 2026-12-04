@@ -56,9 +56,8 @@ function resolvePublished() {
 }
 
 /**
- * A `cargo build` output next to this file. This is the path every
- * react-spectrum run takes: the crate lives in the monorepo and CI builds it
- * from source, so no platform package exists to resolve.
+ * A `cargo build` output next to this file, for running from a checkout of the
+ * crate, where no platform package is installed.
  */
 function resolveLocalBuild() {
   const root = path.join(__dirname, '..');

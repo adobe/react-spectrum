@@ -24,12 +24,13 @@
 #                print its path.
 #   -- <args>    Passed on to `tsdiff get-local-api`, e.g. `-- --allow-failures`.
 #
-# The ref is installed and built from its own lockfile and scripts, and
-# extracted with its own node_modules toolchain. When comparing it against the
-# current checkout, pass `-- --config tsdiff.json` so both sides are extracted
-# with the same config. Otherwise tsdiff uses the ref's tsdiff.json, if it has
-# one, and config differences show up as added or removed packages. Paths in
-# the passed-on args are relative to the current directory.
+# The ref is installed and built from its own lockfile and scripts, then
+# extracted by this checkout's tsdiff (see TSDIFF), so both sides of a
+# comparison use the same extractor. When comparing it against the current
+# checkout, pass `-- --config tsdiff.json` so both sides are extracted with the
+# same config. Otherwise tsdiff uses the ref's tsdiff.json, if it has one, and
+# config differences show up as added or removed packages. Paths in the
+# passed-on args are relative to the current directory.
 #
 # Environment:
 #   TSDIFF              tsdiff binary.
