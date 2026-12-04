@@ -54,7 +54,7 @@ type IdGroups<'a> = IndexMap<(&'a str, &'a str), (Vec<&'a str>, Vec<&'a str>)>;
 /// Compare a base api.json against a branch api.json for a single package.
 ///
 /// Exports match by display name, and referenced declarations by link id
-/// (see [`pair_referenced`]). Exports are sorted by name and referenced
+/// (see `pair_referenced`). Exports are sorted by name and referenced
 /// declarations by id, so the output doesn't depend on the order the
 /// compiler walked the exports.
 pub fn diff_package(

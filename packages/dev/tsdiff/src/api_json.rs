@@ -229,7 +229,7 @@ pub enum TypeNode {
         rest: bool,
     },
 
-    /// A node whose `type` isn't one of [`KINDS`], kept so one unmodelled
+    /// A node whose `type` isn't one of `KINDS`, kept so one unmodelled
     /// node degrades a single type instead of failing the whole package.
     /// `kind` is empty when the node has no `type` tag. Only the hand-written
     /// `Deserialize` impl below builds this variant.
