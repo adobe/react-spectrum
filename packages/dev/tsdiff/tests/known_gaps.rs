@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9), and starts with
-//! its id in the tsdiff accuracy review.
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14), and starts
+//! with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
 //! `accuracy.rs` as a test of the report.
@@ -133,4 +133,13 @@ fn f18_enum_export_is_dropped() {
         "export declare enum E { A = 'a', B = 'b' }\nexport interface Ok { a: string; }",
     )]);
     assert_eq!(names, ["Ok"]);
+}
+
+/// U14: only the last overload of a function is kept.
+#[test]
+fn f28_earlier_overload_change_is_lost() {
+    assert_same_raw(
+        "export declare function f(a: string): void;\nexport declare function f(a: number): void;",
+        "export declare function f(a: boolean): void;\nexport declare function f(a: number): void;",
+    );
 }
