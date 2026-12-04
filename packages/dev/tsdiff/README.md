@@ -184,7 +184,7 @@ Options:
 | `--branch-api-dir <dir>` | Branch API directory (default: `dist/branch-api`) |
 | `--package <name>` | Filter to a specific package (substring match) |
 | `--interface <name>` | Filter to a specific interface/export name |
-| `--ci` | Output GitHub-flavored markdown with collapsible sections |
+| `--ci` | Output GitHub-flavored markdown with collapsible sections, or nothing if no API changed |
 | `--json` | Output JSON instead (see below) |
 | `--verbose` | Extra debug output, on stderr |
 | `--timing` | Print how long each phase took, on stderr |
@@ -265,7 +265,8 @@ changed, then a `### Referenced types` section. Each entry shows a declaration
 in a TypeScript-like syntax with `+`/`-` markers (red and green in a terminal).
 Unchanged lines more than two lines from a change collapse to `...`, but the
 first and last lines always show. If nothing changed, `compare` prints
-`No API changes detected.`
+`No API changes detected.`, or nothing with `--ci`, because CI posts any output
+as a PR comment.
 
 Say a branch adds `shiftKey` to `PressEvent`, which `@demo/shared` exports and
 `@demo/button` and `@demo/menu` use, and `autoFocus` to `PressHandlers`, which
