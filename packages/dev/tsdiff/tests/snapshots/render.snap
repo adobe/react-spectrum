@@ -201,5 +201,5 @@ Healthy {
 }
 SegmentType {
 
-  UNTYPED
+  SegmentType: /* unsupported: no type tag */
 }

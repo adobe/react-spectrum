@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::api_json::TypeNode;
+use crate::api_json::{MappedModifier, TypeNode};
 
 /// Tracks state while rendering types: dependency links and indentation depth.
 #[derive(Default)]
@@ -183,10 +183,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             )
         }
 
-        TypeNode::Keyof { keyof } => {
-            format!("keyof {}", render_type(keyof, ctx))
-        }
-
         TypeNode::TypeOperator { operator, value } => {
             format!("{operator} {}", render_type(value, ctx))
         }
@@ -195,19 +191,32 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             type_parameter,
             type_annotation,
             readonly,
+            optional,
         } => {
-            let prefix = match readonly.as_deref() {
-                Some("-") => "-readonly",
-                _ => "",
+            let readonly = match readonly {
+                Some(MappedModifier::Add) => "readonly ",
+                Some(MappedModifier::Remove) => "-readonly ",
+                None => "",
+            };
+            let optional = match optional {
+                Some(MappedModifier::Add) => "?",
+                Some(MappedModifier::Remove) => "-?",
+                None => "",
+            };
+            // The key is a type parameter whose constraint is the `in` clause.
+            let key = match type_parameter.as_ref() {
+                TypeNode::TypeParameter {
+                    name,
+                    constraint: Some(constraint),
+                    ..
+                } => format!("{name} in {}", render_type(constraint, ctx)),
+                other => render_type(other, ctx),
             };
             format!(
-                "{prefix}{}: {}",
-                render_type(type_parameter, ctx),
-                render_type(type_annotation, ctx),
+                "{{ {readonly}[{key}]{optional}: {} }}",
+                render_type(type_annotation, ctx)
             )
         }
-
-        TypeNode::Infer { value } => format!("infer {value}"),
 
         TypeNode::Template { elements } => {
             let parts: Vec<String> = elements
@@ -277,6 +286,11 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             // These are handled at the interface_builder level
             "UNTYPED".into()
         }
+
+        TypeNode::Unsupported { kind, .. } if kind.is_empty() => {
+            "/* unsupported: no type tag */".into()
+        }
+        TypeNode::Unsupported { kind, .. } => format!("/* unsupported: {kind} */"),
     }
 }
 
@@ -613,16 +627,6 @@ mod tests {
     }
 
     #[test]
-    fn test_keyof() {
-        let node = TypeNode::Keyof {
-            keyof: Box::new(TypeNode::Identifier {
-                name: "Props".into(),
-            }),
-        };
-        assert_eq!(render(&node), "keyof Props");
-    }
-
-    #[test]
     fn test_type_operator() {
         let node = TypeNode::TypeOperator {
             operator: "readonly".into(),
@@ -633,23 +637,38 @@ mod tests {
         assert_eq!(render(&node), "readonly Array<string>");
     }
 
-    #[test]
-    fn test_mapped() {
-        let node = TypeNode::Mapped {
+    fn mapped(readonly: Option<MappedModifier>, optional: Option<MappedModifier>) -> TypeNode {
+        TypeNode::Mapped {
             type_parameter: Box::new(TypeNode::TypeParameter {
                 name: "K".into(),
-                constraint: None,
+                constraint: Some(Box::new(TypeNode::TypeOperator {
+                    operator: "keyof".into(),
+                    value: Box::new(TypeNode::Identifier { name: "T".into() }),
+                })),
                 default: None,
             }),
             type_annotation: Box::new(TypeNode::String { value: None }),
-            readonly: None,
-        };
-        assert_eq!(render(&node), "K: string");
+            readonly,
+            optional,
+        }
     }
 
     #[test]
-    fn test_infer() {
-        assert_eq!(render(&TypeNode::Infer { value: "R".into() }), "infer R");
+    fn test_mapped() {
+        assert_eq!(render(&mapped(None, None)), "{ [K in keyof T]: string }");
+    }
+
+    #[test]
+    fn test_mapped_modifiers() {
+        use MappedModifier::{Add, Remove};
+        assert_eq!(
+            render(&mapped(Some(Add), Some(Add))),
+            "{ readonly [K in keyof T]?: string }"
+        );
+        assert_eq!(
+            render(&mapped(Some(Remove), Some(Remove))),
+            "{ -readonly [K in keyof T]-?: string }"
+        );
     }
 
     #[test]
@@ -734,6 +753,20 @@ mod tests {
         render_type(&node, &mut ctx); // same dep twice
         let deps = ctx.dependencies.get("A").unwrap();
         assert_eq!(deps.iter().filter(|d| *d == "ButtonProps").count(), 1);
+    }
+
+    #[test]
+    fn test_unsupported_names_its_kind() {
+        let node = TypeNode::Unsupported {
+            kind: "someFutureNode".into(),
+            raw: serde_json::json!({ "type": "someFutureNode" }),
+        };
+        assert_eq!(render(&node), "/* unsupported: someFutureNode */");
+        let untagged = TypeNode::Unsupported {
+            kind: String::new(),
+            raw: serde_json::json!({}),
+        };
+        assert_eq!(render(&untagged), "/* unsupported: no type tag */");
     }
 
     #[test]

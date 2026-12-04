@@ -113,7 +113,6 @@ fn f16_exported_const_type_change_is_reported() {
     );
 }
 
-/// `unknown` renders as `UNTYPED` until `schema-strict`.
 #[test]
 fn f17_exported_const_unknown_to_string_is_reported() {
     assert_api_diff!(
@@ -125,7 +124,7 @@ fn f17_exported_const_unknown_to_string_is_reported() {
     #### @test/pkg:x
     ```diff
      x {
-    -  UNTYPED
+    -  x: unknown
     +  x: string
      }
     ```
@@ -135,13 +134,36 @@ fn f17_exported_const_unknown_to_string_is_reported() {
 }
 
 #[test]
-#[ignore = "fixed by schema-strict"]
 fn f19_readonly_mapped_type_loads() {
     let loaded = api(&[(
         ENTRY,
         "export interface P { m: { readonly [K in 'a']: string }; }",
     )]);
     assert!(loaded.exports.contains_key("P"));
+}
+
+#[test]
+fn f19_mapped_readonly_modifier_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface P { m: { [K in 'a']: string }; }",
+        branch: "export interface P { m: { readonly [K in 'a']: string }; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+     P {
+    -  m: { [K in 'a']: string }
+    +  m: { readonly [K in 'a']: string }
+     }
+    ```
+    -----------------------------------
+    "
+    );
+    assert_api_diff!(
+        base: "export interface P { m: { readonly [K in 'a']: string }; }",
+        branch: "export interface P { m: { -readonly [K in 'a']: string }; }",
+    );
 }
 
 #[test]

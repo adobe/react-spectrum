@@ -17,8 +17,8 @@ pub struct ApiJson {
 /// representation: `{ "type": "string", "value": "hello" }`.
 ///
 /// `remote = "Self"` makes the derive emit an inherent `TypeNode::deserialize`
-/// instead of the `Deserialize` impl, so the hand-written impl below can run
-/// first and normalize tag-less nodes (see that impl for why).
+/// instead of the `Deserialize` impl, so the hand-written impl below can route
+/// unmodelled kinds to [`TypeNode::Unsupported`] first.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", remote = "Self")]
 pub enum TypeNode {
@@ -27,6 +27,8 @@ pub enum TypeNode {
     Null,
     Undefined,
     Void,
+    /// TypeScript's `unknown` keyword.
+    Unknown,
     Never,
     This,
     Symbol,
@@ -88,10 +90,6 @@ pub enum TypeNode {
         #[serde(rename = "indexType")]
         index_type: Box<TypeNode>,
     },
-    #[serde(rename = "keyof")]
-    Keyof {
-        keyof: Box<TypeNode>,
-    },
     TypeOperator {
         operator: String,
         value: Box<TypeNode>,
@@ -101,10 +99,11 @@ pub enum TypeNode {
         type_parameter: Box<TypeNode>,
         #[serde(rename = "typeAnnotation")]
         type_annotation: Box<TypeNode>,
-        readonly: Option<String>,
-    },
-    Infer {
-        value: String,
+        #[serde(default, deserialize_with = "deserialize_mapped_modifier")]
+        readonly: Option<MappedModifier>,
+        /// The `?` modifier. ts-doc doesn't emit it yet (U5).
+        #[serde(default, deserialize_with = "deserialize_mapped_modifier")]
+        optional: Option<MappedModifier>,
     },
     Template {
         elements: Vec<TypeNode>,
@@ -230,36 +229,102 @@ pub enum TypeNode {
         rest: bool,
     },
 
-    /// TypeScript's `unknown` type. Also serves as the catch-all for any
-    /// node `"type"` not otherwise modelled above (`#[serde(other)]`), so
-    /// an unrecognized future transformer-ts-doc node degrades gracefully
-    /// instead of failing deserialization of the whole package.
-    ///
-    /// Declared last (rather than grouped with the other primitives above)
-    /// because serde requires `#[serde(other)]` to be on the enum's final
-    /// variant.
-    #[serde(other)]
-    Unknown,
+    /// A node whose `type` isn't one of [`KINDS`], kept so one unmodelled
+    /// node degrades a single type instead of failing the whole package.
+    /// `kind` is empty when the node has no `type` tag. Only the hand-written
+    /// `Deserialize` impl below builds this variant.
+    #[serde(skip)]
+    Unsupported {
+        kind: String,
+        raw: serde_json::Value,
+    },
+}
+
+/// Every `type` tag the derive accepts. Kept in sync with the variants by
+/// `kinds_match_the_derived_variants`.
+const KINDS: &[&str] = &[
+    "any",
+    "null",
+    "undefined",
+    "void",
+    "unknown",
+    "never",
+    "this",
+    "symbol",
+    "boolean",
+    "string",
+    "number",
+    "union",
+    "intersection",
+    "array",
+    "tuple",
+    "object",
+    "application",
+    "typeParameter",
+    "conditional",
+    "indexedAccess",
+    "typeOperator",
+    "mapped",
+    "template",
+    "identifier",
+    "link",
+    "reference",
+    "interface",
+    "component",
+    "function",
+    "alias",
+    "property",
+    "method",
+    "parameter",
+];
+
+/// A mapped type's `readonly` or `?` modifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MappedModifier {
+    /// `readonly` / `?`, or the explicit `+readonly` / `+?`.
+    Add,
+    /// `-readonly` / `-?`.
+    Remove,
+}
+
+/// Accepts the TS AST encoding: `true` or `"+"` adds the modifier, `"-"`
+/// removes it, and `false`, `null`, or a missing field leave it unset.
+fn deserialize_mapped_modifier<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<MappedModifier>, D::Error> {
+    use serde_json::Value;
+    match Option::<Value>::deserialize(deserializer)? {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => Ok(None),
+        Some(Value::Bool(true)) => Ok(Some(MappedModifier::Add)),
+        Some(Value::String(s)) if s == "+" => Ok(Some(MappedModifier::Add)),
+        Some(Value::String(s)) if s == "-" => Ok(Some(MappedModifier::Remove)),
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "invalid mapped type modifier {other}, expected true, \"+\" or \"-\""
+        ))),
+    }
 }
 
 impl<'de> Deserialize<'de> for TypeNode {
-    /// Tolerate type-nodes that carry no `type` tag at all.
+    /// Route objects with an unmodelled or missing `type` tag to
+    /// [`TypeNode::Unsupported`]. A malformed node of a known kind is still an
+    /// error.
     ///
-    /// `#[serde(other)]` only covers an *unrecognized* tag value; a node with
-    /// no `type` field is a hard error for an internally-tagged enum, and
-    /// because `ApiJson::load` propagates it that single node aborts the whole
-    /// comparison rather than degrading one export.
-    ///
-    /// The legacy parcel-transformer-docs extractor really does emit these:
-    /// `@react-stately/datepicker` exports `SegmentType` as a bare
-    /// `{"name": "SegmentType"}` (an unresolved node that never got its type
-    /// filled in). Treat that the same way as an unknown tag.
+    /// Tag-less nodes are real: the legacy parcel-transformer-docs extractor
+    /// exports `@react-stately/datepicker`'s `SegmentType` as a bare
+    /// `{"name": "SegmentType"}`.
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        if let serde_json::Value::Object(map) = &value {
-            if !map.contains_key("type") {
-                return Ok(TypeNode::Unknown);
-            }
+        use serde_json::Value;
+        let value = Value::deserialize(deserializer)?;
+        let unsupported = match &value {
+            Value::Object(map) => match map.get("type") {
+                None => Some(String::new()),
+                Some(Value::String(kind)) if !KINDS.contains(&kind.as_str()) => Some(kind.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(kind) = unsupported {
+            return Ok(TypeNode::Unsupported { kind, raw: value });
         }
         // Inherent method generated by `remote = "Self"`, not this impl.
         TypeNode::deserialize(value).map_err(serde::de::Error::custom)
@@ -352,16 +417,17 @@ mod tests {
         serde_json::from_str(s).expect("failed to parse TypeNode")
     }
 
-    /// A node with no `type` tag must degrade to `Unknown` rather than failing
-    /// the whole file. The legacy extractor emits these (e.g.
+    /// A node with no `type` tag must degrade to `Unsupported` rather than
+    /// failing the whole file. The legacy extractor emits these (e.g.
     /// `@react-stately/datepicker`'s `SegmentType` is a bare `{"name": ...}`).
     #[test]
-    fn test_missing_type_tag_degrades_to_unknown() {
-        assert!(matches!(
-            parse_node(r#"{"name":"SegmentType"}"#),
-            TypeNode::Unknown
-        ));
-        assert!(matches!(parse_node("{}"), TypeNode::Unknown));
+    fn test_missing_type_tag_is_unsupported() {
+        let node = parse_node(r#"{"name":"SegmentType"}"#);
+        assert!(
+            matches!(&node, TypeNode::Unsupported { kind, raw } if kind.is_empty() && raw["name"] == "SegmentType"),
+            "{node:?}"
+        );
+        assert!(matches!(parse_node("{}"), TypeNode::Unsupported { .. }));
     }
 
     /// A tag-less node nested inside a real file must not abort the parse of
@@ -376,7 +442,10 @@ mod tests {
         )
         .expect("tag-less export should not fail the file");
         assert_eq!(api.exports.len(), 2);
-        assert!(matches!(api.exports["SegmentType"], TypeNode::Unknown));
+        assert!(matches!(
+            api.exports["SegmentType"],
+            TypeNode::Unsupported { .. }
+        ));
         assert!(matches!(api.exports["Good"], TypeNode::Interface { .. }));
     }
 
@@ -539,21 +608,48 @@ mod tests {
     }
 
     #[test]
-    fn test_keyof() {
-        let json = r#"{"type":"keyof","keyof":{"type":"identifier","name":"Props"}}"#;
-        assert!(matches!(parse_node(json), TypeNode::Keyof { .. }));
+    fn test_type_operator() {
+        let json = r#"{"type":"typeOperator","operator":"keyof","value":{"type":"identifier","name":"Props"}}"#;
+        assert!(
+            matches!(parse_node(json), TypeNode::TypeOperator { operator, .. } if operator == "keyof")
+        );
+    }
+
+    fn mapped_modifiers(fields: &str) -> (Option<MappedModifier>, Option<MappedModifier>) {
+        let json = format!(
+            r#"{{"type":"mapped","typeParameter":{{"type":"typeParameter","name":"K"}},"typeAnnotation":{{"type":"string"}}{fields}}}"#
+        );
+        match parse_node(&json) {
+            TypeNode::Mapped {
+                readonly, optional, ..
+            } => (readonly, optional),
+            other => panic!("expected Mapped, got {other:?}"),
+        }
     }
 
     #[test]
-    fn test_mapped() {
-        let json = r#"{"type":"mapped","typeParameter":{"type":"typeParameter","name":"K"},"typeAnnotation":{"type":"string"}}"#;
-        assert!(matches!(parse_node(json), TypeNode::Mapped { .. }));
+    fn test_mapped_modifiers() {
+        use MappedModifier::{Add, Remove};
+        assert_eq!(mapped_modifiers(""), (None, None));
+        assert_eq!(mapped_modifiers(r#","readonly":null"#), (None, None));
+        assert_eq!(mapped_modifiers(r#","readonly":false"#), (None, None));
+        assert_eq!(mapped_modifiers(r#","readonly":true"#), (Some(Add), None));
+        assert_eq!(mapped_modifiers(r#","readonly":"+""#), (Some(Add), None));
+        assert_eq!(mapped_modifiers(r#","readonly":"-""#), (Some(Remove), None));
+        assert_eq!(mapped_modifiers(r#","optional":true"#), (None, Some(Add)));
+        assert_eq!(mapped_modifiers(r#","optional":"+""#), (None, Some(Add)));
+        assert_eq!(mapped_modifiers(r#","optional":"-""#), (None, Some(Remove)));
     }
 
     #[test]
-    fn test_infer() {
-        let json = r#"{"type":"infer","value":"R"}"#;
-        assert!(matches!(parse_node(json), TypeNode::Infer { value } if value == "R"));
+    fn test_mapped_modifier_rejects_other_values() {
+        for bad in [r#""readonly""#, "1", "{}"] {
+            let json = format!(
+                r#"{{"type":"mapped","typeParameter":{{"type":"typeParameter","name":"K"}},"typeAnnotation":{{"type":"string"}},"readonly":{bad}}}"#
+            );
+            let err = serde_json::from_str::<TypeNode>(&json).unwrap_err();
+            assert!(err.to_string().contains("mapped type modifier"), "{err}");
+        }
     }
 
     #[test]
@@ -602,12 +698,59 @@ mod tests {
     }
 
     #[test]
-    fn unknown_node_type_falls_back_to_unknown() {
-        let node = parse_node(r#"{"type":"someFutureNode","foo":123}"#);
+    fn unrecognized_kind_is_unsupported() {
+        match parse_node(r#"{"type":"someFutureNode","foo":123}"#) {
+            TypeNode::Unsupported { kind, raw } => {
+                assert_eq!(kind, "someFutureNode");
+                assert_eq!(raw["foo"], 123);
+            }
+            other => panic!("expected Unsupported, got {other:?}"),
+        }
+    }
+
+    /// The legacy extractor's `keyof` and `infer` kinds aren't emitted by
+    /// ts-doc (`keyof` is a `typeOperator`; `infer` becomes `any`).
+    #[test]
+    fn legacy_keyof_and_infer_kinds_are_unsupported() {
+        let keyof = parse_node(r#"{"type":"keyof","keyof":{"type":"any"}}"#);
+        assert!(matches!(keyof, TypeNode::Unsupported { ref kind, .. } if kind == "keyof"));
+        let infer = parse_node(r#"{"type":"infer","value":"R"}"#);
+        assert!(matches!(infer, TypeNode::Unsupported { ref kind, .. } if kind == "infer"));
+    }
+
+    #[test]
+    fn unsupported_child_keeps_its_parent() {
+        let node = parse_node(r#"{"type":"array","elementType":{"type":"someFutureNode"}}"#);
         assert!(
-            matches!(node, TypeNode::Unknown),
-            "expected Unknown, got {node:?}"
+            matches!(&node, TypeNode::Array { element_type } if matches!(**element_type, TypeNode::Unsupported { .. })),
+            "{node:?}"
         );
+    }
+
+    #[test]
+    fn malformed_known_kind_is_an_error() {
+        let err = serde_json::from_str::<TypeNode>(r#"{"type":"array"}"#).unwrap_err();
+        assert!(err.to_string().contains("elementType"), "{err}");
+    }
+
+    /// A tag the derive accepts but `KINDS` lacks would silently become
+    /// `Unsupported`; a tag `KINDS` lists but the derive lacks would error.
+    #[test]
+    fn kinds_match_the_derived_variants() {
+        // Inherent method generated by `remote = "Self"`: it lists every tag
+        // it accepts in its unknown-variant error.
+        let err = TypeNode::deserialize(serde_json::json!({ "type": "-" }))
+            .unwrap_err()
+            .to_string();
+        let accepted = err
+            .split("expected one of ")
+            .nth(1)
+            .unwrap_or_else(|| panic!("unexpected error: {err}"));
+        let mut derived: Vec<&str> = accepted.split(", ").map(|s| s.trim_matches('`')).collect();
+        let mut kinds = KINDS.to_vec();
+        derived.sort_unstable();
+        kinds.sort_unstable();
+        assert_eq!(derived, kinds);
     }
 
     // ── Declarations ──────────────────────────────────────────────────────

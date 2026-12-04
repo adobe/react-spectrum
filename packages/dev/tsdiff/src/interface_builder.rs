@@ -392,14 +392,13 @@ fn rebuild_single(
             }
         }
 
-        TypeNode::Unknown => RebuiltExport::Untyped,
-
         // Anything else still carries a renderable type (unions of overloads, aliases
-        // to lib types, tuples, ...). Emitting it as a single entry keeps the value in
-        // the comparison instead of collapsing the export to UNTYPED.
+        // to lib types, tuples, `unknown`, unsupported kinds, ...). Emitting it as a
+        // single entry keeps the value in the comparison instead of collapsing the
+        // export to UNTYPED.
         other => {
             let rendered = render_type(other, ctx);
-            if rendered.is_empty() || rendered == "unknown" {
+            if rendered.is_empty() {
                 return RebuiltExport::Untyped;
             }
             let mut properties = IndexMap::new();
@@ -1090,10 +1089,25 @@ mod tests {
     }
 
     #[test]
-    fn test_unknown_node_stays_untyped() {
+    fn test_unknown_keyword_export_renders_its_type() {
         let links = IndexMap::new();
         let mut ctx = RenderContext::new();
-        let out = rebuild_single("Mystery", &TypeNode::Unknown, &links, &mut ctx);
-        assert!(matches!(out, RebuiltExport::Untyped));
+        let out = rebuild_single("x", &TypeNode::Unknown, &links, &mut ctx);
+        assert_eq!(format_interface("x", &out), "x {\n\n  x: unknown\n}\n");
+    }
+
+    #[test]
+    fn test_unsupported_export_names_its_kind() {
+        let node = TypeNode::Unsupported {
+            kind: "someFutureNode".into(),
+            raw: serde_json::json!({ "type": "someFutureNode" }),
+        };
+        let links = IndexMap::new();
+        let mut ctx = RenderContext::new();
+        let out = rebuild_single("x", &node, &links, &mut ctx);
+        assert_eq!(
+            format_interface("x", &out),
+            "x {\n\n  x: /* unsupported: someFutureNode */\n}\n"
+        );
     }
 }

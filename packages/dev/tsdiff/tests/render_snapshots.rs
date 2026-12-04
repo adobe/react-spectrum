@@ -14,7 +14,7 @@
 //! UPDATE_SNAPSHOTS=1 cargo test --test render_snapshots
 //! ```
 //!
-//! Single-variant rendering (`union`, `keyof`, `mapped`, …) is already unit
+//! Single-variant rendering (`union`, `typeOperator`, `mapped`, …) is already unit
 //! tested in `type_renderer`; these cases deliberately cover *composition* —
 //! how shapes behave nested inside a real export, through the whole pipeline.
 
