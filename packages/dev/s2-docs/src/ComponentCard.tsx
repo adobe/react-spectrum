@@ -119,6 +119,7 @@ import IconsDark from 'url:../assets/component-illustrations/dark/Icons.avif';
 import IconsLight from 'url:../assets/component-illustrations/light/Icons.avif';
 import IllustratedMessageDark from 'url:../assets/component-illustrations/dark/IllustratedMessage.avif';
 import IllustratedMessageLight from 'url:../assets/component-illustrations/light/IllustratedMessage.avif';
+import illustrationAliases from './illustrationAliases.json';
 import IllustrationsDark from 'url:../assets/component-illustrations/dark/Illustrations.avif';
 import IllustrationsLight from 'url:../assets/component-illustrations/light/Illustrations.avif';
 import ImageDark from 'url:../assets/component-illustrations/dark/Image.avif';
@@ -248,7 +249,9 @@ export interface ComponentCardItem {
   href: string;
 }
 
-// Mapping from component names to their illustration [light, dark] tuple
+// Mapping from canonical illustration asset names to their [light, dark] tuple.
+// Aliases (hooks, guides, blog posts, internationalized pages, renamed components)
+// live in ./illustrationAliases.json so they are shared with generateOGImages.mjs.
 // To add new illustrations, either:
 // - generate them directly with `yarn workspace @react-spectrum/s2-docs generate:illustrations <Name>`
 //   from a spec in `packages/dev/s2-docs/scripts/illustrations/<Name>.html`, or
@@ -256,12 +259,14 @@ export interface ComponentCardItem {
 //   "Light" and "Dark" folders containing the bluish gradient illustrations.
 // Then add imports above and entries below.
 const componentIllustrations: Record<string, [string, string] | undefined> = {
-  // Components
+  Accessibility: [AccessibilityLight, AccessibilityDark],
   Accordion: [AccordionLight, AccordionDark],
   ActionBar: [ActionBarLight, ActionBarDark],
   ActionButton: [ActionButtonLight, ActionButtonDark],
-  ActionButtonGroup: [ActionGroupLight, ActionGroupDark],
+  ActionGroup: [ActionGroupLight, ActionGroupDark],
   ActionMenu: [ActionMenuLight, ActionMenuDark],
+  Adobe: [AdobeLight, AdobeDark],
+  AIComponents: [AIComponentsLight, AIComponentsDark],
   Autocomplete: [AutocompleteLight, AutocompleteDark],
   Avatar: [AvatarLight, AvatarDark],
   AvatarGroup: [AvatarGroupLight, AvatarGroupDark],
@@ -274,6 +279,8 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   CardView: [CardViewLight, CardViewDark],
   Checkbox: [CheckboxLight, CheckboxDark],
   CheckboxGroup: [CheckboxGroupLight, CheckboxGroupDark],
+  Clipboard: [ClipboardLight, ClipboardDark],
+  Collection: [CollectionLight, CollectionDark],
   ColorArea: [ColorAreaLight, ColorAreaDark],
   ColorField: [ColorFieldLight, ColorFieldDark],
   ColorPicker: [ColorPickerLight, ColorPickerDark],
@@ -282,39 +289,53 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   ColorSwatchPicker: [ColorSwatchPickerLight, ColorSwatchPickerDark],
   ColorWheel: [ColorWheelLight, ColorWheelDark],
   ComboBox: [ComboBoxLight, ComboBoxDark],
+  ContextMenu: [ContextMenuLight, ContextMenuDark],
   ContextualHelp: [ContextualHelpLight, ContextualHelpDark],
   DateField: [DateFieldLight, DateFieldDark],
   DatePicker: [DatePickerLight, DatePickerDark],
   DateRangePicker: [DateRangePickerLight, DateRangePickerDark],
   Dialog: [DialogLight, DialogDark],
   Disclosure: [DisclosureLight, DisclosureDark],
-  DisclosureGroup: [AccordionLight, AccordionDark],
   Divider: [DividerLight, DividerDark],
+  Drag: [DragLight, DragDark],
+  DragAndDrop: [DragAndDropLight, DragAndDropDark],
+  DraggableCollection: [DraggableCollectionLight, DraggableCollectionDark],
+  Drop: [DropLight, DropDark],
+  DroppableCollection: [DroppableCollectionLight, DroppableCollectionDark],
   DropZone: [DropZoneLight, DropZoneDark],
   FileTrigger: [FileTriggerLight, FileTriggerDark],
+  Focus: [FocusLight, FocusDark],
   FocusRing: [FocusRingLight, FocusRingDark],
   FocusScope: [FocusScopeLight, FocusScopeDark],
-  Form: [FormsLight, FormsDark],
+  FocusVisible: [FocusVisibleLight, FocusVisibleDark],
+  FocusWithin: [FocusWithinLight, FocusWithinDark],
+  Forms: [FormsLight, FormsDark],
+  Frameworks: [FrameworksLight, FrameworksDark],
+  GettingStarted: [GettingStartedLight, GettingStartedDark],
   GridList: [GridListLight, GridListDark],
   Group: [GroupLight, GroupDark],
+  Hover: [HoverLight, HoverDark],
   Icons: [IconsLight, IconsDark],
   IllustratedMessage: [IllustratedMessageLight, IllustratedMessageDark],
   Illustrations: [IllustrationsLight, IllustrationsDark],
   Image: [ImageLight, ImageDark],
   InlineAlert: [InlineAlertLight, InlineAlertDark],
+  Keyboard: [KeyboardLight, KeyboardDark],
   LabeledValue: [LabeledValueLight, LabeledValueDark],
   Link: [LinkLight, LinkDark],
   LinkButton: [LinkButtonLight, LinkButtonDark],
   ListBox: [ListBoxLight, ListBoxDark],
   ListView: [ListViewLight, ListViewDark],
+  McpServer: [McpServerLight, McpServerDark],
   Menu: [MenuLight, MenuDark],
   Meter: [MeterLight, MeterDark],
-  'Migrating to Spectrum 2': [MigratingLight, MigratingDark],
-  Modal: [DialogLight, DialogDark],
+  Migrating: [MigratingLight, MigratingDark],
+  Move: [MoveLight, MoveDark],
   NavigationTree: [NavigationTreeLight, NavigationTreeDark],
   NumberField: [NumberFieldLight, NumberFieldDark],
   Picker: [PickerLight, PickerDark],
   Popover: [PopoverLight, PopoverDark],
+  Press: [PressLight, PressDark],
   PreviewTrigger: [PreviewTriggerLight, PreviewTriggerDark],
   ProgressBar: [ProgressBarLight, ProgressBarDark],
   ProgressCircle: [ProgressCircleLight, ProgressCircleDark],
@@ -325,20 +346,21 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   RangeSlider: [RangeSliderLight, RangeSliderDark],
   SearchField: [SearchFieldLight, SearchFieldDark],
   SegmentedControl: [SegmentedControlLight, SegmentedControlDark],
-  Select: [PickerLight, PickerDark],
   SelectBoxGroup: [SelectBoxGroupLight, SelectBoxGroupDark],
-  Separator: [DividerLight, DividerDark],
+  Selection: [SelectionLight, SelectionDark],
   Sheet: [SheetLight, SheetDark],
   SideNav: [SideNavLight, SideNavDark],
   SideNavPanel: [SideNavPanelLight, SideNavPanelDark],
   Skeleton: [SkeletonLight, SkeletonDark],
   Slider: [SliderLight, SliderDark],
   StatusLight: [StatusLightLight, StatusLightDark],
+  Style: [StyleLight, StyleDark],
+  StyleMacro: [StyleMacroLight, StyleMacroDark],
   Switch: [SwitchLight, SwitchDark],
   Table: [TableLight, TableDark],
-  TableView: [TableLight, TableDark],
   Tabs: [TabsLight, TabsDark],
   TagGroup: [TagGroupLight, TagGroupDark],
+  Testing: [TestingLight, TestingDark],
   TextArea: [TextAreaLight, TextAreaDark],
   TextField: [TextFieldLight, TextFieldDark],
   TimeField: [TimeFieldLight, TimeFieldDark],
@@ -349,127 +371,11 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   Toolbar: [ToolbarLight, ToolbarDark],
   Tooltip: [TooltipLight, TooltipDark],
   Tree: [TreeLight, TreeDark],
-  TreeView: [TreeLight, TreeDark],
+  Utility: [UtilityLight, UtilityDark],
   Virtualizer: [VirtualizerLight, VirtualizerDark],
   VisuallyHidden: [VisuallyHiddenLight, VisuallyHiddenDark],
   Wizard: [WizardLight, WizardDark],
-  // Guides
-  'AI Components': [AIComponentsLight, AIComponentsDark],
-  Collections: [CollectionLight, CollectionDark],
-  Customization: [StyleLight, StyleDark],
-  'Drag and Drop': [DragAndDropLight, DragAndDropDark],
-  Forms: [FormsLight, FormsDark],
-  'Framework setup': [FrameworksLight, FrameworksDark],
-  'Getting started': [GettingStartedLight, GettingStartedDark],
-  'MCP Server': [McpServerLight, McpServerDark],
-  Quality: [AccessibilityLight, AccessibilityDark],
-  'Working with AI': [WorkingWithAILight, WorkingWithAIDark],
-  Selection: [SelectionLight, SelectionDark],
-  'Style Macro': [StyleMacroLight, StyleMacroDark],
-  Styling: [StyleLight, StyleDark],
-  Testing: [TestingLight, TestingDark],
-  // Hooks - interaction hooks
-  useClipboard: [ClipboardLight, ClipboardDark],
-  useContextMenu: [ContextMenuLight, ContextMenuDark],
-  useDrag: [DragLight, DragDark],
-  useDrop: [DropLight, DropDark],
-  useFocus: [FocusLight, FocusDark],
-  useFocusRing: [FocusRingLight, FocusRingDark],
-  useFocusVisible: [FocusVisibleLight, FocusVisibleDark],
-  useFocusWithin: [FocusWithinLight, FocusWithinDark],
-  useHover: [HoverLight, HoverDark],
-  useKeyboard: [KeyboardLight, KeyboardDark],
-  useLongPress: [PressLight, PressDark],
-  useMove: [MoveLight, MoveDark],
-  usePress: [PressLight, PressDark],
-  // Hooks - component hooks
-  useBreadcrumbs: [BreadcrumbsLight, BreadcrumbsDark],
-  useButton: [ButtonLight, ButtonDark],
-  useCalendar: [CalendarLight, CalendarDark],
-  useCheckbox: [CheckboxLight, CheckboxDark],
-  useCheckboxGroup: [CheckboxGroupLight, CheckboxGroupDark],
-  useColorArea: [ColorAreaLight, ColorAreaDark],
-  useColorField: [ColorFieldLight, ColorFieldDark],
-  useColorSlider: [ColorSliderLight, ColorSliderDark],
-  useColorSwatch: [ColorSwatchLight, ColorSwatchDark],
-  useColorWheel: [ColorWheelLight, ColorWheelDark],
-  useComboBox: [ComboBoxLight, ComboBoxDark],
-  useDateField: [DateFieldLight, DateFieldDark],
-  useDatePicker: [DatePickerLight, DatePickerDark],
-  useDateRangePicker: [DateRangePickerLight, DateRangePickerDark],
-  useDisclosure: [DisclosureLight, DisclosureDark],
-  useDraggableCollection: [DraggableCollectionLight, DraggableCollectionDark],
-  useDroppableCollection: [DroppableCollectionLight, DroppableCollectionDark],
-  useGridList: [GridListLight, GridListDark],
-  useLink: [LinkLight, LinkDark],
-  useListBox: [ListBoxLight, ListBoxDark],
-  useMenu: [MenuLight, MenuDark],
-  useMeter: [MeterLight, MeterDark],
-  useModalOverlay: [DialogLight, DialogDark],
-  useNumberField: [NumberFieldLight, NumberFieldDark],
-  usePopover: [PopoverLight, PopoverDark],
-  useProgressBar: [ProgressBarLight, ProgressBarDark],
-  useRadioGroup: [RadioGroupLight, RadioGroupDark],
-  useRangeCalendar: [RangeCalendarLight, RangeCalendarDark],
-  useSearchField: [SearchFieldLight, SearchFieldDark],
-  useSelect: [PickerLight, PickerDark],
-  useSeparator: [DividerLight, DividerDark],
-  useSlider: [SliderLight, SliderDark],
-  useSwitch: [SwitchLight, SwitchDark],
-  useTabList: [TabsLight, TabsDark],
-  useTable: [TableLight, TableDark],
-  useTagGroup: [TagGroupLight, TagGroupDark],
-  useTextField: [TextFieldLight, TextFieldDark],
-  useTimeField: [TimeFieldLight, TimeFieldDark],
-  useToast: [ToastLight, ToastDark],
-  useToggleButton: [ToggleButtonLight, ToggleButtonDark],
-  useToggleButtonGroup: [ToggleButtonGroupLight, ToggleButtonGroupDark],
-  useToolbar: [ToolbarLight, ToolbarDark],
-  useTooltipTrigger: [TooltipLight, TooltipDark],
-  // Hooks - utility hooks
-  I18nProvider: [UtilityLight, UtilityDark],
-  mergeProps: [UtilityLight, UtilityDark],
-  PortalProvider: [UtilityLight, UtilityDark],
-  SSRProvider: [UtilityLight, UtilityDark],
-  useCollator: [UtilityLight, UtilityDark],
-  useDateFormatter: [DatePickerLight, DatePickerDark],
-  useField: [FormsLight, FormsDark],
-  useFilter: [UtilityLight, UtilityDark],
-  useId: [UtilityLight, UtilityDark],
-  useIsSSR: [UtilityLight, UtilityDark],
-  useLabel: [FormsLight, FormsDark],
-  useLandmark: [AccessibilityLight, AccessibilityDark],
-  useListFormatter: [UtilityLight, UtilityDark],
-  useLocale: [UtilityLight, UtilityDark],
-  useNumberFormatter: [NumberFieldLight, NumberFieldDark],
-  useObjectRef: [UtilityLight, UtilityDark],
-  // Blog posts - map to existing component illustrations
-  'Building a Button Part 1: Press Events': [PressLight, PressDark],
-  'Building a Button Part 2: Hover Interactions': [HoverLight, HoverDark],
-  'Building a Button Part 3: Keyboard Focus Behavior': [KeyboardLight, KeyboardDark],
-  'Creating an accessible autocomplete experience': [AutocompleteLight, AutocompleteDark],
-  'Taming the dragon: Accessible drag and drop': [DragAndDropLight, DragAndDropDark],
-  'Date and Time Pickers for All': [DatePickerLight, DatePickerDark],
-  'How we internationalized our number field': [NumberFieldLight, NumberFieldDark],
-  'Improving Internationalization Support in Our Date and Time Components': [
-    DateFieldLight,
-    DateFieldDark
-  ],
-  'Accessible Color Descriptions for Improved Color Pickers': [ColorPickerLight, ColorPickerDark],
-  'Creating a pointer-friendly submenu experience': [MenuLight, MenuDark],
-  'Introducing React Spectrum': [AdobeLight, AdobeDark],
-  'Scrolling is All You Need: Building a Swipeable Sheet': [SheetLight, SheetDark],
-  // Internationalized
-  'Internationalized Date': [DateRangePickerLight, DateRangePickerDark],
-  'Calendar Interface': [CalendarLight, CalendarDark],
-  CalendarDate: [CalendarLight, CalendarDark],
-  CalendarDateTime: [DateFieldLight, DateFieldDark],
-  Time: [TimeFieldLight, TimeFieldDark],
-  ZonedDateTime: [DatePickerLight, DatePickerDark],
-  DateFormatter: [DatePickerLight, DatePickerDark],
-  'Internationalized Number': [NumberFieldLight, NumberFieldDark],
-  NumberFormatter: [NumberFieldLight, NumberFieldDark],
-  NumberParser: [NumberFieldLight, NumberFieldDark],
+  WorkingWithAI: [WorkingWithAILight, WorkingWithAIDark],
   // Examples
   'Emoji Picker': exampleImages['emoji-picker'],
   'Filterable CRUD Table': exampleImages['crud'],
@@ -480,6 +386,12 @@ const componentIllustrations: Record<string, [string, string] | undefined> = {
   'Ripple Button': exampleImages['ripple-button'],
   'Swipeable Tabs': exampleImages['swipeable-tabs']
 };
+
+const aliases: Record<string, string> = illustrationAliases;
+
+function getComponentIllustration(name: string): [string, string] | undefined {
+  return componentIllustrations[name] ?? componentIllustrations[aliases[name]];
+}
 
 function preloadImage(light: string, dark: string) {
   preload(light, {
@@ -495,7 +407,7 @@ function preloadImage(light: string, dark: string) {
 
 export function preloadComponentImages(names: string[]) {
   for (let key of names) {
-    let v = componentIllustrations[key];
+    let v = getComponentIllustration(key);
     if (v) {
       let [light, dark] = v;
       preloadImage(light, dark);
@@ -556,7 +468,7 @@ interface IllustrationProps {
 }
 
 function ComponentIllustration({name, href}: IllustrationProps) {
-  const illustration = componentIllustrations[name] || getDefaultIllustration(href);
+  const illustration = getComponentIllustration(name) || getDefaultIllustration(href);
   const [light, dark] = illustration;
 
   return (
