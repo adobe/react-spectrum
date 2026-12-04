@@ -8,9 +8,7 @@ use anyhow::{anyhow, Context, Result};
 use tempfile::TempDir;
 
 use crate::config::RepoConfig;
-use crate::extract::{
-    extract_packages, resolve_toolchain_root, ExtractOpts, Extractor, PackageEntry,
-};
+use crate::extract::{extract_packages, ExtractOpts, PackageEntry};
 use crate::npm::get_published_packages;
 use crate::output_dir::clear_output_dir;
 use crate::workspace::{manifest_json, run_npm_install, write_package_json, WORKSPACE_NAME};
@@ -24,11 +22,6 @@ pub struct GetPublishedOpts {
     pub output_dir: PathBuf,
     /// Explicit config file, overriding the `tsdiff.json` probe at the root.
     pub config: Option<PathBuf>,
-    /// Repo supplying the parcel3 toolchain (defaults to `repo_root`). Only
-    /// [`Extractor::Parcel3`] uses it.
-    pub toolchain_root: Option<PathBuf>,
-    /// Which extractor to run.
-    pub extractor: Extractor,
     /// Install into this directory and keep it, instead of a temporary
     /// directory. A later run reuses the install only when it would write the
     /// same package.json; see `install_plan`.
@@ -149,18 +142,9 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     let t_total = std::time::Instant::now();
     let cfg = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?;
     println!("{}", cfg.describe());
-    let toolchain_root = match opts.extractor {
-        Extractor::Parcel3 => Some(resolve_toolchain_root(
-            opts.toolchain_root.as_deref(),
-            &opts.repo_root,
-        )),
-        Extractor::TsDoc => None,
-    };
 
     // Clean output directory
     let protected: Vec<&Path> = std::iter::once(opts.repo_root.as_path())
-        .chain(toolchain_root.as_deref())
-        .chain(opts.toolchain_root.as_deref())
         .chain(opts.install_dir.as_deref())
         .collect();
     clear_output_dir(&opts.output_dir, &protected)?;
@@ -269,16 +253,7 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     // 3. Extract each installed package's .d.ts.
     let t_extract = std::time::Instant::now();
     let names: Vec<String> = published.iter().map(|p| p.name.clone()).collect();
-    extract_installed(
-        &cfg,
-        &names,
-        &nm_dir,
-        &opts.output_dir,
-        opts.extractor,
-        toolchain_root,
-        opts.allow_failures,
-    )
-    .await?;
+    extract_installed(&cfg, &names, &nm_dir, &opts.output_dir, opts.allow_failures).await?;
     let extract_elapsed = t_extract.elapsed();
 
     println!("\nPublished API extracted to {}", opts.output_dir.display());
@@ -297,15 +272,12 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
 /// Extracts the packages `names`, installed from npm into `nm_dir`, to
 /// `output_dir` with `cfg`'s conventions, as `get-published-api` does after
 /// installing. Imports resolve from the install, and freshness isn't checked:
-/// published tarballs are immutable. Only [`Extractor::Parcel3`] uses
-/// `toolchain_root`, which defaults to the repo root.
+/// published tarballs are immutable.
 pub async fn extract_installed(
     cfg: &RepoConfig,
     names: &[String],
     nm_dir: &Path,
     output_dir: &Path,
-    extractor: Extractor,
-    toolchain_root: Option<PathBuf>,
     allow_failures: bool,
 ) -> Result<()> {
     let entries: Vec<PackageEntry> = names
@@ -318,15 +290,9 @@ pub async fn extract_installed(
         .collect();
     extract_packages(
         &entries,
-        &ExtractOpts {
-            extractor,
-            ..ExtractOpts::new(
-                toolchain_root.unwrap_or_else(|| cfg.repo_root.clone()),
-                output_dir.to_path_buf(),
-            )
+        &ExtractOpts::new(output_dir.to_path_buf())
             .with_config(cfg)
-            .allowing_failures(allow_failures)
-        },
+            .allowing_failures(allow_failures),
     )
     .await
 }

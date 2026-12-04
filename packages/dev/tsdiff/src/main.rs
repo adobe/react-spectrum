@@ -19,7 +19,6 @@
 
 use std::path::PathBuf;
 use tsdiff::commands;
-use tsdiff::extract::Extractor;
 
 use clap::{Parser, Subcommand};
 
@@ -51,10 +50,6 @@ enum Commands {
         #[arg(long)]
         config: Option<PathBuf>,
 
-        /// Repo supplying the parcel3 toolchain (defaults to `--repo-root`).
-        #[arg(long)]
-        toolchain_root: Option<PathBuf>,
-
         /// Include `private: true` packages in the listing.
         #[arg(long)]
         include_private: bool,
@@ -82,10 +77,6 @@ enum Commands {
         #[arg(long)]
         config: Option<PathBuf>,
 
-        /// Repo supplying the parcel3 toolchain (defaults to `--repo-root`).
-        #[arg(long)]
-        toolchain_root: Option<PathBuf>,
-
         /// Max concurrent npm registry HTTP requests.
         #[arg(long, default_value_t = 20)]
         concurrency: usize,
@@ -102,10 +93,6 @@ enum Commands {
         /// detected: delete the directory to pick up new publishes.
         #[arg(long, hide = true)]
         install_dir: Option<PathBuf>,
-
-        /// Which extractor to run.
-        #[arg(long, value_enum, default_value_t, hide = true)]
-        extractor: Extractor,
 
         /// Report packages that fail to extract and carry on, instead of
         /// aborting. The failures are listed at the end; those packages are
@@ -137,14 +124,6 @@ enum Commands {
         /// Explicit config file (defaults to `tsdiff.json` at the repo root).
         #[arg(long)]
         config: Option<PathBuf>,
-
-        /// Repo supplying the parcel3 toolchain (defaults to `--repo-root`).
-        #[arg(long)]
-        toolchain_root: Option<PathBuf>,
-
-        /// Which extractor to run.
-        #[arg(long, value_enum, default_value_t, hide = true)]
-        extractor: Extractor,
 
         /// Report packages that fail to extract and carry on, instead of
         /// aborting. The failures are listed at the end; those packages are
@@ -254,14 +233,12 @@ async fn main() -> anyhow::Result<()> {
         Commands::Inspect {
             repo_root,
             config,
-            toolchain_root,
             include_private,
             json,
         } => {
             commands::inspect::execute(commands::inspect::InspectOpts {
                 repo_root,
                 config,
-                toolchain_root,
                 include_private,
                 json,
             })
@@ -272,11 +249,9 @@ async fn main() -> anyhow::Result<()> {
             repo_root,
             output,
             config,
-            toolchain_root,
             concurrency,
             tag,
             install_dir,
-            extractor,
             allow_failures,
             timing,
         } => {
@@ -284,8 +259,6 @@ async fn main() -> anyhow::Result<()> {
                 repo_root,
                 output_dir: output,
                 config,
-                toolchain_root,
-                extractor,
                 install_dir,
                 concurrency,
                 tag,
@@ -299,8 +272,6 @@ async fn main() -> anyhow::Result<()> {
             repo_root,
             output,
             config,
-            toolchain_root,
-            extractor,
             allow_failures,
             timing,
         } => {
@@ -308,8 +279,6 @@ async fn main() -> anyhow::Result<()> {
                 repo_root,
                 output_dir: output,
                 config,
-                toolchain_root,
-                extractor,
                 allow_failures,
                 timing,
             })

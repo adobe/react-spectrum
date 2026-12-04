@@ -1,14 +1,13 @@
 //! Stable declaration ids for `api.json`.
 //!
-//! transformer-ts-doc names each declaration `<absolute file>:<Name>`. That id
-//! is a key in `links`, the `id` of every `{"type": "link"}` reference, and the
-//! `id` of declaration nodes such as `interface`, `alias`, `function` and
-//! `component`. The file is wherever the declaration was found:
+//! ts-doc names each declaration `<absolute file>:<Name>`. That id is a key
+//! in `links`, the `id` of every `{"type": "link"}` reference, and the `id` of
+//! declaration nodes such as `interface`, `alias`, `function` and `component`.
+//! The file is wherever the declaration was found:
 //!
 //! - workspace source: `/repo/packages/react-stately/src/calendar/types.ts:DateValue`
 //! - built declarations: `/repo/packages/react-aria/dist/types/src/i18n/useLocale.d.ts:Locale`
 //! - a published install: `/tmp/x/node_modules/react-stately/dist/types/src/calendar/types.d.ts:DateValue`
-//! - the extraction mirror: `<output>/.parcel-work/<slug>-mirror/dist/types/src/Button.d.ts:ButtonProps`
 //!
 //! Raw ids therefore differ between checkouts, and so between base and branch.
 //!

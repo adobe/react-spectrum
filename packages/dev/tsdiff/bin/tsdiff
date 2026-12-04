@@ -9,13 +9,6 @@
  * the package manager installed for this host. Inside the react-spectrum
  * monorepo nothing is published at all, so it falls back to a local `cargo
  * build` output.
- *
- * It also locates the Parcel toolchain. `tsdiff` shells out to `parcel3` with
- * `@parcel/transformer-ts-doc` to turn a `.d.ts` into `api.json`, and those are
- * ordinary dependencies of this package. Where they physically land depends on
- * hoisting, so rather than guess we resolve one of them and hand the answer to
- * the binary — that is what `--toolchain-root` would otherwise have to be told
- * by hand for every repo that isn't react-spectrum.
  */
 
 const fs = require('fs');
@@ -78,34 +71,6 @@ function resolveLocalBuild() {
   return null;
 }
 
-/**
- * Directory whose `node_modules` holds the Parcel toolchain.
- *
- * Resolving the transformer and walking back up to the `node_modules` that
- * contains it works under hoisting, pnpm's nested store and a plain monorepo
- * alike, because it asks the resolver where the package actually is instead of
- * assuming a layout.
- */
-function toolchainRoot() {
-  let dir;
-  try {
-    dir = path.dirname(require.resolve('@parcel/transformer-ts-doc/package.json'));
-  } catch {
-    return null;
-  }
-
-  for (let cur = dir; ; ) {
-    const parent = path.dirname(cur);
-    if (parent === cur) {
-      return null;
-    }
-    if (path.basename(parent) === 'node_modules') {
-      return path.dirname(parent);
-    }
-    cur = parent;
-  }
-}
-
 const binPath = resolvePublished() ?? resolveLocalBuild();
 if (binPath == null) {
   process.stderr.write(
@@ -121,18 +86,6 @@ if (binPath == null) {
 run();
 
 function run() {
-  const env = {...process.env};
-
-  // Only fill this in when the caller has not, so an explicit
-  // TSDIFF_TOOLCHAIN_ROOT (and the --toolchain-root flag, which outranks both)
-  // still wins.
-  if (!env.TSDIFF_TOOLCHAIN_ROOT) {
-    const root = toolchainRoot();
-    if (root != null) {
-      env.TSDIFF_TOOLCHAIN_ROOT = root;
-    }
-  }
-
   const args = process.argv.slice(2);
 
   // Replacing this process rather than forking keeps signals, the exit code and
@@ -140,11 +93,11 @@ function run() {
   // Windows, hence the fallback.
   if (typeof process.execve === 'function') {
     try {
-      process.execve(binPath, [binPath, ...args], env);
+      process.execve(binPath, [binPath, ...args]);
     } catch {}
   }
 
-  const result = require('child_process').spawnSync(binPath, args, {stdio: 'inherit', env});
+  const result = require('child_process').spawnSync(binPath, args, {stdio: 'inherit'});
   if (result.error) {
     throw result.error;
   }

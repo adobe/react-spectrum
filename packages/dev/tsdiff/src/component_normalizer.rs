@@ -4,8 +4,8 @@
 //! JSX return, a `forwardRef()` call, or a `createHideableComponent()` wrapper
 //! and emit a dedicated `component` node carrying `props` and `ref`.
 //!
-//! `@parcel/transformer-ts-doc` runs over the emitted `.d.ts`, where all of
-//! that has already been erased by `tsc` into one of two shapes:
+//! ts-doc runs over the emitted `.d.ts`, where all of that has already been
+//! erased by `tsc` into one of two shapes:
 //!
 //! ```text
 //! // 1. `export declare const Button: React.ForwardRefExoticComponent<ButtonProps & React.RefAttributes<HTMLButtonElement>>`

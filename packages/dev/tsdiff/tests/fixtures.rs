@@ -36,7 +36,6 @@ use tsdiff::commands::compare::{self, CompareOpts};
 use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::commands::get_published;
 use tsdiff::config::{PackageManager, RepoConfig};
-use tsdiff::extract::Extractor;
 use tsdiff::workspaces::{discover, discover_names};
 
 /// The mtime of every materialized file, so the build freshness check never
@@ -274,8 +273,6 @@ async fn run(case: &Case) -> Result<String> {
                     repo_root: root.path().to_path_buf(),
                     output_dir: out_dir.clone(),
                     config: None,
-                    toolchain_root: None,
-                    extractor: Extractor::TsDoc,
                     timing: false,
                     allow_failures: false,
                 })
@@ -291,17 +288,9 @@ async fn run(case: &Case) -> Result<String> {
                     .collect();
                 // As `get_local::execute` does, so an empty side still compares.
                 fs::create_dir_all(&out_dir)?;
-                get_published::extract_installed(
-                    &local_cfg,
-                    &names,
-                    &nm_dir,
-                    &out_dir,
-                    Extractor::TsDoc,
-                    None,
-                    false,
-                )
-                .await
-                .with_context(|| format!("extracting {label}"))?;
+                get_published::extract_installed(&local_cfg, &names, &nm_dir, &out_dir, false)
+                    .await
+                    .with_context(|| format!("extracting {label}"))?;
             }
         }
         extracted_lines.push(format!(

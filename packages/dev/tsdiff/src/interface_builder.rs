@@ -195,7 +195,7 @@ fn is_linked_declaration(key: &str, id: &str, target: &TypeNode) -> bool {
 /// Follow a `link` node to the declaration it names.
 ///
 /// The legacy extractor bundled the whole program, so a component's `props`
-/// arrived as a fully inlined `interface` node. `transformer-ts-doc` instead
+/// arrived as a fully inlined `interface` node. ts-doc instead
 /// emits a `link` plus a top-level `links` table, so resolving here restores
 /// the shape the rest of this module expects.
 ///

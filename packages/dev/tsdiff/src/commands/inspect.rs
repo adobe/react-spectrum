@@ -2,24 +2,24 @@
 //! extracting anything.
 //!
 //! This is the bring-up aid for pointing the checker at an unfamiliar repo:
-//! it answers "which packages did you find, do they declare types, are those
-//! types built, and is the parcel toolchain available?" in one read-only
-//! pass, before committing to a long extraction.
+//! it answers "which packages did you find, which declarations would each
+//! extract from, and are they built?" in one read-only pass, before
+//! committing to a long extraction.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
 
 use crate::config::RepoConfig;
-use crate::extract::{resolve_types_entry_or_convention, ts_doc_available};
+use crate::extract::{find_types_entry, TypesEntry};
+use crate::ts_doc_adapter::TS_DOC_REV;
 use crate::workspaces::discover;
 
 #[derive(Debug)]
 pub struct InspectOpts {
     pub repo_root: PathBuf,
     pub config: Option<PathBuf>,
-    pub toolchain_root: Option<PathBuf>,
     /// Include `private: true` packages in the listing.
     pub include_private: bool,
     /// Emit JSON instead of the human-readable table.
@@ -29,8 +29,8 @@ pub struct InspectOpts {
 #[derive(Serialize)]
 struct InspectReport {
     repo_root: String,
-    toolchain_root: String,
-    ts_doc_available: bool,
+    /// The ts-doc revision tsdiff extracts with.
+    ts_doc_rev: &'static str,
     config: RepoConfig,
     packages: Vec<PackageInfo>,
     summary: Summary,
@@ -41,12 +41,19 @@ struct PackageInfo {
     name: String,
     location: String,
     private: bool,
-    /// Declarations entry, relative to the package directory.
-    types_entry: Option<String>,
-    /// `false` when the entry was inferred from `source` rather than declared.
-    types_declared: bool,
-    /// Whether that entry exists on disk (i.e. the package is built).
-    types_built: bool,
+    types: Types,
+}
+
+/// What extraction would find for a package.
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+enum Types {
+    /// The declarations entry, relative to the package directory.
+    Built { entry: String },
+    /// Why the declarations aren't built yet.
+    Unbuilt { reason: String },
+    /// Why there's nothing to extract.
+    Absent { reason: String },
 }
 
 #[derive(Serialize)]
@@ -60,27 +67,17 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
     let repo_root =
         std::fs::canonicalize(&opts.repo_root).unwrap_or_else(|_| opts.repo_root.clone());
     let cfg = RepoConfig::load(&repo_root, opts.config.as_deref())?;
-    let toolchain_root = opts
-        .toolchain_root
-        .clone()
-        .unwrap_or_else(|| repo_root.clone());
 
     let packages: Vec<PackageInfo> = discover(&cfg, opts.include_private)
         .await?
         .into_iter()
         .map(|w| {
-            let entry = std::fs::read_to_string(w.location.join("package.json"))
-                .ok()
-                .and_then(|txt| serde_json::from_str::<serde_json::Value>(&txt).ok())
-                .and_then(|v| {
-                    resolve_types_entry_or_convention(&v, &w.location, &cfg.types_from_source)
-                });
-            let (types_entry, types_declared, types_built) = match entry {
-                Some(e) => {
-                    let built = w.location.join(&e.rel).exists();
-                    (Some(e.rel), e.declared, built)
-                }
-                None => (None, false, false),
+            let types = match find_types_entry(&w.location, &cfg.types_from_source).0 {
+                TypesEntry::Built(path) => Types::Built {
+                    entry: relative_to(&path, &w.location),
+                },
+                TypesEntry::Unbuilt { reason, .. } => Types::Unbuilt { reason },
+                TypesEntry::Absent(reason) => Types::Absent { reason },
             };
             PackageInfo {
                 name: w.name,
@@ -91,23 +88,26 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
                     .display()
                     .to_string(),
                 private: w.private,
-                types_entry,
-                types_declared,
-                types_built,
+                types,
             }
         })
         .collect();
 
     let summary = Summary {
         total: packages.len(),
-        with_types_entry: packages.iter().filter(|p| p.types_entry.is_some()).count(),
-        built: packages.iter().filter(|p| p.types_built).count(),
+        with_types_entry: packages
+            .iter()
+            .filter(|p| !matches!(p.types, Types::Absent { .. }))
+            .count(),
+        built: packages
+            .iter()
+            .filter(|p| matches!(p.types, Types::Built { .. }))
+            .count(),
     };
 
     let report = InspectReport {
         repo_root: repo_root.display().to_string(),
-        toolchain_root: toolchain_root.display().to_string(),
-        ts_doc_available: ts_doc_available(&toolchain_root),
+        ts_doc_rev: TS_DOC_REV,
         config: cfg,
         packages,
         summary,
@@ -119,15 +119,7 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
     }
 
     println!("Repo root:       {}", report.repo_root);
-    println!("Toolchain root:  {}", report.toolchain_root);
-    println!(
-        "parcel3 + @parcel/transformer-ts-doc: {}",
-        if report.ts_doc_available {
-            "available"
-        } else {
-            "MISSING — install the toolchain, or pass --toolchain-root pointing at a repo that has it"
-        }
-    );
+    println!("ts-doc rev:      {}", report.ts_doc_rev);
     println!("{}", report.config.describe());
     println!();
 
@@ -141,17 +133,10 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
 
     println!("{:<44} {:<8} TYPES ENTRY", "PACKAGE", "BUILT");
     for p in &report.packages {
-        let built = if p.types_entry.is_none() {
-            "n/a"
-        } else if p.types_built {
-            "yes"
-        } else {
-            "NO"
-        };
-        let entry = match (&p.types_entry, p.types_declared) {
-            (Some(rel), true) => rel.clone(),
-            (Some(rel), false) => format!("{rel} (inferred)"),
-            (None, _) => "— no types entry —".to_string(),
+        let (built, entry) = match &p.types {
+            Types::Built { entry } => ("yes", entry),
+            Types::Unbuilt { reason } => ("NO", reason),
+            Types::Absent { reason } => ("n/a", reason),
         };
         let name = if p.private {
             format!("{} (private)", p.name)
@@ -174,4 +159,15 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// `path` relative to the package directory `dir`, which may not be
+/// canonical.
+fn relative_to(path: &Path, dir: &Path) -> String {
+    dir.canonicalize()
+        .ok()
+        .and_then(|dir| path.strip_prefix(dir).ok())
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }

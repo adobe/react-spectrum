@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::commands::get_published::{self, GetPublishedOpts};
-use tsdiff::extract::Extractor;
 
 /// A built one-package repo, so `get-local-api` gets as far as clearing its
 /// output dir.
@@ -52,35 +51,12 @@ async fn get_local_api_refuses_an_output_dir_that_is_the_repo() {
         // The repo, spelled so that comparing paths would miss it.
         output_dir: repo.join("packages/.."),
         config: None,
-        toolchain_root: Some(repo.clone()),
-        extractor: Extractor::default(),
         timing: false,
         allow_failures: false,
     })
     .await;
 
     assert_refused(result, &repo);
-}
-
-#[tokio::test]
-async fn get_local_api_refuses_an_output_dir_that_is_the_toolchain_root() {
-    let dir = TempDir::new().unwrap();
-    let repo = built_repo(dir.path());
-    let toolchain = built_repo(&dir.path().join("toolchain"));
-
-    let result = get_local::execute(GetLocalOpts {
-        repo_root: repo,
-        output_dir: toolchain.clone(),
-        config: None,
-        // Named explicitly, so protected even though only parcel3 uses it.
-        toolchain_root: Some(toolchain.clone()),
-        extractor: Extractor::default(),
-        timing: false,
-        allow_failures: false,
-    })
-    .await;
-
-    assert_refused(result, &toolchain);
 }
 
 #[tokio::test]
@@ -92,8 +68,6 @@ async fn get_published_api_refuses_an_output_dir_that_contains_the_repo() {
         repo_root: repo.clone(),
         output_dir: dir.path().to_path_buf(),
         config: None,
-        toolchain_root: Some(repo.clone()),
-        extractor: Extractor::default(),
         install_dir: None,
         concurrency: 1,
         tag: "latest".into(),
