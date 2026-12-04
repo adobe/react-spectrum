@@ -342,9 +342,6 @@ fn rebuild_single(
                 } = param
                 {
                     let name = param_name.as_deref().unwrap_or("arg");
-                    if is_private(param) {
-                        continue;
-                    }
                     let name = if *rest {
                         format!("...{name}")
                     } else {
@@ -589,15 +586,6 @@ fn add_property(
             );
         }
         _ => {}
-    }
-}
-
-fn is_private(node: &TypeNode) -> bool {
-    match node {
-        TypeNode::Property { access, .. } | TypeNode::Method { access, .. } => {
-            is_access_private(access.as_deref())
-        }
-        _ => false,
     }
 }
 
