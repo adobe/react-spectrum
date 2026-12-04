@@ -1,15 +1,15 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27, f37, f38, f38b); tests without an id
+//! the tsdiff accuracy review (f01–f27, f37–f38c); tests without an id
 //! come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
 //! that fixes the bug and removes the attribute. Run them with
 //! `cargo test --test accuracy -- --ignored`.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f38) are tripwires
-//! in `known_gaps.rs`; f37, f38 and f38b also have tests here for tsdiff's
-//! workarounds. f20 is the `f20-symmetry` fixture. Diagnostics for the exports
-//! dropped in f15 and f18 belong to `export-coverage`.
+//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f38b) are tripwires
+//! in `known_gaps.rs`; the tests here for f37–f38c check tsdiff's workarounds
+//! for U25 and U26. f20 is the `f20-symmetry` fixture. Diagnostics for the
+//! exports dropped in f15 and f18 belong to `export-coverage`.
 
 #[macro_use]
 mod common;
@@ -740,22 +740,31 @@ fn f37_implicitly_exported_declaration_change_is_reported() {
     );
 }
 
-/// Deprecating a member keeps it in the API (U26).
+/// Whether `report` has a `sign` (`-` or `+`) line that contains every one of
+/// `parts`, ignoring case.
+fn has_diff_line(report: &str, sign: char, parts: &[&str]) -> bool {
+    report.lines().any(|line| {
+        let line = line.to_lowercase();
+        line.starts_with(sign) && parts.iter().all(|part| line.contains(&part.to_lowercase()))
+    })
+}
+
+/// Deprecating a member keeps it in the API, and the report shows it as
+/// marked deprecated (U26, D13).
 #[test]
 #[ignore = "upstream-workarounds: U26"]
-fn f38_deprecating_a_member_does_not_remove_it() {
+fn f38_deprecating_a_member_is_reported_as_marked() {
     let report = diff_dts(
         "export interface P { a?: string; b?: string; }",
         "export interface P {\n  /** @deprecated Use b. */\n  a?: string;\n  b?: string;\n}",
     );
-    let has = |sign: char| {
-        report
-            .lines()
-            .any(|line| line.starts_with(sign) && line.contains("a?: string"))
-    };
     assert!(
-        !has('-') || has('+'),
-        "deprecating `a` removed it:\n{report}"
+        has_diff_line(&report, '+', &["a?: string", "deprecated"]),
+        "`a` isn't reported as marked deprecated:\n{report}"
+    );
+    assert!(
+        !has_diff_line(&report, '-', &["b?: string"]),
+        "`b` didn't change:\n{report}"
     );
 }
 
@@ -763,8 +772,20 @@ fn f38_deprecating_a_member_does_not_remove_it() {
 #[test]
 #[ignore = "upstream-workarounds: U26"]
 fn f38b_changing_a_deprecated_interface_is_reported() {
-    assert_api_diff!(
-        base: "/** @deprecated */\nexport interface P { a?: string; }",
-        branch: "/** @deprecated */\nexport interface P { a?: number; }",
+    let report = diff_dts(
+        "/** @deprecated */\nexport interface P { a?: string; }",
+        "/** @deprecated */\nexport interface P { a?: number; }",
     );
+    assert!(has_diff_line(&report, '+', &["a?: number"]), "{report}");
+}
+
+/// Changes to a deprecated member are reported (U26).
+#[test]
+#[ignore = "upstream-workarounds: U26"]
+fn f38c_changing_a_deprecated_member_is_reported() {
+    let report = diff_dts(
+        "export interface P {\n  /** @deprecated */\n  a?: string;\n}",
+        "export interface P {\n  /** @deprecated */\n  a?: number;\n}",
+    );
+    assert!(has_diff_line(&report, '+', &["a?: number"]), "{report}");
 }
