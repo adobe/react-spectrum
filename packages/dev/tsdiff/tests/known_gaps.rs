@@ -1,5 +1,5 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U18), and
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U19), and
 //! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -198,4 +198,21 @@ fn f31_component_props_alias_loses_its_id() {
     let props = &api["exports"]["Button"]["props"];
     assert_eq!(props["type"], "object");
     assert_eq!(props.get("id"), None);
+}
+
+/// U19: an interface base is flattened into the interface that extends it
+/// (`merge_interface`, `packager/merge.rs` ~14–55), which drops the base's id.
+/// A change to the base still shows in the copied members, but the report
+/// can't name the base as its cause.
+#[test]
+fn f32_extended_interface_loses_its_base_id() {
+    let api = raw(&[(
+        ENTRY,
+        "export interface Base { a: string; }\n\
+         export interface P extends Base { x: string; }",
+    )]);
+    let p = &api["exports"]["P"];
+    assert_eq!(p["extends"], json!([]));
+    assert_eq!(p["properties"]["a"]["value"], json!({"type": "string"}));
+    assert_eq!(api["links"], json!({}));
 }
