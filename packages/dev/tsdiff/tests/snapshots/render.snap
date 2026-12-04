@@ -109,6 +109,16 @@ Cyclic {
 
   toB?: B
 }
+// referenced: a.d.ts:B
+B {
+
+  toA?: A
+}
+// referenced: a.d.ts:A
+A {
+
+  toB?: B
+}
 
 === self-referential-interface ===
 Node {

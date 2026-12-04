@@ -3,19 +3,23 @@
 //! This is the single source of truth, replacing the triplicated `processType` functions
 //! in the original JS codebase.
 
-use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::api_json::{MappedModifier, TypeNode};
 
-/// Tracks state while rendering types: dependency links and indentation depth.
+/// The link ids a declaration uses, deduplicated, in first-use order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkUses {
+    /// Links rendered as a type name.
+    pub named: Vec<String>,
+    /// Links whose declaration was inlined instead, such as component props.
+    pub inlined: Vec<String>,
+}
+
+/// Tracks state while rendering types: the links used and indentation depth.
 #[derive(Default)]
 pub struct RenderContext {
-    /// The fully-qualified name of the export currently being processed
-    /// (e.g. `/@react-aria/button:ButtonProps`).
-    pub current_export: String,
-    /// Maps `exportName → [dependency names]`.
-    pub dependencies: HashMap<String, Vec<String>>,
+    links: LinkUses,
     /// Current indentation depth for nested objects.
     pub(crate) depth: usize,
 }
@@ -25,19 +29,30 @@ impl RenderContext {
         Self::default()
     }
 
-    /// Record that `current_export` depends on `dep_name`.
-    fn add_dependency(&mut self, dep_name: &str) {
-        if self.current_export.is_empty() {
-            return;
-        }
-        let deps = self
-            .dependencies
-            .entry(self.current_export.clone())
-            .or_default();
-        if !deps.contains(&dep_name.to_string()) {
-            deps.push(dep_name.to_string());
-        }
+    fn record_named(&mut self, id: &str) {
+        push_unique(&mut self.links.named, id);
     }
+
+    pub(crate) fn record_inlined(&mut self, id: &str) {
+        push_unique(&mut self.links.inlined, id);
+    }
+
+    /// The links used since the last call.
+    pub fn take_links(&mut self) -> LinkUses {
+        std::mem::take(&mut self.links)
+    }
+}
+
+fn push_unique(ids: &mut Vec<String>, id: &str) {
+    if !ids.iter().any(|seen| seen == id) {
+        ids.push(id.to_string());
+    }
+}
+
+/// The declaration name in a link id (`<package>:<Name>` or
+/// `<package>:<path>:<Name>`).
+pub fn link_name(id: &str) -> &str {
+    id.rsplit(':').next().unwrap_or(id)
 }
 
 /// Render a [`TypeNode`] to a display string.
@@ -262,19 +277,11 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         // ── Named references ────────────────────────────────────────
         TypeNode::Identifier { name } => name.clone(),
 
-        TypeNode::Link { id } => {
-            if let Some(id) = id {
-                let name = id
-                    .rfind(':')
-                    .map(|i| &id[i + 1..])
-                    .unwrap_or(id)
-                    .to_string();
-                ctx.add_dependency(&name);
-                name
-            } else {
-                "unknown".into()
-            }
+        TypeNode::Link { id: Some(id) } => {
+            ctx.record_named(id);
+            link_name(id).to_string()
         }
+        TypeNode::Link { id: None } => "unknown".into(),
 
         TypeNode::Reference {
             local,
@@ -486,76 +493,6 @@ fn format_default(default: &Option<serde_json::Value>) -> String {
         }
         None => String::new(),
     }
-}
-
-/// Follow a chain of dependency names to find which changed dependencies
-/// caused this export to change.
-pub fn follow_dependencies(
-    name: &str,
-    deps: &HashMap<String, Vec<String>>,
-    all_changed: &HashSet<String>,
-) -> Vec<String> {
-    let mut visited = HashSet::new();
-    let mut result = Vec::new();
-    fn visit(
-        name: &str,
-        deps: &HashMap<String, Vec<String>>,
-        all_changed: &HashSet<String>,
-        visited: &mut HashSet<String>,
-        result: &mut Vec<String>,
-    ) {
-        if !visited.insert(name.to_string()) {
-            return;
-        }
-        if let Some(dep_names) = deps.get(name) {
-            for dep in dep_names {
-                if all_changed.contains(dep) {
-                    result.push(dep.clone());
-                }
-                visit(dep, deps, all_changed, visited, result);
-            }
-        }
-    }
-    visit(name, deps, all_changed, &mut visited, &mut result);
-    result
-}
-
-/// Invert the dependency graph: from `A depends on [B, C]` to `B is depended on by [A]`.
-pub fn invert_dependencies(deps: &HashMap<String, Vec<String>>) -> HashMap<String, Vec<String>> {
-    let mut inverted: HashMap<String, Vec<String>> = HashMap::new();
-    for (key, values) in deps {
-        for val in values {
-            inverted.entry(val.clone()).or_default().push(key.clone());
-        }
-    }
-    inverted
-}
-
-/// Follow inverted dependencies to find all exports affected by a change.
-pub fn follow_inverted_dependencies(
-    name: &str,
-    inv_deps: &HashMap<String, Vec<String>>,
-) -> Vec<String> {
-    let mut visited = HashSet::new();
-    let mut result = Vec::new();
-    fn visit(
-        name: &str,
-        inv_deps: &HashMap<String, Vec<String>>,
-        visited: &mut HashSet<String>,
-        result: &mut Vec<String>,
-    ) {
-        if !visited.insert(name.to_string()) {
-            return;
-        }
-        if let Some(affected) = inv_deps.get(name) {
-            for dep in affected {
-                result.push(dep.clone());
-                visit(dep, inv_deps, visited, result);
-            }
-        }
-    }
-    visit(name, inv_deps, &mut visited, &mut result);
-    result
 }
 
 #[cfg(test)]
@@ -1015,38 +952,27 @@ mod tests {
     }
 
     #[test]
-    fn test_link_records_dependency_on_current_export() {
+    fn test_link_records_its_full_id() {
         let node = TypeNode::Link {
-            id: Some("@pkg:ButtonProps".into()),
+            id: Some("@pkg:src/a:ButtonProps".into()),
         };
         let mut ctx = RenderContext::new();
-        ctx.current_export = "ComboBoxProps".into();
-        render_type(&node, &mut ctx);
-        let deps = ctx.dependencies.get("ComboBoxProps").unwrap();
-        assert!(deps.contains(&"ButtonProps".to_string()));
+        assert_eq!(render_type(&node, &mut ctx), "ButtonProps");
+        assert_eq!(ctx.take_links().named, ["@pkg:src/a:ButtonProps"]);
+        assert_eq!(ctx.take_links(), LinkUses::default());
     }
 
     #[test]
-    fn test_link_does_not_record_dependency_without_current_export() {
-        let node = TypeNode::Link {
-            id: Some("@pkg:ButtonProps".into()),
+    fn test_link_uses_are_deduplicated_in_first_use_order() {
+        let link = |id: &str| TypeNode::Link {
+            id: Some(id.into()),
+        };
+        let node = TypeNode::Union {
+            elements: vec![link("@pkg:B"), link("@pkg:A"), link("@pkg:B")],
         };
         let mut ctx = RenderContext::new();
         render_type(&node, &mut ctx);
-        assert!(ctx.dependencies.is_empty());
-    }
-
-    #[test]
-    fn test_link_deduplicates_dependencies() {
-        let node = TypeNode::Link {
-            id: Some("@pkg:ButtonProps".into()),
-        };
-        let mut ctx = RenderContext::new();
-        ctx.current_export = "A".into();
-        render_type(&node, &mut ctx);
-        render_type(&node, &mut ctx); // same dep twice
-        let deps = ctx.dependencies.get("A").unwrap();
-        assert_eq!(deps.iter().filter(|d| *d == "ButtonProps").count(), 1);
+        assert_eq!(ctx.take_links().named, ["@pkg:B", "@pkg:A"]);
     }
 
     #[test]
@@ -1173,93 +1099,5 @@ mod tests {
         assert_eq!(param(Some("x"), true, false), "x?: number");
         assert_eq!(param(Some("x"), false, true), "...x: number");
         assert_eq!(param(None, false, false), "number");
-    }
-
-    // ── Dependency graph functions ─────────────────────────────────────────
-
-    #[test]
-    fn test_follow_dependencies_direct_match() {
-        let mut deps = HashMap::new();
-        deps.insert("A".into(), vec!["B".into()]);
-
-        let mut changed = HashSet::new();
-        changed.insert("B".into());
-
-        let result = follow_dependencies("A", &deps, &changed);
-        assert!(result.contains(&"B".to_string()));
-    }
-
-    #[test]
-    fn test_follow_dependencies_no_changed_match() {
-        let mut deps = HashMap::new();
-        deps.insert("A".into(), vec!["B".into()]);
-
-        let changed = HashSet::new(); // nothing changed
-
-        let result = follow_dependencies("A", &deps, &changed);
-        assert!(result.is_empty());
-    }
-
-    #[test]
-    fn test_follow_dependencies_transitive_chain() {
-        let mut deps = HashMap::new();
-        deps.insert("A".into(), vec!["B".into()]);
-        deps.insert("B".into(), vec!["C".into()]);
-
-        let mut changed = HashSet::new();
-        changed.insert("C".into());
-
-        let result = follow_dependencies("A", &deps, &changed);
-        assert!(result.contains(&"C".to_string()));
-    }
-
-    #[test]
-    fn test_follow_dependencies_cycle_does_not_loop() {
-        let mut deps = HashMap::new();
-        deps.insert("A".into(), vec!["B".into()]);
-        deps.insert("B".into(), vec!["A".into()]);
-
-        let mut changed = HashSet::new();
-        changed.insert("A".into());
-
-        // Should terminate without infinite loop
-        let result = follow_dependencies("A", &deps, &changed);
-        let _ = result; // just checking it terminates
-    }
-
-    #[test]
-    fn test_invert_dependencies() {
-        let mut deps = HashMap::new();
-        deps.insert("A".into(), vec!["B".into(), "C".into()]);
-        deps.insert("X".into(), vec!["B".into()]);
-
-        let inv = invert_dependencies(&deps);
-        let b_affected = inv.get("B").unwrap();
-        assert!(b_affected.contains(&"A".to_string()));
-        assert!(b_affected.contains(&"X".to_string()));
-        let c_affected = inv.get("C").unwrap();
-        assert!(c_affected.contains(&"A".to_string()));
-    }
-
-    #[test]
-    fn test_follow_inverted_dependencies_transitive() {
-        let mut inv = HashMap::new();
-        inv.insert("B".into(), vec!["A".into()]);
-        inv.insert("A".into(), vec!["Root".into()]);
-
-        let result = follow_inverted_dependencies("B", &inv);
-        assert!(result.contains(&"A".to_string()));
-        assert!(result.contains(&"Root".to_string()));
-    }
-
-    #[test]
-    fn test_follow_inverted_dependencies_cycle_terminates() {
-        let mut inv = HashMap::new();
-        inv.insert("A".into(), vec!["B".into()]);
-        inv.insert("B".into(), vec!["A".into()]);
-
-        let result = follow_inverted_dependencies("A", &inv);
-        assert!(result.contains(&"B".to_string()));
-        // Should terminate, not panic
     }
 }

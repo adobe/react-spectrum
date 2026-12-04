@@ -1,11 +1,13 @@
 //! Reconstructs a simplified interface representation from the raw [`ApiJson`]
 //! exports. This is the Rust equivalent of `rebuildInterfaces()` in compareAPIs.js.
 
+use std::collections::VecDeque;
+
 use indexmap::IndexMap;
 use serde_json::Value as JsonValue;
 
 use crate::api_json::{ApiJson, TypeNode};
-use crate::type_renderer::{render_type, RenderContext};
+use crate::type_renderer::{link_name, render_type, LinkUses, RenderContext};
 
 /// A single property in a rebuilt interface.
 #[derive(Debug, Clone)]
@@ -36,36 +38,132 @@ pub enum RebuiltExport {
     Untyped,
 }
 
-/// Rebuild all exports from an [`ApiJson`] into displayable interfaces.
-///
-/// Returns a map from export name → rebuilt representation, plus populates
-/// the `ctx.dependencies` graph.
-pub fn rebuild_interfaces(
-    json: &ApiJson,
-    ctx: &mut RenderContext,
-) -> IndexMap<String, RebuiltExport> {
-    let mut result = IndexMap::new();
+/// A rebuilt declaration and the links it uses.
+#[derive(Debug, Clone)]
+pub struct RebuiltItem {
+    /// Display name.
+    pub name: String,
+    pub export: RebuiltExport,
+    pub links: LinkUses,
+}
 
-    for (key, item) in &json.exports {
-        ctx.current_export = key.clone();
+impl RebuiltItem {
+    /// The text the differ compares.
+    pub fn format(&self) -> String {
+        format_interface(&self.name, &self.export)
+    }
+}
 
-        let rebuilt = rebuild_single(key, item, &json.links, ctx);
-        let name = export_name(key, item);
-        result.insert(name, rebuilt);
+/// Everything the differ compares in one [`ApiJson`].
+#[derive(Debug, Default)]
+pub struct RebuiltApi {
+    /// Exports by display name.
+    pub exports: IndexMap<String, RebuiltItem>,
+    /// Link id → display name, for each export that other declarations can
+    /// link to.
+    pub exported_ids: IndexMap<String, String>,
+    /// Declarations that aren't exported but are reachable from the exports
+    /// through named links, by link id.
+    pub referenced: IndexMap<String, RebuiltItem>,
+}
+
+/// Rebuild the exports of an [`ApiJson`] and the declarations they reference.
+pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
+    let mut api = RebuiltApi::default();
+    let mut ctx = RenderContext::new();
+
+    for (key, node) in &json.exports {
+        let export = rebuild_single(key, node, &json.links, &mut ctx);
+        let name = export_name(key, node);
+        if let Some(id) = declaration_id(key, node, &json.links) {
+            api.exported_ids
+                .entry(id.to_string())
+                .or_insert_with(|| name.clone());
+        }
+        let links = ctx.take_links();
+        api.exports.insert(
+            name.clone(),
+            RebuiltItem {
+                name,
+                export,
+                links,
+            },
+        );
     }
 
-    result
+    // Inlined links (component props) are already part of the text that
+    // inlined them, so only named links are followed.
+    let mut queue: VecDeque<String> = api
+        .exports
+        .values()
+        .flat_map(|item| item.links.named.iter().cloned())
+        .collect();
+    while let Some(id) = queue.pop_front() {
+        if api.exported_ids.contains_key(&id) || api.referenced.contains_key(&id) {
+            continue;
+        }
+        let Some(node) = json.links.get(&id) else {
+            continue;
+        };
+        let export = rebuild_single(link_name(&id), node, &json.links, &mut ctx);
+        let links = ctx.take_links();
+        queue.extend(links.named.iter().cloned());
+        let name = export_name(link_name(&id), node);
+        api.referenced.insert(
+            id,
+            RebuiltItem {
+                name,
+                export,
+                links,
+            },
+        );
+    }
+
+    api
+}
+
+/// The declared name of a node that has one.
+fn declared_name(node: &TypeNode) -> Option<&str> {
+    match node {
+        TypeNode::Component { name, .. }
+        | TypeNode::Function { name, .. }
+        | TypeNode::Interface { name, .. }
+        | TypeNode::Alias { name, .. } => name.as_deref(),
+        _ => None,
+    }
 }
 
 /// Extract the display name for an export.
 fn export_name(key: &str, node: &TypeNode) -> String {
+    declared_name(node).unwrap_or(key).to_string()
+}
+
+/// The link id other declarations use to refer to this export.
+fn declaration_id<'a>(
+    key: &str,
+    node: &'a TypeNode,
+    links: &IndexMap<String, TypeNode>,
+) -> Option<&'a str> {
     match node {
-        TypeNode::Component { name: Some(n), .. }
-        | TypeNode::Function { name: Some(n), .. }
-        | TypeNode::Interface { name: Some(n), .. }
-        | TypeNode::Alias { name: Some(n), .. } => n.clone(),
-        _ => key.to_string(),
+        TypeNode::Component { id, .. }
+        | TypeNode::Function { id, .. }
+        | TypeNode::Interface { id, .. }
+        | TypeNode::Alias { id, .. } => id.as_deref(),
+        TypeNode::Link { id: Some(id) } => links
+            .get(id)
+            .filter(|target| is_linked_declaration(key, id, target))
+            .map(|_| id.as_str()),
+        _ => None,
     }
+}
+
+/// Whether the link export `key` is the declaration `target` itself rather
+/// than a value of that type (`export const x: Size`). ts-doc names a
+/// renamed declaration after its export, unless the original name is
+/// exported too; that rename then renders as a value of the original type.
+fn is_linked_declaration(key: &str, id: &str, target: &TypeNode) -> bool {
+    !matches!(target, TypeNode::Link { .. })
+        && declared_name(target).unwrap_or_else(|| link_name(id)) == key
 }
 
 /// Follow a `link` node to the declaration it names.
@@ -84,7 +182,7 @@ fn export_name(key: &str, node: &TypeNode) -> String {
 fn resolve_props<'a>(
     node: &'a TypeNode,
     links: &'a IndexMap<String, TypeNode>,
-) -> Option<&'a TypeNode> {
+) -> Option<(&'a str, &'a TypeNode)> {
     let id = match node {
         TypeNode::Link { id: Some(id) } => id,
         TypeNode::Application { base, .. } => match base.as_ref() {
@@ -93,7 +191,7 @@ fn resolve_props<'a>(
         },
         _ => return None,
     };
-    links.get(id)
+    Some((id, links.get(id)?))
 }
 
 /// Flatten a component's `props` type into `out`, following links, aliases and
@@ -146,7 +244,10 @@ fn collect_component_props(
                 return collect_component_props(inner, links, out, ctx, depth + 1);
             }
             match resolve_props(node, links) {
-                Some(target) => collect_component_props(target, links, out, ctx, depth + 1),
+                Some((id, target)) => {
+                    ctx.record_inlined(id);
+                    collect_component_props(target, links, out, ctx, depth + 1)
+                }
                 None => false,
             }
         }
@@ -352,28 +453,14 @@ fn rebuild_single(
             }
         }
 
-        TypeNode::Link { id } => {
-            // Type alias that's just a link - render as a simple value
-            if let Some(id_str) = id {
-                let name = id_str.rsplit(':').next().unwrap_or(id_str);
-                let mut properties = IndexMap::new();
-                properties.insert(
-                    name.to_string(),
-                    PropertyData {
-                        optional: false,
-                        default_val: None,
-                        value: render_type(item, ctx),
-                    },
-                );
-                RebuiltExport::Interface {
-                    type_params: None,
-                    extends: None,
-                    properties,
-                }
-            } else {
-                RebuiltExport::Untyped
+        TypeNode::Link { id: Some(id) } => match links.get(id) {
+            Some(target) if is_linked_declaration(key, id, target) => {
+                rebuild_single(key, target, links, ctx)
             }
-        }
+            // A value of a linked type, or a link with no declaration here.
+            _ => single_entry(key, render_type(item, ctx)),
+        },
+        TypeNode::Link { id: None } => RebuiltExport::Untyped,
 
         // `export const X = {...}` arrives as a bare object literal type. Flatten it
         // the same way an interface is flattened so its members are comparable.
@@ -399,21 +486,26 @@ fn rebuild_single(
             if rendered.is_empty() {
                 return RebuiltExport::Untyped;
             }
-            let mut properties = IndexMap::new();
-            properties.insert(
-                key.to_string(),
-                PropertyData {
-                    optional: false,
-                    default_val: None,
-                    value: rendered,
-                },
-            );
-            RebuiltExport::Interface {
-                type_params: None,
-                extends: None,
-                properties,
-            }
+            single_entry(key, rendered)
         }
+    }
+}
+
+/// An export rendered as one `key: value` entry.
+fn single_entry(key: &str, value: String) -> RebuiltExport {
+    let mut properties = IndexMap::new();
+    properties.insert(
+        key.to_string(),
+        PropertyData {
+            optional: false,
+            default_val: None,
+            value,
+        },
+    );
+    RebuiltExport::Interface {
+        type_params: None,
+        extends: None,
+        properties,
     }
 }
 
@@ -659,9 +751,146 @@ mod tests {
             exports,
             links: IndexMap::new(),
         };
-        let mut ctx = RenderContext::new();
-        let mut result = rebuild_interfaces(&json, &mut ctx);
-        result.pop().unwrap()
+        let (name, item) = rebuild_api(&json).exports.pop().unwrap();
+        (name, item.export)
+    }
+
+    fn link(id: &str) -> TypeNode {
+        TypeNode::Link {
+            id: Some(id.into()),
+        }
+    }
+
+    fn alias(id: &str, value: TypeNode) -> TypeNode {
+        TypeNode::Alias {
+            id: Some(id.into()),
+            name: Some(id.rsplit(':').next().unwrap().into()),
+            value: Box::new(value),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        }
+    }
+
+    fn api_json(exports: Vec<(&str, TypeNode)>, links: Vec<TypeNode>) -> ApiJson {
+        let links = links
+            .into_iter()
+            .map(|node| {
+                let TypeNode::Alias { id: Some(id), .. } = &node else {
+                    panic!("links are aliases here");
+                };
+                (id.clone(), node)
+            })
+            .collect();
+        ApiJson {
+            exports: exports
+                .into_iter()
+                .map(|(key, node)| (key.to_string(), node))
+                .collect(),
+            links,
+        }
+    }
+
+    // ── rebuild_api ───────────────────────────────────────────────────────
+
+    #[test]
+    fn test_link_export_renders_its_declaration() {
+        let json = api_json(
+            vec![("Mode", link("pkg:Mode"))],
+            vec![alias("pkg:Mode", TypeNode::String { value: None })],
+        );
+        let api = rebuild_api(&json);
+        assert_eq!(
+            api.exports["Mode"].format(),
+            "Mode {\n\n  Mode: string\n}\n"
+        );
+        assert_eq!(api.exported_ids["pkg:Mode"], "Mode");
+        assert!(api.referenced.is_empty());
+    }
+
+    #[test]
+    fn test_link_export_of_another_name_is_a_value_of_that_type() {
+        // `export declare const x: Size`, where `Size` isn't exported.
+        let json = api_json(
+            vec![("x", link("pkg:Size"))],
+            vec![alias("pkg:Size", TypeNode::String { value: None })],
+        );
+        let api = rebuild_api(&json);
+        assert_eq!(api.exports["x"].format(), "x {\n\n  x: Size\n}\n");
+        assert!(api.exported_ids.is_empty());
+        assert_eq!(
+            api.referenced["pkg:Size"].format(),
+            "Size {\n\n  Size: string\n}\n"
+        );
+    }
+
+    #[test]
+    fn test_referenced_declarations_are_followed_transitively_once() {
+        let json = api_json(
+            vec![("P", alias("pkg:P", link("pkg:A")))],
+            vec![
+                alias("pkg:A", link("pkg:B")),
+                alias(
+                    "pkg:B",
+                    TypeNode::Union {
+                        elements: vec![link("pkg:A"), link("pkg:P"), link("other:Missing")],
+                    },
+                ),
+            ],
+        );
+        let api = rebuild_api(&json);
+        let referenced: Vec<&str> = api.referenced.keys().map(String::as_str).collect();
+        assert_eq!(referenced, ["pkg:A", "pkg:B"]);
+        assert_eq!(
+            api.referenced["pkg:B"].links.named,
+            ["pkg:A", "pkg:P", "other:Missing"]
+        );
+    }
+
+    #[test]
+    fn test_component_props_link_is_recorded_as_inlined() {
+        let mut props = IndexMap::new();
+        props.insert(
+            "size".to_string(),
+            TypeNode::Property {
+                name: "size".into(),
+                value: Box::new(link("pkg:Size")),
+                optional: false,
+                default: None,
+                access: None,
+                index_type: None,
+                description: None,
+            },
+        );
+        let props_iface = TypeNode::Interface {
+            id: Some("pkg:Props".into()),
+            name: Some("Props".into()),
+            extends: vec![],
+            properties: props,
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let component = TypeNode::Component {
+            id: None,
+            name: Some("C".into()),
+            props: Some(Box::new(link("pkg:Props"))),
+            type_parameters: vec![],
+            ref_type: None,
+            description: None,
+            access: None,
+        };
+        let mut links = IndexMap::new();
+        links.insert("pkg:Props".to_string(), props_iface);
+        let json = ApiJson {
+            exports: [("C".to_string(), component)].into_iter().collect(),
+            links,
+        };
+        let api = rebuild_api(&json);
+        let uses = &api.exports["C"].links;
+        assert_eq!(uses.inlined, ["pkg:Props"]);
+        assert_eq!(uses.named, ["pkg:Size"]);
+        assert!(api.referenced.is_empty());
     }
 
     // ── Interface ─────────────────────────────────────────────────────────

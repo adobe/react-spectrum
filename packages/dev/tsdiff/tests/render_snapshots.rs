@@ -21,8 +21,7 @@
 use std::fmt::Write as _;
 use tempfile::TempDir;
 use tsdiff::api_json::ApiJson;
-use tsdiff::interface_builder::{format_interface, rebuild_interfaces};
-use tsdiff::type_renderer::RenderContext;
+use tsdiff::interface_builder::rebuild_api;
 
 const SNAPSHOT_PATH: &str = "tests/snapshots/render.snap";
 
@@ -370,20 +369,18 @@ fn render_case(api_json: &str) -> String {
 
     // Real ingress: applies component normalization, tolerates novel nodes.
     let json = ApiJson::load(&path).expect("fixture must load");
-    let mut ctx = RenderContext::new();
-    let interfaces = rebuild_interfaces(&json, &mut ctx);
+    let api = rebuild_api(&json);
 
     // Sorted so the snapshot does not depend on map iteration order.
-    let mut names: Vec<&String> = interfaces.keys().collect();
+    let mut names: Vec<&String> = api.exports.keys().collect();
     names.sort();
 
     let mut out = String::new();
     for name in names {
-        let _ = writeln!(
-            out,
-            "{}",
-            format_interface(name, &interfaces[name]).trim_end()
-        );
+        let _ = writeln!(out, "{}", api.exports[name].format().trim_end());
+    }
+    for (id, item) in &api.referenced {
+        let _ = writeln!(out, "// referenced: {id}\n{}", item.format().trim_end());
     }
     if out.is_empty() {
         out.push_str("<no exports>\n");

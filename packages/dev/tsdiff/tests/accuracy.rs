@@ -13,20 +13,63 @@
 #[macro_use]
 mod common;
 
-use common::{api, raw, ENTRY, PACKAGE};
+use std::path::Path;
+
+use common::{api, diff, raw, ENTRY, PACKAGE};
+use tempfile::TempDir;
+use tsdiff::api_json::ApiJson;
+use tsdiff::component_normalizer::normalize_components;
 use tsdiff::differ::diff_package;
+use tsdiff::link_ids::{stabilize, PackageResolver};
+
+/// A package root on disk, which [`stable_api`] needs to name link ids.
+fn package_root() -> TempDir {
+    let dir = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let manifest = format!(r#"{{"name":"{PACKAGE}"}}"#);
+    std::fs::write(dir.path().join("package.json"), manifest).unwrap();
+    dir
+}
+
+/// [`api`] with link ids stabilized as `get-local-api` does. File paths are
+/// relative to `root`, and the first file is the entry.
+fn stable_api(root: &Path, files: &[(&str, &str)]) -> ApiJson {
+    let paths: Vec<String> = files
+        .iter()
+        .map(|(path, _)| root.join(path).to_string_lossy().into_owned())
+        .collect();
+    let files: Vec<(&str, &str)> = paths
+        .iter()
+        .zip(files)
+        .map(|(path, (_, source))| (path.as_str(), *source))
+        .collect();
+    let json = serde_json::to_string(&raw(&files)).unwrap();
+    let json = stabilize(&json, &mut PackageResolver::default()).unwrap();
+    let mut api: ApiJson = serde_json::from_str(&json).unwrap();
+    normalize_components(&mut api);
+    api
+}
 
 #[test]
-#[ignore = "fixed by links-and-deps"]
 fn f01_exported_type_alias_change_is_reported() {
     assert_api_diff!(
         base: "export type Mode = 'a' | 'b';",
         branch: "export type Mode = 'a' | 'c';",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Mode
+    ```diff
+     Mode {
+    -  Mode: 'a' | 'b'
+    +  Mode: 'a' | 'c'
+     }
+    ```
+    -----------------------------------
+    "
     );
 }
 
 #[test]
-#[ignore = "fixed by links-and-deps"]
 fn f02_dependency_annotations_are_populated() {
     let base = api(&[(
         ENTRY,
@@ -245,11 +288,211 @@ fn f19_mapped_readonly_modifier_change_is_reported() {
 }
 
 #[test]
-#[ignore = "fixed by links-and-deps"]
 fn f21_non_exported_referenced_interface_change_is_reported() {
     assert_api_diff!(
         base: "interface Options { a: string; }\nexport interface P { opts: Options; }",
         branch: "interface Options { a: number; }\nexport interface P { opts: Options; }",
+        @"
+    ### @test/pkg
+
+    #### Referenced (not exported)
+
+    ##### /index.d.ts:Options
+    ```diff
+     Options {
+    -  a: string
+    +  a: number
+     }
+    ```
+    <details>
+      <summary>it changed</summary>
+       <ul>
+         <li>@test/pkg:P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
+    );
+}
+
+/// Declarations are matched by their stable link id, so moving one to
+/// another file isn't a change.
+#[test]
+fn f21_referenced_declaration_moved_to_another_file_is_not_reported() {
+    let root = package_root();
+    let base = stable_api(
+        root.path(),
+        &[
+            (
+                "index.d.ts",
+                "import {Options} from './a';\nexport interface P { opts: Options; }",
+            ),
+            ("a.d.ts", "export interface Options { a: string; }"),
+        ],
+    );
+    let branch = stable_api(
+        root.path(),
+        &[
+            (
+                "index.d.ts",
+                "import {Options} from './b';\nexport interface P { opts: Options; }",
+            ),
+            ("b.d.ts", "export interface Options { a: string; }"),
+        ],
+    );
+    assert!(
+        base.links.contains_key("@test/pkg:Options"),
+        "{:?}",
+        base.links.keys()
+    );
+    assert_eq!(diff(&base, &branch), "");
+}
+
+/// A second `Options` moves both ids to the `<package>:<path>:<Name>` form.
+/// The unchanged one still matches its old id by content.
+#[test]
+fn f21_referenced_declaration_matches_across_a_new_name_collision() {
+    let root = package_root();
+    let base = stable_api(
+        root.path(),
+        &[
+            (
+                "index.d.ts",
+                "import {Options} from './a';\nexport interface P { opts: Options; }",
+            ),
+            ("a.d.ts", "export interface Options { a: string; }"),
+        ],
+    );
+    let branch = stable_api(
+        root.path(),
+        &[
+            (
+                "index.d.ts",
+                "import {Options} from './a';\nimport {Options as Other} from './b';\n\
+                 export interface P { opts: Options; other: Other; }",
+            ),
+            ("a.d.ts", "export interface Options { a: string; }"),
+            ("b.d.ts", "export interface Options { b: number; }"),
+        ],
+    );
+    insta::assert_snapshot!(diff(&base, &branch), @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    changed by:
+     - @test/pkg:b:Options
+
+    ```diff
+     P {
+       opts: Options
+    +  other: Options
+     }
+    ```
+
+    #### Referenced (not exported)
+
+    ##### @test/pkg:b:Options
+    ```diff
+    +Options {
+    +
+    +  b: number
+    +}
+    ```
+    <details>
+      <summary>it changed</summary>
+       <ul>
+         <li>@test/pkg:P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    ");
+}
+
+/// When each side has one candidate with the same package and name, a
+/// changed declaration still matches its old id.
+#[test]
+fn f21_referenced_declaration_matches_by_package_and_name() {
+    let root = package_root();
+    let base = stable_api(
+        root.path(),
+        &[
+            (
+                "index.d.ts",
+                "import {Options as Internal} from './a';\nexport interface P { opts: Internal; }",
+            ),
+            ("a.d.ts", "export interface Options { a: string; }"),
+        ],
+    );
+    let branch = stable_api(
+        root.path(),
+        &[
+            (
+                "index.d.ts",
+                "import {Options as Internal} from './a';\nexport interface P { opts: Internal; }\n\
+                 export interface Options { z: boolean; }",
+            ),
+            ("a.d.ts", "export interface Options { a: number; }"),
+        ],
+    );
+    insta::assert_snapshot!(diff(&base, &branch), @"
+    ### @test/pkg
+
+    #### @test/pkg:Options
+    ```diff
+    +Options {
+    +
+    +  z: boolean
+    +}
+    ```
+
+    #### Referenced (not exported)
+
+    ##### @test/pkg:a:Options
+    ```diff
+     Options {
+    -  a: string
+    +  a: number
+     }
+    ```
+    <details>
+      <summary>it changed</summary>
+       <ul>
+         <li>@test/pkg:P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    ");
+}
+
+/// A referenced declaration that becomes exported is reported once, as an
+/// added export.
+#[test]
+fn f21_referenced_declaration_becoming_exported_is_reported_once() {
+    assert_api_diff!(
+        base: "interface Options { a: string; }\nexport interface P { opts: Options; }",
+        branch: "export interface Options { a: string; }\nexport interface P { opts: Options; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Options
+    ```diff
+    +Options {
+    +
+    +  a: string
+    +}
+    ```
+    <details>
+      <summary>it changed</summary>
+       <ul>
+         <li>@test/pkg:P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
     );
 }
 
@@ -268,11 +511,31 @@ fn f21_raw_links_capture_the_change() {
 }
 
 #[test]
-#[ignore = "fixed by links-and-deps"]
 fn f22_non_exported_referenced_alias_change_is_reported() {
     assert_api_diff!(
         base: "type Size = 'S' | 'M';\nexport interface P { size: Size; }",
         branch: "type Size = 'S' | 'L';\nexport interface P { size: Size; }",
+        @"
+    ### @test/pkg
+
+    #### Referenced (not exported)
+
+    ##### /index.d.ts:Size
+    ```diff
+     Size {
+    -  Size: 'M' | 'S'
+    +  Size: 'L' | 'S'
+     }
+    ```
+    <details>
+      <summary>it changed</summary>
+       <ul>
+         <li>@test/pkg:P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
     );
 }
 

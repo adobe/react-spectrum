@@ -1,6 +1,6 @@
 //! Diff engine: compares two rebuilt interface sets and produces human-readable output.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use colored::*;
@@ -8,22 +8,23 @@ use indexmap::IndexMap;
 use similar::{ChangeTag, TextDiff};
 
 use crate::api_json::ApiJson;
-use crate::interface_builder::{format_interface, rebuild_interfaces};
-use crate::type_renderer::{
-    follow_dependencies, follow_inverted_dependencies, invert_dependencies, RenderContext,
-};
+use crate::interface_builder::{rebuild_api, RebuiltApi, RebuiltItem};
+use crate::type_renderer::link_name;
 
 /// A single interface diff result.
 #[derive(Debug)]
 pub struct InterfaceDiff {
-    /// Fully qualified name: `/@scope/package:ExportName`
+    /// `<package>:<ExportName>` for an export, or the link id of a
+    /// referenced declaration.
     pub qualified_name: String,
     /// The formatted diff text (with +/- lines).
     pub diff_text: String,
-    /// Other exports whose changes caused this one to change.
+    /// Changed declarations this one uses, directly or indirectly.
     pub changed_by: Vec<String>,
-    /// Exports that are affected by this one changing.
+    /// Exports that use this declaration, directly or indirectly.
     pub affects: Vec<String>,
+    /// Whether this is a declaration the package uses but doesn't export.
+    pub referenced: bool,
 }
 
 /// Result of diffing one package pair.
@@ -34,94 +35,221 @@ pub struct PackageDiff {
     pub diffs: Vec<InterfaceDiff>,
 }
 
+/// A declaration in the dependency graph. Exports sort before referenced
+/// declarations, which is the report order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Node<'a> {
+    /// An export, by display name.
+    Export(&'a str),
+    /// A referenced declaration, by its branch link id if it has one.
+    Referenced(&'a str),
+}
+
+type Graph<'a> = BTreeMap<Node<'a>, BTreeSet<Node<'a>>>;
+
+/// Unpaired referenced ids of each side, by package and name.
+type IdGroups<'a> = IndexMap<(&'a str, &'a str), (Vec<&'a str>, Vec<&'a str>)>;
+
 /// Compare a base api.json against a branch api.json for a single package.
+///
+/// Exports match by display name, and referenced declarations by link id
+/// (see [`pair_referenced`]). Exports are sorted by name and referenced
+/// declarations by id, so the output doesn't depend on the order the
+/// compiler walked the exports.
 pub fn diff_package(
     package_name: &str,
     base_json: &ApiJson,
     branch_json: &ApiJson,
     is_ci: bool,
 ) -> PackageDiff {
-    let mut base_ctx = RenderContext::new();
-    let mut branch_ctx = RenderContext::new();
+    let base = rebuild_api(base_json);
+    let branch = rebuild_api(branch_json);
+    let pairs = pair_referenced(&base.referenced, &branch.referenced);
 
-    let base_interfaces = rebuild_interfaces(base_json, &mut base_ctx);
-    let branch_interfaces = rebuild_interfaces(branch_json, &mut branch_ctx);
+    let mut base_canon = HashMap::new();
+    let mut branch_canon = HashMap::new();
+    for &(b, r) in &pairs {
+        let Some(canon) = r.or(b) else { continue };
+        if let Some(b) = b {
+            base_canon.insert(b, canon);
+        }
+        if let Some(r) = r {
+            branch_canon.insert(r, canon);
+        }
+    }
 
-    // Union of all interface names, sorted alphabetically so diff output is
-    // stable regardless of the order the TS compiler walked the exports.
-    // (Compiler order depends on the entry-file array in `ts.createProgram`,
-    // which is stable across runs but not guaranteed — and adding/removing an
-    // export or re-ordering entry files would otherwise reshuffle the whole
-    // output.)
-    let all_names: Vec<String> = {
-        let mut names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        for k in base_interfaces.keys() {
-            names.insert(k.clone());
+    let text = |item: Option<&RebuiltItem>| item.map(RebuiltItem::format).unwrap_or_default();
+    let mut texts: BTreeMap<Node, (String, String)> = BTreeMap::new();
+    for name in base.exports.keys().chain(branch.exports.keys()) {
+        texts
+            .entry(Node::Export(name))
+            .or_insert_with(|| (text(base.exports.get(name)), text(branch.exports.get(name))));
+    }
+    for &(b, r) in &pairs {
+        // A declaration that's exported on the other side is reported once,
+        // as that export.
+        let exported_on_other_side = match (b, r) {
+            (Some(b), None) => branch.exported_ids.contains_key(b),
+            (None, Some(r)) => base.exported_ids.contains_key(r),
+            _ => false,
+        };
+        let Some(canon) = r.or(b) else { continue };
+        if exported_on_other_side {
+            continue;
         }
-        for k in branch_interfaces.keys() {
-            names.insert(k.clone());
+        texts.insert(
+            Node::Referenced(canon),
+            (
+                text(b.map(|b| &base.referenced[b])),
+                text(r.map(|r| &branch.referenced[r])),
+            ),
+        );
+    }
+
+    let mut edges = Graph::new();
+    add_edges(&mut edges, &base, &base_canon);
+    add_edges(&mut edges, &branch, &branch_canon);
+    let mut dependents = Graph::new();
+    for (&from, tos) in &edges {
+        for &to in tos {
+            dependents.entry(to).or_default().insert(from);
         }
-        names.into_iter().collect()
+    }
+
+    let mut changed: BTreeMap<Node, String> = BTreeMap::new();
+    for (&node, (base_text, branch_text)) in &texts {
+        if base_text != branch_text {
+            let diff_text = compute_diff(base_text, branch_text, is_ci);
+            if !diff_text.is_empty() {
+                changed.insert(node, diff_text);
+            }
+        }
+    }
+
+    let qualified = |node: Node| match node {
+        Node::Export(name) => format!("{package_name}:{name}"),
+        Node::Referenced(id) => id.to_string(),
     };
-
-    // Build combined dependency graph
-    let mut all_deps = base_ctx.dependencies;
-    for (k, v) in branch_ctx.dependencies {
-        all_deps.entry(k).or_default().extend(v);
-    }
-
-    // First pass: find all changed exports
-    let mut all_changed = HashSet::new();
-    let mut raw_diffs: Vec<(String, String, String)> = Vec::new(); // (qualified, diff_text, base_text)
-
-    for name in &all_names {
-        let qualified = format!("{package_name}:{name}");
-
-        let base_formatted = base_interfaces
-            .get(name)
-            .map(|e| format_interface(name, e))
-            .unwrap_or_default();
-        let branch_formatted = branch_interfaces
-            .get(name)
-            .map(|e| format_interface(name, e))
-            .unwrap_or_default();
-
-        if base_formatted == branch_formatted {
-            raw_diffs.push((qualified, String::new(), base_formatted));
-            continue;
-        }
-
-        let diff_text = compute_diff(&base_formatted, &branch_formatted, is_ci);
-
-        if !diff_text.is_empty() {
-            all_changed.insert(qualified.clone());
-        }
-        raw_diffs.push((qualified, diff_text, base_formatted));
-    }
-
-    // Second pass: annotate with dependency info
-    let inverted = invert_dependencies(&all_deps);
-    let mut diffs = Vec::new();
-
-    for (qualified, diff_text, _) in raw_diffs {
-        if diff_text.is_empty() {
-            continue;
-        }
-        let changed_by = follow_dependencies(&qualified, &all_deps, &all_changed);
-        let affects = follow_inverted_dependencies(&qualified, &inverted);
-
-        diffs.push(InterfaceDiff {
-            qualified_name: qualified,
-            diff_text,
-            changed_by,
-            affects,
-        });
-    }
+    let diffs = changed
+        .iter()
+        .map(|(&node, diff_text)| InterfaceDiff {
+            qualified_name: qualified(node),
+            diff_text: diff_text.clone(),
+            changed_by: reachable(node, &edges)
+                .into_iter()
+                .filter(|dep| changed.contains_key(dep))
+                .map(qualified)
+                .collect(),
+            affects: reachable(node, &dependents)
+                .into_iter()
+                .filter(|dependent| matches!(dependent, Node::Export(_)))
+                .map(qualified)
+                .collect(),
+            referenced: matches!(node, Node::Referenced(_)),
+        })
+        .collect();
 
     PackageDiff {
         package_name: package_name.to_string(),
         diffs,
     }
+}
+
+/// Pair the referenced declarations of two snapshots, by link id.
+///
+/// A declaration's id gains or loses its `<path>` part when another
+/// declaration with the same package and name starts or stops being
+/// referenced (see `link_ids`). So an id found on one side only falls back
+/// to the declarations on the other side with the same package and name:
+/// first to an identical one, then to the only one left.
+fn pair_referenced<'a>(
+    base: &'a IndexMap<String, RebuiltItem>,
+    branch: &'a IndexMap<String, RebuiltItem>,
+) -> Vec<(Option<&'a str>, Option<&'a str>)> {
+    let mut pairs = Vec::new();
+    let mut groups = IdGroups::new();
+    let group_key = |id: &'a String| (id.split(':').next().unwrap_or(id), link_name(id));
+
+    for id in base.keys() {
+        if branch.contains_key(id) {
+            pairs.push((Some(id.as_str()), Some(id.as_str())));
+        } else {
+            groups.entry(group_key(id)).or_default().0.push(id.as_str());
+        }
+    }
+    for id in branch.keys() {
+        if !base.contains_key(id) {
+            groups.entry(group_key(id)).or_default().1.push(id.as_str());
+        }
+    }
+
+    for (mut base_ids, mut branch_ids) in groups.into_values() {
+        let base_texts: Vec<String> = base_ids.iter().map(|id| base[*id].format()).collect();
+        let branch_texts: Vec<String> = branch_ids.iter().map(|id| branch[*id].format()).collect();
+        let unique =
+            |texts: &[String], text: &String| texts.iter().filter(|t| *t == text).count() == 1;
+        let identical: Vec<(&str, &str)> = base_ids
+            .iter()
+            .zip(&base_texts)
+            .filter(|(_, text)| unique(&base_texts, text) && unique(&branch_texts, text))
+            .filter_map(|(b, text)| {
+                let r = branch_texts.iter().position(|t| t == text)?;
+                Some((*b, branch_ids[r]))
+            })
+            .collect();
+        for (b, r) in identical {
+            base_ids.retain(|id| *id != b);
+            branch_ids.retain(|id| *id != r);
+            pairs.push((Some(b), Some(r)));
+        }
+        if let ([b], [r]) = (base_ids.as_slice(), branch_ids.as_slice()) {
+            pairs.push((Some(*b), Some(*r)));
+        } else {
+            pairs.extend(base_ids.into_iter().map(|b| (Some(b), None)));
+            pairs.extend(branch_ids.into_iter().map(|r| (None, Some(r))));
+        }
+    }
+
+    pairs
+}
+
+/// Add an edge from each declaration in `api` to each declaration it links
+/// to. Links to declarations outside the graph are dropped.
+fn add_edges<'a>(edges: &mut Graph<'a>, api: &'a RebuiltApi, canon: &HashMap<&str, &'a str>) {
+    let resolve = |id: &str| match api.exported_ids.get(id) {
+        Some(name) => Some(Node::Export(name.as_str())),
+        None => canon.get(id).copied().map(Node::Referenced),
+    };
+    let exports = api
+        .exports
+        .iter()
+        .map(|(name, item)| (Node::Export(name.as_str()), item));
+    let referenced = api.referenced.iter().filter_map(|(id, item)| {
+        let canon = canon.get(id.as_str()).copied()?;
+        Some((Node::Referenced(canon), item))
+    });
+    for (from, item) in exports.chain(referenced) {
+        for id in item.links.named.iter().chain(&item.links.inlined) {
+            if let Some(to) = resolve(id) {
+                edges.entry(from).or_default().insert(to);
+            }
+        }
+    }
+}
+
+/// Every node reachable from `start`, excluding `start` itself.
+fn reachable<'a>(start: Node<'a>, edges: &Graph<'a>) -> BTreeSet<Node<'a>> {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![start];
+    while let Some(node) = stack.pop() {
+        for &next in edges.get(&node).into_iter().flatten() {
+            if seen.insert(next) {
+                stack.push(next);
+            }
+        }
+    }
+    seen.remove(&start);
+    seen
 }
 
 /// How many unchanged lines to preserve on each side of a change.
@@ -314,9 +442,18 @@ pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
         }
 
         let mut changes = Vec::new();
+        let mut referenced_heading = false;
         for diff in &pkg.diffs {
             let mut section = String::new();
-            section.push_str(&format!("\n#### {}\n", diff.qualified_name));
+            if !diff.referenced {
+                section.push_str(&format!("\n#### {}\n", diff.qualified_name));
+            } else {
+                if !referenced_heading {
+                    section.push_str("\n#### Referenced (not exported)\n");
+                    referenced_heading = true;
+                }
+                section.push_str(&format!("\n##### {}\n", diff.qualified_name));
+            }
 
             if !diff.changed_by.is_empty() {
                 section.push_str("changed by:\n");
@@ -758,6 +895,7 @@ mod tests {
             diff_text: "```diff\n-old\n+new\n```".into(),
             changed_by: vec![],
             affects: vec![],
+            referenced: false,
         };
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
@@ -775,6 +913,7 @@ mod tests {
             diff_text: "```diff\n-old\n+new\n```".into(),
             changed_by: vec![],
             affects: vec!["@pkg:OtherProps".into()],
+            referenced: false,
         };
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
@@ -792,6 +931,7 @@ mod tests {
             diff_text: "-old\n+new".into(),
             changed_by: vec![],
             affects: vec!["@pkg:OtherProps".into()],
+            referenced: false,
         };
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
@@ -803,5 +943,161 @@ mod tests {
             "non-CI affects should use plain text"
         );
         assert!(!out.contains("<details>"), "non-CI should not use HTML");
+    }
+
+    #[test]
+    fn test_format_output_heads_referenced_declarations_once() {
+        let diff = |name: &str, referenced| InterfaceDiff {
+            qualified_name: name.into(),
+            diff_text: "-old\n+new".into(),
+            changed_by: vec![],
+            affects: vec![],
+            referenced,
+        };
+        let pkg = PackageDiff {
+            package_name: "@pkg".into(),
+            diffs: vec![
+                diff("@pkg:P", false),
+                diff("@pkg:A", true),
+                diff("@pkg:B", true),
+            ],
+        };
+        assert_eq!(
+            format_output(&[pkg], false),
+            "\n### @pkg\n\n#### @pkg:P\n-old\n+new\n\n#### Referenced (not exported)\n\n\
+             ##### @pkg:A\n-old\n+new\n\n##### @pkg:B\n-old\n+new\n\
+             -----------------------------------\n"
+        );
+    }
+
+    // ── Referenced declarations ────────────────────────────────────────────
+
+    fn link(id: &str) -> TypeNode {
+        TypeNode::Link {
+            id: Some(id.into()),
+        }
+    }
+
+    /// An interface declared as `id`, with required properties.
+    fn decl(id: &str, props: Vec<(&str, TypeNode)>) -> TypeNode {
+        let mut node = iface_named(
+            Some(link_name(id)),
+            props.into_iter().map(|(n, ty)| (n, false, ty)).collect(),
+        );
+        if let TypeNode::Interface { id: slot, .. } = &mut node {
+            *slot = Some(id.into());
+        }
+        node
+    }
+
+    fn api_with_links(exports: Vec<TypeNode>, links: Vec<TypeNode>) -> ApiJson {
+        let by = |nodes: Vec<TypeNode>, key: fn(&str) -> &str| {
+            nodes
+                .into_iter()
+                .map(|node| {
+                    let TypeNode::Interface { id: Some(id), .. } = &node else {
+                        panic!("expected a declared interface");
+                    };
+                    (key(id).to_string(), node)
+                })
+                .collect()
+        };
+        ApiJson {
+            exports: by(exports, link_name),
+            links: by(links, |id| id),
+        }
+    }
+
+    fn string() -> TypeNode {
+        TypeNode::String { value: None }
+    }
+
+    fn number() -> TypeNode {
+        TypeNode::Number { value: None }
+    }
+
+    #[test]
+    fn test_referenced_id_changing_form_is_not_a_diff() {
+        let side = |id: &str| {
+            api_with_links(
+                vec![decl("pkg:P", vec![("o", link(id))])],
+                vec![decl(id, vec![("a", string())])],
+            )
+        };
+        let result = diff_package("pkg", &side("pkg:Options"), &side("pkg:a:Options"), true);
+        assert!(result.diffs.is_empty(), "{result:#?}");
+    }
+
+    #[test]
+    fn test_referenced_pairing_prefers_identical_then_the_only_candidate() {
+        let item = |id: &str, prop: &str| {
+            let json = api_with_links(vec![decl(id, vec![(prop, string())])], vec![]);
+            rebuild_api(&json).exports.pop().unwrap().1
+        };
+        let side = |items: Vec<(&str, RebuiltItem)>| -> IndexMap<String, RebuiltItem> {
+            items
+                .into_iter()
+                .map(|(id, item)| (id.to_string(), item))
+                .collect()
+        };
+        let base = side(vec![
+            ("pkg:Options", item("pkg:Options", "a")),
+            ("pkg:x:Size", item("pkg:x:Size", "s")),
+        ]);
+        let branch = side(vec![
+            ("pkg:a:Options", item("pkg:a:Options", "a")),
+            ("pkg:b:Options", item("pkg:b:Options", "b")),
+            ("pkg:Size", item("pkg:Size", "changed")),
+        ]);
+        assert_eq!(
+            pair_referenced(&base, &branch),
+            [
+                (Some("pkg:Options"), Some("pkg:a:Options")),
+                (None, Some("pkg:b:Options")),
+                (Some("pkg:x:Size"), Some("pkg:Size")),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_dependents_are_found_through_unchanged_and_cyclic_declarations() {
+        // P (exported, links to itself) → A → B → A. B changes, and so does P.
+        let side = |p_extra: TypeNode, b_x: TypeNode| {
+            api_with_links(
+                vec![decl(
+                    "pkg:P",
+                    vec![("a", link("pkg:A")), ("me", link("pkg:P")), ("y", p_extra)],
+                )],
+                vec![
+                    decl("pkg:A", vec![("b", link("pkg:B"))]),
+                    decl("pkg:B", vec![("a", link("pkg:A")), ("x", b_x)]),
+                ],
+            )
+        };
+        let result = diff_package(
+            "pkg",
+            &side(string(), string()),
+            &side(number(), number()),
+            true,
+        );
+        let summary: Vec<_> = result
+            .diffs
+            .iter()
+            .map(|d| {
+                (
+                    d.qualified_name.as_str(),
+                    d.referenced,
+                    d.changed_by.clone(),
+                    d.affects.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("pkg:P", false, vec!["pkg:B".to_string()], vec![]),
+                ("pkg:B", true, vec![], vec!["pkg:P".to_string()]),
+            ]
+        );
     }
 }
