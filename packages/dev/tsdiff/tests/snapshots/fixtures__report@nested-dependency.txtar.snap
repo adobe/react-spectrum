@@ -7,7 +7,7 @@ base (local): @fixture/a
 branch (local): @fixture/a
 
 
-### Referenced (not exported)
+### Referenced types
 
 #### dep:DepOptions
 ```diff

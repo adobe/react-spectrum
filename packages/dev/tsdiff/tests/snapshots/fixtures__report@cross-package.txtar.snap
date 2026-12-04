@@ -1,6 +1,6 @@
 ---
 source: tests/fixtures.rs
-description: "The branch adds a property to @fixture/b's Options, which @fixture/a's AProps uses, so the report shows the change under @fixture/b with AProps as a dependent."
+description: "The branch adds a property to @fixture/b's Options, which @fixture/a's AProps uses. The report shows the change under @fixture/b, and again under Referenced types with AProps as a dependent."
 input_file: tests/fixtures/cross-package.txtar
 ---
 base (local): @fixture/a, @fixture/b
@@ -19,7 +19,7 @@ branch (local): @fixture/a, @fixture/b
 -----------------------------------
 
 
-### Referenced (not exported)
+### Referenced types
 
 #### @fixture/b:Options
 ```diff

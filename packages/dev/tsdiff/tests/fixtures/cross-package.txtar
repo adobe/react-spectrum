@@ -1,6 +1,6 @@
 The branch adds a property to @fixture/b's Options, which @fixture/a's AProps
-uses, so the report shows the change under @fixture/b with AProps as a
-dependent.
+uses. The report shows the change under @fixture/b, and again under Referenced
+types with AProps as a dependent.
 -- base/packages/a/package.json --
 {
   "name": "@fixture/a",

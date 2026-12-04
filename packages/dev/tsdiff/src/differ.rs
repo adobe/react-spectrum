@@ -537,7 +537,7 @@ pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
 
     let referenced = format_referenced(package_diffs, is_ci);
     if !referenced.is_empty() {
-        sections.push(format_section("Referenced (not exported)", &referenced));
+        sections.push(format_section("Referenced types", &referenced));
     }
 
     sections.join("\n")
@@ -1152,7 +1152,7 @@ mod tests {
                 "-----------------------------------",
                 "",
                 "",
-                "### Referenced (not exported)",
+                "### Referenced types",
                 "",
                 "#### @s:A",
                 "changed by:",
@@ -1348,7 +1348,7 @@ mod tests {
 
     fn referenced_section(entries: &[String]) -> String {
         format!(
-            "\n### Referenced (not exported)\n{}\n-----------------------------------\n",
+            "\n### Referenced types\n{}\n-----------------------------------\n",
             entries.join("\n")
         )
     }

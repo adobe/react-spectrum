@@ -294,7 +294,7 @@ fn f21_non_exported_referenced_interface_change_is_reported() {
         base: "interface Options { a: string; }\nexport interface P { opts: Options; }",
         branch: "interface Options { a: number; }\nexport interface P { opts: Options; }",
         @"
-    ### Referenced (not exported)
+    ### Referenced types
 
     #### @test/pkg:Options
     ```diff
@@ -391,7 +391,7 @@ fn f21_referenced_declaration_matches_across_a_new_name_collision() {
     -----------------------------------
 
 
-    ### Referenced (not exported)
+    ### Referenced types
 
     #### @test/pkg:b:Options
     ```diff
@@ -450,7 +450,7 @@ fn f21_referenced_declaration_matches_by_package_and_name() {
     -----------------------------------
 
 
-    ### Referenced (not exported)
+    ### Referenced types
 
     #### @test/pkg:a:Options
     ```diff
@@ -519,7 +519,7 @@ fn f22_non_exported_referenced_alias_change_is_reported() {
         base: "type Size = 'S' | 'M';\nexport interface P { size: Size; }",
         branch: "type Size = 'S' | 'L';\nexport interface P { size: Size; }",
         @"
-    ### Referenced (not exported)
+    ### Referenced types
 
     #### @test/pkg:Size
     ```diff
