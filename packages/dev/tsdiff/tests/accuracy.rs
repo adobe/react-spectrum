@@ -1,13 +1,13 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27, f37, f38); tests without an id come
-//! from the review's code-reading items.
+//! the tsdiff accuracy review (f01–f27, f37, f38, f38b); tests without an id
+//! come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
 //! that fixes the bug and removes the attribute. Run them with
 //! `cargo test --test accuracy -- --ignored`.
 //!
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f38) are tripwires
-//! in `known_gaps.rs`; f37 and f38 also have tests here for tsdiff's
+//! in `known_gaps.rs`; f37, f38 and f38b also have tests here for tsdiff's
 //! workarounds. f20 is the `f20-symmetry` fixture. Diagnostics for the exports
 //! dropped in f15 and f18 belong to `export-coverage`.
 
@@ -756,5 +756,15 @@ fn f38_deprecating_a_member_does_not_remove_it() {
     assert!(
         !has('-') || has('+'),
         "deprecating `a` removed it:\n{report}"
+    );
+}
+
+/// Changes to a deprecated interface's properties are reported (U26).
+#[test]
+#[ignore = "upstream-workarounds: U26"]
+fn f38b_changing_a_deprecated_interface_is_reported() {
+    assert_api_diff!(
+        base: "/** @deprecated */\nexport interface P { a?: string; }",
+        branch: "/** @deprecated */\nexport interface P { a?: number; }",
     );
 }

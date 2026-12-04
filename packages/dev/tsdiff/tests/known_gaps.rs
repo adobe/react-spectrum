@@ -338,3 +338,14 @@ fn f38_deprecated_member_is_private() {
     )]);
     assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
 }
+
+/// U26: a `@deprecated` interface is private too, and `add_docs` (`ty.rs`)
+/// marks its own properties private, so tsdiff hides all of them.
+#[test]
+fn f38b_deprecated_interface_hides_its_properties() {
+    let api = raw(&[(
+        ENTRY,
+        "/** @deprecated */\nexport interface P {\n  a?: string;\n}",
+    )]);
+    assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
+}
