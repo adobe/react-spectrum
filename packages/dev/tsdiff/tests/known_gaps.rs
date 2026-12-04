@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14), and starts
-//! with its id in the tsdiff accuracy review.
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16), and
+//! starts with its id in the tsdiff accuracy review.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
 //! `accuracy.rs` as a test of the report.
@@ -142,4 +142,35 @@ fn f28_earlier_overload_change_is_lost() {
         "export declare function f(a: string): void;\nexport declare function f(a: number): void;",
         "export declare function f(a: boolean): void;\nexport declare function f(a: number): void;",
     );
+}
+
+/// U16: a namespace re-export (`export * as ns`) is dropped.
+#[test]
+fn f29a_namespace_reexport_is_dropped() {
+    let names = export_names(&[
+        (
+            ENTRY,
+            "export * as ns from './b';\nexport interface Ok { a: string; }",
+        ),
+        ("/b.d.ts", "export interface B { b: string; }"),
+    ]);
+    assert_eq!(names, ["Ok"]);
+}
+
+/// U16: an exported namespace import is an opaque identifier, so changes
+/// inside the namespace are lost.
+#[test]
+fn f29b_exported_namespace_import_is_opaque() {
+    let package = |b: &str| {
+        raw(&[
+            (ENTRY, "import * as ns from './b';\nexport { ns };"),
+            ("/b.d.ts", b),
+        ])
+    };
+    let base = package("export interface B { b: string; }");
+    assert_eq!(
+        base["exports"]["ns"],
+        json!({ "type": "identifier", "name": "ns" })
+    );
+    assert_eq!(base, package("export interface B { b: number; }"));
 }
