@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
@@ -27,7 +29,6 @@ export const tags = ['preview', 'popover', 'hover', 'tooltip', 'overlay', 'hooks
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import {type ReactNode, type RefObject, useMemo, useRef, useState} from 'react';
 import {usePreviewTrigger} from 'react-aria/usePreviewTrigger';
 import {useTooltipTriggerState} from 'react-stately/useTooltipTriggerState';
@@ -57,19 +58,10 @@ function FollowButton() {
     <button
       {...mergeProps(buttonProps, focusProps)}
       ref={ref}
-      style={{
-        marginLeft: 'auto',
-        padding: '4px 10px',
-        borderRadius: 'var(--radius-sm)',
-        border: '1px solid var(--border-color)',
-        background: following ? 'var(--highlight-background)' : 'var(--button-background)',
-        color: following ? 'var(--highlight-foreground)' : 'var(--text-color)',
-        fontSize: 'var(--font-size-sm)',
-        fontWeight: 500,
-        cursor: 'pointer',
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2
-      }}>
+      className="demo-button"
+      data-compact
+      data-variant={following ? 'primary' : undefined}
+      data-focus-visible={isFocusVisible || undefined}>
       {following ? 'Following' : 'Follow'}
     </button>
   );
@@ -110,17 +102,8 @@ function PreviewPopover({
           ref={popoverRef}
           role="dialog"
           tabIndex={-1}
-          style={{
-            ...popoverProps.style,
-            width: 280,
-            padding: 12,
-            borderRadius: 'var(--radius)',
-            border: '1px solid var(--overlay-border)',
-            background: 'var(--overlay-background)',
-            color: 'var(--text-color)',
-            boxShadow: 'var(--popover-shadow)',
-            outline: 'none'
-          }}>
+          className="demo-popover"
+          style={popoverProps.style}>
           {children}
         </div>
       </FocusScope>
@@ -155,16 +138,9 @@ function ProfilePreview({profile}: {profile: Profile}) {
         ref={triggerRef}
         href={`#${profile.handle}`}
         onClick={e => e.preventDefault()}
-        style={{
-          ...triggerProps.style,
-          color: 'var(--link-color)',
-          fontWeight: 500,
-          textDecoration: 'underline',
-          textUnderlineOffset: 2,
-          borderRadius: 3,
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 2
-        }}>
+        className="demo-link"
+        data-focus-visible={isFocusVisible || undefined}
+        style={triggerProps.style}>
         @{profile.handle}
       </a>
       {state.isOpen && (
@@ -173,23 +149,19 @@ function ProfilePreview({profile}: {profile: Profile}) {
           state={overlayState}
           triggerRef={triggerRef}
           popoverRef={popoverRef}>
-          <div style={{display: 'flex', gap: 10, alignItems: 'center'}}>
-            <img
-              src={profile.avatar}
-              alt=""
-              style={{width: 40, height: 40, borderRadius: '50%', objectFit: 'cover'}}
-            />
-            <div style={{minWidth: 0}}>
-              <div style={{fontWeight: 600, fontSize: 'var(--font-size)'}}>{profile.name}</div>
-              <div style={{fontSize: 'var(--font-size-sm)', opacity: 0.75}}>
-                @{profile.handle} · {profile.role}
+          <div className="demo-between">
+            <div className="demo-between">
+              <img src={profile.avatar} alt="" className="demo-avatar" />
+              <div>
+                <div className="demo-title">{profile.name}</div>
+                <div className="demo-muted">
+                  @{profile.handle} · {profile.role}
+                </div>
               </div>
             </div>
             <FollowButton />
           </div>
-          <p style={{margin: '10px 0 0', fontSize: 'var(--font-size)', lineHeight: 1.45}}>
-            {profile.bio}
-          </p>
+          <div>{profile.bio}</div>
         </PreviewPopover>
       )}
     </>
@@ -214,11 +186,13 @@ const charles: Profile = {
     'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9&auto=format&fit=facearea&facepad=2.25&w=256&h=256&q=80'
 };
 
-<p style={{maxWidth: 460, lineHeight: 1.6, color: 'var(--text-color)', fontSize: 'var(--font-size)'}}>
-  Just shipped the new release with help from <ProfilePreview profile={maya} /> and{' '}
-  <ProfilePreview profile={charles} />. Hover, focus, or long-press a mention to inspect their
-  profile.
-</p>
+<div className="demo-stack">
+  <p>
+    Just shipped the new release with help from <ProfilePreview profile={maya} /> and{' '}
+    <ProfilePreview profile={charles} />. Hover, focus, or long-press a mention to inspect their
+    profile.
+  </p>
+</div>
 ```
 
 Try hovering, tabbing to, or long-pressing a mention above, then move into the card to toggle Follow or press Escape to dismiss.

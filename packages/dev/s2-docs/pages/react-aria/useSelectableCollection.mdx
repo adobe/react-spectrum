@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
@@ -47,7 +49,6 @@ import {useLocale} from 'react-aria/I18nProvider';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface TileItem {
   id: string;
@@ -127,31 +128,23 @@ function TilePicker() {
     .filter(Boolean);
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
+    <div className="demo-stack">
       <div
         {...collectionProps}
         ref={ref}
         role="listbox"
         aria-label="Workspace apps"
         aria-multiselectable="true"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, 104px)',
-          gap: 8,
-          padding: 8,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: 'none'
-        }}>
+        className="demo-grid">
         {[...collection].map(item => (
           <Tile key={item.key} item={item} manager={manager} />
         ))}
       </div>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-        <strong>Selected ({selectedLabels.length}):</strong>{' '}
-        {selectedLabels.length > 0 ? selectedLabels.join(', ') : 'None'}
-        {' · '}
+      <div className="demo-status">
+        <span>
+          <strong>Selected ({selectedLabels.length}):</strong>{' '}
+          {selectedLabels.length > 0 ? selectedLabels.join(', ') : 'None'}
+        </span>
         <code>rawSelection: {manager.rawSelection === 'all' ? "'all'" : `Set(${manager.selectedKeys.size})`}</code>
       </div>
     </div>
@@ -175,33 +168,11 @@ function Tile({item, manager}: {item: Node<TileItem>, manager: SelectionManager}
       role="option"
       aria-selected={isSelected}
       aria-disabled={isDisabled || undefined}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-        padding: '12px 8px',
-        borderRadius: 'var(--radius-sm)',
-        cursor: isDisabled ? 'not-allowed' : 'pointer',
-        userSelect: 'none',
-        fontSize: 'var(--font-size-sm)',
-        fontWeight: isSelected ? 600 : 400,
-        color: isDisabled
-          ? 'var(--gray-600)'
-          : isSelected
-            ? 'var(--highlight-foreground)'
-            : 'var(--field-text-color)',
-        background: isSelected
-          ? 'var(--highlight-background)'
-          : isDisabled
-            ? 'var(--gray-100)'
-            : 'var(--gray-50)',
-        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-300)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2
-      }}>
-      <span aria-hidden="true" style={{fontSize: 20}}>{tile.icon}</span>
+      className="demo-tile"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span aria-hidden="true" className="demo-tile-icon">{tile.icon}</span>
       <span>{tile.label}</span>
     </div>
   );
@@ -265,7 +236,6 @@ import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState
 import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 import {ListCollection} from 'react-stately/private/list/ListCollection';
 import type {Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface Member {
   id: string;
@@ -323,44 +293,26 @@ function TeamMembers() {
     ? collection.getItem(manager.focusedKey)?.value?.name
     : null;
 
-  let buttonStyle = (disabled: boolean): React.CSSProperties => ({
-    padding: '4px 10px',
-    fontSize: 'var(--font-size-sm)',
-    borderRadius: 'var(--radius-sm)',
-    border: '1px solid var(--border-color)',
-    background: 'var(--field-background)',
-    color: disabled ? 'var(--text-color-disabled)' : 'var(--field-text-color)',
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    opacity: disabled ? 0.6 : 1
-  });
-
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 420}}>
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center'}}>
+    <div className="demo-stack">
+      <div className="demo-row">
         <button
           type="button"
+          className="demo-button"
+          data-compact
           disabled={manager.isSelectAll}
-          onClick={() => manager.selectAll()}
-          style={buttonStyle(manager.isSelectAll)}>
+          onClick={() => manager.selectAll()}>
           Select all
         </button>
         <button
           type="button"
+          className="demo-button"
+          data-compact
           disabled={manager.isEmpty}
-          onClick={() => manager.clearSelection()}
-          style={buttonStyle(manager.isEmpty)}>
+          onClick={() => manager.clearSelection()}>
           Clear
         </button>
-        <label
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            marginLeft: 'auto',
-            fontSize: 'var(--font-size-sm)',
-            color: 'var(--text-color)',
-            cursor: 'pointer'
-          }}>
+        <label className="demo-label" style={{marginLeft: 'auto'}}>
           <input
             type="checkbox"
             checked={disallowEmpty}
@@ -372,20 +324,12 @@ function TeamMembers() {
       <div
         role="group"
         aria-label="Team members"
+        className="demo-list"
         onFocus={() => manager.setFocused(true)}
         onBlur={e => {
           if (!e.currentTarget.contains(e.relatedTarget)) {
             manager.setFocused(false);
           }
-        }}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-          padding: 6,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)'
         }}>
         {[...collection].map(item => {
           let member = item.value!;
@@ -399,64 +343,26 @@ function TeamMembers() {
               type="button"
               disabled={manager.isDisabled(item.key)}
               aria-pressed={canSelect ? isSelected : undefined}
+              className="demo-item"
+              data-soft-selected={isSelected || undefined}
+              data-locked={!canSelect || undefined}
+              data-focus-visible={isRowFocused || undefined}
               onFocus={() => manager.setFocusedKey(item.key)}
               onClick={() => {
                 manager.setFocusedKey(item.key);
                 manager.select(item.key);
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                padding: '7px 10px',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid transparent',
-                outline: isRowFocused ? '2px solid var(--focus-ring-color)' : 'none',
-                outlineOffset: -1,
-                background: isSelected ? 'var(--highlight-overlay)' : 'transparent',
-                color: 'var(--field-text-color)',
-                fontSize: 'var(--font-size-sm)',
-                textAlign: 'left',
-                cursor: canSelect ? 'pointer' : 'default'
               }}>
-              <span style={{display: 'inline-flex', alignItems: 'center', gap: 8}}>
+              <span className="demo-row">
                 <span
                   aria-hidden="true"
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    border: `1px solid ${
-                      isSelected
-                        ? 'var(--highlight-background)'
-                        : canSelect
-                          ? 'var(--border-color)'
-                          : 'var(--border-color-disabled)'
-                    }`,
-                    background: isSelected
-                      ? 'var(--highlight-background)'
-                      : canSelect
-                        ? 'var(--field-background)'
-                        : 'var(--gray-100)',
-                    color: isSelected
-                      ? 'var(--highlight-foreground)'
-                      : 'var(--text-color-disabled)'
-                  }}>
+                  className="demo-check"
+                  data-selected={isSelected || undefined}
+                  data-disabled={!canSelect || undefined}>
                   {isSelected ? '✓' : canSelect ? '' : '–'}
                 </span>
-                <span style={{fontWeight: isSelected ? 600 : 400}}>{member.name}</span>
+                <span style={isSelected ? {fontWeight: 600} : undefined}>{member.name}</span>
               </span>
-              <span
-                style={{
-                  fontSize: 'var(--font-size-sm)',
-                  color: canSelect ? 'var(--gray-1000)' : 'var(--text-color-disabled)'
-                }}>
+              <span className="demo-item-meta">
                 {canSelect ? member.role : `${member.role} · locked`}
               </span>
             </button>
@@ -464,17 +370,9 @@ function TeamMembers() {
         })}
       </div>
 
-      <div
-        style={{
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-100)',
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--text-color)'
-        }}>
-        <strong>Selected:</strong> {selectedNames.join(', ') || 'None'}
-        {' · '}
-        <strong>Focused:</strong> {focusedName || 'None'}
+      <div className="demo-status">
+        <span><strong>Selected:</strong> {selectedNames.join(', ') || 'None'}</span>
+        <span><strong>Focused:</strong> {focusedName || 'None'}</span>
       </div>
     </div>
   );

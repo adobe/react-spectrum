@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
@@ -41,7 +43,6 @@ import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem'
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface ChannelGroup {
   id: string;
@@ -97,36 +98,18 @@ function ChannelList() {
     : state.selectionManager.selectedKeys.size;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 360}}>
+    <div className="demo-stack">
       <ul
         {...listProps}
         ref={ref}
         role="listbox"
         aria-label="Notification channels"
         aria-multiselectable="true"
-        style={{
-          listStyle: 'none',
-          margin: 0,
-          padding: 6,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: 'none'
-        }}>
+        className="demo-list">
         {[...state.collection].map(section => (
-          <li key={section.key} role="presentation" style={{marginBottom: 6}}>
-            <div
-              style={{
-                padding: '4px 10px',
-                fontSize: 11,
-                fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-                color: 'var(--gray-1000)'
-              }}>
-              {section.rendered}
-            </div>
-            <ul role="group" aria-label={String(section.rendered)} style={{listStyle: 'none', margin: 0, padding: 0}}>
+          <li key={section.key} role="presentation">
+            <div className="demo-section-header">{section.rendered}</div>
+            <ul role="group" aria-label={String(section.rendered)} className="demo-sublist">
               {[...section.childNodes].map(item => (
                 <ChannelRow key={item.key} item={item} state={state} />
               ))}
@@ -134,8 +117,8 @@ function ChannelList() {
           </li>
         ))}
       </ul>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-        <strong>Subscribed:</strong> {selectedCount}
+      <div className="demo-status">
+        <span><strong>Subscribed:</strong> {selectedCount}</span>
       </div>
     </div>
   );
@@ -164,27 +147,12 @@ function ChannelRow({
       role="option"
       aria-selected={isSelected}
       aria-disabled={isDisabled || undefined}
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 12,
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-sm)',
-        cursor: isDisabled ? 'not-allowed' : 'pointer',
-        userSelect: 'none',
-        fontSize: 'var(--font-size-sm)',
-        background: isSelected ? 'var(--highlight-background)' : 'transparent',
-        color: isDisabled
-          ? 'var(--gray-600)'
-          : isSelected
-            ? 'var(--highlight-foreground)'
-            : 'var(--field-text-color)',
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: -2
-      }}>
-      <span style={{fontWeight: isSelected ? 600 : 400}}>{channel.label}</span>
-      <span style={{fontSize: 12, opacity: isSelected ? 0.85 : 0.7}}>{channel.detail}</span>
+      className="demo-item"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span>{channel.label}</span>
+      <span className="demo-item-meta">{channel.detail}</span>
     </li>
   );
 }
@@ -251,7 +219,6 @@ import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem'
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface Command {
   id: string;
@@ -325,7 +292,7 @@ function QuickCommandFilter() {
   };
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 340}}>
+    <div className="demo-stack">
       <input
         {...mergeProps(focusProps, {
           onFocus: () => {
@@ -347,16 +314,8 @@ function QuickCommandFilter() {
         placeholder="Filter commands..."
         onChange={e => setQuery(e.target.value)}
         onKeyDown={onInputKeyDown}
-        style={{
-          padding: '8px 10px',
-          fontSize: 'var(--font-size)',
-          borderRadius: 'var(--radius-sm)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          color: 'var(--field-text-color)',
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 1
-        }}
+        className="demo-input"
+        data-focus-visible={isFocusVisible || undefined}
       />
       <ul
         {...listProps}
@@ -364,16 +323,8 @@ function QuickCommandFilter() {
         id={listId}
         role="listbox"
         aria-label="Commands"
-        style={{
-          listStyle: 'none',
-          margin: 0,
-          padding: 4,
-          maxHeight: 200,
-          overflowY: 'auto',
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)'
-        }}>
+        className="demo-list"
+        data-scrollable>
         {state.collection.size > 0 ? (
           [...state.collection].map(item => (
             <CommandOption
@@ -385,13 +336,13 @@ function QuickCommandFilter() {
             />
           ))
         ) : (
-          <li style={{padding: '8px 10px', fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+          <li className="demo-muted" style={{padding: '8px 10px'}}>
             No matching commands
           </li>
         )}
       </ul>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-        <strong>Last run:</strong> {lastRun ?? 'None'}
+      <div className="demo-status">
+        <span><strong>Last run:</strong> {lastRun ?? 'None'}</span>
       </div>
     </div>
   );
@@ -424,20 +375,10 @@ function CommandOption({
       {...itemProps}
       ref={ref}
       role="option"
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: '6px 10px',
-        borderRadius: 'var(--radius-sm)',
-        cursor: 'pointer',
-        userSelect: 'none',
-        fontSize: 'var(--font-size-sm)',
-        background: isFocused ? 'var(--highlight-background)' : 'transparent',
-        color: isFocused ? 'var(--highlight-foreground)' : 'var(--field-text-color)'
-      }}>
+      className="demo-item"
+      data-focused={isFocused || undefined}>
       <span>{cmd.label}</span>
-      <kbd style={{fontSize: 'var(--font-size-sm)', opacity: isFocused ? 0.9 : 0.65}}>{cmd.shortcut}</kbd>
+      <kbd className="demo-item-meta">{cmd.shortcut}</kbd>
     </li>
   );
 }

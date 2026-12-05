@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import {StaticTable} from '../../../src/StaticTable';
 import {Link} from '../../../src/Link';
@@ -32,7 +34,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {useOverlay} from 'react-aria/useOverlay';
 import {Overlay, DismissButton} from 'react-aria/Overlay';
 import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
-import {useOverlayPosition, type PlacementAxis} from 'react-aria/useOverlayPosition';
+import {useOverlayPosition} from 'react-aria/useOverlayPosition';
 import {usePreventScroll} from 'react-aria/usePreventScroll';
 import {FocusScope} from 'react-aria/FocusScope';
 import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
@@ -40,76 +42,9 @@ import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/anim
 import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {Button} from 'vanilla-starter/Button';
 import {Check, Layers, Pencil, X} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 type OverlayMode = 'popover' | 'modal';
 type Priority = 'Low' | 'Medium' | 'High';
-
-function Arrow({
-  placement,
-  arrowProps,
-  arrowRef
-}: {
-  placement: PlacementAxis | null;
-  arrowProps: React.HTMLAttributes<HTMLElement>;
-  arrowRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  let rotation = 0;
-  let edgeStyle: React.CSSProperties = {};
-  switch (placement) {
-    case 'top':
-      rotation = 0;
-      edgeStyle = {top: '100%'};
-      break;
-    case 'bottom':
-      rotation = 180;
-      edgeStyle = {bottom: '100%'};
-      break;
-    case 'left':
-      rotation = -90;
-      edgeStyle = {left: '100%'};
-      break;
-    case 'right':
-      rotation = 90;
-      edgeStyle = {right: '100%'};
-      break;
-    default:
-      return null;
-  }
-
-  let isHorizontal = placement === 'left' || placement === 'right';
-  return (
-    <div
-      {...arrowProps}
-      ref={arrowRef}
-      style={{
-        position: 'absolute',
-        ...arrowProps.style,
-        ...edgeStyle,
-        width: 12,
-        height: 12,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transform: isHorizontal ? 'translateY(-50%)' : 'translateX(-50%)',
-        pointerEvents: 'none'
-      }}>
-      <svg
-        width={12}
-        height={12}
-        viewBox="0 0 12 12"
-        style={{
-          display: 'block',
-          fill: 'var(--overlay-background)',
-          stroke: 'var(--border-color)',
-          strokeWidth: 1,
-          transform: `rotate(${rotation}deg)`
-        }}>
-        <path d="M0 0 L6 6 L12 0" />
-      </svg>
-    </div>
-  );
-}
 
 function QuickEditOverlay({
   mode,
@@ -125,7 +60,7 @@ function QuickEditOverlay({
   mode: OverlayMode;
   state: OverlayTriggerState;
   isExiting: boolean;
-  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
   panelRef: React.RefObject<HTMLFormElement | null>;
   triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
   title: string;
@@ -189,51 +124,45 @@ function QuickEditOverlay({
         role="dialog"
         aria-modal={isModal || undefined}
         aria-label="Quick edit task"
-        style={isModal ? {outline: 'none'} : {...positionProps.style, zIndex: 100000, outline: 'none'}}>
+        style={isModal ? undefined : positionProps.style}>
         <form
           ref={panelRef}
           onSubmit={handleSubmit}
-          className="ra-overlay-guide-card"
+          className="demo-popover"
           data-entering={isEntering || undefined}
           data-exiting={isExiting || undefined}>
           <DismissButton onDismiss={state.close} />
-          {!isModal && <Arrow placement={placement} arrowProps={arrowProps} arrowRef={arrowRef} />}
-          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
-            <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--field-text-color)'}}>
+          {!isModal && (
+            <div
+              {...arrowProps}
+              ref={arrowRef}
+              className="demo-arrow"
+              data-placement={placement ?? undefined}
+              style={arrowProps.style}
+            />
+          )}
+          <div className="demo-between">
+            <span className="demo-row demo-title">
               <Layers size={14} />
               Quick edit
             </span>
-            <span
-              style={{
-                fontSize: 'var(--font-size-sm)',
-                padding: '2px 8px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--gray-200)',
-                color: 'var(--field-text-color)'
-              }}>
+            <span className="demo-badge">
               {isModal ? 'modal' : (placement ?? 'bottom')}
             </span>
           </div>
 
-          <label style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-sm)'}}>
+          <label className="demo-field">
             <span>Title</span>
             <input
+              className="demo-input"
               value={draftTitle}
               onChange={e => setDraftTitle(e.target.value)}
-              style={{
-                padding: '6px 10px',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid var(--border-color)',
-                background: 'var(--field-background)',
-                color: 'var(--field-text-color)',
-                fontSize: 'var(--font-size)'
-              }}
             />
           </label>
 
-          <div style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-sm)'}}>
+          <div className="demo-field">
             <span>Priority</span>
-            <div style={{display: 'flex', gap: 6}}>
+            <div className="demo-row">
               {(['Low', 'Medium', 'High'] as Priority[]).map(level => (
                 <Button
                   key={level}
@@ -246,7 +175,7 @@ function QuickEditOverlay({
             </div>
           </div>
 
-          <div style={{display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4}}>
+          <div className="demo-row">
             <Button type="button" variant="secondary" onPress={state.close}>
               <X size={14} />
               Cancel
@@ -266,7 +195,7 @@ function QuickEditOverlay({
     <Overlay isExiting={isExiting} disableFocusManagement>
       {isModal ? (
         <div
-          className="ra-overlay-guide-backdrop"
+          className="demo-backdrop"
           data-entering={isEntering || undefined}
           data-exiting={isExiting || undefined}>
           {surface}
@@ -284,7 +213,7 @@ function Example() {
   let [priority, setPriority] = useState<Priority>('High');
 
   let state = useOverlayTriggerState({});
-  let triggerRef = useRef<HTMLSpanElement>(null);
+  let triggerRef = useRef<HTMLDivElement>(null);
   let panelRef = useRef<HTMLFormElement>(null);
 
   /*- begin focus -*/
@@ -297,64 +226,39 @@ function Example() {
   /*- end focus -*/
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, width: '100%'}}>
+    <div className="demo-stack">
       <style>{`
-        @keyframes ra-overlay-guide-enter {
+        @keyframes ra-overlay-enter {
           from { opacity: 0; transform: translateY(-4px) scale(0.97); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
-        @keyframes ra-overlay-guide-exit {
+        @keyframes ra-overlay-exit {
           from { opacity: 1; transform: translateY(0) scale(1); }
           to { opacity: 0; transform: translateY(-4px) scale(0.97); }
         }
-        @keyframes ra-overlay-guide-fade-in {
+        @keyframes ra-backdrop-in {
           from { opacity: 0; }
           to { opacity: 1; }
         }
-        @keyframes ra-overlay-guide-fade-out {
+        @keyframes ra-backdrop-out {
           from { opacity: 1; }
           to { opacity: 0; }
         }
-        .ra-overlay-guide-backdrop {
-          position: fixed;
-          inset: 0;
-          z-index: 100000;
-          background: rgb(0 0 0 / 0.35);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 16px;
+        .demo-backdrop[data-entering] {
+          animation: ra-backdrop-in 180ms ease-out;
         }
-        .ra-overlay-guide-backdrop[data-entering] {
-          animation: ra-overlay-guide-fade-in 180ms ease-out;
+        .demo-backdrop[data-exiting] {
+          animation: ra-backdrop-out 150ms ease-in forwards;
         }
-        .ra-overlay-guide-backdrop[data-exiting] {
-          animation: ra-overlay-guide-fade-out 150ms ease-in forwards;
+        .demo-popover[data-entering] {
+          animation: ra-overlay-enter 180ms ease-out;
         }
-        .ra-overlay-guide-card {
-          position: relative;
-          width: 300px;
-          max-width: calc(100vw - 32px);
-          padding: 16px;
-          border-radius: var(--radius);
-          background: var(--overlay-background);
-          color: var(--text-color);
-          border: 1px solid var(--border-color);
-          box-shadow: var(--popover-shadow);
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-          font-size: var(--font-size);
-        }
-        .ra-overlay-guide-card[data-entering] {
-          animation: ra-overlay-guide-enter 180ms ease-out;
-        }
-        .ra-overlay-guide-card[data-exiting] {
-          animation: ra-overlay-guide-exit 150ms ease-in forwards;
+        .demo-popover[data-exiting] {
+          animation: ra-overlay-exit 150ms ease-in forwards;
         }
       `}</style>
 
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+      <div className="demo-row">
         <Button
           variant={mode === 'popover' ? 'primary' : 'secondary'}
           onPress={() => {
@@ -373,32 +277,21 @@ function Example() {
         </Button>
       </div>
 
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          padding: 14,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          color: 'var(--text-color)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12
-        }}>
-        <div style={{minWidth: 0}}>
-          <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>{taskTitle}</div>
-          <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-            Priority: {priority} · Mode: {mode}
+      <div className="demo-card">
+        <div className="demo-between">
+          <div>
+            <div className="demo-title">{taskTitle}</div>
+            <div className="demo-muted">
+              Priority: {priority} · Mode: {mode}
+            </div>
+          </div>
+          <div ref={triggerRef}>
+            <Button {...triggerProps}>
+              <Pencil size={14} />
+              Quick edit
+            </Button>
           </div>
         </div>
-        <span ref={triggerRef} style={{display: 'inline-flex', flexShrink: 0}}>
-          <Button {...triggerProps}>
-            <Pencil size={14} />
-            Quick edit
-          </Button>
-        </span>
       </div>
 
       {(state.isOpen || isExiting) && (
@@ -507,14 +400,13 @@ import {FocusScope} from 'react-aria/FocusScope';
 import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {Button} from 'vanilla-starter/Button';
 import {RotateCcw, SlidersHorizontal, X} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 function ConfirmResetCard({
   triggerRef,
   onConfirm,
   onClose
 }: {
-  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -551,30 +443,14 @@ function ConfirmResetCard({
           role="alertdialog"
           aria-modal="true"
           aria-label="Confirm reset"
-          style={{
-            ...positionProps.style,
-            zIndex: 100001,
-            width: 240,
-            padding: 14,
-            borderRadius: 'var(--radius)',
-            background: 'var(--overlay-background)',
-            color: 'var(--text-color)',
-            border: '1px solid var(--border-color)',
-            boxShadow: 'var(--popover-shadow)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            fontSize: 'var(--font-size)',
-            outline: 'none'
-          }}>
+          className="demo-popover"
+          style={{...positionProps.style, zIndex: 100001}}>
           <DismissButton onDismiss={onClose} />
-          <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>
-            Reset preferences?
-          </div>
-          <div style={{fontSize: 'var(--font-size-sm)'}}>
+          <div className="demo-title">Reset preferences?</div>
+          <div className="demo-muted">
             Autosave will turn back on and custom view options will clear.
           </div>
-          <div style={{display: 'flex', justifyContent: 'flex-end', gap: 6}}>
+          <div className="demo-row">
             <Button variant="secondary" onPress={onClose}>Cancel</Button>
             <Button
               variant="primary"
@@ -602,7 +478,7 @@ function SettingsPanel({
   onReset
 }: {
   state: OverlayTriggerState;
-  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
   triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
   confirmState: OverlayTriggerState;
   autosave: boolean;
@@ -610,7 +486,7 @@ function SettingsPanel({
   onReset: () => void;
 }) {
   let overlayRef = useRef<HTMLDivElement>(null);
-  let resetTriggerRef = useRef<HTMLSpanElement>(null);
+  let resetTriggerRef = useRef<HTMLDivElement>(null);
 
   /*- begin focus -*/
   let {overlayProps} = useOverlay(
@@ -643,27 +519,11 @@ function SettingsPanel({
           ref={overlayRef}
           role="dialog"
           aria-label="Workspace settings"
-          style={{
-            ...positionProps.style,
-            zIndex: 100000,
-            width: 260,
-            padding: 14,
-            borderRadius: 'var(--radius)',
-            background: 'var(--overlay-background)',
-            color: 'var(--text-color)',
-            border: '1px solid var(--border-color)',
-            boxShadow: 'var(--popover-shadow)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-            fontSize: 'var(--font-size)',
-            outline: 'none'
-          }}>
+          className="demo-popover"
+          style={positionProps.style}>
           <DismissButton onDismiss={state.close} />
-          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
-            <span style={{fontWeight: 600, color: 'var(--field-text-color)'}}>
-              Workspace settings
-            </span>
+          <div className="demo-between">
+            <span className="demo-title">Workspace settings</span>
             <Button
               variant="quiet"
               aria-label="Close settings"
@@ -674,19 +534,19 @@ function SettingsPanel({
               <X size={14} />
             </Button>
           </div>
-          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+          <div className="demo-between">
             <span>Autosave</span>
             <Button variant="secondary" onPress={onToggleAutosave}>
               {autosave ? 'On' : 'Off'}
             </Button>
           </div>
-          <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, borderTop: '1px solid var(--border-color)'}}>
-            <span ref={resetTriggerRef} style={{display: 'inline-flex'}}>
+          <div className="demo-row">
+            <div ref={resetTriggerRef}>
               <Button variant="secondary" onPress={confirmState.toggle}>
                 <RotateCcw size={14} />
                 Reset defaults…
               </Button>
-            </span>
+            </div>
           </div>
           {confirmState.isOpen && (
             <ConfirmResetCard
@@ -706,7 +566,7 @@ function Example() {
   let [autosave, setAutosave] = useState(true);
   let panelState = useOverlayTriggerState({});
   let confirmState = useOverlayTriggerState({});
-  let triggerRef = useRef<HTMLSpanElement>(null);
+  let triggerRef = useRef<HTMLDivElement>(null);
   let {triggerProps, overlayProps} = useOverlayTrigger({type: 'dialog'}, panelState, triggerRef);
 
   let stackLabel = !panelState.isOpen
@@ -716,23 +576,14 @@ function Example() {
       : '1 layer (Settings)';
 
   return (
-    <div style={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12}}>
-      <span ref={triggerRef} style={{display: 'inline-flex'}}>
+    <div className="demo-row">
+      <div ref={triggerRef}>
         <Button {...triggerProps}>
           <SlidersHorizontal size={14} />
           Workspace settings
         </Button>
-      </span>
-      <span
-        style={{
-          fontSize: 'var(--font-size-sm)',
-          padding: '4px 10px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-200)',
-          color: 'var(--field-text-color)'
-        }}>
-        Stack: {stackLabel}
-      </span>
+      </div>
+      <span className="demo-badge">Stack: {stackLabel}</span>
       {panelState.isOpen && (
         <SettingsPanel
           state={panelState}
@@ -826,7 +677,6 @@ import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/anim
 import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {Button} from 'vanilla-starter/Button';
 import {Bell, X} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 function AnimatedStatusPopover({
   state,
@@ -837,7 +687,7 @@ function AnimatedStatusPopover({
 }: {
   state: OverlayTriggerState;
   isExiting: boolean;
-  triggerRef: React.RefObject<HTMLSpanElement | null>;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
   panelRef: React.RefObject<HTMLDivElement | null>;
   triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
 }) {
@@ -879,30 +729,19 @@ function AnimatedStatusPopover({
           ref={overlayRef}
           role="dialog"
           aria-label="Build status"
-          style={{...positionProps.style, zIndex: 100000, outline: 'none'}}>
+          style={positionProps.style}>
           <div
             ref={panelRef}
-            className="ra-overlay-anim-card"
+            className="demo-popover"
             data-entering={isEntering || undefined}
             data-exiting={isExiting || undefined}>
             <DismissButton onDismiss={state.close} />
-            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
-              <span style={{fontWeight: 600, color: 'var(--field-text-color)'}}>
-                Build #412 live
-              </span>
-              <span
-                style={{
-                  fontSize: 'var(--font-size-sm)',
-                  padding: '2px 8px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--gray-200)',
-                  color: 'var(--field-text-color)'
-                }}>
-                {phase}
-              </span>
+            <div className="demo-between">
+              <span className="demo-title">Build #412 live</span>
+              <span className="demo-badge">{phase}</span>
             </div>
-            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 'var(--font-size-sm)'}}>
-              <span>All 48 checks passed 2m ago.</span>
+            <div className="demo-between">
+              <span className="demo-muted">All 48 checks passed 2m ago.</span>
               <Button variant="quiet" aria-label="Dismiss status" onPress={state.close}>
                 <X size={14} />
               </Button>
@@ -918,7 +757,7 @@ function AnimatedStatusPopover({
 
 function Example() {
   let state = useOverlayTriggerState({});
-  let triggerRef = useRef<HTMLSpanElement>(null);
+  let triggerRef = useRef<HTMLDivElement>(null);
   let panelRef = useRef<HTMLDivElement>(null);
   let {triggerProps, overlayProps} = useOverlayTrigger({type: 'dialog'}, state, triggerRef);
 
@@ -927,7 +766,7 @@ function Example() {
   /*- end focus -*/
 
   return (
-    <div style={{display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12}}>
+    <div className="demo-row">
       <style>{`
         @keyframes ra-overlay-anim-enter {
           from { opacity: 0; transform: translateY(-6px) scale(0.96); }
@@ -937,40 +776,20 @@ function Example() {
           from { opacity: 1; transform: translateY(0) scale(1); }
           to { opacity: 0; transform: translateY(-6px) scale(0.96); }
         }
-        .ra-overlay-anim-card {
-          width: 260px;
-          padding: 12px 14px;
-          border-radius: var(--radius);
-          background: var(--overlay-background);
-          color: var(--text-color);
-          border: 1px solid var(--border-color);
-          box-shadow: var(--popover-shadow);
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-          font-size: var(--font-size);
-        }
-        .ra-overlay-anim-card[data-entering] {
+        .demo-popover[data-entering] {
           animation: ra-overlay-anim-enter 220ms ease-out;
         }
-        .ra-overlay-anim-card[data-exiting] {
+        .demo-popover[data-exiting] {
           animation: ra-overlay-anim-exit 180ms ease-in forwards;
         }
       `}</style>
-      <span ref={triggerRef} style={{display: 'inline-flex'}}>
+      <div ref={triggerRef}>
         <Button {...triggerProps}>
           <Bell size={14} />
           {state.isOpen ? 'Hide status' : 'Show status'}
         </Button>
-      </span>
-      <span
-        style={{
-          fontSize: 'var(--font-size-sm)',
-          padding: '4px 10px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-200)',
-          color: 'var(--field-text-color)'
-        }}>
+      </div>
+      <span className="demo-badge">
         {state.isOpen ? 'Open' : isExiting ? 'Exiting…' : 'Unmounted'}
       </span>
       {(state.isOpen || isExiting) && (

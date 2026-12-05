@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import builderDocs from 'docs:react-aria/CollectionBuilder';
@@ -47,7 +49,6 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {useObjectRef} from 'react-aria/useObjectRef';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Key, Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 const PaletteContext = createContext<ListState<any> | null>(null);
 
@@ -67,19 +68,9 @@ const ActionSection = createBranchComponent(
   ) {
     let state = useContext(PaletteContext)!;
     return (
-      <li ref={ref} role="presentation" style={{marginBottom: 6}}>
-        <div
-          style={{
-            padding: '4px 10px',
-            fontSize: 11,
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            color: 'var(--gray-1000)'
-          }}>
-          {props.title}
-        </div>
-        <ul role="group" aria-label={props.title} style={{listStyle: 'none', margin: 0, padding: 0}}>
+      <li ref={ref} role="presentation">
+        <div className="demo-section-header">{props.title}</div>
+        <ul role="group" aria-label={props.title} className="demo-sublist">
           {[...(state.collection.getChildren?.(node.key) ?? [])].map(child => (
             <React.Fragment key={child.key}>{child.render?.(child)}</React.Fragment>
           ))}
@@ -120,31 +111,12 @@ const ActionItem = createLeafComponent(
         role="option"
         aria-selected={isSelected}
         aria-disabled={isDisabled || undefined}
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          padding: '7px 10px',
-          borderRadius: 'var(--radius-sm)',
-          cursor: isDisabled ? 'not-allowed' : 'pointer',
-          userSelect: 'none',
-          fontSize: 'var(--font-size-sm)',
-          background: isSelected ? 'var(--highlight-background)' : 'transparent',
-          color: isDisabled
-            ? 'var(--gray-600)'
-            : isSelected
-              ? 'var(--highlight-foreground)'
-              : 'var(--field-text-color)',
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: -2
-        }}>
-        <span style={{fontWeight: isSelected ? 600 : 400}}>{props.children}</span>
-        {props.shortcut && (
-          <kbd style={{fontFamily: 'inherit', fontSize: 12, opacity: isSelected ? 0.85 : 0.65}}>
-            {props.shortcut}
-          </kbd>
-        )}
+        className="demo-item"
+        data-selected={isSelected || undefined}
+        data-disabled={isDisabled || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <span>{props.children}</span>
+        {props.shortcut && <kbd className="demo-item-meta">{props.shortcut}</kbd>}
       </li>
     );
   }
@@ -201,7 +173,7 @@ function ActionPaletteInner({
   let selectedItem = selectedKey != null ? collection.getItem(selectedKey) : null;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380}}>
+    <div className="demo-stack">
       <input
         {...inputFocusProps}
         type="search"
@@ -209,16 +181,8 @@ function ActionPaletteInner({
         placeholder="Filter actions and files..."
         value={query}
         onChange={e => setQuery(e.target.value)}
-        style={{
-          padding: '8px 10px',
-          fontSize: 'var(--font-size)',
-          borderRadius: 'var(--radius-sm)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          color: 'var(--field-text-color)',
-          outline: isInputFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 1
-        }}
+        className="demo-input"
+        data-focus-visible={isInputFocusVisible || undefined}
       />
       <PaletteContext.Provider value={state}>
         <ul
@@ -226,34 +190,20 @@ function ActionPaletteInner({
           ref={listRef}
           role="listbox"
           aria-label={ariaLabel}
-          style={{
-            listStyle: 'none',
-            margin: 0,
-            padding: 6,
-            borderRadius: 'var(--radius)',
-            border: '1px solid var(--border-color)',
-            background: 'var(--field-background)',
-            outline: 'none'
-          }}>
+          className="demo-list">
           {state.collection.size > 0 ? (
             [...state.collection].map(node => (
               <React.Fragment key={node.key}>{node.render?.(node)}</React.Fragment>
             ))
           ) : (
-            <li
-              style={{
-                padding: '10px',
-                fontSize: 'var(--font-size-sm)',
-                color: 'var(--gray-1000)'
-              }}>
+            <li className="demo-muted" style={{padding: 10}}>
               No matching actions
             </li>
           )}
         </ul>
       </PaletteContext.Provider>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-        <strong>Selected:</strong> {selectedItem?.textValue ?? 'None'}
-        {' · '}
+      <div className="demo-status">
+        <span><strong>Selected:</strong> {selectedItem?.textValue ?? 'None'}</span>
         <span>{state.collection.size} visible</span>
       </div>
     </div>

@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
@@ -51,7 +53,6 @@ import {useLocale} from 'react-aria/I18nProvider';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Key} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface SlotCell {
   kind: 'checkbox' | 'slot';
@@ -151,30 +152,12 @@ function ScheduleGrid() {
   let selectedRows = [...state.selectionManager.selectedKeys];
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
-      <div
-        {...gridProps}
-        ref={ref}
-        style={{
-          display: 'grid',
-          gap: 4,
-          padding: 8,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: 'none'
-        }}>
+    <div className="demo-stack">
+      <div {...gridProps} ref={ref} className="demo-list" style={{fontSize: 'var(--font-size-sm)'}}>
         <div
           role="row"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '124px repeat(3, 1fr)',
-            gap: 4,
-            fontSize: 'var(--font-size-sm)',
-            fontWeight: 600,
-            color: 'var(--gray-1000)',
-            padding: '2px 4px'
-          }}>
+          className="demo-muted"
+          style={{display: 'grid', gridTemplateColumns: '124px repeat(3, 1fr)', gap: 4, fontWeight: 600, padding: '2px 4px'}}>
           <div role="columnheader">Time slot</div>
           {DAYS.map(day => (
             <div key={day} role="columnheader" style={{textAlign: 'center'}}>
@@ -186,10 +169,9 @@ function ScheduleGrid() {
           <ScheduleRow key={row.key} row={row} state={state} booked={booked} />
         ))}
       </div>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-        <strong>Selected rows:</strong> {selectedRows.length > 0 ? selectedRows.join(', ') : 'None'}
-        {' · '}
-        <strong>Booked slots:</strong> {booked.size}
+      <div className="demo-status">
+        <span><strong>Selected rows:</strong> {selectedRows.length > 0 ? selectedRows.join(', ') : 'None'}</span>
+        <span><strong>Booked slots:</strong> {booked.size}</span>
       </div>
     </div>
   );
@@ -211,13 +193,15 @@ function ScheduleRow({
     <div
       {...rowProps}
       ref={rowRef}
+      className="demo-grid-row"
+      data-selected={isSelected || undefined}
       style={{
         display: 'grid',
         gridTemplateColumns: '124px repeat(3, 1fr)',
         gap: 4,
         padding: 2,
         borderRadius: 'var(--radius-sm)',
-        background: isSelected ? 'var(--highlight-overlay)' : 'transparent'
+        background: isSelected ? 'var(--highlight-overlay)' : undefined
       }}>
       {[...row.childNodes].map(cell => (
         <ScheduleCell
@@ -250,17 +234,7 @@ function ScheduleCell({
 
   if (data.kind === 'checkbox') {
     return (
-      <div
-        {...gridCellProps}
-        ref={cellRef}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '6px 8px',
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--field-text-color)'
-        }}>
+      <div {...gridCellProps} ref={cellRef} className="demo-row demo-grid-cell" data-room>
         <RowCheckbox rowKey={rowKey} state={state} />
         <span>{data.label}</span>
       </div>
@@ -271,22 +245,9 @@ function ScheduleCell({
     <div
       {...mergeProps(gridCellProps, focusProps)}
       ref={cellRef}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '8px 6px',
-        borderRadius: 'var(--radius-sm)',
-        fontSize: 'var(--font-size-sm)',
-        fontWeight: isBooked ? 600 : 400,
-        cursor: 'pointer',
-        userSelect: 'none',
-        background: isBooked ? 'var(--highlight-background)' : 'var(--gray-50)',
-        color: isBooked ? 'var(--highlight-foreground)' : 'var(--text-color)',
-        border: `1px solid ${isBooked ? 'var(--highlight-background)' : 'var(--gray-300)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2
-      }}>
+      className="demo-grid-cell"
+      data-booked={isBooked || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
       {isBooked ? 'Booked' : 'Open'}
     </div>
   );
@@ -303,7 +264,7 @@ function RowCheckbox({
   let {checkboxProps} = useGridSelectionCheckbox({key: rowKey}, state);
   let toggleState = useToggleState(checkboxProps);
   let {inputProps} = useCheckbox(checkboxProps, toggleState, inputRef);
-  return <input {...inputProps} ref={inputRef} style={{margin: 0, cursor: 'pointer'}} />;
+  return <input {...inputProps} ref={inputRef} />;
 }
 
 <ScheduleGrid />

@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {ClassAPI} from '../../../src/ClassAPI';
@@ -27,7 +29,6 @@ export const tags = ['token', 'mention', 'tag', 'input', 'contenteditable', 'hoo
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import {memo, type ReactNode, useRef} from 'react';
 import {useToken, useTokenField} from 'react-aria/useTokenField';
 import {TokenFieldValue, useTokenFieldState} from 'react-stately/useTokenFieldState';
@@ -47,18 +48,8 @@ function TokenChip({children}: {children: ReactNode}) {
     <span
       {...tokenProps}
       ref={ref}
-      style={{
-        ...tokenProps.style,
-        display: 'inline-flex',
-        alignItems: 'center',
-        padding: '1px 7px',
-        margin: '0 1px',
-        borderRadius: 999,
-        fontSize: 'var(--font-size-sm)',
-        fontWeight: 500,
-        background: isSelected ? 'var(--highlight-background)' : 'var(--tint-200)',
-        color: isSelected ? 'var(--highlight-foreground)' : 'var(--text-color)'
-      }}>
+      className="demo-token"
+      data-selected={isSelected || undefined}>
       {children}
     </span>
   );
@@ -104,67 +95,51 @@ function Example() {
   };
 
   return (
-    <div style={{width: 360, fontSize: 'var(--font-size)', color: 'var(--text-color)'}}>
-      <span {...labelProps} style={{display: 'block', fontWeight: 500, marginBottom: 4}}>
-        Message
-      </span>
-      <div
-        {...mergeProps(tokenFieldProps, focusProps)}
-        ref={ref}
-        style={{
-          ...tokenFieldProps.style,
-          minHeight: 68,
-          padding: '8px 10px',
-          border: '1px solid var(--border-color)',
-          borderRadius: 'var(--radius)',
-          background: 'var(--field-background)',
-          color: 'var(--field-text-color)',
-          lineHeight: 1.6,
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: -1
-        }}>
-        <CompositionRenderBlocker isComposing={state.isComposing}>
-          {state.value.segments.map((segment, i) => {
-            if (segment.type === 'token') {
-              return (
-                <span key={i} data-react-aria-token>
-                  {'\u200b'}
-                  <TokenChip>{segment.text}</TokenChip>
-                  {'\u200b'}
-                </span>
-              );
-            }
-            return segment.text;
-          })}
-          {state.value.segments.at(-1)?.text.endsWith('\n') && <br />}
-        </CompositionRenderBlocker>
+    <div className="demo-stack">
+      <div className="demo-field">
+        <span {...labelProps} className="demo-label">
+          Message
+        </span>
+        <div
+          {...mergeProps(tokenFieldProps, focusProps)}
+          ref={ref}
+          className="demo-token-field"
+          data-focus-visible={isFocusVisible || undefined}>
+          <CompositionRenderBlocker isComposing={state.isComposing}>
+            {state.value.segments.map((segment, i) => {
+              if (segment.type === 'token') {
+                return (
+                  <span key={i} data-react-aria-token>
+                    {'\u200b'}
+                    <TokenChip>{segment.text}</TokenChip>
+                    {'\u200b'}
+                  </span>
+                );
+              }
+              return segment.text;
+            })}
+            {state.value.segments.at(-1)?.text.endsWith('\n') && <br />}
+          </CompositionRenderBlocker>
+        </div>
+        <div {...descriptionProps} className="demo-muted">
+          Type text, press Backspace to delete tokens, or insert a quick token below.
+        </div>
       </div>
-      <div
-        {...descriptionProps}
-        style={{marginTop: 4, fontSize: 'var(--font-size-sm)', color: 'var(--text-color-placeholder)'}}>
-        Type text, press Backspace to delete tokens, or insert a quick token below.
-      </div>
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8}}>
+      <div className="demo-row">
         {suggestions.map(token => (
           <button
             key={token}
             type="button"
-            onClick={() => insertToken(token)}
-            style={{
-              padding: '3px 8px',
-              borderRadius: 999,
-              border: '1px solid var(--border-color)',
-              background: 'var(--button-background)',
-              color: 'var(--text-color)',
-              fontSize: 'var(--font-size-sm)',
-              cursor: 'pointer'
-            }}>
+            className="demo-pill"
+            onClick={() => insertToken(token)}>
             + {token}
           </button>
         ))}
       </div>
-      <div style={{marginTop: 8, fontSize: 'var(--font-size-sm)', opacity: 0.75}}>
-        Serialized: <code>{state.value.toString()}</code>
+      <div className="demo-status">
+        <span>
+          Serialized: <code>{state.value.toString()}</code>
+        </span>
       </div>
     </div>
   );

@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:react-stately/useControlledState';
 
@@ -24,8 +26,6 @@ export const tags = ['useControlledState', 'controlled', 'uncontrolled', 'state'
 "use client";
 import React from 'react';
 import {useControlledState} from 'react-stately/useControlledState';
-import {Button} from 'vanilla-starter/Button';
-import 'vanilla-starter/theme.css';
 
 interface StepperProps {
   label: string;
@@ -42,45 +42,28 @@ function Stepper({label, value, defaultValue = 0, onChange, min = 0, max = 10}: 
   /*- end focus -*/
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        padding: 12,
-        border: '1px solid var(--border-color)',
-        borderRadius: 'var(--radius)',
-        background: 'var(--field-background)',
-        minWidth: 180
-      }}>
-      <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
-        {label}
-      </span>
-      <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
-        <Button
-          variant="secondary"
-          isDisabled={count <= min}
-          onPress={() => setCount(c => Math.max(min, c - 1))}
-          aria-label={`Decrease ${label}`}>
-          −
-        </Button>
-        <span
-          style={{
-            minWidth: 28,
-            textAlign: 'center',
-            fontWeight: 600,
-            fontSize: 'var(--font-size)',
-            color: 'var(--field-text-color)'
-          }}>
-          {count}
-        </span>
-        <Button
-          variant="secondary"
-          isDisabled={count >= max}
-          onPress={() => setCount(c => Math.min(max, c + 1))}
-          aria-label={`Increase ${label}`}>
-          +
-        </Button>
+    <div className="demo-card">
+      <span className="demo-title">{label}</span>
+      <div className="demo-row">
+        <div className="demo-stepper">
+          <button
+            type="button"
+            className="demo-stepper-btn"
+            disabled={count <= min}
+            onClick={() => setCount(c => Math.max(min, c - 1))}
+            aria-label={`Decrease ${label}`}>
+            −
+          </button>
+          <span className="demo-stepper-value">{count}</span>
+          <button
+            type="button"
+            className="demo-stepper-btn"
+            disabled={count >= max}
+            onClick={() => setCount(c => Math.min(max, c + 1))}
+            aria-label={`Increase ${label}`}>
+            +
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -90,14 +73,20 @@ function Example() {
   let [guests, setGuests] = React.useState(3);
 
   return (
-    <div style={{display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start'}}>
-      <Stepper label="Uncontrolled (defaultValue=2)" defaultValue={2} />
-      <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+    <div className="demo-stack" data-wide>
+      <div className="demo-split">
+        <Stepper label="Uncontrolled (defaultValue=2)" defaultValue={2} />
         <Stepper label="Controlled (value + onChange)" value={guests} onChange={setGuests} />
-        <div style={{display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-          <span>Parent state: <strong>{guests}</strong></span>
-          <Button variant="quiet" onPress={() => setGuests(1)}>Reset to 1</Button>
-        </div>
+      </div>
+      <div className="demo-status demo-between">
+        <span>Parent state: <strong>{guests}</strong></span>
+        <button
+          type="button"
+          className="demo-button"
+          data-compact
+          onClick={() => setGuests(1)}>
+          Reset to 1
+        </button>
       </div>
     </div>
   );

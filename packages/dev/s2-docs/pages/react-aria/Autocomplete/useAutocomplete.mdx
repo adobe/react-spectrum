@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
@@ -32,7 +34,6 @@ export const tags = ['autocomplete', 'filter', 'search', 'virtual focus', 'hooks
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import {useMemo, useRef, useState} from 'react';
 import {useAutocomplete} from 'react-aria/useAutocomplete';
 import {useAutocompleteState} from 'react-stately/private/autocomplete/useAutocompleteState';
@@ -44,7 +45,7 @@ import {Item} from 'react-stately/Item';
 import {useButton} from 'react-aria/useButton';
 import {useFilter} from 'react-aria/useFilter';
 import type {Node} from '@react-types/shared';
-import {Search, X} from 'lucide-react';
+import {X} from 'lucide-react';
 
 interface Command {
   id: string;
@@ -69,32 +70,11 @@ function CommandOption({item, state}: {item: Node<Command>; state: ListState<Com
     <li
       {...optionProps}
       ref={ref}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '6px 10px',
-        borderRadius: 'var(--radius-sm)',
-        background: isFocused
-          ? 'var(--highlight-background)'
-          : isSelected
-            ? 'var(--highlight-overlay)'
-            : 'transparent',
-        color: isFocused ? 'var(--highlight-foreground)' : 'var(--text-color)',
-        cursor: 'pointer',
-        outline: 'none'
-      }}>
+      className="demo-item"
+      data-focused={isFocused || undefined}
+      data-selected={isSelected || undefined}>
       <span>{item.rendered}</span>
-      {item.value?.shortcut && (
-        <kbd
-          style={{
-            fontSize: 'var(--font-size-sm)',
-            opacity: isFocused ? 0.9 : 0.65,
-            fontFamily: 'inherit'
-          }}>
-          {item.value.shortcut}
-        </kbd>
-      )}
+      {item.value?.shortcut && <kbd className="demo-item-meta">{item.value.shortcut}</kbd>}
     </li>
   );
 }
@@ -147,42 +127,11 @@ function Example() {
   );
 
   return (
-    <div style={{width: 300, fontSize: 'var(--font-size)', color: 'var(--text-color)'}}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '6px 10px',
-          border: '1px solid var(--border-color)',
-          borderRadius: 'var(--radius)',
-          background: 'var(--field-background)'
-        }}>
-        <Search size={15} style={{opacity: 0.6, flexShrink: 0}} />
-        <input
-          {...inputProps}
-          ref={inputRef}
-          style={{
-            flex: 1,
-            border: 'none',
-            outline: 'none',
-            background: 'transparent',
-            color: 'var(--field-text-color)',
-            fontSize: 'inherit'
-          }}
-        />
+    <div className="demo-stack">
+      <div className="demo-between">
+        <input {...inputProps} ref={inputRef} className="demo-input" />
         {state.inputValue && (
-          <button
-            {...buttonProps}
-            ref={clearRef}
-            style={{
-              display: 'inline-flex',
-              padding: 2,
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--text-color)',
-              cursor: 'pointer'
-            }}>
+          <button {...buttonProps} ref={clearRef} className="demo-button" data-compact>
             <X size={14} />
           </button>
         )}
@@ -191,18 +140,10 @@ function Example() {
       <ul
         {...listBoxProps}
         ref={collectionRef as React.RefObject<HTMLUListElement | null>}
-        style={{
-          listStyle: 'none',
-          margin: '8px 0 0',
-          padding: 4,
-          border: '1px solid var(--border-color)',
-          borderRadius: 'var(--radius)',
-          background: 'var(--field-background)',
-          maxHeight: 200,
-          overflow: 'auto'
-        }}>
+        className="demo-list"
+        data-scrollable>
         {listState.collection.size === 0 ? (
-          <li style={{padding: '8px 10px', color: 'var(--text-color-placeholder)'}}>
+          <li className="demo-item" data-locked>
             No matching commands
           </li>
         ) : (
@@ -213,9 +154,11 @@ function Example() {
       </ul>
 
       {lastAction && (
-        <p style={{margin: '8px 0 0', fontSize: 'var(--font-size-sm)', opacity: 0.8}}>
-          Ran command: <strong>{lastAction}</strong>
-        </p>
+        <div className="demo-status">
+          <span>
+            Ran command: <strong>{lastAction}</strong>
+          </span>
+        </div>
       )}
     </div>
   );

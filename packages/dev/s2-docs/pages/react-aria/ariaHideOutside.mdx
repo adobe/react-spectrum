@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
@@ -33,7 +35,6 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
 import {Button} from 'vanilla-starter/Button';
 import {Eye, EyeOff, ShieldCheck} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 interface NodeStatus {
   name: string;
@@ -115,46 +116,30 @@ function Example() {
       <div
         ref={ref}
         {...extraProps}
-        style={{
-          padding: 12,
-          borderRadius: 'var(--radius)',
-          border: highlight
-            ? '2px solid var(--highlight-background)'
-            : '1px solid var(--border-color)',
-          background: isHidden ? 'var(--gray-100)' : 'var(--overlay-background)',
-          opacity: isHidden ? 0.65 : 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12
-        }}>
-        <div>
-          <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>{name}</div>
-          <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>{subtitle}</div>
+        className="demo-card"
+        data-active={highlight || undefined}
+        data-dimmed={isHidden || undefined}>
+        <div className="demo-between">
+          <div>
+            <div className="demo-title">{name}</div>
+            <div className="demo-muted">{subtitle}</div>
+          </div>
+          <code className="demo-badge" data-mono data-active={!isHidden || undefined}>
+            {badge}
+          </code>
         </div>
-        <code
-          style={{
-            fontSize: 'var(--font-size-sm)',
-            padding: '2px 8px',
-            borderRadius: 'var(--radius-sm)',
-            background: isHidden ? 'var(--gray-200)' : 'var(--highlight-background)',
-            color: isHidden ? 'var(--field-text-color)' : 'var(--highlight-foreground)',
-            whiteSpace: 'nowrap'
-          }}>
-          {badge}
-        </code>
       </div>
     );
   };
 
   return (
-    <div style={{width: '100%', maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 'var(--font-size)'}}>
-      <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10}}>
+    <div className="demo-stack" data-wide>
+      <div className="demo-between">
         <Button onPress={() => setActive(active => !active)}>
           {isActive ? <Eye size={16} /> : <EyeOff size={16} />}
           {isActive ? 'Restore outside DOM' : 'Isolate spotlight panel'}
         </Button>
-        <label style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+        <label className="demo-label">
           <input
             type="checkbox"
             checked={shouldUseInert}
@@ -164,24 +149,14 @@ function Example() {
         </label>
       </div>
 
-      <div
-        ref={containerRef}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-          padding: 12,
-          borderRadius: 'var(--radius)',
-          border: '1px dashed var(--border-color)',
-          background: 'var(--field-background)'
-        }}>
+      <div ref={containerRef} className="demo-card">
         {renderCard('Sidebar nav', navRef, 'Regular sibling inside root')}
         {renderCard('Document canvas', canvasRef, 'Regular sibling inside root')}
         {renderCard('Spotlight panel (target)', panelRef, 'Passed in targets[] — remains accessible', undefined, isActive)}
         {renderCard('Top-layer toast', toastRef, 'Has data-react-aria-top-layer — stays visible', {'data-react-aria-top-layer': ''})}
       </div>
 
-      <div style={{display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+      <div className="demo-status">
         <ShieldCheck size={14} />
         <span>Scoped to the dashed container via <code>options.root</code> so this page remains interactive.</span>
       </div>

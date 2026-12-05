@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
@@ -38,7 +40,6 @@ import {useFormValidation} from 'react-aria/private/form/useFormValidation';
 import {useFormValidationState} from 'react-stately/private/form/useFormValidationState';
 import {useFormReset} from 'react-aria/private/utils/useFormReset';
 import {Button} from 'vanilla-starter/Button';
-import 'vanilla-starter/theme.css';
 
 function ValidatedUsername({
   defaultValue = '',
@@ -75,10 +76,8 @@ function ValidatedUsername({
   let {isInvalid, validationErrors} = validation.displayValidation;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 4}}>
-      <label
-        htmlFor="username-input"
-        style={{fontSize: 'var(--font-size)', fontWeight: 600, color: 'var(--text-color)'}}>
+    <div className="demo-field">
+      <label htmlFor="username-input" className="demo-title">
         Username
       </label>
       <input
@@ -92,19 +91,10 @@ function ValidatedUsername({
         aria-invalid={isInvalid || undefined}
         aria-describedby={isInvalid ? 'username-error' : undefined}
         placeholder="e.g. jane-doe"
-        style={{
-          padding: '6px 10px',
-          borderRadius: 'var(--radius-sm)',
-          border: `1px solid ${isInvalid ? 'var(--invalid-color)' : 'var(--border-color)'}`,
-          background: 'var(--field-background)',
-          color: 'var(--field-text-color)',
-          fontSize: 'var(--font-size)'
-        }}
+        className="demo-input"
       />
       {isInvalid && (
-        <div
-          id="username-error"
-          style={{fontSize: 'var(--font-size-sm)', color: 'var(--invalid-color)'}}>
+        <div id="username-error" className="demo-error">
           {validationErrors.join(' ')}
         </div>
       )}
@@ -123,14 +113,14 @@ function Example() {
         setSubmitted(String(data.get('username') ?? ''));
       }}
       onReset={() => setSubmitted(null)}
-      style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 320}}>
+      className="demo-stack">
       <ValidatedUsername name="username" />
-      <div style={{display: 'flex', gap: 8}}>
+      <div className="demo-row">
         <Button type="submit">Submit</Button>
         <Button type="reset" variant="secondary">Reset</Button>
       </div>
       {submitted && (
-        <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+        <div className="demo-status">
           Submitted username: <strong>{submitted}</strong>
         </div>
       )}

@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
@@ -43,7 +45,6 @@ import {useCollator} from 'react-aria/useCollator';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Collection, Key, KeyboardDelegate, LayoutDelegate, Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface Seat {
   id: string;
@@ -237,127 +238,52 @@ function SeatMap() {
   let total = selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420}}>
+    <div className="demo-stack">
       <div
         {...collectionProps}
         ref={ref}
         role="listbox"
         aria-label="Theater seating chart"
         aria-multiselectable="true"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 8,
-          padding: 16,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: 'none'
-        }}>
-        <div
-          aria-hidden="true"
-          style={{
-            width: '72%',
-            padding: '5px 0',
-            marginBottom: 8,
-            borderRadius: '0 0 999px 999px',
-            background: 'var(--gray-200)',
-            color: 'var(--text-color)',
-            fontSize: 'var(--font-size-sm)',
-            fontWeight: 600,
-            letterSpacing: '0.12em',
-            textAlign: 'center'
-          }}>
-          STAGE
+        className="demo-seat-rows">
+        <div aria-hidden="true" className="demo-stage">
+          Stage
         </div>
 
         {SEAT_ROWS.map(row => (
-          <div
-            key={row.row}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              gap: 10
-            }}>
-            <span
-              aria-hidden="true"
-              style={{
-                width: 16,
-                fontSize: 'var(--font-size-sm)',
-                fontWeight: 600,
-                color: 'var(--gray-1000)',
-                textAlign: 'center'
-              }}>
+          <div key={row.row} className="demo-between">
+            <span aria-hidden="true" className="demo-muted" style={{width: 16, textAlign: 'center'}}>
               {row.row}
             </span>
 
-            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1}}>
-              <div style={{display: 'flex', gap: 6}}>
-                {row.left.map(id => (
-                  <SeatButton key={id} item={collection.getItem(id)!} manager={manager} />
-                ))}
-              </div>
-              {row.aisleGap > 0 && <div style={{width: row.aisleGap}} aria-hidden="true" />}
-              {row.right.length > 0 && (
-                <div style={{display: 'flex', gap: 6}}>
-                  {row.right.map(id => (
-                    <SeatButton key={id} item={collection.getItem(id)!} manager={manager} />
-                  ))}
-                </div>
+            <div className="demo-seat-row" style={{flex: 1}}>
+              {row.left.map(id => (
+                <SeatButton key={id} item={collection.getItem(id)!} manager={manager} />
+              ))}
+              {row.aisleGap > 0 && (
+                <div className="demo-seat-aisle" style={{width: row.aisleGap}} aria-hidden="true" />
               )}
+              {row.right.map(id => (
+                <SeatButton key={id} item={collection.getItem(id)!} manager={manager} />
+              ))}
             </div>
 
-            <span
-              aria-hidden="true"
-              style={{
-                width: 30,
-                fontSize: 'var(--font-size-sm)',
-                color: 'var(--gray-1000)',
-                textAlign: 'right'
-              }}>
+            <span aria-hidden="true" className="demo-muted" style={{width: 30, textAlign: 'right'}}>
               ${row.price}
             </span>
           </div>
         ))}
 
-        <div
-          aria-hidden="true"
-          style={{
-            display: 'flex',
-            gap: 14,
-            marginTop: 6,
-            fontSize: 'var(--font-size-sm)',
-            color: 'var(--gray-1000)'
-          }}>
-          <span style={{display: 'inline-flex', alignItems: 'center', gap: 5}}>
-            <span style={{width: 10, height: 10, borderRadius: 3, background: 'var(--gray-50)', border: '1px solid var(--border-color)'}} />
-            Available
-          </span>
-          <span style={{display: 'inline-flex', alignItems: 'center', gap: 5}}>
-            <span style={{width: 10, height: 10, borderRadius: 3, background: 'var(--highlight-background)'}} />
-            Selected
-          </span>
-          <span style={{display: 'inline-flex', alignItems: 'center', gap: 5}}>
-            <span style={{width: 10, height: 10, borderRadius: 3, background: 'var(--gray-100)', border: '1px dashed var(--border-color-disabled)'}} />
-            Unavailable
-          </span>
+        <div aria-hidden="true" className="demo-row demo-muted" style={{justifyContent: 'center'}}>
+          <span>Available</span>
+          <span>·</span>
+          <span>Selected</span>
+          <span>·</span>
+          <span style={{textDecoration: 'line-through'}}>Unavailable</span>
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-100)',
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--text-color)'
-        }}>
+      <div className="demo-status demo-between">
         <span>
           <strong>Seats ({selectedSeats.length}):</strong>{' '}
           {selectedSeats.length > 0 ? selectedSeats.map(s => s.id).join(', ') : 'None'}
@@ -386,33 +312,10 @@ function SeatButton({item, manager}: {item: Node<Seat>, manager: SelectionManage
       aria-label={`Seat ${seat.id}, $${seat.price}${isDisabled ? ', unavailable' : ''}`}
       aria-selected={isSelected}
       aria-disabled={isDisabled || undefined}
-      style={{
-        width: 34,
-        height: 32,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: '6px 6px 4px 4px',
-        cursor: isDisabled ? 'not-allowed' : 'pointer',
-        userSelect: 'none',
-        fontSize: 'var(--font-size-sm)',
-        fontWeight: isSelected ? 600 : 500,
-        color: isDisabled
-          ? 'var(--text-color-disabled)'
-          : isSelected
-            ? 'var(--highlight-foreground)'
-            : 'var(--field-text-color)',
-        background: isSelected
-          ? 'var(--highlight-background)'
-          : isDisabled
-            ? 'var(--gray-100)'
-            : 'var(--gray-50)',
-        border: isDisabled
-          ? '1px dashed var(--border-color-disabled)'
-          : `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--border-color)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2
-      }}>
+      className="demo-seat"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
       {seat.id}
     </div>
   );

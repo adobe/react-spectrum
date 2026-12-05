@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 import {StaticTable} from '../../../src/StaticTable';
 import {Link} from '../../../src/Link';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
@@ -41,7 +43,6 @@ import {useLocale} from 'react-aria/I18nProvider';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Node, SelectionBehavior} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 interface ExportPreset {
   id: string;
@@ -132,27 +133,19 @@ function PresetStrip() {
         : '[]';
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 620}}>
-      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
-        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
-          Export presets
-        </span>
-        <div style={{display: 'flex', alignItems: 'center', gap: 6}}>
-          <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>Behavior:</span>
+    <div className="demo-stack" data-wide>
+      <div className="demo-between">
+        <span className="demo-title">Export presets</span>
+        <div className="demo-row">
+          <span className="demo-muted">Behavior:</span>
           {(['toggle', 'replace'] as const).map(mode => (
             <button
               key={mode}
               type="button"
-              onClick={() => setSelectionBehavior(mode)}
-              style={{
-                padding: '3px 9px',
-                fontSize: 'var(--font-size-sm)',
-                borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer',
-                border: `1px solid ${selectionBehavior === mode ? 'var(--highlight-background)' : 'var(--border-color)'}`,
-                background: selectionBehavior === mode ? 'var(--highlight-overlay)' : 'var(--field-background)',
-                color: 'var(--field-text-color)'
-              }}>
+              className="demo-button"
+              data-compact
+              data-active={selectionBehavior === mode || undefined}
+              onClick={() => setSelectionBehavior(mode)}>
               {mode}
             </button>
           ))}
@@ -166,33 +159,13 @@ function PresetStrip() {
         aria-label="Export presets"
         aria-orientation="horizontal"
         aria-multiselectable="true"
-        style={{
-          display: 'flex',
-          gap: 8,
-          padding: 8,
-          overflowX: 'auto',
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: 'none'
-        }}>
+        className="demo-strip">
         {[...collection].map(item => (
           <PresetCard key={item.key} item={item} manager={manager} />
         ))}
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '6px 14px',
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-100)',
-          border: '1px solid var(--border-color)',
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--text-color)'
-        }}>
+      <div className="demo-status">
         <span><strong>isFocused:</strong> <code>{String(manager.isFocused)}</code></span>
         <span><strong>focusedKey:</strong> <code>{manager.focusedKey ?? 'null'}</code></span>
         <span><strong>selectedKeys:</strong> <code>{selectedDisplay}</code></span>
@@ -221,34 +194,15 @@ function PresetCard({item, manager}: {item: Node<ExportPreset>, manager: Selecti
       role="option"
       aria-selected={isSelected}
       aria-disabled={isDisabled || undefined}
-      style={{
-        flex: '0 0 92px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: 6,
-        borderRadius: 'var(--radius-sm)',
-        cursor: isDisabled ? 'not-allowed' : 'pointer',
-        userSelect: 'none',
-        opacity: isDisabled ? 0.45 : 1,
-        background: isSelected ? 'var(--highlight-background)' : 'var(--gray-50)',
-        color: isSelected ? 'var(--highlight-foreground)' : 'var(--field-text-color)',
-        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-300)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2
-      }}>
-      <div
-        aria-hidden="true"
-        style={{
-          height: 36,
-          borderRadius: 'calc(var(--radius-sm) - 2px)',
-          background: preset.swatch
-        }}
-      />
-      <span style={{fontSize: 'var(--font-size-sm)', fontWeight: isSelected ? 600 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
+      className="demo-preset"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <div aria-hidden="true" className="demo-swatch" style={{background: preset.swatch}} />
+      <span style={{whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
         {preset.name}
       </span>
-      <span style={{fontSize: 11, opacity: 0.75}}>
+      <span className="demo-item-meta">
         {isDisabled ? 'Disabled' : preset.format}
       </span>
     </div>
@@ -411,7 +365,6 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Node} from '@react-types/shared';
 import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import 'vanilla-starter/theme.css';
 
 interface Permission {
   id: string;
@@ -460,13 +413,11 @@ function RolePermissions() {
       : `Set(${manager.selectedKeys.size})`;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
-      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
-        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
-          Team permissions
-        </span>
-        <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
-          <label style={{display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--font-size-sm)', color: 'var(--text-color)', cursor: 'pointer'}}>
+    <div className="demo-stack">
+      <div className="demo-between">
+        <span className="demo-title">Team permissions</span>
+        <div className="demo-row">
+          <label className="demo-label">
             <input
               type="checkbox"
               checked={disallowEmpty}
@@ -482,16 +433,9 @@ function RolePermissions() {
           </label>
           <button
             type="button"
-            onClick={() => manager.toggleSelectAll()}
-            style={{
-              padding: '4px 10px',
-              fontSize: 'var(--font-size-sm)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-color)',
-              background: 'var(--field-background)',
-              color: 'var(--field-text-color)',
-              cursor: 'pointer'
-            }}>
+            className="demo-button"
+            data-compact
+            onClick={() => manager.toggleSelectAll()}>
             {manager.isSelectAll ? 'Clear' : 'Select all'}
           </button>
         </div>
@@ -503,33 +447,13 @@ function RolePermissions() {
         role="listbox"
         aria-label="Team permissions"
         aria-multiselectable="true"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-          padding: 6,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: 'none'
-        }}>
+        className="demo-list">
         {[...state.collection].map(item => (
           <PermissionRow key={item.key} item={item} manager={manager} />
         ))}
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '6px 14px',
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-100)',
-          border: '1px solid var(--border-color)',
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--text-color)'
-        }}>
+      <div className="demo-status">
         <span><strong>rawSelection:</strong> <code>{rawLabel}</code></span>
         <span><strong>focusedKey:</strong> <code>{manager.focusedKey ?? 'null'}</code></span>
       </div>
@@ -554,56 +478,25 @@ function PermissionRow({item, manager}: {item: Node<Permission>, manager: Select
       role="option"
       aria-selected={isSelected}
       aria-disabled={!allowsSelection || undefined}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-sm)',
-        cursor: allowsSelection ? 'pointer' : 'default',
-        userSelect: 'none',
-        background: isSelected ? 'var(--highlight-background)' : 'var(--gray-50)',
-        color: isSelected ? 'var(--highlight-foreground)' : allowsSelection ? 'var(--field-text-color)' : 'var(--gray-600)',
-        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-200)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 1
-      }}>
-      <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
+      className="demo-item"
+      data-card
+      data-selected={isSelected || undefined}
+      data-locked={!allowsSelection || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <div className="demo-row">
         <span
           aria-hidden="true"
-          style={{
-            width: 16,
-            height: 16,
-            borderRadius: 4,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 11,
-            fontWeight: 700,
-            border: `1px solid ${isSelected ? 'var(--highlight-foreground)' : 'var(--gray-300)'}`,
-            background: isSelected ? 'rgba(255,255,255,0.2)' : 'transparent'
-          }}>
+          className="demo-check"
+          data-selected={isSelected || undefined}
+          data-disabled={!allowsSelection || undefined}>
           {isSelected ? '✓' : ''}
         </span>
         <div>
-          <div style={{fontSize: 'var(--font-size)', fontWeight: 500}}>{permission.name}</div>
-          <div style={{fontSize: 'var(--font-size-sm)', opacity: 0.8}}>{permission.description}</div>
+          <div>{permission.name}</div>
+          <div className="demo-item-meta">{permission.description}</div>
         </div>
       </div>
-      {!allowsSelection && (
-        <span
-          style={{
-            fontSize: 'var(--font-size-sm)',
-            padding: '2px 7px',
-            borderRadius: 'var(--radius-sm)',
-            background: 'var(--gray-100)',
-            border: '1px solid var(--gray-300)',
-            color: 'var(--gray-1000)'
-          }}>
-          Locked
-        </span>
-      )}
+      {!allowsSelection && <span className="demo-badge">Locked</span>}
     </div>
   );
 }
@@ -632,7 +525,6 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {Node} from '@react-types/shared';
 import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import 'vanilla-starter/theme.css';
 
 interface DraftFile {
   id: string;
@@ -686,42 +578,25 @@ function DeletableFileList() {
   let focusedKey = state.selectionManager.focusedKey;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460}}>
-      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
-        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
-          Project files ({files.length})
-        </span>
-        <div style={{display: 'flex', gap: 6}}>
+    <div className="demo-stack">
+      <div className="demo-between">
+        <span className="demo-title">Project files ({files.length})</span>
+        <div className="demo-row">
           <button
             type="button"
+            className="demo-button"
+            data-compact
             disabled={focusedKey == null}
             onMouseDown={e => e.preventDefault()}
-            onClick={removeFocused}
-            style={{
-              padding: '4px 10px',
-              fontSize: 'var(--font-size-sm)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-color)',
-              background: 'var(--field-background)',
-              color: 'var(--field-text-color)',
-              opacity: focusedKey == null ? 0.5 : 1,
-              cursor: focusedKey == null ? 'not-allowed' : 'pointer'
-            }}>
+            onClick={removeFocused}>
             Delete
           </button>
           {files.length < INITIAL_FILES.length && (
             <button
               type="button"
-              onClick={() => setFiles(INITIAL_FILES)}
-              style={{
-                padding: '4px 10px',
-                fontSize: 'var(--font-size-sm)',
-                borderRadius: 'var(--radius-sm)',
-                border: '1px solid var(--border-color)',
-                background: 'var(--gray-100)',
-                color: 'var(--field-text-color)',
-                cursor: 'pointer'
-              }}>
+              className="demo-button"
+              data-compact
+              onClick={() => setFiles(INITIAL_FILES)}>
               Restore
             </button>
           )}
@@ -733,41 +608,20 @@ function DeletableFileList() {
         ref={ref}
         role="listbox"
         aria-label="Project files"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-          padding: 6,
-          minHeight: 56,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: isListFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 2
-        }}>
+        className="demo-list"
+        style={isListFocusVisible ? {outline: '2px solid var(--focus-ring-color)', outlineOffset: 2} : undefined}>
         {files.length > 0 ? (
           [...state.collection].map(item => (
             <FileRow key={item.key} item={item} manager={state.selectionManager} />
           ))
         ) : (
-          <div style={{padding: '12px 10px', fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)', textAlign: 'center'}}>
+          <div className="demo-muted" style={{padding: '12px 10px', textAlign: 'center'}}>
             All files removed — focus fell back to the list container.
           </div>
         )}
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '6px 14px',
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'var(--gray-100)',
-          border: '1px solid var(--border-color)',
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--text-color)'
-        }}>
+      <div className="demo-status">
         <span><strong>isFocused:</strong> <code>{String(state.selectionManager.isFocused)}</code></span>
         <span><strong>focusedKey:</strong> <code>{focusedKey ?? 'null'}</code></span>
       </div>
@@ -791,22 +645,12 @@ function FileRow({item, manager}: {item: Node<DraftFile>, manager: SelectionMana
       ref={ref}
       role="option"
       aria-selected={isSelected}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-sm)',
-        cursor: 'pointer',
-        userSelect: 'none',
-        background: isSelected ? 'var(--highlight-background)' : 'var(--gray-50)',
-        color: isSelected ? 'var(--highlight-foreground)' : 'var(--field-text-color)',
-        border: `1px solid ${isSelected ? 'var(--highlight-background)' : 'var(--gray-200)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 1
-      }}>
-      <span style={{fontSize: 'var(--font-size)', fontWeight: isSelected ? 600 : 400}}>{file.name}</span>
-      <span style={{display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--font-size-sm)', opacity: 0.8}}>
+      className="demo-item"
+      data-card
+      data-selected={isSelected || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span>{file.name}</span>
+      <span className="demo-row demo-item-meta">
         <span>{file.size}</span>
         <code>tabIndex={itemProps.tabIndex}</code>
       </span>

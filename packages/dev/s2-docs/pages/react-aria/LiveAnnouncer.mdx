@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
@@ -32,7 +34,6 @@ export const tags = ['LiveAnnouncer', 'announce', 'clearAnnouncer', 'destroyAnno
 import React from 'react';
 import {announce, clearAnnouncer} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {Button} from 'vanilla-starter/Button';
-import 'vanilla-starter/theme.css';
 
 interface LogEntry {
   id: number;
@@ -60,8 +61,8 @@ function Example() {
   };
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 420}}>
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+    <div className="demo-stack">
+      <div className="demo-row">
         <Button onPress={() => pushAnnouncement('Changes saved.', 'polite')}>
           Save changes
         </Button>
@@ -74,40 +75,20 @@ function Example() {
           Clear queue
         </Button>
       </div>
-      <div
-        style={{
-          border: '1px solid var(--border-color)',
-          borderRadius: 'var(--radius)',
-          background: 'var(--field-background)',
-          padding: 12,
-          fontSize: 'var(--font-size-sm)',
-          color: 'var(--text-color)'
-        }}>
-        <div style={{fontWeight: 600, marginBottom: 8}}>Announcement log</div>
+      <div className="demo-card">
+        <div className="demo-title">Announcement log</div>
         {entries.length === 0 ? (
-          <div style={{color: 'var(--gray-1000)'}}>
+          <div className="demo-muted">
             Trigger an action above to announce a message to screen readers.
           </div>
         ) : (
-          <ul style={{listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6}}>
+          <ul className="demo-log">
             {entries.map(entry => (
-              <li
-                key={entry.id}
-                style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+              <li key={entry.id} className="demo-between">
                 <span>{entry.message}</span>
                 <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: '2px 6px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: entry.assertiveness === 'assertive'
-                      ? 'var(--invalid-color)'
-                      : 'var(--gray-200)',
-                    color: entry.assertiveness === 'assertive'
-                      ? 'var(--highlight-foreground)'
-                      : 'var(--text-color)'
-                  }}>
+                  className="demo-badge"
+                  data-variant={entry.assertiveness === 'assertive' ? 'invalid' : undefined}>
                   {entry.assertiveness}
                 </span>
               </li>

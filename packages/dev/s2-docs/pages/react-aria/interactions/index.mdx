@@ -11,6 +11,8 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {StaticTable} from '../../../src/StaticTable';
 import {Link} from '../../../src/Link';
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'Architecture guide for composing React Aria pointer, keyboard, focus, and state hooks into custom interactive controls.';
@@ -22,7 +24,6 @@ export const tags = ['interactions', 'architecture', 'composition', 'mergeProps'
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import React from 'react';
 import {useControlledState} from 'react-stately/useControlledState';
 import {useMove} from 'react-aria/useMove';
@@ -122,56 +123,21 @@ function ScrubbableGain({
       aria-valuemax={MAX_DB}
       aria-valuenow={gain}
       aria-valuetext={formatDb(gain)}
-      style={{
-        position: 'relative',
-        overflow: 'hidden',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
-        minWidth: 196,
-        padding: '8px 12px',
-        borderRadius: 'var(--radius)',
-        background: isHovered || isDragging ? 'var(--gray-100)' : 'var(--field-background)',
-        border: `1px solid ${isDragging ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2,
-        cursor: 'ew-resize',
-        userSelect: 'none',
-        touchAction: 'none'
-      }}>
+      className="demo-scrubber"
+      data-hovered={isHovered || undefined}
+      data-dragging={isDragging || undefined}
+      data-focus-visible={isFocusVisible || undefined}
+      style={{touchAction: 'none'}}>
       <div
         aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: '0 auto 0 0',
-          width: `${percent}%`,
-          background: isDragging ? 'var(--highlight-pressed)' : 'var(--highlight-hover)',
-          pointerEvents: 'none'
-        }} />
-      <span
-        style={{
-          position: 'relative',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 'var(--font-size-sm)',
-          fontWeight: 600,
-          color: 'var(--text-color)'
-        }}>
+        className="demo-scrubber-fill"
+        data-dragging={isDragging || undefined}
+        style={{width: `${percent}%`}} />
+      <span className="demo-row demo-title">
         <Volume2 size={15} />
         {label}
       </span>
-      <span
-        style={{
-          position: 'relative',
-          fontSize: 'var(--font-size)',
-          fontWeight: 600,
-          fontVariantNumeric: 'tabular-nums',
-          color: 'var(--field-text-color)'
-        }}>
-        {formatDb(gain)}
-      </span>
+      <span className="demo-title">{formatDb(gain)}</span>
     </div>
   );
 
@@ -183,45 +149,28 @@ function ScrubbableGain({
   ];
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start'}}>
-      <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+    <div className="demo-stack">
+      <div className="demo-row">
         {pill}
         <button
           {...mergeProps(resetPressProps, resetFocusProps)}
           type="button"
           disabled={gain === 0}
           aria-label={`Reset ${label} to 0 dB`}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-            padding: '8px 10px',
-            borderRadius: 'var(--radius)',
-            border: '1px solid var(--border-color)',
-            background: isResetPressed ? 'var(--highlight-pressed)' : 'var(--field-background)',
-            color: gain === 0 ? 'var(--gray-500)' : 'var(--text-color)',
-            fontSize: 'var(--font-size-sm)',
-            cursor: gain === 0 ? 'default' : 'pointer',
-            outline: isResetFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-            outlineOffset: 2
-          }}>
+          className="demo-button"
+          data-pressed={isResetPressed || undefined}
+          data-focus-visible={isResetFocusVisible || undefined}>
           <RotateCcw size={14} />
           Reset
         </button>
       </div>
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
+      <div className="demo-row">
         {statePills.map(([name, stateValue, active]) => (
           <span
             key={name}
-            style={{
-              fontSize: 'var(--font-size-sm)',
-              fontFamily: 'monospace',
-              padding: '2px 8px',
-              borderRadius: 999,
-              border: `1px solid ${active ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
-              background: active ? 'var(--highlight-hover)' : 'var(--gray-100)',
-              color: 'var(--text-color)'
-            }}>
+            className="demo-badge"
+            data-mono
+            data-active={active || undefined}>
             {name}: {stateValue}
           </span>
         ))}
@@ -354,7 +303,6 @@ React Aria shares a lightweight modality tracker (`'pointer'`, `'keyboard'`, or 
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import React from 'react';
 import {usePress} from 'react-aria/usePress';
 import {useHover} from 'react-aria/useHover';
@@ -384,79 +332,37 @@ function Example() {
   ];
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start'}}>
+    <div className="demo-stack">
       <div
         /*- begin highlight -*/
         {...mergeProps(pressProps, hoverProps, focusProps)}
         /*- end highlight -*/
         role="button"
         tabIndex={0}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 16,
-          minWidth: 280,
-          padding: '12px 14px',
-          borderRadius: 'var(--radius)',
-          background: isPressed
-            ? 'var(--highlight-pressed)'
-            : isHovered
-              ? 'var(--gray-100)'
-              : 'var(--field-background)',
-          border: `1px solid ${
-            isFocusVisible
-              ? 'var(--focus-ring-color)'
-              : isHovered
-                ? 'var(--border-color-hover)'
-                : 'var(--border-color)'
-          }`,
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 2,
-          transform: isPressed ? 'scale(0.99)' : 'none',
-          cursor: 'pointer',
-          userSelect: 'none',
-          transition: 'transform 100ms ease, background 100ms ease'
-        }}>
-        <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
-          <span
-            aria-hidden="true"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: 32,
-              height: 32,
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--button-background)',
-              color: 'var(--link-color)'
-            }}>
+        className="demo-action-tile demo-between"
+        data-hovered={isHovered || undefined}
+        data-pressed={isPressed || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <div className="demo-row">
+          <span aria-hidden="true" className="demo-avatar">
             <Sparkles size={16} />
           </span>
-          <div style={{display: 'flex', flexDirection: 'column', gap: 2}}>
-            <span style={{fontSize: 'var(--font-size)', fontWeight: 600, color: 'var(--field-text-color)'}}>
-              Publish preview
-            </span>
-            <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
+          <div className="demo-field">
+            <span className="demo-title">Publish preview</span>
+            <span className="demo-muted">
               {count === 0 ? 'Ready to deploy' : `Activated ${count}× via ${lastModality}`}
             </span>
           </div>
         </div>
-        <ArrowRight size={16} style={{color: 'var(--text-color)'}} />
+        <ArrowRight size={16} />
       </div>
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
+      <div className="demo-row">
         {states.map(([name, active]) => (
           <span
             key={name}
-            style={{
-              fontSize: 'var(--font-size-sm)',
-              fontFamily: 'monospace',
-              padding: '2px 8px',
-              borderRadius: 999,
-              border: `1px solid ${active ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
-              background: active ? 'var(--highlight-overlay)' : 'var(--gray-100)',
-              color: 'var(--text-color)'
-            }}>
+            className="demo-badge"
+            data-mono
+            data-active={active || undefined}>
             {name}: {String(active)}
           </span>
         ))}

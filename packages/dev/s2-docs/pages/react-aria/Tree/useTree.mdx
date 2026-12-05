@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
@@ -27,7 +29,6 @@ export const tags = ['tree', 'treegrid', 'hierarchy', 'hooks'];
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import {useMemo, useRef} from 'react';
 import {useTree, useTreeItem} from 'react-aria/useTree';
 import {useTreeState, type TreeProps, type TreeState} from 'react-stately/useTreeState';
@@ -50,22 +51,13 @@ function Tree<T extends object>(props: TreeProps<T> & {'aria-label': string}) {
   let {gridProps} = useTree(props, state, ref);
 
   return (
-    <div
-      {...gridProps}
-      ref={ref}
-      style={{
-        width: 280,
-        padding: 4,
-        border: '1px solid var(--border-color)',
-        borderRadius: 'var(--radius)',
-        background: 'var(--field-background)',
-        color: 'var(--text-color)',
-        fontSize: 'var(--font-size)'
-      }}>
-      {[...state.collection.getKeys()].map(key => {
-        let node = state.collection.getItem(key);
-        return node ? <TreeRow key={key} node={node} state={state} /> : null;
-      })}
+    <div className="demo-stack">
+      <div {...gridProps} ref={ref} className="demo-list">
+        {[...state.collection.getKeys()].map(key => {
+          let node = state.collection.getItem(key);
+          return node ? <TreeRow key={key} node={node} state={state} /> : null;
+        })}
+      </div>
     </div>
   );
 }
@@ -86,57 +78,21 @@ function TreeRow<T>({node, state}: {node: Node<T>; state: TreeState<T>}) {
     <div
       {...mergeProps(rowProps, focusProps)}
       ref={ref}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        borderRadius: 'var(--radius-sm)',
-        background: isSelected ? 'var(--highlight-background)' : 'transparent',
-        color: isSelected
-          ? 'var(--highlight-foreground)'
-          : isDisabled
-            ? 'var(--text-color-disabled)'
-            : 'var(--text-color)',
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: -2,
-        cursor: isDisabled ? 'default' : 'pointer',
-        userSelect: 'none'
-      }}>
-      <div
-        {...gridCellProps}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          width: '100%',
-          padding: '6px 8px',
-          paddingLeft: node.level * 20 + 8
-        }}>
+      className="demo-tree-row"
+      data-selected={isSelected || undefined}
+      data-focus-visible={isFocusVisible || undefined}
+      data-disabled={isDisabled || undefined}
+      style={{paddingLeft: 10 + (node.level ?? 0) * 18}}>
+      <div {...gridCellProps} className="demo-row">
         {node.hasChildNodes ? (
-          <button
-            {...buttonProps}
-            ref={expandRef}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: 20,
-              height: 20,
-              padding: 0,
-              border: 'none',
-              background: 'transparent',
-              color: 'inherit',
-              cursor: 'pointer'
-            }}>
+          <button {...buttonProps} ref={expandRef} className="demo-expand-btn">
             <ChevronRight
               size={14}
-              style={{
-                transform: isExpanded ? 'rotate(90deg)' : undefined,
-                transition: 'transform 150ms'
-              }}
+              style={{transform: isExpanded ? 'rotate(90deg)' : undefined}}
             />
           </button>
         ) : (
-          <span style={{width: 20, flexShrink: 0}} />
+          <span className="demo-expand-btn" aria-hidden="true" />
         )}
         {node.hasChildNodes ? <Folder size={16} /> : <FileText size={16} />}
         <span>{node.rendered}</span>

@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
@@ -39,7 +41,6 @@ import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState
 import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 import {ListCollection} from 'react-stately/private/list/ListCollection';
 import type {Node} from '@react-types/shared';
-import 'vanilla-starter/theme.css';
 
 const COUNTRIES = [
   {id: 'au', name: 'Australia', code: 'UTC+10'},
@@ -111,7 +112,7 @@ function CountryTypeSelect() {
   let focusedKey = selectionManager.focusedKey;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 320}}>
+    <div className="demo-stack">
       <ul
         {...mergeProps(typeSelectProps, focusProps)}
         ref={listRef}
@@ -119,18 +120,9 @@ function CountryTypeSelect() {
         role="listbox"
         aria-label="Countries"
         aria-activedescendant={focusedKey ? `country-${focusedKey}` : undefined}
-        style={{
-          listStyle: 'none',
-          margin: 0,
-          padding: 4,
-          maxHeight: 220,
-          overflowY: 'auto',
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 2
-        }}>
+        className="demo-list"
+        data-scrollable
+        style={isFocusVisible ? {outline: '2px solid var(--focus-ring-color)', outlineOffset: 2} : undefined}>
         {[...collection].map(item => {
           let isFocused = focusedKey === item.key;
           return (
@@ -139,29 +131,20 @@ function CountryTypeSelect() {
               id={`country-${item.key}`}
               role="option"
               aria-selected={isFocused}
+              className="demo-item"
+              data-focused={isFocused || undefined}
               onClick={() => {
                 selectionManager.setFocusedKey(item.key);
                 listRef.current?.focus();
-              }}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '6px 10px',
-                borderRadius: 'var(--radius-sm)',
-                fontSize: 'var(--font-size-sm)',
-                cursor: 'pointer',
-                background: isFocused ? 'var(--highlight-background)' : 'transparent',
-                color: isFocused ? 'var(--highlight-foreground)' : 'var(--field-text-color)'
               }}>
               <span>{item.value!.name}</span>
-              <span style={{opacity: isFocused ? 0.85 : 0.6}}>{item.value!.code}</span>
+              <span className="demo-item-meta">{item.value!.code}</span>
             </li>
           );
         })}
       </ul>
-      <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--text-color)'}}>
-        <strong>Last typeahead match:</strong> {lastMatched ?? 'None yet'}
+      <div className="demo-status">
+        <span><strong>Last typeahead match:</strong> {lastMatched ?? 'None yet'}</span>
       </div>
     </div>
   );

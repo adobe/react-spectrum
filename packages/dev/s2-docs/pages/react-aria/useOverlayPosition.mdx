@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import docs from 'docs:react-aria/useOverlayPosition';
@@ -24,88 +26,20 @@ export const tags = ['position', 'popover', 'floating', 'anchor', 'placement', '
 ```tsx render
 "use client";
 import React, {useRef, useState} from 'react';
-import {useOverlayPosition, type Placement, type PlacementAxis} from 'react-aria/useOverlayPosition';
+import {useOverlayPosition, type Placement} from 'react-aria/useOverlayPosition';
 import {useOverlay} from 'react-aria/useOverlay';
 import {Overlay} from 'react-aria/Overlay';
 import {Button} from 'vanilla-starter/Button';
 import {Info, Sparkles} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 const PLACEMENTS: Placement[] = ['top', 'bottom', 'left', 'right'];
-
-function Arrow({
-  placement,
-  arrowProps,
-  arrowRef
-}: {
-  placement: PlacementAxis | null;
-  arrowProps: React.HTMLAttributes<HTMLElement>;
-  arrowRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  let rotation = 0;
-  let edgeStyle: React.CSSProperties = {};
-  switch (placement) {
-    case 'top':
-      rotation = 0;
-      edgeStyle = {top: '100%'};
-      break;
-    case 'bottom':
-      rotation = 180;
-      edgeStyle = {bottom: '100%'};
-      break;
-    case 'left':
-      rotation = -90;
-      edgeStyle = {left: '100%'};
-      break;
-    case 'right':
-      rotation = 90;
-      edgeStyle = {right: '100%'};
-      break;
-    default:
-      return null;
-  }
-
-  let isHorizontal = placement === 'left' || placement === 'right';
-
-  return (
-    <div
-      {...arrowProps}
-      ref={arrowRef}
-      style={{
-        position: 'absolute',
-        ...arrowProps.style,
-        ...edgeStyle,
-        width: 12,
-        height: 12,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transform: isHorizontal ? 'translateY(-50%)' : 'translateX(-50%)',
-        pointerEvents: 'none'
-      }}>
-      <svg
-        width={12}
-        height={12}
-        viewBox="0 0 12 12"
-        style={{
-          display: 'block',
-          fill: 'var(--overlay-background)',
-          stroke: 'var(--border-color)',
-          strokeWidth: 1,
-          transform: `rotate(${rotation}deg)`
-        }}>
-        <path d="M0 0 L6 6 L12 0" />
-      </svg>
-    </div>
-  );
-}
 
 function Example() {
   let [isOpen, setOpen] = useState(false);
   let [preferredPlacement, setPreferredPlacement] = useState<Placement>('bottom');
   let [shouldFlip, setShouldFlip] = useState(true);
 
-  let targetRef = useRef<HTMLSpanElement>(null);
+  let targetRef = useRef<HTMLDivElement>(null);
   let overlayRef = useRef<HTMLDivElement>(null);
   let arrowRef = useRef<HTMLDivElement>(null);
 
@@ -135,8 +69,8 @@ function Example() {
   );
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16}}>
-      <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8}}>
+    <div className="demo-stack" data-centered>
+      <div className="demo-row">
         {PLACEMENTS.map(p => (
           <Button
             key={p}
@@ -145,15 +79,7 @@ function Example() {
             {p}
           </Button>
         ))}
-        <label
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            marginLeft: 6,
-            fontSize: 'var(--font-size-sm)',
-            color: 'var(--text-color)'
-          }}>
+        <label className="demo-label">
           <input
             type="checkbox"
             checked={shouldFlip}
@@ -163,12 +89,12 @@ function Example() {
         </label>
       </div>
 
-      <span ref={targetRef} style={{display: 'inline-flex'}}>
+      <div ref={targetRef}>
         <Button onPress={() => setOpen(open => !open)}>
           <Info size={16} />
           {isOpen ? 'Hide info card' : 'Show info card'}
         </Button>
-      </span>
+      </div>
 
       {isOpen && (
         <Overlay>
@@ -178,37 +104,27 @@ function Example() {
             ref={overlayRef}
             role="dialog"
             aria-label="Build details"
-            style={{
-              ...positionProps.style,
-              width: 260,
-              padding: 14,
-              borderRadius: 'var(--radius)',
-              background: 'var(--overlay-background)',
-              color: 'var(--text-color)',
-              border: '1px solid var(--border-color)',
-              boxShadow: 'var(--popover-shadow)',
-              fontSize: 'var(--font-size)'
-            }}>
-            <Arrow placement={placement} arrowProps={arrowProps} arrowRef={arrowRef} />
-            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8}}>
-              <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--field-text-color)'}}>
+            className="demo-popover"
+            style={positionProps.style}>
+            <div
+              {...arrowProps}
+              ref={arrowRef}
+              className="demo-arrow"
+              data-placement={placement ?? undefined}
+              style={arrowProps.style}
+            />
+            <div className="demo-between">
+              <span className="demo-row demo-title">
                 <Sparkles size={14} />
                 Floating card
               </span>
-              <span
-                style={{
-                  fontSize: 'var(--font-size-sm)',
-                  padding: '2px 8px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--gray-200)',
-                  color: 'var(--field-text-color)'
-                }}>
+              <span className="demo-badge">
                 {placement ?? preferredPlacement}
               </span>
             </div>
-            <p style={{margin: 0, fontSize: 'var(--font-size-sm)', lineHeight: 1.5}}>
+            <div className="demo-muted">
               Requested <code>{preferredPlacement}</code>; resolved to <code>{placement ?? preferredPlacement}</code>. Resize the window or scroll near an edge to watch automatic flipping and arrow clamping.
-            </p>
+            </div>
           </div>
         </Overlay>
       )}

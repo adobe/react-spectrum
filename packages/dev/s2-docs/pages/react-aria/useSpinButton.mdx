@@ -14,6 +14,8 @@ import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/private/spinbutton/useSpinButton';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'Provides ARIA spinbutton semantics, keyboard stepping, press-and-hold repeat, and screen reader announcements.';
@@ -30,7 +32,6 @@ export const tags = ['spinbutton', 'stepper', 'number', 'increment', 'decrement'
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import React from 'react';
 import {useSpinButton} from 'react-aria/private/spinbutton/useSpinButton';
 import {useButton} from 'react-aria/useButton';
@@ -74,58 +75,37 @@ function Example() {
   );
   let {isFocusVisible, focusProps} = useFocusRing();
 
-  let stepButtonStyle = (pressed: boolean, disabled: boolean): React.CSSProperties => ({
-    width: 34,
-    height: 34,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 'var(--radius-sm)',
-    border: '1px solid var(--border-color)',
-    background: pressed ? 'var(--highlight-hover)' : 'var(--field-background)',
-    color: disabled ? 'var(--gray-400)' : 'var(--text-color)',
-    cursor: disabled ? 'default' : 'pointer'
-  });
-
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start'}}>
-      <div style={{display: 'inline-flex', alignItems: 'center', gap: 8}}>
-        <button
-          {...decProps}
-          ref={decRef}
-          style={stepButtonStyle(isDecPressed, temp <= MIN)}>
-          <Minus size={16} />
-        </button>
-        <div
-          {...mergeProps(spinButtonProps, focusProps)}
-          tabIndex={0}
-          aria-label="Target temperature"
-          style={{
-            minWidth: 96,
-            padding: '6px 14px',
-            textAlign: 'center',
-            borderRadius: 'var(--radius)',
-            background: 'var(--field-background)',
-            border: '1px solid var(--border-color)',
-            color: 'var(--field-text-color)',
-            fontSize: 'var(--font-size)',
-            fontWeight: 600,
-            fontVariantNumeric: 'tabular-nums',
-            outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-            outlineOffset: 2
-          }}>
-          {textValue}
+    <div className="demo-stack">
+      <div className="demo-row">
+        <div className="demo-stepper">
+          <button
+            {...decProps}
+            ref={decRef}
+            className="demo-stepper-btn"
+            data-pressed={isDecPressed || undefined}>
+            <Minus size={16} />
+          </button>
+          <div
+            {...mergeProps(spinButtonProps, focusProps)}
+            tabIndex={0}
+            aria-label="Target temperature"
+            className="demo-stepper-value"
+            data-focus-visible={isFocusVisible || undefined}>
+            {textValue}
+          </div>
+          <button
+            {...incProps}
+            ref={incRef}
+            className="demo-stepper-btn"
+            data-pressed={isIncPressed || undefined}>
+            <Plus size={16} />
+          </button>
         </div>
-        <button
-          {...incProps}
-          ref={incRef}
-          style={stepButtonStyle(isIncPressed, temp >= MAX)}>
-          <Plus size={16} />
-        </button>
       </div>
-      <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+      <div className="demo-status">
         Hold buttons to repeat, or focus the value and press ↑/↓, PageUp/PageDown, Home/End.
-      </span>
+      </div>
     </div>
   );
 }

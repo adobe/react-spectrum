@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/private/utils/useResizeObserver';
@@ -30,7 +32,6 @@ export const tags = ['useResizeObserver', 'ResizeObserver', 'resize', 'dimension
 "use client";
 import React from 'react';
 import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
-import 'vanilla-starter/theme.css';
 
 function Example() {
   let containerRef = React.useRef<HTMLDivElement>(null);
@@ -52,50 +53,24 @@ function Example() {
   let isCompact = size.width > 0 && size.width < 340;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 8, width: '100%', maxWidth: 520}}>
+    <div className="demo-stack" data-wide>
       <div
         ref={containerRef}
-        style={{
-          resize: 'horizontal',
-          overflow: 'auto',
-          width: 380,
-          minWidth: 210,
-          maxWidth: '100%',
-          padding: 14,
-          borderRadius: 'var(--radius)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          color: 'var(--text-color)',
-          boxSizing: 'border-box',
-          display: 'flex',
-          flexDirection: isCompact ? 'column' : 'row',
-          alignItems: isCompact ? 'flex-start' : 'center',
-          justifyContent: 'space-between',
-          gap: 12
-        }}>
-        <div style={{display: 'flex', flexDirection: 'column', gap: 2}}>
-          <span style={{fontWeight: 600, fontSize: 'var(--font-size)', color: 'var(--field-text-color)'}}>
-            Resizable panel
-          </span>
-          <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-            Drag the bottom-right handle to resize
-          </span>
-        </div>
-        <div style={{display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0}}>
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-sm)',
-              background: isCompact ? 'var(--gray-200)' : 'var(--highlight-background)',
-              color: isCompact ? 'var(--text-color)' : 'var(--highlight-foreground)'
-            }}>
-            {isCompact ? 'Compact' : 'Wide'}
-          </span>
-          <code style={{fontSize: 'var(--font-size-sm)', fontVariantNumeric: 'tabular-nums'}}>
-            {size.width} × {size.height}px
-          </code>
+        className="demo-resizable"
+        style={{resize: 'horizontal', overflow: 'auto'}}>
+        <div className={isCompact ? 'demo-stack' : 'demo-between'}>
+          <div>
+            <div className="demo-title">Resizable panel</div>
+            <div className="demo-muted">Drag the bottom-right handle to resize</div>
+          </div>
+          <div className="demo-row">
+            <span className="demo-badge" data-active={!isCompact || undefined}>
+              {isCompact ? 'Compact' : 'Wide'}
+            </span>
+            <span className="demo-badge" data-mono>
+              {size.width} × {size.height}px
+            </span>
+          </div>
         </div>
       </div>
     </div>

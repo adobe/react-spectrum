@@ -14,6 +14,8 @@ import {InterfaceType} from '../../src/types';
 import docs from 'docs:react-aria/useFocusable';
 import focusableDocs from 'docs:react-aria/Focusable';
 import pressableDocs from 'docs:react-aria/Pressable';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'Makes elements focusable with autoFocus, tab order, and FocusableProvider support, alongside Focusable and Pressable wrappers for custom triggers.';
@@ -25,7 +27,6 @@ export const tags = ['focus', 'focusable', 'pressable', 'autofocus', 'tabindex',
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import React from 'react';
 import {useFocusable, type FocusableOptions} from 'react-aria/useFocusable';
 import {useFocusRing} from 'react-aria/useFocusRing';
@@ -50,20 +51,9 @@ function FocusableChip(props: FocusableChipProps) {
       {...mergeProps(focusableProps, focusProps)}
       ref={ref}
       role="button"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '6px 12px',
-        borderRadius: 'var(--radius)',
-        background: 'var(--gray-100)',
-        border: '1px solid var(--border-color)',
-        color: props.isDisabled ? 'var(--gray-400)' : 'var(--text-color)',
-        fontSize: 'var(--font-size)',
-        cursor: props.isDisabled ? 'default' : 'pointer',
-        outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-        outlineOffset: 2
-      }}>
+      className="demo-pill"
+      data-focus-visible={isFocusVisible || undefined}
+      data-disabled={props.isDisabled || undefined}>
       <Settings2 size={15} />
       {props.children}
     </span>
@@ -75,25 +65,27 @@ function Example() {
   let [excludeFromTabOrder, setExcludeFromTabOrder] = React.useState(false);
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start'}}>
-      <TooltipTrigger>
-        <FocusableChip
-          excludeFromTabOrder={excludeFromTabOrder}
-          onFocusChange={isFocused => setStatus(isFocused ? 'Chip focused' : 'Chip blurred')}
-          onKeyDown={e => setStatus(`Key down: ${e.key}`)}>
-          Sync settings
-        </FocusableChip>
-        <Tooltip>Receives trigger props automatically via FocusableProvider</Tooltip>
-      </TooltipTrigger>
-      <div style={{display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-        <label style={{display: 'inline-flex', alignItems: 'center', gap: 6}}>
+    <div className="demo-stack">
+      <div className="demo-row">
+        <TooltipTrigger>
+          <FocusableChip
+            excludeFromTabOrder={excludeFromTabOrder}
+            onFocusChange={isFocused => setStatus(isFocused ? 'Chip focused' : 'Chip blurred')}
+            onKeyDown={e => setStatus(`Key down: ${e.key}`)}>
+            Sync settings
+          </FocusableChip>
+          <Tooltip>Receives trigger props automatically via FocusableProvider</Tooltip>
+        </TooltipTrigger>
+      </div>
+      <div className="demo-status">
+        <label className="demo-label">
           <input
             type="checkbox"
             checked={excludeFromTabOrder}
             onChange={e => setExcludeFromTabOrder(e.target.checked)} />
           excludeFromTabOrder
         </label>
-        <span>{status}</span>
+        <span className="demo-muted">{status}</span>
       </div>
     </div>
   );
@@ -132,7 +124,6 @@ When adapting a plain DOM element or third-party component as a React Aria trigg
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import React from 'react';
 import {Focusable} from 'react-aria/Focusable';
 import {Pressable} from 'react-aria/Pressable';
@@ -144,26 +135,13 @@ import {Edit, MoreHorizontal} from 'lucide-react';
 function Example() {
   let [lastAction, setLastAction] = React.useState('None');
 
-  let chipStyle: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    padding: '6px 12px',
-    borderRadius: 'var(--radius)',
-    background: 'var(--field-background)',
-    border: '1px solid var(--border-color)',
-    color: 'var(--text-color)',
-    fontSize: 'var(--font-size)',
-    cursor: 'pointer'
-  };
-
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start'}}>
-      <div style={{display: 'flex', gap: 10, flexWrap: 'wrap'}}>
+    <div className="demo-stack">
+      <div className="demo-row">
         <TooltipTrigger>
           {/*- begin focus -*/}
           <Focusable>
-            <span role="button" style={chipStyle}>
+            <span role="button" className="demo-pill">
               <Edit size={15} /> Custom tooltip target
             </span>
           </Focusable>
@@ -174,7 +152,7 @@ function Example() {
         <MenuTrigger>
           {/*- begin focus -*/}
           <Pressable>
-            <span role="button" style={chipStyle}>
+            <span role="button" className="demo-pill">
               <MoreHorizontal size={15} /> Custom menu trigger
             </span>
           </Pressable>
@@ -186,9 +164,9 @@ function Example() {
           </Menu>
         </MenuTrigger>
       </div>
-      <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+      <div className="demo-status">
         Last menu action: {lastAction}
-      </span>
+      </div>
     </div>
   );
 }

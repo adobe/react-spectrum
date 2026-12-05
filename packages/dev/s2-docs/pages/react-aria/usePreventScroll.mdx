@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:react-aria/usePreventScroll';
@@ -27,7 +29,6 @@ import React, {useEffect, useState} from 'react';
 import {usePreventScroll} from 'react-aria/usePreventScroll';
 import {Button} from 'vanilla-starter/Button';
 import {Lock, Unlock} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 const ITEMS = Array.from({length: 14}, (_, i) => ({
   id: i + 1,
@@ -56,77 +57,42 @@ function Example() {
   }, [isLocked]);
 
   return (
-    <div
-      style={{
-        width: '100%',
-        maxWidth: 420,
-        borderRadius: 'var(--radius)',
-        border: '1px solid var(--border-color)',
-        background: 'var(--overlay-background)',
-        color: 'var(--text-color)',
-        padding: 16,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 12,
-        fontSize: 'var(--font-size)'
-      }}>
-      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12}}>
-        <span
-          role="status"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '4px 10px',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 'var(--font-size-sm)',
-            fontWeight: 600,
-            background: isLocked ? 'var(--highlight-background)' : 'var(--gray-200)',
-            color: isLocked ? 'var(--highlight-foreground)' : 'var(--field-text-color)'
-          }}>
-          {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
-          {isLocked ? 'Page scroll locked' : 'Page scroll unlocked'}
-        </span>
-        <Button
-          variant={isLocked ? 'primary' : 'secondary'}
-          onPress={() => setLocked(locked => !locked)}>
-          {isLocked ? 'Unlock scroll' : 'Lock page scroll'}
-        </Button>
-      </div>
+    <div className="demo-stack">
+      <div className="demo-card">
+        <div className="demo-between">
+          <span
+            role="status"
+            className="demo-badge"
+            data-active={isLocked || undefined}>
+            {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
+            {isLocked ? 'Page scroll locked' : 'Page scroll unlocked'}
+          </span>
+          <Button
+            variant={isLocked ? 'primary' : 'secondary'}
+            onPress={() => setLocked(locked => !locked)}>
+            {isLocked ? 'Unlock scroll' : 'Lock page scroll'}
+          </Button>
+        </div>
 
-      <p style={{margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-        {isLocked
-          ? 'Try scrolling this page — it stays fixed without scrollbar jump. This inner list still scrolls freely. Press Escape or click "Unlock scroll" to release.'
-          : 'Click "Lock page scroll" to freeze document scrolling while keeping the scrollable list below interactive.'}
-      </p>
+        <div className="demo-muted">
+          {isLocked
+            ? 'Try scrolling this page — it stays fixed without scrollbar jump. This inner list still scrolls freely. Press Escape or click "Unlock scroll" to release.'
+            : 'Click "Lock page scroll" to freeze document scrolling while keeping the scrollable list below interactive.'}
+        </div>
 
-      <div
-        tabIndex={0}
-        aria-label="Scrollable region"
-        style={{
-          maxHeight: 170,
-          overflow: 'auto',
-          borderRadius: 'var(--radius-sm)',
-          border: '1px solid var(--border-color)',
-          background: 'var(--field-background)',
-          padding: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6
-        }}>
-        {ITEMS.map(item => (
-          <div
-            key={item.id}
-            style={{
-              padding: '8px 10px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--gray-100)',
-              border: '1px solid var(--overlay-border)'
-            }}>
-            <div style={{fontWeight: 600, color: 'var(--field-text-color)'}}>{item.title}</div>
-            <div style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>{item.note}</div>
-          </div>
-        ))}
+        <div
+          tabIndex={0}
+          aria-label="Scrollable region"
+          className="demo-list"
+          data-scrollable
+          style={{overflowY: 'auto'}}>
+          {ITEMS.map(item => (
+            <div key={item.id} className="demo-card">
+              <div className="demo-title">{item.title}</div>
+              <div className="demo-muted">{item.note}</div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -9,6 +9,8 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
@@ -35,7 +37,6 @@ import {FocusScope} from 'react-aria/FocusScope';
 import {useOverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {Button} from 'vanilla-starter/Button';
 import {Bell, ChevronRight, SlidersHorizontal, X} from 'lucide-react';
-import 'vanilla-starter/theme.css';
 
 const ACTIVITY = [
   {title: 'Design tokens synced', detail: '14 color tokens updated in theme.css', time: '2m ago'},
@@ -56,15 +57,7 @@ function NestedFilterDrawer({isOpen, onClose}: {isOpen: boolean; onClose: () => 
 
   return (
     <Overlay>
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgb(0 0 0 / 0.25)',
-          zIndex: 100001,
-          display: 'flex',
-          justifyContent: 'flex-end'
-        }}>
+      <div className="demo-backdrop" data-align="end" data-nested>
         <FocusScope contain autoFocus restoreFocus>
           <div
             {...overlayProps}
@@ -72,43 +65,31 @@ function NestedFilterDrawer({isOpen, onClose}: {isOpen: boolean; onClose: () => 
             role="dialog"
             aria-modal="true"
             aria-label="Notification filters"
-            style={{
-              width: 300,
-              maxWidth: '90vw',
-              height: '100%',
-              background: 'var(--overlay-background)',
-              color: 'var(--text-color)',
-              borderLeft: '1px solid var(--border-color)',
-              boxShadow: 'var(--popover-shadow)',
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-              fontSize: 'var(--font-size)'
-            }}>
+            className="demo-drawer"
+            data-narrow>
             <DismissButton onDismiss={onClose} />
-            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
-              <strong style={{color: 'var(--field-text-color)'}}>Filter rules</strong>
+            <div className="demo-between">
+              <strong className="demo-title">Filter rules</strong>
               <Button variant="quiet" aria-label="Close filters" onPress={onClose}>
                 <X size={16} />
               </Button>
             </div>
-            <p style={{margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+            <div className="demo-muted">
               Press Escape or click outside to close only this top-most drawer while keeping the inspector open.
-            </p>
-            <label style={{display: 'flex', alignItems: 'center', gap: 8}}>
+            </div>
+            <label className="demo-label">
               <input type="checkbox" defaultChecked />
               <span>Deployments</span>
             </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: 8}}>
+            <label className="demo-label">
               <input type="checkbox" defaultChecked />
               <span>Pull request mentions</span>
             </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: 8}}>
+            <label className="demo-label">
               <input type="checkbox" />
               <span>Token sync logs</span>
             </label>
-            <div style={{marginTop: 'auto', display: 'flex', justifyContent: 'flex-end'}}>
+            <div className="demo-row">
               <Button variant="primary" onPress={onClose}>Done</Button>
             </div>
             <DismissButton onDismiss={onClose} />
@@ -147,15 +128,7 @@ function Example() {
       </Button>
       {state.isOpen && (
         <Overlay>
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgb(0 0 0 / 0.35)',
-              zIndex: 100000,
-              display: 'flex',
-              justifyContent: 'flex-end'
-            }}>
+          <div className="demo-backdrop" data-align="end">
             <FocusScope contain autoFocus restoreFocus>
               <div
                 {...triggerOverlayProps}
@@ -164,55 +137,31 @@ function Example() {
                 role="dialog"
                 aria-modal="true"
                 aria-label="Activity inspector"
-                style={{
-                  width: 360,
-                  maxWidth: '92vw',
-                  height: '100%',
-                  background: 'var(--overlay-background)',
-                  color: 'var(--text-color)',
-                  borderLeft: '1px solid var(--border-color)',
-                  boxShadow: 'var(--popover-shadow)',
-                  padding: 20,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 16,
-                  fontSize: 'var(--font-size)'
-                }}>
+                className="demo-drawer">
                 <DismissButton onDismiss={state.close} />
-                <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
-                  <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                <div className="demo-between">
+                  <div className="demo-row demo-title">
                     <Bell size={16} />
-                    <strong style={{color: 'var(--field-text-color)'}}>Activity inspector</strong>
+                    Activity inspector
                   </div>
                   <Button variant="quiet" aria-label="Close inspector" onPress={state.close}>
                     <X size={16} />
                   </Button>
                 </div>
 
-                <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
+                <div className="demo-stack">
                   {ACTIVITY.map((item, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        padding: 12,
-                        borderRadius: 'var(--radius)',
-                        background: 'var(--gray-100)',
-                        border: '1px solid var(--border-color)'
-                      }}>
-                      <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: 4}}>
-                        <strong style={{fontSize: 'var(--font-size)', color: 'var(--field-text-color)'}}>
-                          {item.title}
-                        </strong>
-                        <span style={{fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
-                          {item.time}
-                        </span>
+                    <div key={i} className="demo-card">
+                      <div className="demo-between">
+                        <strong className="demo-title">{item.title}</strong>
+                        <span className="demo-muted">{item.time}</span>
                       </div>
-                      <div style={{fontSize: 'var(--font-size-sm)'}}>{item.detail}</div>
+                      <div className="demo-muted">{item.detail}</div>
                     </div>
                   ))}
                 </div>
 
-                <div style={{marginTop: 'auto', display: 'flex', justifyContent: 'space-between', gap: 8}}>
+                <div className="demo-between">
                   <Button variant="secondary" onPress={nestedState.open}>
                     <SlidersHorizontal size={14} />
                     Filter rules

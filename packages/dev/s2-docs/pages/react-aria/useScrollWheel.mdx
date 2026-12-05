@@ -14,6 +14,8 @@ import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/private/interactions/useScrollWheel';
 import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'Handles non-passive scroll wheel events on an element while preventing page scrolling.';
@@ -30,7 +32,6 @@ export const tags = ['scroll', 'wheel', 'trackpad', 'scrub', 'non-passive', 'int
 
 ```tsx render
 "use client";
-import 'vanilla-starter/theme.css';
 import React from 'react';
 import {useScrollWheel} from 'react-aria/private/interactions/useScrollWheel';
 import {useFocusRing} from 'react-aria/useFocusRing';
@@ -82,12 +83,10 @@ function Example() {
   let percent = (time / DURATION) * 100;
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380}}>
-      <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'baseline'}}>
-        <span style={{fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-color)'}}>
-          Clip scrubber
-        </span>
-        <span style={{fontSize: 'var(--font-size)', fontVariantNumeric: 'tabular-nums', color: 'var(--field-text-color)'}}>
+    <div className="demo-stack">
+      <div className="demo-between">
+        <span className="demo-title">Clip scrubber</span>
+        <span className="demo-badge" data-mono>
           {formatTime(time)} / {formatTime(DURATION)}
         </span>
       </div>
@@ -104,59 +103,24 @@ function Example() {
         aria-valuetext={formatTime(time)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={{
-          position: 'relative',
-          height: 52,
-          borderRadius: 'var(--radius)',
-          background: 'var(--gray-100)',
-          border: `1px solid ${isFocused ? 'var(--focus-ring-color)' : 'var(--border-color)'}`,
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: 2,
-          overflow: 'hidden',
-          cursor: 'ew-resize',
-          userSelect: 'none'
-        }}>
+        className="demo-scrubber"
+        data-dragging={isFocused || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
         <div
-          style={{
-            position: 'absolute',
-            inset: '0 auto 0 0',
-            width: `${percent}%`,
-            background: 'var(--highlight-hover)'
-          }} />
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            padding: '0 8px 6px'
-          }}>
-          {Array.from({length: 13}, (_, i) => (
-            <span
-              key={i}
-              style={{
-                width: 1,
-                height: i % 3 === 0 ? 18 : 10,
-                background: 'var(--gray-400)'
-              }} />
-          ))}
-        </div>
-        <div
-          style={{
-            position: 'absolute',
-            top: 4,
-            bottom: 4,
-            left: `calc(${percent}% - 2px)`,
-            width: 4,
-            borderRadius: 2,
-            background: 'var(--highlight-background)'
-          }} />
+          aria-hidden="true"
+          className="demo-scrubber-fill"
+          data-dragging={isFocused || undefined}
+          style={{width: `${percent}%`}} />
+        {['00:00', '00:15', '00:30', '00:45', '01:00'].map(mark => (
+          <span key={mark} aria-hidden="true" className="demo-muted">
+            {mark}
+          </span>
+        ))}
       </div>
 
-      <div style={{display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-size-sm)', color: 'var(--gray-1000)'}}>
+      <div className="demo-status demo-between">
         <span>{isFocused ? 'Scroll wheel or use ← / → to scrub' : 'Click or focus the timeline to enable wheel scrubbing'}</span>
-        <span style={{fontVariantNumeric: 'tabular-nums'}}>
+        <span className="demo-badge" data-mono>
           Δx {lastDelta.deltaX}, Δy {lastDelta.deltaY}
         </span>
       </div>
