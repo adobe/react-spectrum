@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use ts_doc::PackageOutput;
 
 use crate::graph::{GraphOptions, TsdiffGraph};
 use crate::link_ids::{self, PackageResolver};
@@ -26,17 +25,19 @@ pub fn extract_api_json(
     resolver: &mut PackageResolver,
 ) -> Result<(String, Vec<String>)> {
     let graph = TsdiffGraph::load(dts, options)?;
-    let json = serialize_output(&ts_doc::package(&graph), resolver)?;
+    let json = serialize_output(&graph, resolver)?;
     Ok((json, graph.warnings().to_vec()))
 }
 
-/// The `api.json` text for a packaged [`TsdiffGraph`]: real file paths in its
-/// ids, stabilized by [`link_ids::stabilize`].
+/// The `api.json` text for a [`TsdiffGraph`]: ts-doc's output, as
+/// [`TsdiffGraph::package`] fixes it up, with real file paths in its ids,
+/// stabilized by [`link_ids::stabilize`].
 ///
 /// Every `api.json` tsdiff extracts in-process passes through here, so fixups
 /// to ts-doc's output belong here too.
-pub fn serialize_output(output: &PackageOutput, resolver: &mut PackageResolver) -> Result<String> {
-    let json = serde_json::to_string_pretty(output).context("serializing ts-doc output")?;
+pub fn serialize_output(graph: &TsdiffGraph, resolver: &mut PackageResolver) -> Result<String> {
+    let json =
+        serde_json::to_string_pretty(&graph.package()).context("serializing ts-doc output")?;
     link_ids::stabilize(&crate::graph::restore_parse_paths(&json), resolver)
 }
 

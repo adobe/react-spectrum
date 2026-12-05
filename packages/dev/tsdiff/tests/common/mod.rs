@@ -202,3 +202,9 @@ macro_rules! assert_no_api_diff {
         assert!(report.is_empty(), "expected no API diff, got:\n{report}");
     }};
 }
+
+/// The `api.json` [`api`] reads for `files`, as JSON, for fields `ApiJson`
+/// doesn't model, such as descriptions.
+pub fn api_value(files: &[(&str, &str)]) -> serde_json::Value {
+    serde_json::from_str(&api_json(PACKAGE, files, &[])).expect("parsing api.json")
+}

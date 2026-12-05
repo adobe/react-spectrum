@@ -14,11 +14,13 @@
 #[macro_use]
 mod common;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
-use common::{api, diff, diff_dts, raw, ENTRY, PACKAGE};
+use common::{api, api_value, diff, diff_dts, raw, ENTRY, PACKAGE};
+use serde_json::json;
 use tempfile::TempDir;
-use tsdiff::api_json::ApiJson;
+use tsdiff::api_json::{ApiJson, TypeNode};
 use tsdiff::component_normalizer::normalize_components;
 use tsdiff::differ::diff_package;
 use tsdiff::link_ids::{stabilize, PackageResolver};
@@ -889,7 +891,6 @@ fn f38c_changing_a_deprecated_member_is_reported() {
 /// Adding a const typed by an interface adds only the const; the types that
 /// reference the interface don't change (U27).
 #[test]
-#[ignore = "upstream-workarounds: U27"]
 fn f39_adding_a_const_typed_by_an_interface_adds_only_the_const() {
     let base = "export interface Options { a: string; }\nexport interface P { o: Options; }";
     let report = diff_dts(
@@ -905,7 +906,6 @@ fn f39_adding_a_const_typed_by_an_interface_adds_only_the_const() {
 
 /// A const's JSDoc doesn't apply to the interface it's typed by (U27).
 #[test]
-#[ignore = "upstream-workarounds: U27"]
 fn f39b_a_private_const_keeps_its_interface_visible() {
     let options = "export interface Options { a: string; }";
     let report = diff_dts(
@@ -935,4 +935,117 @@ fn f39c_deprecating_a_const_typed_by_an_alias_marks_only_the_const() {
             .all(|line| line.contains("defaults")),
         "only `defaults` is deprecated:\n{report}"
     );
+}
+
+/// A const typed by an interface links to it, with the const's description,
+/// and the interface keeps its own id, name and description (U27).
+#[test]
+fn u27_a_const_typed_by_an_interface_links_to_it() {
+    let json = api_value(&[(
+        ENTRY,
+        "/** Options. */\nexport interface Options { a: string; }\n\
+         /** The defaults. */\nexport declare const defaults: Options;",
+    )]);
+    assert_eq!(
+        json["exports"]["defaults"],
+        json!({ "type": "link", "id": "@test/pkg:Options", "description": "The defaults." })
+    );
+    let options = &json["exports"]["Options"];
+    assert_eq!(options["id"], "@test/pkg:Options");
+    assert_eq!(options["name"], "Options");
+    assert_eq!(options["description"], "Options.");
+}
+
+/// So does a const typed by a class, one declared with `let` or `var`, one
+/// typed by a parenthesized name, and each declarator of a statement (U27).
+#[test]
+fn u27_every_declarator_links_to_its_type() {
+    let json = api_value(&[(
+        ENTRY,
+        "export declare class K { k: string; }\n\
+         export declare const k: K;\n\
+         export interface C { c: string; }\n\
+         export declare let x: C, y: (C);\n\
+         export declare var z: C;",
+    )]);
+    for (name, target) in [("k", "K"), ("x", "C"), ("y", "C"), ("z", "C")] {
+        let id = format!("@test/pkg:{target}");
+        assert_eq!(
+            json["exports"][name],
+            json!({ "type": "link", "id": id }),
+            "{name}"
+        );
+    }
+    for name in ["K", "C"] {
+        assert_eq!(json["exports"][name]["name"], name);
+        assert_eq!(json["exports"][name]["id"], format!("@test/pkg:{name}"));
+    }
+}
+
+/// A const typed by an imported interface links to it, like
+/// `@adobe/react-spectrum`'s themes, and so does one typed by an
+/// `import("x")` type (U27).
+#[test]
+fn u27_a_const_typed_by_an_imported_interface_links_to_it() {
+    let json = api_value(&[
+        (
+            ENTRY,
+            "import { Theme } from './theme';\nexport { Theme };\n\
+             export declare let lightTheme: Theme;\n\
+             export declare let darkTheme: import('./theme').Theme;",
+        ),
+        ("/theme.d.ts", "export interface Theme { a: string; }"),
+    ]);
+    let theme = &json["exports"]["Theme"];
+    assert_eq!(theme["name"], "Theme");
+    for name in ["lightTheme", "darkTheme"] {
+        assert_eq!(
+            json["exports"][name],
+            json!({ "type": "link", "id": theme["id"] }),
+            "{name}"
+        );
+    }
+}
+
+/// A const's JSDoc stays on the const, so the alias it's typed by keeps its
+/// own description (U27).
+#[test]
+fn u27_an_alias_keeps_its_own_description() {
+    let json = api_value(&[(
+        ENTRY,
+        "/** Options. */\nexport type Options = { a: string };\n\
+         /** The defaults. */\nexport declare const defaults: Options;",
+    )]);
+    assert_eq!(
+        json["links"]["@test/pkg:Options"]["description"],
+        "Options."
+    );
+    assert_eq!(json["exports"]["defaults"]["description"], "The defaults.");
+}
+
+/// Consts typed by anything but another type's plain name are packaged as
+/// ts-doc packages them, and so are those typed by an alias without JSDoc
+/// (U27).
+#[test]
+fn u27_other_consts_are_unchanged() {
+    let source = "export type Fn = (a: string) => void;\n\
+                  export type Comp = (props: { a: string }) => JSX.Element;\n\
+                  export declare const f: (a: string) => void;\n\
+                  export declare const g: Fn;\n\
+                  export declare const C: (props: { a: string }) => JSX.Element;\n\
+                  export declare const D: Comp;\n\
+                  export declare const E: React.FC<{ a: string }>;\n\
+                  export interface Foo { a: string; }\n\
+                  export declare const Foo: Foo;";
+    let root = package_root();
+    let expected = stable_api(root.path(), &[("index.d.ts", source)]);
+    let actual = api(&[(ENTRY, source)]);
+    let sorted = |nodes: &indexmap::IndexMap<String, _>| -> BTreeMap<String, String> {
+        nodes
+            .iter()
+            .map(|(name, node): (&String, &TypeNode)| (name.clone(), format!("{node:#?}")))
+            .collect()
+    };
+    assert_eq!(sorted(&actual.exports), sorted(&expected.exports));
+    assert_eq!(sorted(&actual.links), sorted(&expected.links));
 }

@@ -14,12 +14,9 @@ use std::rc::Rc;
 
 use common::{ENTRY, PACKAGE};
 use serde_json::Value;
-use ts_doc::mock::MockBundleGraph;
 use ts_doc::{Node, NodeKind};
 use tsdiff::api_json::{ApiJson, KINDS};
 use tsdiff::health::Health;
-use tsdiff::link_ids::PackageResolver;
-use tsdiff::ts_doc_adapter::serialize_output;
 
 /// Declares `tag`, which maps each `NodeKind` variant to its serde tag, and
 /// `TAGS`, every tag the table lists.
@@ -344,14 +341,11 @@ fn unresolved_imports_are_not_references() {
             (ENTRY, *source),
             ("/other.d.ts", "export interface Other {}"),
         ];
-        let output = ts_doc::package(&MockBundleGraph::from_sources(&files, ENTRY));
-        let packaged = serialize_output(&output, &mut PackageResolver::default())
-            .unwrap_or_else(|e| panic!("{e:#}"));
-        for (path, text) in [
-            ("MockBundleGraph", packaged),
-            ("extraction", common::api_json(PACKAGE, &files, &[])),
+        for (path, json) in [
+            ("MockBundleGraph", common::raw(&files)),
+            ("extraction", common::api_value(&files)),
         ] {
-            let tags = tags(&serde_json::from_str(&text).expect("api.json is JSON"));
+            let tags = tags(&json);
             assert!(!tags.is_empty(), "{path} found no exports in {source:?}");
             assert!(
                 !tags.contains("reference"),

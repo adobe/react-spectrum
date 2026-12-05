@@ -86,7 +86,7 @@ mod tests {
                     declare interface J {}\n\
                     type T = I;\n\
                     declare type U = I;\n\
-                    declare const c: I, d: string;\n\
+                    declare const c: I[], d: string;\n\
                     declare let l: number;\n\
                     declare var v: number;\n\
                     declare function f(a: string): void;\n\
@@ -106,7 +106,7 @@ mod tests {
              export declare interface J {}\n\
              export type T = I;\n\
              export declare type U = I;\n\
-             export declare const c: I, d: string;\n\
+             export declare const c: I[], d: string;\n\
              export declare let l: number;\n\
              export declare var v: number;\n\
              export declare function f(a: string): void;\n\

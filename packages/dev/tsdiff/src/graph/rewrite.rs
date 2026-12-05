@@ -8,6 +8,14 @@
 //! is `import("x").JSX.Element` when `JSX` is taken: it becomes plain
 //! `JSX.Element`, the text ts-doc recognizes components by.
 //!
+//! Each const typed by another type's plain name, as in `declare const x: T`
+//! or `declare const x: import("y").T`, is typed by a new alias of `T`
+//! instead: ts-doc would otherwise give an interface, class or component `T`
+//! the const's id and name, and the const's JSDoc. The alias takes the
+//! const's JSDoc, and the graph's `synthetic` module removes it from ts-doc's
+//! output. Only top-level consts are rewritten, and a const named like its
+//! type keeps it.
+//!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module).
 //!
@@ -17,10 +25,11 @@
 use std::collections::HashSet;
 
 use anyhow::{anyhow, Result};
-use swc_core::common::{sync::Lrc, BytePos, FileName, SourceFile, SourceMap, Spanned};
+use swc_core::common::comments::{Comments, SingleThreadedComments};
+use swc_core::common::{sync::Lrc, BytePos, FileName, SourceFile, SourceMap, Span, Spanned};
 use swc_core::ecma::ast::{
-    ExportSpecifier, Ident, Module, ModuleExportName, NamedExport, Str, TsEntityName, TsImportType,
-    TsTypeQuery, TsTypeQueryExpr,
+    Decl, ExportSpecifier, Ident, Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport,
+    Pat, Stmt, Str, TsEntityName, TsImportType, TsType, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
@@ -29,7 +38,8 @@ use ts_doc::{Type, API};
 
 use super::implicit_exports::implicit_exports;
 
-const RESERVED_PREFIX: &str = "__tsdiff_import_";
+const IMPORT_PREFIX: &str = "__tsdiff_import_";
+const REF_PREFIX: &str = "__tsdiff_ref_";
 
 /// A declaration file's text, ready for `ts_doc::parse`.
 #[derive(Debug)]
@@ -37,7 +47,18 @@ pub struct Prepared {
     pub code: String,
     /// `(binding, imported name)` for each binding [`restore_aliases`] renames.
     pub aliases: Vec<(String, String)>,
+    /// The aliases the rewrite declared, which ts-doc's output must not show.
+    pub helpers: Vec<Helper>,
     pub warnings: Vec<String>,
+}
+
+/// A type alias the rewrite declared for a const.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Helper {
+    pub name: String,
+    /// Whether the const's export keeps the description ts-doc gives the
+    /// alias.
+    pub keeps_description: bool,
 }
 
 /// Validates a declaration file and rewrites it for ts-doc, as the module
@@ -47,7 +68,7 @@ pub struct Prepared {
 /// silently reads a file it can't parse as empty.
 pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     let code = code.strip_prefix('\u{feff}').unwrap_or(code);
-    let (file, module) = parse(display, code)?;
+    let (file, module, comments) = parse(display, code)?;
     let mut collector = Collector::default();
     module.visit_with(&mut collector);
     let position = |lo: BytePos| position(code, &file, lo);
@@ -67,6 +88,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
 
     let mut edits = Edits::default();
     let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
+    let helpers = ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
     for lo in implicit_exports(&module) {
         edits.insert(offset(&file, lo), Order::Export, "export ");
     }
@@ -74,6 +96,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         return Ok(Prepared {
             code: code.to_string(),
             aliases,
+            helpers,
             warnings,
         });
     }
@@ -88,6 +111,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     Ok(Prepared {
         code,
         aliases,
+        helpers,
         warnings,
     })
 }
@@ -105,7 +129,7 @@ fn import_types(
         return (None, Vec::new());
     }
     sites.sort_by_key(|site| site.lo);
-    let prefix = reserved_prefix(idents);
+    let prefix = reserved_prefix(IMPORT_PREFIX, idents);
     let mut aliases: Vec<(String, String)> = Vec::new();
     let mut taken: HashSet<String> = HashSet::new();
     // (specifier, [(imported, binding)]) in first-use order.
@@ -169,9 +193,101 @@ fn import_types(
     (Some(header.join(" ")), aliases)
 }
 
+/// Declares an alias for each top-level const typed by another type's plain
+/// name, possibly parenthesized, and types the const by the alias. Returns
+/// the aliases. Runs after [`import_types`], whose binding an
+/// `import("x").A` alias refers to.
+fn ref_aliases(
+    module: &Module,
+    comments: &SingleThreadedComments,
+    idents: &HashSet<Atom>,
+    file: &SourceFile,
+    edits: &mut Edits,
+) -> Vec<Helper> {
+    let mut helpers = Vec::new();
+    let mut prefix = None;
+    for item in &module.body {
+        let (lo, var) = match item {
+            ModuleItem::Stmt(Stmt::Decl(Decl::Var(var))) => (var.span.lo, var),
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) => match &export.decl {
+                Decl::Var(var) => (export.span.lo, var),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        // Before the statement's comments, so its JSDoc stays on the const.
+        let at = comments
+            .get_leading(lo)
+            .and_then(|leading| leading.iter().map(|comment| comment.span.lo).min())
+            .unwrap_or(lo);
+        for declarator in &var.decls {
+            let Pat::Ident(binding) = &declarator.name else {
+                continue;
+            };
+            let Some(annotation) = &binding.type_ann else {
+                continue;
+            };
+            let value = match named(&annotation.type_ann) {
+                Some(Named::Local(name)) if name.sym == binding.id.sym => continue,
+                Some(Named::Local(name)) => name.sym.to_string(),
+                Some(Named::Import(span)) => {
+                    match edits.take_replacement(offset(file, span.lo)..offset(file, span.hi)) {
+                        Some(binding) => binding,
+                        None => continue,
+                    }
+                }
+                None => continue,
+            };
+            let prefix = prefix.get_or_insert_with(|| reserved_prefix(REF_PREFIX, idents));
+            let helper = format!("{prefix}{}", helpers.len());
+            edits.insert(
+                offset(file, at),
+                Order::Alias,
+                format!("type {helper} = {value};\n"),
+            );
+            let span = annotation.type_ann.span();
+            edits.replace(offset(file, span.lo)..offset(file, span.hi), &helper);
+            helpers.push(Helper {
+                name: helper,
+                keeps_description: true,
+            });
+        }
+    }
+    helpers
+}
+
+/// A type's plain name, without type arguments.
+enum Named<'a> {
+    /// A name in scope.
+    Local(&'a Ident),
+    /// `import("x").A`, which [`import_types`] replaces from this span.
+    Import(Span),
+}
+
+/// The name `ty` is, possibly parenthesized.
+fn named(ty: &TsType) -> Option<Named<'_>> {
+    match ty {
+        TsType::TsParenthesizedType(inner) => named(&inner.type_ann),
+        TsType::TsTypeRef(TsTypeRef {
+            type_name: TsEntityName::Ident(name),
+            type_params: None,
+            ..
+        }) => Some(Named::Local(name)),
+        TsType::TsImportType(TsImportType {
+            span,
+            qualifier: Some(TsEntityName::Ident(_)),
+            type_args: None,
+            ..
+        }) => Some(Named::Import(*span)),
+        _ => None,
+    }
+}
+
 /// Where an insertion goes among others at the same offset.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Order {
+    /// An alias goes before the `export` of the statement it's declared for.
+    Alias,
     Export,
     /// Replacements come after the insertions at their start.
     Replace,
@@ -205,6 +321,14 @@ impl Edits {
             order: Order::Replace,
             text: text.into(),
         });
+    }
+
+    /// Removes the replacement of exactly `range`, and returns its text.
+    fn take_replacement(&mut self, range: std::ops::Range<usize>) -> Option<String> {
+        let index = self.0.iter().position(|edit| {
+            edit.order == Order::Replace && edit.lo == range.start && edit.hi == range.end
+        })?;
+        Some(self.0.remove(index).text)
     }
 
     fn is_empty(&self) -> bool {
@@ -264,7 +388,7 @@ pub fn restore_aliases(api: &mut API, aliases: &[(String, String)]) {
     }
 }
 
-fn parse(display: &str, code: &str) -> Result<(Lrc<SourceFile>, Module)> {
+fn parse(display: &str, code: &str) -> Result<(Lrc<SourceFile>, Module, SingleThreadedComments)> {
     let map = SourceMap::default();
     let file = map.new_source_file(
         Lrc::new(FileName::Custom(display.to_string())),
@@ -274,9 +398,16 @@ fn parse(display: &str, code: &str) -> Result<(Lrc<SourceFile>, Module)> {
         dts: true,
         ..Default::default()
     });
+    let comments = SingleThreadedComments::default();
     let mut errors = Vec::new();
-    match parse_file_as_module(&file, syntax, Default::default(), None, &mut errors) {
-        Ok(module) if errors.is_empty() => return Ok((file, module)),
+    match parse_file_as_module(
+        &file,
+        syntax,
+        Default::default(),
+        Some(&comments),
+        &mut errors,
+    ) {
+        Ok(module) if errors.is_empty() => return Ok((file, module, comments)),
         Ok(_) => {}
         Err(fatal) => errors.push(fatal),
     }
@@ -321,9 +452,10 @@ fn offset(file: &SourceFile, pos: BytePos) -> usize {
     (pos.0 - file.start_pos.0) as usize
 }
 
-/// A prefix no identifier in the file starts with.
-fn reserved_prefix(idents: &HashSet<Atom>) -> String {
-    let mut prefix = RESERVED_PREFIX.to_string();
+/// `base`, or `base` with more leading underscores, so that no identifier in
+/// the file starts with it.
+fn reserved_prefix(base: &str, idents: &HashSet<Atom>) -> String {
+    let mut prefix = base.to_string();
     while idents
         .iter()
         .any(|ident| ident.starts_with(prefix.as_str()))
@@ -607,6 +739,88 @@ mod tests {
     }
 
     #[test]
+    fn consts_typed_by_a_plain_name_are_typed_by_an_alias() {
+        let prepared = rewrite(
+            "import { R } from './r';\n\
+             interface I {}\n\
+             /** Docs. */\n\
+             export declare const a: I, b: (R), c: string;\n\
+             // Line.\n\
+             declare let l: I;\n\
+             declare var v: import(\"./x\").Foo;",
+        );
+        assert_eq!(
+            prepared.code,
+            "import type { Foo } from \"./x\";\n\
+             import { R } from './r';\n\
+             export interface I {}\n\
+             type __tsdiff_ref_0 = I;\n\
+             type __tsdiff_ref_1 = R;\n\
+             /** Docs. */\n\
+             export declare const a: __tsdiff_ref_0, b: __tsdiff_ref_1, c: string;\n\
+             type __tsdiff_ref_2 = I;\n\
+             // Line.\n\
+             export declare let l: __tsdiff_ref_2;\n\
+             type __tsdiff_ref_3 = Foo;\n\
+             export declare var v: __tsdiff_ref_3;"
+        );
+        assert_eq!(
+            prepared.helpers,
+            (0..4)
+                .map(|n| Helper {
+                    name: format!("__tsdiff_ref_{n}"),
+                    keeps_description: true,
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn other_consts_keep_their_types() {
+        let code = "import * as NS from './ns';\n\
+                    interface I {}\n\
+                    declare const x: string;\n\
+                    export declare const q: typeof x;\n\
+                    export declare const n: NS.Options;\n\
+                    export declare const g: Array<I>;\n\
+                    export declare const u: I | undefined;\n\
+                    export declare const o: { a: I };\n\
+                    export declare const I: I;\n\
+                    declare module \"m\" { const m: I; }\n\
+                    declare global { const gl: I; }\n\
+                    declare namespace N { const n: I; }\n\
+                    export {};";
+        let prepared = rewrite(code);
+        assert_eq!(prepared.code, code);
+        assert!(prepared.helpers.is_empty());
+
+        let prepared = rewrite(
+            "export declare const i: import(\"./x\").Box.Inner;\n\
+             export declare const j: import(\"./x\").Foo<string>;",
+        );
+        assert_eq!(
+            prepared.code,
+            "import type { Box, Foo } from \"./x\";\n\
+             export declare const i: Box.Inner;\n\
+             export declare const j: Foo<string>;"
+        );
+        assert!(prepared.helpers.is_empty());
+    }
+
+    #[test]
+    fn alias_names_avoid_the_files_identifiers() {
+        let prepared =
+            rewrite("interface I {}\nexport declare const a: I;\nexport type __tsdiff_ref_x = I;");
+        assert_eq!(
+            prepared.code,
+            "export interface I {}\n\
+             type ___tsdiff_ref_0 = I;\n\
+             export declare const a: ___tsdiff_ref_0;\n\
+             export type __tsdiff_ref_x = I;"
+        );
+    }
+
+    #[test]
     fn aliases_are_restored_after_parsing() {
         let prepared = rewrite(
             "declare const Box: unknown;\n\
@@ -632,7 +846,7 @@ mod tests {
             "{names:?}"
         );
         assert!(
-            !names.iter().any(|name| name.contains(RESERVED_PREFIX)),
+            !names.iter().any(|name| name.contains(IMPORT_PREFIX)),
             "{names:?}"
         );
     }

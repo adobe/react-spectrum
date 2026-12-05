@@ -57,6 +57,10 @@
 //! TypeScript does (the `rewrite` module):
 //!
 //! - `import("x").Y` types become imports, so ts-doc follows them.
+//! - A top-level const typed by another type's plain name is typed by a new
+//!   alias of it, so the const's id, name and JSDoc stay off that type.
+//!   [`TsdiffGraph::package`] removes the aliases again (the `synthetic`
+//!   module).
 //! - In a module without export declarations or assignments, every top-level
 //!   declaration is exported, as in TypeScript, so it gets `export` (the
 //!   `implicit_exports` module).
@@ -88,6 +92,7 @@ mod implicit_exports;
 mod reexports;
 mod resolve;
 mod rewrite;
+mod synthetic;
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -99,6 +104,7 @@ use ts_doc::{AssetId, BundleGraph, API};
 
 pub use resolve::Resolution;
 pub(crate) use resolve::Resolver;
+pub use synthetic::Packaged;
 
 /// The name a `.d.mts` or `.d.cts` file is parsed under, inside its own path.
 const VIRTUAL_NAME: &str = "__tsdiff_virtual__.d.ts";
@@ -137,6 +143,7 @@ struct Asset {
 pub struct TsdiffGraph {
     assets: Vec<Asset>,
     warnings: Vec<String>,
+    helpers: Vec<synthetic::Helper>,
 }
 
 impl TsdiffGraph {
@@ -159,6 +166,7 @@ impl TsdiffGraph {
             ids: HashMap::new(),
             paths: Vec::new(),
             warnings: Vec::new(),
+            helpers: Vec::new(),
         };
         loader.intern(entry);
         let mut assets = Vec::new();
@@ -169,12 +177,22 @@ impl TsdiffGraph {
         let mut warnings = loader.warnings;
         reexports::flatten(&mut assets, &mut warnings);
         reexports::check_references(&assets, &mut warnings)?;
-        Ok(TsdiffGraph { assets, warnings })
+        Ok(TsdiffGraph {
+            assets,
+            warnings,
+            helpers: loader.helpers,
+        })
     }
 
     /// Problems that don't stop packaging, in the order they were found.
     pub fn warnings(&self) -> &[String] {
         &self.warnings
+    }
+
+    /// ts-doc's output for the graph, without the aliases the rewrite
+    /// declared.
+    pub fn package(&self) -> Packaged {
+        Packaged::new(ts_doc::package(self), &self.helpers)
     }
 }
 
@@ -199,6 +217,7 @@ struct Loader {
     ids: HashMap<PathBuf, AssetId>,
     paths: Vec<PathBuf>,
     warnings: Vec<String>,
+    helpers: Vec<synthetic::Helper>,
 }
 
 impl Loader {
@@ -237,6 +256,15 @@ impl Loader {
         } else {
             format!("{path_str}/{VIRTUAL_NAME}")
         };
+        self.helpers.extend(
+            prepared
+                .helpers
+                .into_iter()
+                .map(|helper| synthetic::Helper {
+                    id: format!("{parse_path}:{}", helper.name).into(),
+                    keeps_description: helper.keeps_description,
+                }),
+        );
         let mut api = ts_doc::parse(Path::new(&parse_path), prepared.code);
         rewrite::restore_aliases(&mut api, &prepared.aliases);
 
@@ -388,7 +416,7 @@ mod tests {
     }
 
     fn stabilized(graph: &TsdiffGraph) -> String {
-        serialize_output(&ts_doc::package(graph), &mut PackageResolver::default()).unwrap()
+        serialize_output(graph, &mut PackageResolver::default()).unwrap()
     }
 
     fn react(root: &Path) {
