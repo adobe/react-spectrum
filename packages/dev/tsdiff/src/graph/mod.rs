@@ -249,6 +249,9 @@ impl Loader {
                 Resolution::Missing(reason) => {
                     bail!("cannot resolve `{specifier}` from {display}: {reason}")
                 }
+                Resolution::DeclaredMissing(reason) => bail!(
+                    "cannot resolve `{specifier}` from {display}: {reason}; build the package first"
+                ),
                 Resolution::Unbuilt(reason) => self
                     .warnings
                     .push(format!("{display} imports `{specifier}`, which {reason}")),

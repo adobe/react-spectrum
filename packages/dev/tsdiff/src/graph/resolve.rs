@@ -22,8 +22,11 @@ pub enum Resolution {
     /// Resolves, but not to declarations (e.g. `react`, `node:fs`, `./x.css`).
     /// References into it stay plain names.
     External,
-    /// Doesn't resolve, or the declarations a package declares don't exist.
+    /// Doesn't resolve.
     Missing(String),
+    /// The declaration file a package names doesn't exist, for the given
+    /// reason. A build creates it.
+    DeclaredMissing(String),
     /// A package with a `source` entry whose inferred declarations aren't built.
     Unbuilt(String),
 }
@@ -79,7 +82,9 @@ impl Failure {
             Failure::Blocked => format!("`exports` maps `{subpath}` to null"),
             Failure::Invalid(reason) => reason,
             Failure::DeclaredMissing(path) => {
-                format!("its declaration file `{path}` does not exist; build the package first")
+                return Resolution::DeclaredMissing(format!(
+                    "its declaration file `{path}` does not exist"
+                ))
             }
         };
         Resolution::Missing(reason)
@@ -760,6 +765,7 @@ mod tests {
                 .into_owned(),
             Resolution::External => "external".into(),
             Resolution::Missing(reason) => format!("missing: {reason}"),
+            Resolution::DeclaredMissing(reason) => format!("declared missing: {reason}"),
             Resolution::Unbuilt(reason) => format!("unbuilt: {reason}"),
         }
     }
@@ -1025,7 +1031,7 @@ mod tests {
         );
         assert_eq!(
             resolve(root, "i.d.ts", "react-aria-components"),
-            "missing: its declaration file `dist/types/exports/index.d.ts` does not exist; build the package first"
+            "declared missing: its declaration file `dist/types/exports/index.d.ts` does not exist"
         );
     }
 
@@ -1111,7 +1117,7 @@ mod tests {
         );
         assert_eq!(
             resolve(root, "i.d.ts", "@spectrum-icons/workflow/Gone"),
-            "missing: its declaration file `Gone.d.ts` does not exist; build the package first"
+            "declared missing: its declaration file `Gone.d.ts` does not exist"
         );
     }
 
@@ -1160,7 +1166,7 @@ mod tests {
         assert_eq!(r("name-only"), "node_modules/name-only/index.d.ts");
         assert_eq!(
             r("types-gone"),
-            "missing: its declaration file `gone.d.ts` does not exist; build the package first"
+            "declared missing: its declaration file `gone.d.ts` does not exist"
         );
     }
 
@@ -1255,7 +1261,7 @@ mod tests {
         // A missing declared file is reported, not replaced by a template's output.
         assert_eq!(
             resolve(root, "i.d.ts", "declared-unbuilt"),
-            "missing: its declaration file `dist/types/custom.d.ts` does not exist; build the package first"
+            "declared missing: its declaration file `dist/types/custom.d.ts` does not exist"
         );
     }
 
@@ -1301,8 +1307,10 @@ mod tests {
             r#"{"types": "./inner.d.ts"}"#,
         );
         write(root, "packages/b/node_modules/dep/inner.d.ts", "export {};");
-        assert!(resolve(root, "packages/a/src/i.d.ts", "dep")
-            .starts_with("missing: its declaration file `gone.d.ts`"));
+        assert_eq!(
+            resolve(root, "packages/a/src/i.d.ts", "dep"),
+            "declared missing: its declaration file `gone.d.ts` does not exist"
+        );
         assert_eq!(
             resolve(root, "packages/b/src/i.d.ts", "dep"),
             "packages/b/node_modules/dep/inner.d.ts"

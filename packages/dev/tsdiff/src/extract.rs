@@ -147,11 +147,6 @@ pub(crate) enum TypesEntry {
     Absent(String),
 }
 
-/// How [`Resolution::Missing`] ends the reason for a declaration file that
-/// the package names but that doesn't exist. Other `Missing` reasons are
-/// about the package's shape, which a build doesn't change.
-const BUILD_FIRST: &str = "; build the package first";
-
 /// Finds the declarations entry of the package in `dir` as an import of the
 /// package would, with any warnings from resolving it.
 pub(crate) fn find_types_entry(
@@ -166,12 +161,10 @@ pub(crate) fn find_types_entry(
     let entry = match resolution {
         Resolution::Found(path) => TypesEntry::Built(path),
         Resolution::External => TypesEntry::Absent("no types entry".to_string()),
-        Resolution::Missing(reason) => match reason.strip_suffix(BUILD_FIRST) {
-            Some(missing) => TypesEntry::Unbuilt {
-                reason: missing.to_string(),
-                declared: true,
-            },
-            None => TypesEntry::Absent(reason),
+        Resolution::Missing(reason) => TypesEntry::Absent(reason),
+        Resolution::DeclaredMissing(reason) => TypesEntry::Unbuilt {
+            reason,
+            declared: true,
         },
         Resolution::Unbuilt(reason) => TypesEntry::Unbuilt {
             reason,

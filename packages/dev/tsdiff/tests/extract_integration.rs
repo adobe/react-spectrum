@@ -135,9 +135,10 @@ async fn extract_packages_freshness_bails_on_missing_declared_types() {
         let err = result.expect_err(
             "expected extract_packages to bail on a missing declared types entry under freshness checking",
         );
-        assert!(
-            err.to_string().contains("Build incomplete"),
-            "{manifest}: unexpected error message: {err}"
+        assert_eq!(
+            err.to_string(),
+            "Build incomplete for @fix/incomplete: its declaration file `dist/types/index.d.ts` does not exist. Run `the repo's build` before extracting.",
+            "{manifest}"
         );
     }
 }
