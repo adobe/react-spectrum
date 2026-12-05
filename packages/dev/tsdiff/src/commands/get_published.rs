@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use crate::config::RepoConfig;
 use crate::extract::{extract_packages, ExtractOpts, PackageEntry};
+use crate::health::HealthChecks;
 use crate::npm::get_published_packages;
 use crate::output_dir::clear_output_dir;
 use crate::workspace::{manifest_json, run_npm_install, write_package_json, WORKSPACE_NAME};
@@ -35,6 +36,8 @@ pub struct GetPublishedOpts {
     /// Report packages that fail to extract and continue, rather than
     /// aborting the run.
     pub allow_failures: bool,
+    /// The checks applied to what extraction lost.
+    pub health: HealthChecks,
 }
 
 /// Read the installed version of a package from `node_modules/<pkg>/package.json`.
@@ -253,7 +256,15 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     // 3. Extract each installed package's .d.ts.
     let t_extract = std::time::Instant::now();
     let names: Vec<String> = published.iter().map(|p| p.name.clone()).collect();
-    extract_installed(&cfg, &names, &nm_dir, &opts.output_dir, opts.allow_failures).await?;
+    extract_installed(
+        &cfg,
+        &names,
+        &nm_dir,
+        &opts.output_dir,
+        opts.allow_failures,
+        opts.health,
+    )
+    .await?;
     let extract_elapsed = t_extract.elapsed();
 
     println!("\nPublished API extracted to {}", opts.output_dir.display());
@@ -279,6 +290,7 @@ pub async fn extract_installed(
     nm_dir: &Path,
     output_dir: &Path,
     allow_failures: bool,
+    health: HealthChecks,
 ) -> Result<()> {
     let entries: Vec<PackageEntry> = names
         .iter()
@@ -290,9 +302,12 @@ pub async fn extract_installed(
         .collect();
     extract_packages(
         &entries,
-        &ExtractOpts::new(output_dir.to_path_buf())
-            .with_config(cfg)
-            .allowing_failures(allow_failures),
+        &ExtractOpts {
+            health,
+            ..ExtractOpts::new(output_dir.to_path_buf())
+                .with_config(cfg)
+                .allowing_failures(allow_failures)
+        },
     )
     .await
 }

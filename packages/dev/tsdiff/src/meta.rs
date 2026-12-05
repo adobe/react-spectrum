@@ -1,13 +1,16 @@
 //! The `meta` member that ends each `api.json` that `get-local-api` and
 //! `get-published-api` write. Its stamp names the extractor that wrote the
 //! file, which `compare` checks, since two extractors can write different
-//! `api.json` files for the same declarations.
+//! `api.json` files for the same declarations. The rest records what
+//! extraction found in the package, and isn't compared.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::health::Health;
 use crate::link_ids::append_member;
 use crate::ts_doc_adapter::TS_DOC_REV;
 
@@ -24,6 +27,22 @@ pub struct Meta {
     pub schema: u32,
     /// The ts-doc revision that extracted it.
     pub ts_doc: String,
+    /// What extraction lost in the package.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub health: Option<Health>,
+}
+
+/// Reads a member that only reports, or `None` if it doesn't parse, as when
+/// another tsdiff wrote it differently. Only the stamp must parse.
+fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 impl Meta {
@@ -32,6 +51,7 @@ impl Meta {
         Meta {
             schema: SCHEMA,
             ts_doc: TS_DOC_REV.to_string(),
+            health: None,
         }
     }
 
@@ -133,6 +153,7 @@ mod tests {
         Meta {
             schema,
             ts_doc: ts_doc.to_string(),
+            health: None,
         }
     }
 
@@ -197,6 +218,38 @@ mod tests {
         assert_eq!(
             meta(1, "a").append_to(json),
             "{\n  \"exports\": {},\n  \"meta\": {\n    \"schema\": 1,\n    \"tsDoc\": \"a\"\n  }\n}"
+        );
+    }
+
+    #[test]
+    fn members_that_only_report_are_read_leniently() {
+        let read = |json: serde_json::Value| serde_json::from_value::<Meta>(json).unwrap();
+        let health = Health {
+            exports: 2,
+            any_exports: 1,
+            unsupported: [("future".to_string(), 1)].into(),
+        };
+        assert_eq!(
+            read(serde_json::json!({"schema": 1, "tsDoc": "a", "health": {
+                "exports": 2, "anyExports": 1, "unsupported": {"future": 1}
+            }})),
+            Meta {
+                health: Some(health),
+                ..meta(1, "a")
+            }
+        );
+        for health in [
+            serde_json::json!({"exports": "two"}),
+            serde_json::Value::Null,
+        ] {
+            assert_eq!(
+                read(serde_json::json!({"schema": 1, "tsDoc": "a", "health": health})),
+                meta(1, "a")
+            );
+        }
+        assert_eq!(
+            read(serde_json::json!({"schema": 1, "tsDoc": "a"})),
+            meta(1, "a")
         );
     }
 }

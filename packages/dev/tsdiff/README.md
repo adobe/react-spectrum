@@ -139,6 +139,10 @@ current directory or `$HOME`.
 prints how long each phase took when the command finishes. `compare` prints it
 on stderr, so it stays out of the report.
 
+`get-published-api` and `get-local-api` end with a `health:` line on stderr,
+and fail if more than `--max-any-ratio` of the exports, 0.5 by default, were
+extracted as a bare `any` (see [Extraction health](#extraction-health)).
+
 ### 1. Extract the published (baseline) API
 
 ```sh
@@ -269,7 +273,9 @@ in a TypeScript-like syntax with `+`/`-` markers (red and green in a terminal).
 Unchanged lines more than two lines from a change collapse to `...`, but the
 first and last lines always show. If nothing changed, `compare` prints
 `No API changes detected.`, or nothing with `--ci`, because CI posts any output
-as a PR comment.
+as a PR comment. If extraction lost more of a package on the branch than on
+the base, an `### Extraction health` section comes first, even when no API
+changed (see [Extraction health](#extraction-health)).
 
 Say a branch adds `shiftKey` to `PressEvent`, which `@demo/shared` exports and
 `@demo/button` and `@demo/menu` use, and `autoFocus` to `PressHandlers`, which
@@ -391,12 +397,15 @@ What ts-doc doesn't extract yet is listed in
 ## Extractor stamps
 
 Every `api.json` that `get-local-api` and `get-published-api` write ends with a
-`meta` member, whose stamp records which extractor wrote it:
+`meta` member, whose stamp, `schema` and `tsDoc`, records which extractor wrote
+it. The rest reports on the package (see
+[Extraction health](#extraction-health)), and isn't part of the stamp.
 
 ```json
 "meta": {
   "schema": 1,
-  "tsDoc": "c43d66804a32068fc9e28ca88c576cdd684ae220"
+  "tsDoc": "c43d66804a32068fc9e28ca88c576cdd684ae220",
+  "health": { "exports": 12, "anyExports": 0, "unsupported": {} }
 }
 ```
 
@@ -419,6 +428,45 @@ Different extractors can write different files where the API didn't change, so
 
 A package in one tree only is compared with an empty API, which has no stamp.
 In CI, the same tsdiff binary extracts both trees, so their stamps match.
+
+## Extraction health
+
+Extraction can lose part of a package's API without failing:
+
+- An export can be extracted as a bare `any`. Some are declared that way, but
+  many suggest a build that didn't resolve every import or emit every
+  declaration file.
+- A node can have a kind tsdiff doesn't model. tsdiff reads it as unsupported
+  and renders it as `/* unsupported: <kind> */`, so it degrades only that
+  type. A node without a `type` has kind `""`.
+
+`get-local-api` and `get-published-api` count both in each package and write
+the counts to `meta.health` (see [Extractor stamps](#extractor-stamps)):
+`exports` and `anyExports` count top-level exports, and `unsupported` counts
+unsupported nodes by kind, anywhere in `exports` and `links`. On stderr, a
+`warn` line names each package with either loss, and a `health:` line ends the
+run with the totals. The run fails if more than `--max-any-ratio` of all the
+exports, a ratio from 0 to 1 that defaults to 0.5, are a bare `any`.
+
+`compare` counts the same in both trees, so trees without `meta` work too. If
+a compared package lost more on the branch than on the base, a loss that can
+hide API changes, the text and `--ci` reports start with a section that lists
+what grew in each such package:
+
+```
+### Extraction health
+
+tsdiff extracted less of these packages' API on the branch than on the base, so this report may miss changes in them.
+
+#### @demo/button
+- exports extracted as `any`: 0 → 1
+- unsupported `someFutureNode` nodes: 0 → 2
+-----------------------------------
+```
+
+It comes first, so that CI's truncation of a long PR comment keeps it, and it
+appears even when no API changed. A package in one tree only counts as losing
+nothing in the other. `--package` applies to it, and `--json` leaves it out.
 
 ## Differences from the original scripts
 

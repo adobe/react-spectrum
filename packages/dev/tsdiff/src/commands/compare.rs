@@ -7,6 +7,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::differ::{diff_apis, discover_pairs, format_output, ApiPair, Declarations, PackageDiff};
+use crate::health::{self, Health};
 use crate::interface_builder::rebuild_api;
 use crate::meta::{check_stamps, SideStamps, StampCheck};
 
@@ -77,8 +78,9 @@ fn check_extractors(pairs: &[ApiPair], allow_mismatch: bool) -> Result<()> {
 
 /// What `compare` prints to stdout: the report, or a line saying there was
 /// nothing to compare or nothing changed. With `is_ci`, nothing changed is an
-/// empty report, which CI treats as no API changes. `verbose` and `timing`
-/// diagnostics go to stderr.
+/// empty report, which CI treats as no API changes. Unless `json` is set, the
+/// report starts with the packages whose extraction health regressed, if any.
+/// `verbose` and `timing` diagnostics go to stderr.
 pub fn report(opts: &CompareOpts) -> Result<String> {
     let t_total = std::time::Instant::now();
     if !opts.base_dir.exists() {
@@ -116,6 +118,7 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
     }
 
     let mut all_diffs: Vec<PackageDiff> = Vec::new();
+    let mut health_regressions = Vec::new();
 
     let t_diff = std::time::Instant::now();
     // Filtered-out packages are rebuilt too: referenced declarations are
@@ -135,6 +138,13 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
 
         if opts.verbose {
             eprintln!("Diffing {}...", pair.package_name);
+        }
+
+        if !opts.json {
+            let lines = health::regressions(&Health::of(&pair.base), &Health::of(&pair.branch));
+            if !lines.is_empty() {
+                health_regressions.push((pair.package_name.clone(), lines));
+            }
         }
 
         let mut pkg_diff = diff_apis(
@@ -168,11 +178,16 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
             serde_json::to_string_pretty(&json_report(&all_diffs))?
         )
     } else {
-        let output = format_output(&all_diffs, is_ci);
-        if output.is_empty() && !is_ci {
-            "No API changes detected.\n".to_string()
+        let mut api = format_output(&all_diffs, is_ci);
+        if api.is_empty() && !is_ci {
+            api = "No API changes detected.\n".to_string();
+        }
+        // First, so that CI's truncation of a long report keeps it.
+        let health = health::format_section(&health_regressions);
+        if health.is_empty() || api.is_empty() {
+            health + &api
         } else {
-            output
+            format!("{health}\n{api}")
         }
     };
     let format_elapsed = t_format.elapsed();

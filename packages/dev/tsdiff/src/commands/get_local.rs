@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 
 use crate::config::RepoConfig;
 use crate::extract::{extract_packages, find_types_entry, ExtractOpts, PackageEntry, TypesEntry};
+use crate::health::HealthChecks;
 use crate::output_dir::clear_output_dir;
 use crate::workspaces::discover;
 
@@ -23,6 +24,8 @@ pub struct GetLocalOpts {
     /// Report packages that fail to extract and continue, rather than
     /// aborting the run.
     pub allow_failures: bool,
+    /// The checks applied to what extraction lost.
+    pub health: HealthChecks,
 }
 
 pub async fn execute(opts: GetLocalOpts) -> Result<()> {
@@ -74,6 +77,7 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
         &entries,
         &ExtractOpts {
             check_build_freshness: true,
+            health: opts.health,
             ..ExtractOpts::new(opts.output_dir.clone())
                 .with_config(&cfg)
                 .allowing_failures(opts.allow_failures)

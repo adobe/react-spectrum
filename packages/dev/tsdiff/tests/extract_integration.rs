@@ -9,6 +9,7 @@ use tempfile::TempDir;
 use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::differ::{diff_package, discover_pairs};
 use tsdiff::extract::{extract_packages, ExtractOpts, PackageEntry};
+use tsdiff::health::HealthChecks;
 use tsdiff::meta::SCHEMA;
 use tsdiff::ts_doc_adapter::TS_DOC_REV;
 
@@ -49,22 +50,26 @@ fn write_stub(root: &Path, name: &str) {
     std::fs::write(dir.join("package.json"), format!(r#"{{"name":"{name}"}}"#)).unwrap();
 }
 
-/// `compare` checks the stamp that ends each `api.json`.
-#[tokio::test]
-async fn get_local_api_ends_each_api_json_with_its_stamp() {
-    let dir = TempDir::new().unwrap();
-    let repo = dir.path().join("repo");
+/// A repo at `<dir>/repo` whose one workspace package, `name`, declares
+/// `dts`.
+fn write_repo(dir: &Path, name: &str, dts: &str) -> PathBuf {
+    let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::write(
         repo.join("package.json"),
         r#"{"private": true, "workspaces": ["packages/*"]}"#,
     )
     .unwrap();
-    write_pkg(
-        &repo.join("packages"),
-        "foo",
-        "export declare const foo: number;\n",
-    );
+    write_pkg(&repo.join("packages"), name, dts);
+    repo
+}
+
+/// `compare` checks the stamp that ends each `api.json`. The health beside
+/// it records what extraction lost.
+#[tokio::test]
+async fn get_local_api_ends_each_api_json_with_its_meta() {
+    let dir = TempDir::new().unwrap();
+    let repo = write_repo(dir.path(), "foo", "export declare const foo: number;\n");
     let out = dir.path().join("out");
 
     get_local::execute(GetLocalOpts {
@@ -73,6 +78,7 @@ async fn get_local_api_ends_each_api_json_with_its_stamp() {
         config: None,
         timing: false,
         allow_failures: false,
+        health: HealthChecks::default(),
     })
     .await
     .unwrap();
@@ -86,6 +92,77 @@ async fn get_local_api_ends_each_api_json_with_its_stamp() {
     );
     assert_eq!(api["meta"]["schema"], json!(SCHEMA));
     assert_eq!(api["meta"]["tsDoc"], json!(TS_DOC_REV));
+    assert_eq!(
+        api["meta"]["health"],
+        json!({"exports": 1, "anyExports": 0, "unsupported": {}})
+    );
+}
+
+/// Exports extracted as a bare `any` suggest declarations that the build
+/// didn't finish, so a run fails when more of them than `--max-any-ratio`
+/// are.
+#[test]
+fn get_local_api_fails_when_too_many_exports_are_any() {
+    let dir = TempDir::new().unwrap();
+    let repo = write_repo(
+        dir.path(),
+        "foo",
+        "export declare const broken: any;\nexport declare const ok: number;\n",
+    );
+    let out = dir.path().join("out");
+    let run = |ratio: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_tsdiff"))
+            .arg("get-local-api")
+            .arg("--repo-root")
+            .arg(&repo)
+            .arg("--output")
+            .arg(&out)
+            .arg(format!("--max-any-ratio={ratio}"))
+            .output()
+            .unwrap();
+        (output.status, String::from_utf8(output.stderr).unwrap())
+    };
+
+    let (status, stderr) = run("0.5");
+    assert!(status.success(), "{stderr}");
+    assert!(
+        stderr.contains("  warn foo: 1 of 2 exports extracted as `any`\n"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.ends_with(
+            "health: 1 package, 2 exports, 1 extracted as `any` (50.0%; at most 50.0% \
+             allowed), 0 unsupported nodes\n"
+        ),
+        "{stderr}"
+    );
+    let text = std::fs::read_to_string(out.join("foo/dist/api.json")).unwrap();
+    let api: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        api["meta"]["health"],
+        json!({"exports": 2, "anyExports": 1, "unsupported": {}})
+    );
+
+    let (status, stderr) = run("0.49");
+    assert!(!status.success(), "{stderr}");
+    assert!(
+        stderr.contains(
+            "1/2 (50.0%) of top-level exports resolved to 'any', more than --max-any-ratio \
+             allows (49.0%)"
+        ),
+        "{stderr}"
+    );
+
+    for ratio in ["1.5", "-0.1", "NaN"] {
+        let (status, stderr) = run(ratio);
+        assert_eq!(status.code(), Some(2), "{ratio}: {stderr}");
+        assert!(
+            stderr.contains(&format!(
+                "invalid value '{ratio}' for '--max-any-ratio <R>': expected a ratio from 0 to 1"
+            )),
+            "{stderr}"
+        );
+    }
 }
 
 #[tokio::test]

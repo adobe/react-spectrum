@@ -19,6 +19,7 @@
 
 use std::path::PathBuf;
 use tsdiff::commands;
+use tsdiff::health::{self, HealthChecks};
 
 use clap::{Parser, Subcommand};
 
@@ -100,6 +101,12 @@ enum Commands {
         #[arg(long)]
         allow_failures: bool,
 
+        /// Fail if more than this share of the top-level exports, from 0 to
+        /// 1, was extracted as a bare `any`, which suggests declarations whose
+        /// imports didn't resolve.
+        #[arg(long, value_name = "R", default_value_t = health::DEFAULT_MAX_ANY_RATIO, value_parser = health::parse_ratio)]
+        max_any_ratio: f64,
+
         /// Print a per-phase timing breakdown when the command finishes.
         #[arg(long)]
         timing: bool,
@@ -130,6 +137,12 @@ enum Commands {
         /// absent from the output, so a diff cannot see changes in them.
         #[arg(long)]
         allow_failures: bool,
+
+        /// Fail if more than this share of the top-level exports, from 0 to
+        /// 1, was extracted as a bare `any`, which suggests declarations whose
+        /// imports didn't resolve.
+        #[arg(long, value_name = "R", default_value_t = health::DEFAULT_MAX_ANY_RATIO, value_parser = health::parse_ratio)]
+        max_any_ratio: f64,
 
         /// Print a per-phase timing breakdown when the command finishes.
         #[arg(long)]
@@ -260,6 +273,7 @@ async fn main() -> anyhow::Result<()> {
             tag,
             install_dir,
             allow_failures,
+            max_any_ratio,
             timing,
         } => {
             commands::get_published::execute(commands::get_published::GetPublishedOpts {
@@ -270,6 +284,7 @@ async fn main() -> anyhow::Result<()> {
                 concurrency,
                 tag,
                 allow_failures,
+                health: HealthChecks { max_any_ratio },
                 timing,
             })
             .await?;
@@ -280,6 +295,7 @@ async fn main() -> anyhow::Result<()> {
             output,
             config,
             allow_failures,
+            max_any_ratio,
             timing,
         } => {
             commands::get_local::execute(commands::get_local::GetLocalOpts {
@@ -287,6 +303,7 @@ async fn main() -> anyhow::Result<()> {
                 output_dir: output,
                 config,
                 allow_failures,
+                health: HealthChecks { max_any_ratio },
                 timing,
             })
             .await?;

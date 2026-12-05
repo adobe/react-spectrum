@@ -5,6 +5,7 @@ pub mod config;
 pub mod differ;
 pub mod extract;
 pub mod graph;
+pub mod health;
 pub mod interface_builder;
 pub mod link_ids;
 pub mod meta;

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::commands::get_published::{self, GetPublishedOpts};
+use tsdiff::health::HealthChecks;
 
 /// A built one-package repo, so `get-local-api` gets as far as clearing its
 /// output dir.
@@ -53,6 +54,7 @@ async fn get_local_api_refuses_an_output_dir_that_is_the_repo() {
         config: None,
         timing: false,
         allow_failures: false,
+        health: HealthChecks::default(),
     })
     .await;
 
@@ -73,6 +75,7 @@ async fn get_published_api_refuses_an_output_dir_that_contains_the_repo() {
         tag: "latest".into(),
         timing: false,
         allow_failures: false,
+        health: HealthChecks::default(),
     })
     .await;
 

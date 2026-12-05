@@ -17,9 +17,10 @@ pub struct PackageEntry {
 
 use anyhow::{anyhow, bail, Context, Result};
 
-use crate::api_json::{ApiJson, TypeNode};
+use crate::api_json::ApiJson;
 use crate::config::RepoConfig;
 use crate::graph::{self, GraphOptions, Resolution};
+use crate::health::{Health, HealthChecks};
 use crate::link_ids::PackageResolver;
 use crate::meta::Meta;
 use crate::ts_doc_adapter;
@@ -47,6 +48,8 @@ pub struct ExtractOpts {
     pub source_globs: Vec<String>,
     /// Command shown in "run the build first" errors, e.g. `yarn build`.
     pub build_hint: String,
+    /// The checks applied to what extraction lost.
+    pub health: HealthChecks,
 }
 
 impl ExtractOpts {
@@ -62,6 +65,7 @@ impl ExtractOpts {
             types_from_source: crate::config::default_types_from_source(),
             source_globs: crate::config::default_source_globs(),
             build_hint: "the repo's build".to_string(),
+            health: HealthChecks::default(),
         }
     }
 
@@ -81,18 +85,6 @@ impl ExtractOpts {
         self.allow_failures |= yes;
         self
     }
-}
-
-/// Count top-level exports and how many resolved to a bare `any` — the
-/// signature of broken cross-package type resolution.
-fn count_top_level_any(api: &ApiJson) -> (usize, usize) {
-    let total = api.exports.len();
-    let any = api
-        .exports
-        .values()
-        .filter(|n| matches!(n, TypeNode::Any))
-        .count();
-    (total, any)
 }
 
 /// If any non-`.d.ts` file matching `source_globs` under `pkg_dir` is newer
@@ -212,24 +204,25 @@ fn prepare(entry: &PackageEntry, opts: &ExtractOpts) -> Result<Prepared> {
 struct Extracted {
     json: String,
     warnings: Vec<String>,
-    /// Top-level exports, and how many of them are a bare `any`.
-    exports: usize,
-    any: usize,
+    health: Health,
 }
 
 impl Extracted {
-    /// Validates `json` against [`ApiJson`], takes its health counts and
-    /// appends its `meta`. Our own model falls back to `Unknown` for novel
-    /// nodes rather than failing.
+    /// Validates `json` against [`ApiJson`], which reads a node of a kind it
+    /// doesn't model as `Unsupported` rather than failing, and appends its
+    /// `meta` with the package's health.
     fn new(name: &str, json: String, warnings: Vec<String>) -> Result<Extracted> {
         let api: ApiJson = serde_json::from_str(&json)
             .with_context(|| format!("parsing extracted api.json for {name}"))?;
-        let (exports, any) = count_top_level_any(&api);
+        let health = Health::of(&api);
+        let meta = Meta {
+            health: Some(health.clone()),
+            ..Meta::current()
+        };
         Ok(Extracted {
-            json: Meta::current().append_to(&json),
+            json: meta.append_to(&json),
             warnings,
-            exports,
-            any,
+            health,
         })
     }
 }
@@ -244,8 +237,9 @@ enum Outcome {
 /// Writes each package's outcome and tallies the run.
 struct Report<'a> {
     opts: &'a ExtractOpts,
-    total_exports: usize,
-    total_any: usize,
+    /// Packages extracted, and their health in total.
+    extracted: usize,
+    health: Health,
     failures: Vec<String>,
 }
 
@@ -253,8 +247,8 @@ impl<'a> Report<'a> {
     fn new(opts: &'a ExtractOpts) -> Report<'a> {
         Report {
             opts,
-            total_exports: 0,
-            total_any: 0,
+            extracted: 0,
+            health: Health::default(),
             failures: Vec::new(),
         }
     }
@@ -278,8 +272,11 @@ impl<'a> Report<'a> {
         for warning in &extracted.warnings {
             eprintln!("  warn {}: {warning}", entry.name);
         }
-        self.total_exports += extracted.exports;
-        self.total_any += extracted.any;
+        if let Some(losses) = extracted.health.losses() {
+            eprintln!("  warn {}: {losses}", entry.name);
+        }
+        self.extracted += 1;
+        self.health.add(&extracted.health);
 
         let out_base = self.opts.output_dir.join(&entry.name);
         std::fs::create_dir_all(out_base.join("dist"))
@@ -298,9 +295,11 @@ impl<'a> Report<'a> {
         Ok(())
     }
 
-    /// Lists the packages that failed, and fails a run whose top-level
-    /// exports mostly resolved to `any`.
+    /// Summarizes the run's health, lists the packages that failed, and
+    /// fails a run where too many top-level exports resolved to `any`.
     fn finish(self) -> Result<()> {
+        let max_any_ratio = self.opts.health.max_any_ratio;
+        eprintln!("{}", self.health.summary(self.extracted, max_any_ratio));
         if !self.failures.is_empty() {
             eprintln!();
             eprintln!(
@@ -317,18 +316,17 @@ impl<'a> Report<'a> {
             eprintln!();
         }
 
-        if self.total_exports > 0 {
-            let ratio = self.total_any as f64 / self.total_exports as f64;
-            if ratio > 0.5 {
-                bail!(
-                    "{}/{} ({:.1}%) of top-level exports resolved to 'any', so the declarations \
-                     are likely broken. Check that the build resolved every import and emitted \
-                     every declaration file.",
-                    self.total_any,
-                    self.total_exports,
-                    ratio * 100.0
-                );
-            }
+        let ratio = self.health.any_ratio();
+        if ratio > max_any_ratio {
+            bail!(
+                "{}/{} ({:.1}%) of top-level exports resolved to 'any', more than \
+                 --max-any-ratio allows ({:.1}%), so the declarations are likely broken. Check \
+                 that the build resolved every import and emitted every declaration file.",
+                self.health.any_exports,
+                self.health.exports,
+                ratio * 100.0,
+                max_any_ratio * 100.0
+            );
         }
         Ok(())
     }

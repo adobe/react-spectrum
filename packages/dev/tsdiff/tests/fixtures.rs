@@ -36,6 +36,7 @@ use tsdiff::commands::compare::{self, CompareOpts};
 use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::commands::get_published;
 use tsdiff::config::{PackageManager, RepoConfig};
+use tsdiff::health::HealthChecks;
 use tsdiff::workspaces::{discover, discover_names};
 
 /// The mtime of every materialized file, so the build freshness check never
@@ -275,6 +276,7 @@ async fn run(case: &Case) -> Result<String> {
                     config: None,
                     timing: false,
                     allow_failures: false,
+                    health: HealthChecks::default(),
                 })
                 .await
                 .with_context(|| format!("extracting {label}"))?;
@@ -288,9 +290,16 @@ async fn run(case: &Case) -> Result<String> {
                     .collect();
                 // As `get_local::execute` does, so an empty side still compares.
                 fs::create_dir_all(&out_dir)?;
-                get_published::extract_installed(&local_cfg, &names, &nm_dir, &out_dir, false)
-                    .await
-                    .with_context(|| format!("extracting {label}"))?;
+                get_published::extract_installed(
+                    &local_cfg,
+                    &names,
+                    &nm_dir,
+                    &out_dir,
+                    false,
+                    HealthChecks::default(),
+                )
+                .await
+                .with_context(|| format!("extracting {label}"))?;
             }
         }
         extracted_lines.push(format!(

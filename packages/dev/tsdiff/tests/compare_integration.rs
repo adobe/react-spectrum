@@ -380,6 +380,7 @@ fn old_ts_doc() -> Meta {
     Meta {
         schema: SCHEMA,
         ts_doc: "0".repeat(40),
+        health: None,
     }
 }
 
@@ -547,4 +548,172 @@ fn a_tree_with_mixed_stamps_is_an_error() {
     ] {
         assert!(run.stderr.contains(&expected), "{}", run.stderr);
     }
+}
+
+/// `api_json` with `nodes` added to its `section`, `exports` or `links`. For
+/// nodes of kinds tsdiff doesn't model, which extraction doesn't produce.
+fn with_nodes(api_json: &str, section: &str, nodes: &[(&str, serde_json::Value)]) -> String {
+    let mut api: serde_json::Value = serde_json::from_str(api_json).unwrap();
+    for (name, node) in nodes {
+        api[section][*name] = node.clone();
+    }
+    serde_json::to_string_pretty(&api).unwrap()
+}
+
+/// [`BASE_DTS`] with an export that ts-doc extracts as a bare `any`.
+fn with_any_export(source: &str) -> String {
+    format!("{source}\nexport declare const Broken: any;")
+}
+
+/// Exports of kinds tsdiff doesn't model: an unknown one and one without a
+/// `type`.
+fn unsupported_exports() -> [(&'static str, serde_json::Value); 2] {
+    [
+        ("Future", json!({"type": "someFutureNode"})),
+        ("Untagged", json!({"name": "Untagged"})),
+    ]
+}
+
+/// Writes `@test/button` with `base_api` and `branch_api` into new `base` and
+/// `branch` trees.
+fn make_button_dirs(base_api: &str, branch_api: &str) -> (TempDir, PathBuf, PathBuf) {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let package_json = Some(r#"{"name":"@test/button"}"#);
+    write_package(&base, "button", package_json, base_api);
+    write_package(&branch, "button", package_json, branch_api);
+    (dir, base, branch)
+}
+
+/// CI truncates a long report from the end, so the health section comes
+/// first.
+#[test]
+fn health_regressions_come_first_in_the_report() {
+    let branch_api = with_nodes(
+        &button_api(&with_any_export(BRANCH_DTS)),
+        "exports",
+        &unsupported_exports(),
+    );
+    let (_dir, base, branch) = make_button_dirs(&button_api(BASE_DTS), &branch_api);
+
+    let [ci, text] = [&["--ci"][..], &[]].map(|args| {
+        let report = compare_text(&base, &branch, args);
+        let (health, api) = report
+            .split_once("\n\n### @test/button\n")
+            .unwrap_or_else(|| panic!("{args:?}: {report}"));
+        assert!(api.contains("onPress?:"), "{args:?}: {report}");
+        health.to_string()
+    });
+    assert_eq!(text, ci);
+    insta::assert_snapshot!(ci, @"
+
+    ### Extraction health
+
+    tsdiff extracted less of these packages' API on the branch than on the base, so this report may miss changes in them.
+
+    #### @test/button
+    - exports extracted as `any`: 0 → 1
+    - unsupported nodes without a type tag: 0 → 1
+    - unsupported `someFutureNode` nodes: 0 → 1
+    -----------------------------------
+    ");
+}
+
+#[test]
+fn health_that_did_not_regress_has_no_section() {
+    let unhealthy = with_nodes(
+        &button_api(&with_any_export(BASE_DTS)),
+        "exports",
+        &unsupported_exports(),
+    );
+
+    // The branch fixed them.
+    let (_dir, base, branch) = make_button_dirs(&unhealthy, &button_api(BASE_DTS));
+    for args in [&[][..], &["--ci"]] {
+        let report = compare_text(&base, &branch, args);
+        assert!(report.contains("-Broken"), "{args:?}: {report}");
+        assert!(!report.contains("Extraction health"), "{args:?}: {report}");
+    }
+
+    // Both sides have them, and the API didn't change.
+    let (_dir, base, branch) = make_button_dirs(&unhealthy, &unhealthy);
+    assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
+    assert_eq!(
+        compare_text(&base, &branch, &[]),
+        "No API changes detected.\n"
+    );
+}
+
+/// A regression can hide changes, so it's reported even when no API changed.
+#[test]
+fn a_health_regression_without_an_api_change_is_reported() {
+    // An unsupported node in a declaration that no export uses.
+    let branch_api = with_nodes(
+        &button_api(BASE_DTS),
+        "links",
+        &[("@test/button:Unused", json!({"type": "someFutureNode"}))],
+    );
+    let (_dir, base, branch) = make_button_dirs(&button_api(BASE_DTS), &branch_api);
+
+    let report = compare_text(&base, &branch, &["--ci"]);
+    assert!(report.starts_with("\n### Extraction health\n"), "{report}");
+    assert!(
+        report.ends_with(
+            "- unsupported `someFutureNode` nodes: 0 → 1\n-----------------------------------\n"
+        ),
+        "{report}"
+    );
+    assert_eq!(
+        compare_text(&base, &branch, &[]),
+        format!("{report}\nNo API changes detected.\n")
+    );
+    // `--json` lists API changes only.
+    assert_eq!(compare_json(&base, &branch, &[]), json!([]));
+}
+
+#[test]
+fn health_regressions_respect_the_package_filter() {
+    let branch_api = with_nodes(&button_api(BASE_DTS), "exports", &unsupported_exports());
+    let (_dir, base, branch) = make_button_dirs(&button_api(BASE_DTS), &branch_api);
+
+    let report = compare_text(&base, &branch, &["--ci", "--package", "button"]);
+    assert!(report.contains("#### @test/button\n"), "{report}");
+    assert_eq!(
+        compare_text(&base, &branch, &["--ci", "--package", "menu"]),
+        ""
+    );
+}
+
+/// A package on one side only counts as having none of them on the other.
+#[test]
+fn a_new_package_with_unsupported_nodes_is_a_regression() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let unhealthy = |name: &str| {
+        let api = api_json(name, &[(ENTRY, BASE_DTS)], &[]);
+        with_nodes(&api, "exports", &unsupported_exports()[..1])
+    };
+    write_package(
+        &base,
+        "old",
+        Some(r#"{"name":"@test/old"}"#),
+        &unhealthy("@test/old"),
+    );
+    write_package(
+        &branch,
+        "new",
+        Some(r#"{"name":"@test/new"}"#),
+        &unhealthy("@test/new"),
+    );
+
+    let report = compare_text(&base, &branch, &["--ci"]);
+    let (health, _) = report.split_once("\n\n### @test/new\n").unwrap();
+    assert!(
+        health.ends_with(
+            "\n#### @test/new\n- unsupported `someFutureNode` nodes: 0 → 1\n\
+             -----------------------------------\n"
+        ),
+        "{report}"
+    );
+    assert!(!health.contains("@test/old"), "{report}");
 }
