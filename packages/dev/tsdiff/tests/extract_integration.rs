@@ -3,10 +3,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use indexmap::IndexMap;
 use serde_json::{json, Value};
 use tempfile::TempDir;
+use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::differ::{diff_package, discover_pairs};
 use tsdiff::extract::{extract_packages, ExtractOpts, PackageEntry};
+use tsdiff::meta::SCHEMA;
+use tsdiff::ts_doc_adapter::TS_DOC_REV;
 
 /// Options writing to `out`.
 fn opts(out: &Path) -> ExtractOpts {
@@ -43,6 +47,45 @@ fn write_stub(root: &Path, name: &str) {
     let dir = root.join("node_modules").join(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("package.json"), format!(r#"{{"name":"{name}"}}"#)).unwrap();
+}
+
+/// `compare` checks the stamp that ends each `api.json`.
+#[tokio::test]
+async fn get_local_api_ends_each_api_json_with_its_stamp() {
+    let dir = TempDir::new().unwrap();
+    let repo = dir.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(
+        repo.join("package.json"),
+        r#"{"private": true, "workspaces": ["packages/*"]}"#,
+    )
+    .unwrap();
+    write_pkg(
+        &repo.join("packages"),
+        "foo",
+        "export declare const foo: number;\n",
+    );
+    let out = dir.path().join("out");
+
+    get_local::execute(GetLocalOpts {
+        repo_root: repo,
+        output_dir: out.clone(),
+        config: None,
+        timing: false,
+        allow_failures: false,
+    })
+    .await
+    .unwrap();
+
+    let text = std::fs::read_to_string(out.join("foo/dist/api.json")).unwrap();
+    let api: IndexMap<String, Value> = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        api.keys().last().map(String::as_str),
+        Some("meta"),
+        "{text}"
+    );
+    assert_eq!(api["meta"]["schema"], json!(SCHEMA));
+    assert_eq!(api["meta"]["tsDoc"], json!(TS_DOC_REV));
 }
 
 #[tokio::test]

@@ -21,6 +21,7 @@ use crate::api_json::{ApiJson, TypeNode};
 use crate::config::RepoConfig;
 use crate::graph::{self, GraphOptions, Resolution};
 use crate::link_ids::PackageResolver;
+use crate::meta::Meta;
 use crate::ts_doc_adapter;
 
 fn is_dts(s: &str) -> bool {
@@ -217,14 +218,15 @@ struct Extracted {
 }
 
 impl Extracted {
-    /// Validates `json` against [`ApiJson`] and takes its health counts. Our
-    /// own model falls back to `Unknown` for novel nodes rather than failing.
+    /// Validates `json` against [`ApiJson`], takes its health counts and
+    /// appends its `meta`. Our own model falls back to `Unknown` for novel
+    /// nodes rather than failing.
     fn new(name: &str, json: String, warnings: Vec<String>) -> Result<Extracted> {
         let api: ApiJson = serde_json::from_str(&json)
             .with_context(|| format!("parsing extracted api.json for {name}"))?;
         let (exports, any) = count_top_level_any(&api);
         Ok(Extracted {
-            json,
+            json: Meta::current().append_to(&json),
             warnings,
             exports,
             any,

@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::differ::{diff_apis, discover_pairs, format_output, Declarations, PackageDiff};
+use crate::differ::{diff_apis, discover_pairs, format_output, ApiPair, Declarations, PackageDiff};
 use crate::interface_builder::rebuild_api;
+use crate::meta::{check_stamps, SideStamps, StampCheck};
 
 #[derive(Debug)]
 pub struct CompareOpts {
@@ -27,10 +28,50 @@ pub struct CompareOpts {
     pub json: bool,
     /// Print per-phase timing breakdown on completion.
     pub timing: bool,
+    /// Compare trees that different extractors wrote, with a warning,
+    /// instead of failing.
+    pub allow_extractor_mismatch: bool,
 }
 
 pub async fn execute(opts: CompareOpts) -> Result<()> {
     print!("{}", report(&opts)?);
+    Ok(())
+}
+
+/// Fails unless the same extractor wrote every `api.json` read from both
+/// trees, or neither tree records its extractor. With `allow_mismatch`, a
+/// mismatch is only a warning.
+fn check_extractors(pairs: &[ApiPair], allow_mismatch: bool) -> Result<()> {
+    let base = SideStamps::new(
+        pairs
+            .iter()
+            .filter(|pair| pair.base_read)
+            .map(|pair| (pair.package_name.as_str(), pair.base.meta.as_ref())),
+    );
+    let branch = SideStamps::new(
+        pairs
+            .iter()
+            .filter(|pair| pair.branch_read)
+            .map(|pair| (pair.package_name.as_str(), pair.branch.meta.as_ref())),
+    );
+    match check_stamps(&base, &branch) {
+        StampCheck::Match => {}
+        StampCheck::Unstamped => eprintln!(
+            "note: these API trees predate extractor stamps, so tsdiff can't check that \
+             one extractor wrote both. If different extractors wrote them, some reported \
+             changes may come from the extractors rather than the API."
+        ),
+        StampCheck::Mismatch(sides) if allow_mismatch => eprintln!(
+            "warn: different extractors wrote these API trees, so some reported changes \
+             may come from the extractors rather than the API:\n{sides}"
+        ),
+        StampCheck::Mismatch(sides) => anyhow::bail!(
+            "different extractors wrote the base and branch API trees, and their \
+             api.json files can differ where the API didn't change:\n{sides}\n\
+             Extract both trees with the same tsdiff, or pass \
+             --allow-extractor-mismatch to compare them anyway."
+        ),
+    }
     Ok(())
 }
 
@@ -57,6 +98,7 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
 
     let t_discover = std::time::Instant::now();
     let pairs = discover_pairs(&opts.base_dir, &opts.branch_dir)?;
+    check_extractors(&pairs, opts.allow_extractor_mismatch)?;
     if pairs.is_empty() && !opts.json {
         return Ok("No API files found to compare.\n".to_string());
     }

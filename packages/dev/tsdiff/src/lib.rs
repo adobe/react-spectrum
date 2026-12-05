@@ -7,6 +7,7 @@ pub mod extract;
 pub mod graph;
 pub mod interface_builder;
 pub mod link_ids;
+pub mod meta;
 pub mod npm;
 pub mod output_dir;
 pub mod ts_doc_adapter;

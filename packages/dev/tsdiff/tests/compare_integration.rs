@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs, format_output};
+use tsdiff::meta::{Meta, SCHEMA};
+use tsdiff::ts_doc_adapter::TS_DOC_REV;
 
 /// `@test/button`'s `index.d.ts` on the base.
 const BASE_DTS: &str = "export interface ButtonProps { isDisabled?: boolean }";
@@ -252,47 +254,56 @@ fn press_api(button: &str, shared: &str) -> String {
     )
 }
 
-/// Run `tsdiff compare --json` plus `args`, with colors forced on, and parse
-/// its output.
-fn compare_json(base: &Path, branch: &Path, args: &[&str]) -> serde_json::Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_tsdiff"))
+/// What a `tsdiff compare` run printed.
+struct Run {
+    success: bool,
+    stdout: String,
+    stderr: String,
+}
+
+/// `tsdiff compare` plus `args`.
+fn compare_command(base: &Path, branch: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tsdiff"));
+    command
         .arg("compare")
         .arg("--base-api-dir")
         .arg(base)
         .arg("--branch-api-dir")
         .arg(branch)
-        .arg("--json")
-        .args(args)
-        .env("CLICOLOR_FORCE", "1")
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "{stdout}{}",
-        String::from_utf8_lossy(&out.stderr)
+        .args(args);
+    command
+}
+
+/// Run `command`.
+fn run(command: &mut Command) -> Run {
+    let out = command.output().unwrap();
+    Run {
+        success: out.status.success(),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
+
+/// Run `tsdiff compare` plus `args`, asserting that it succeeds.
+fn compare_ok(base: &Path, branch: &Path, args: &[&str]) -> Run {
+    let run = run(&mut compare_command(base, branch, args));
+    assert!(run.success, "{}{}", run.stdout, run.stderr);
+    run
+}
+
+/// Run `tsdiff compare --json` plus `args`, with colors forced on, and parse
+/// its output.
+fn compare_json(base: &Path, branch: &Path, args: &[&str]) -> serde_json::Value {
+    let run = run(
+        compare_command(base, branch, &[&["--json"], args].concat()).env("CLICOLOR_FORCE", "1")
     );
-    serde_json::from_str(&stdout).unwrap_or_else(|err| panic!("{err}:\n{stdout}"))
+    assert!(run.success, "{}{}", run.stdout, run.stderr);
+    serde_json::from_str(&run.stdout).unwrap_or_else(|err| panic!("{err}:\n{}", run.stdout))
 }
 
 /// Run `tsdiff compare` plus `args` and return its stdout.
 fn compare_text(base: &Path, branch: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_tsdiff"))
-        .arg("compare")
-        .arg("--base-api-dir")
-        .arg(base)
-        .arg("--branch-api-dir")
-        .arg(branch)
-        .args(args)
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(
-        out.status.success(),
-        "{stdout}{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    stdout
+    compare_ok(base, branch, args).stdout
 }
 
 /// CI treats a non-empty report as API changes: `api-comment.js` posts it and
@@ -357,4 +368,183 @@ fn json_output_without_packages_is_an_empty_list() {
     fs::create_dir_all(&branch).unwrap();
 
     assert_eq!(compare_json(&base, &branch, &[]), json!([]));
+}
+
+/// `api.json` text with `meta` appended, as `get-local-api` writes it.
+fn stamped(api_json: &str, meta: &Meta) -> String {
+    meta.append_to(api_json)
+}
+
+/// The stamp of an older extractor, with this tsdiff's schema.
+fn old_ts_doc() -> Meta {
+    Meta {
+        schema: SCHEMA,
+        ts_doc: "0".repeat(40),
+    }
+}
+
+/// `base/button` and `branch/button`, as [`make_fixture_dirs`] writes them,
+/// with `base_meta` and `branch_meta` as their stamps.
+fn make_stamped_dirs(
+    base_meta: Option<&Meta>,
+    branch_meta: Option<&Meta>,
+) -> (TempDir, PathBuf, PathBuf) {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let package_json = Some(r#"{"name":"@test/button"}"#);
+    let stamp = |api: String, meta: Option<&Meta>| match meta {
+        Some(meta) => stamped(&api, meta),
+        None => api,
+    };
+    let base_api = stamp(button_api(BASE_DTS), base_meta);
+    let branch_api = stamp(button_api(BRANCH_DTS), branch_meta);
+    write_package(&base, "button", package_json, &base_api);
+    write_package(&branch, "button", package_json, &branch_api);
+    (dir, base, branch)
+}
+
+#[test]
+fn trees_with_the_same_stamp_compare() {
+    let current = Meta::current();
+    let (_dir, base, branch) = make_stamped_dirs(Some(&current), Some(&current));
+
+    let run = compare_ok(&base, &branch, &["--ci"]);
+    assert!(run.stdout.contains("+  onPress?:"), "{}", run.stdout);
+    assert_eq!(run.stderr, "");
+}
+
+#[test]
+fn trees_from_different_extractors_are_an_error_in_every_mode() {
+    let current = Meta::current();
+    let newer_schema = Meta {
+        schema: SCHEMA + 1,
+        ..Meta::current()
+    };
+    for (base_meta, base_stamp) in [
+        (
+            old_ts_doc(),
+            format!("schema {SCHEMA}, tsDoc {}", "0".repeat(40)),
+        ),
+        (
+            newer_schema,
+            format!("schema {}, tsDoc {TS_DOC_REV}", SCHEMA + 1),
+        ),
+    ] {
+        let (_dir, base, branch) = make_stamped_dirs(Some(&base_meta), Some(&current));
+        for args in [&[][..], &["--ci"], &["--json"]] {
+            let run = run(&mut compare_command(&base, &branch, args));
+            assert!(!run.success, "{args:?} compared:\n{}", run.stdout);
+            assert_eq!(run.stdout, "", "{args:?}");
+            for expected in [
+                format!("base:   {base_stamp}\n"),
+                format!("branch: schema {SCHEMA}, tsDoc {TS_DOC_REV}\n"),
+                "--allow-extractor-mismatch".to_string(),
+            ] {
+                assert!(run.stderr.contains(&expected), "{args:?}: {}", run.stderr);
+            }
+        }
+    }
+}
+
+#[test]
+fn allow_extractor_mismatch_compares_with_a_warning() {
+    let (_dir, base, branch) = make_stamped_dirs(Some(&old_ts_doc()), Some(&Meta::current()));
+
+    let run = compare_ok(&base, &branch, &["--ci", "--allow-extractor-mismatch"]);
+    assert!(run.stdout.contains("+  onPress?:"), "{}", run.stdout);
+    assert!(run.stderr.starts_with("warn: "), "{}", run.stderr);
+    assert!(
+        run.stderr
+            .contains(&format!("branch: schema {SCHEMA}, tsDoc {TS_DOC_REV}\n")),
+        "{}",
+        run.stderr
+    );
+}
+
+#[test]
+fn unstamped_trees_compare_with_a_note() {
+    let (_dir, base, branch) = make_stamped_dirs(None, None);
+
+    for args in [&[][..], &["--ci"], &["--json"]] {
+        let run = compare_ok(&base, &branch, args);
+        assert!(run.stdout.contains("onPress?:"), "{args:?}: {}", run.stdout);
+        let notes: Vec<&str> = run.stderr.lines().collect();
+        assert_eq!(notes.len(), 1, "{args:?}: {}", run.stderr);
+        assert!(notes[0].starts_with("note: "), "{args:?}: {}", run.stderr);
+    }
+}
+
+#[test]
+fn a_stamped_tree_against_an_unstamped_one_is_an_error() {
+    let (_dir, base, branch) = make_stamped_dirs(None, Some(&Meta::current()));
+
+    let run = run(&mut compare_command(&base, &branch, &["--ci"]));
+    assert!(!run.success, "{}", run.stdout);
+    assert!(run.stderr.contains("base:   no stamp\n"), "{}", run.stderr);
+}
+
+/// A package on one side only is compared with an empty API, which no file
+/// was read for, so it has no stamp to check.
+#[test]
+fn a_package_on_one_side_only_has_no_stamp_to_check() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let current = Meta::current();
+    let package = |name: &str, source: &str| {
+        let api = api_json(name, &[(ENTRY, source)], &[]);
+        (format!(r#"{{"name":"{name}"}}"#), stamped(&api, &current))
+    };
+    for (root, dir, name, source) in [
+        (&base, "button", "@test/button", BASE_DTS),
+        (
+            &base,
+            "old",
+            "@test/old",
+            "export interface Old { a: string }",
+        ),
+        (&branch, "button", "@test/button", BASE_DTS),
+        (
+            &branch,
+            "new",
+            "@test/new",
+            "export interface New { a: string }",
+        ),
+    ] {
+        let (package_json, api) = package(name, source);
+        write_package(root, dir, Some(&package_json), &api);
+    }
+
+    let run = compare_ok(&base, &branch, &["--ci"]);
+    assert!(run.stdout.contains("@test/old"), "{}", run.stdout);
+    assert!(run.stdout.contains("@test/new"), "{}", run.stdout);
+    assert_eq!(run.stderr, "");
+}
+
+/// Each side's stamps are named with one example package per stamp.
+#[test]
+fn a_tree_with_mixed_stamps_is_an_error() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    let current = Meta::current();
+    for (name, base_meta) in [("@test/a", Some(&current)), ("@test/b", None)] {
+        let api = api_json(name, &[(ENTRY, BASE_DTS)], &[]);
+        let package_json = format!(r#"{{"name":"{name}"}}"#);
+        let dir = &name["@test/".len()..];
+        let base_api = match base_meta {
+            Some(meta) => stamped(&api, meta),
+            None => api.clone(),
+        };
+        write_package(&base, dir, Some(&package_json), &base_api);
+        write_package(&branch, dir, Some(&package_json), &stamped(&api, &current));
+    }
+
+    let run = run(&mut compare_command(&base, &branch, &[]));
+    assert!(!run.success, "{}", run.stdout);
+    let current = format!("schema {SCHEMA}, tsDoc {TS_DOC_REV}");
+    for expected in [
+        format!("base:   no stamp (e.g. @test/b); {current} (e.g. @test/a)\n"),
+        format!("branch: {current}\n"),
+    ] {
+        assert!(run.stderr.contains(&expected), "{}", run.stderr);
+    }
 }

@@ -1,5 +1,6 @@
 //! `dump-api` command: prints the `api.json` that extraction writes for one
-//! declarations entry, for triage and for authoring test fixtures.
+//! declarations entry, without the `meta` member that `get-local-api` and
+//! `get-published-api` append, for triage and for authoring test fixtures.
 
 use std::path::PathBuf;
 

@@ -490,6 +490,12 @@ pub struct ApiPair {
     pub package_name: String,
     pub base: ApiJson,
     pub branch: ApiJson,
+    /// Whether `base` was read from a file, rather than standing in as an
+    /// empty API for a package only on the branch side.
+    pub base_read: bool,
+    /// Whether `branch` was read from a file, rather than standing in as an
+    /// empty API for a package only on the base side.
+    pub branch_read: bool,
 }
 
 /// Discover and pair api.json files from two directories.
@@ -512,6 +518,8 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
                 package_name: name.clone(),
                 base: ApiJson::load(&base.path)?,
                 branch: ApiJson::load(&branch.path)?,
+                base_read: true,
+                branch_read: true,
             });
         } else {
             // Package removed in branch
@@ -519,6 +527,8 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
                 package_name: name.clone(),
                 base: ApiJson::load(&base.path)?,
                 branch: ApiJson::default(),
+                base_read: true,
+                branch_read: false,
             });
         }
     }
@@ -530,6 +540,8 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
                 package_name: name.clone(),
                 base: ApiJson::default(),
                 branch: ApiJson::load(&branch.path)?,
+                base_read: false,
+                branch_read: true,
             });
         }
     }

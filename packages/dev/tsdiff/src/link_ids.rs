@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use serde::Serialize;
 use serde_json::Value;
 
 /// Finds the package that owns a file, caching every directory it visits.
@@ -155,12 +156,12 @@ pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
 
 /// Adds `"<key>": <value>` as the last member of the top-level object in
 /// `json`, indented like `serde_json::to_string_pretty`.
-fn append_member(json: &str, key: &str, value: &BTreeMap<String, String>) -> String {
+pub(crate) fn append_member<T: Serialize + ?Sized>(json: &str, key: &str, value: &T) -> String {
     let end = json.trim_end();
     let body = end.strip_suffix('}').unwrap_or(end).trim_end();
     let comma = if body.ends_with('{') { "" } else { "," };
     let value = serde_json::to_string_pretty(value)
-        .expect("a string map serializes")
+        .expect("an api.json member serializes")
         .replace('\n', "\n  ");
     format!(
         "{body}{comma}\n  {}: {value}\n}}{}",

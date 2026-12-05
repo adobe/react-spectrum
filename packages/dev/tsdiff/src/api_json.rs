@@ -4,6 +4,8 @@
 use indexmap::IndexMap;
 use serde::Deserialize;
 
+use crate::meta::Meta;
+
 /// Top-level api.json structure.
 #[derive(Debug, Deserialize, Default)]
 pub struct ApiJson {
@@ -14,6 +16,10 @@ pub struct ApiJson {
     /// The full form of each shortened link id (see `link_ids`).
     #[serde(default, rename = "fullIds")]
     pub full_ids: IndexMap<String, String>,
+    /// Which extractor wrote the file, and what it found (see `meta`).
+    /// `None` in a file from before extractor stamps.
+    #[serde(default)]
+    pub meta: Option<Meta>,
 }
 
 /// Every type node in the API JSON. Uses serde's internally-tagged enum

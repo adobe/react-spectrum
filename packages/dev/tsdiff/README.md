@@ -188,6 +188,7 @@ Options:
 | `--json` | Output JSON instead (see below) |
 | `--verbose` | Extra debug output, on stderr |
 | `--timing` | Print how long each phase took, on stderr |
+| `--allow-extractor-mismatch` | Compare trees that different extractors wrote, with a warning (see [Extractor stamps](#extractor-stamps)) |
 
 With `--json`, the output is a list with an entry for each changed declaration
 of each package:
@@ -248,8 +249,10 @@ tsdiff compare
 ### Extracting one entry
 
 `dump-api` prints the `api.json` that `get-local-api` writes for one
-declarations entry, with the declaration graph's warnings on stderr. Use it to
-see what tsdiff extracts from a package, or to write a test fixture.
+declarations entry, without its `meta` (see
+[Extractor stamps](#extractor-stamps)), with the declaration graph's warnings
+on stderr. Use it to see what tsdiff extracts from a package, or to write a
+test fixture.
 
 ```sh
 tsdiff dump-api packages/react-aria-components/dist/types/exports/index.d.ts --repo-root . > rac-api.json
@@ -384,6 +387,38 @@ to its form with the path. See `src/link_ids.rs`.
 What ts-doc doesn't extract yet is listed in
 [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
 [docs/2026-12-05-in-process-ts-doc.md](docs/2026-12-05-in-process-ts-doc.md).
+
+## Extractor stamps
+
+Every `api.json` that `get-local-api` and `get-published-api` write ends with a
+`meta` member, whose stamp records which extractor wrote it:
+
+```json
+"meta": {
+  "schema": 1,
+  "tsDoc": "c43d66804a32068fc9e28ca88c576cdd684ae220"
+}
+```
+
+`tsDoc` is the ts-doc revision. `schema` is `SCHEMA` in `src/meta.rs`, which is
+bumped by hand whenever extraction can write different `api.json` text for the
+same declarations: a new, renamed or re-encoded field, or an adapter or fixup
+change that alters nodes. A ts-doc bump doesn't need one, since `tsDoc` changes
+with it. Keep the names and types of `schema` and `tsDoc`, so that every tsdiff
+can read every stamp.
+
+Different extractors can write different files where the API didn't change, so
+`compare` reads the stamp of every `api.json` it loads, in both trees:
+
+- If every file has the same stamp, it compares them.
+- If no file has one, as in trees written before stamps, it compares them with
+  a note on stderr.
+- Otherwise it fails, naming each tree's stamps, with an example package for
+  each stamp of a tree that has several. `--allow-extractor-mismatch` compares
+  them anyway, with a warning on stderr.
+
+A package in one tree only is compared with an empty API, which has no stamp.
+In CI, the same tsdiff binary extracts both trees, so their stamps match.
 
 ## Differences from the original scripts
 

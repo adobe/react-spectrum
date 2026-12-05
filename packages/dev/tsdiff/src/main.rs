@@ -160,9 +160,9 @@ enum Commands {
 
     /// Print the api.json extracted from one `.d.ts` entry.
     ///
-    /// Shows exactly what `get-local-api` writes for a package, with the
-    /// declaration graph's warnings on stderr. For triage and for authoring
-    /// test fixtures.
+    /// Shows what `get-local-api` writes for a package, without its `meta`
+    /// member, with the declaration graph's warnings on stderr. For triage
+    /// and for authoring test fixtures.
     #[command(name = "dump-api")]
     DumpApi {
         /// The `.d.ts` entry to extract.
@@ -223,6 +223,12 @@ enum Commands {
         /// Print a per-phase timing breakdown when the command finishes.
         #[arg(long)]
         timing: bool,
+
+        /// Compare trees whose `api.json` files different extractors wrote,
+        /// with a warning, instead of failing. Their files can differ where
+        /// the API didn't change.
+        #[arg(long)]
+        allow_extractor_mismatch: bool,
     },
 }
 
@@ -312,6 +318,7 @@ async fn main() -> anyhow::Result<()> {
             verbose,
             json,
             timing,
+            allow_extractor_mismatch,
         } => {
             commands::compare::execute(commands::compare::CompareOpts {
                 base_dir: base_api_dir,
@@ -322,6 +329,7 @@ async fn main() -> anyhow::Result<()> {
                 verbose,
                 json,
                 timing,
+                allow_extractor_mismatch,
             })
             .await?;
         }

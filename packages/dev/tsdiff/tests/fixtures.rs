@@ -310,6 +310,7 @@ async fn run(case: &Case) -> Result<String> {
         verbose: false,
         json: false,
         timing: false,
+        allow_extractor_mismatch: false,
     })?;
     let snapshot = format!("{}\n\n{report}", extracted_lines.join("\n"));
 
