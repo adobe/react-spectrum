@@ -668,13 +668,17 @@ function useRestoreFocus(
     }
 
     let onFocus = () => {
+      let activeElement = getActiveElement(ownerDocument);
       // If focusing an element in a child scope of the currently active scope, the child becomes active.
       // Moving out of the active scope to an ancestor is not allowed.
       if (
         (!activeScope || isAncestorScope(activeScope, scopeRef)) &&
-        isElementInScope(getActiveElement(ownerDocument), scopeRef.current)
+        isElementInScope(activeElement, scopeRef.current)
       ) {
         activeScope = scopeRef;
+      } else if (activeScope === scopeRef && activeElement && !isElementInAnyScope(activeElement)) {
+        // Focus left all scopes, so this scope is no longer active.
+        activeScope = null;
       }
     };
 
