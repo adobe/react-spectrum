@@ -250,8 +250,9 @@ pub enum TypeNode {
 }
 
 /// Every `type` tag the derive accepts. Kept in sync with the variants by
-/// `kinds_match_the_derived_variants`.
-const KINDS: &[&str] = &[
+/// `kinds_match_the_derived_variants`, and with ts-doc's node kinds by
+/// `tests/node_kinds.rs`.
+pub const KINDS: &[&str] = &[
     "any",
     "null",
     "undefined",
