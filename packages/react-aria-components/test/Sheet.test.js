@@ -342,6 +342,32 @@ describe('Sheet', () => {
     }
   });
 
+  it('does not scroll the page when a native autoFocus field inside the sheet is focused', async () => {
+    let focus = HTMLElement.prototype.focus;
+    let focusSpy = jest.fn(function (opts) {
+      return focus.call(this, opts);
+    });
+    HTMLElement.prototype.focus = focusSpy;
+    try {
+      let tree = render(
+        <TestSheet>
+          <textarea aria-label="Message" autoFocus />
+        </TestSheet>
+      );
+      await open(tree);
+      let textarea = tree.getByRole('textbox', {name: 'Message'});
+      let calls = focusSpy.mock.contexts
+        .map((context, i) => [context, focusSpy.mock.calls[i][0]])
+        .filter(([context]) => context === textarea);
+      expect(calls.length).toBeGreaterThan(0);
+      for (let [, opts] of calls) {
+        expect(opts).toEqual(expect.objectContaining({preventScroll: true}));
+      }
+    } finally {
+      HTMLElement.prototype.focus = focus;
+    }
+  });
+
   describe('enter scroll', () => {
     let rect;
     function mockContentRect(contentRect) {
