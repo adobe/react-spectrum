@@ -53,10 +53,17 @@
 //!
 //! swc parses each file first, and any syntax error, even one it recovers
 //! from, fails the package, because ts-doc reads a file it can't parse as
-//! empty. `import("x").Y` types are rewritten into imports, so ts-doc follows
-//! them (the `rewrite` module). ts-doc only parses paths ending in `.d.ts` as
-//! declarations, so a `.d.mts` or `.d.cts` file is parsed as
-//! `<path>/__tsdiff_virtual__.d.ts`, which [`restore_parse_paths`] undoes.
+//! empty. Then the file is rewritten in memory so ts-doc reads it as
+//! TypeScript does (the `rewrite` module):
+//!
+//! - `import("x").Y` types become imports, so ts-doc follows them.
+//! - In a module without export declarations or assignments, every top-level
+//!   declaration is exported, as in TypeScript, so it gets `export` (the
+//!   `implicit_exports` module).
+//!
+//! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
+//! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
+//! [`restore_parse_paths`] undoes.
 //!
 //! # Errors and warnings
 //!
@@ -77,6 +84,7 @@
 //! packaging, computed as TypeScript does (the `reexports` module). Named
 //! re-export cycles are errors.
 
+mod implicit_exports;
 mod reexports;
 mod resolve;
 mod rewrite;

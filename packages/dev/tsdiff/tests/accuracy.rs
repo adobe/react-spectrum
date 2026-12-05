@@ -291,8 +291,8 @@ fn f19_mapped_readonly_modifier_change_is_reported() {
 #[test]
 fn f21_non_exported_referenced_interface_change_is_reported() {
     assert_api_diff!(
-        base: "interface Options { a: string; }\nexport interface P { opts: Options; }",
-        branch: "interface Options { a: number; }\nexport interface P { opts: Options; }",
+        base: "interface Options { a: string; }\nexport interface P { opts: Options; }\nexport {};",
+        branch: "interface Options { a: number; }\nexport interface P { opts: Options; }\nexport {};",
         @"
     ### Referenced types
 
@@ -475,8 +475,8 @@ fn f21_referenced_declaration_matches_by_package_and_name() {
 #[test]
 fn f21_referenced_declaration_becoming_exported_is_reported_once() {
     assert_api_diff!(
-        base: "interface Options { a: string; }\nexport interface P { opts: Options; }",
-        branch: "export interface Options { a: string; }\nexport interface P { opts: Options; }",
+        base: "interface Options { a: string; }\nexport interface P { opts: Options; }\nexport {};",
+        branch: "export interface Options { a: string; }\nexport interface P { opts: Options; }\nexport {};",
         @"
     ### @test/pkg
 
@@ -516,8 +516,8 @@ fn f21_raw_links_capture_the_change() {
 #[test]
 fn f22_non_exported_referenced_alias_change_is_reported() {
     assert_api_diff!(
-        base: "type Size = 'S' | 'M';\nexport interface P { size: Size; }",
-        branch: "type Size = 'S' | 'L';\nexport interface P { size: Size; }",
+        base: "type Size = 'S' | 'M';\nexport interface P { size: Size; }\nexport {};",
+        branch: "type Size = 'S' | 'L';\nexport interface P { size: Size; }\nexport {};",
         @"
     ### Referenced types
 
@@ -657,10 +657,12 @@ fn component_props_extends_change_is_reported() {
     assert_api_diff!(
         base: "import {A, B} from 'ext'; import {ReactElement} from 'react';
 interface InputProps extends A { isFoo?: boolean; }
-export declare function Input(props: InputProps): ReactElement | null;",
+export declare function Input(props: InputProps): ReactElement | null;
+export {};",
         branch: "import {A, B} from 'ext'; import {ReactElement} from 'react';
 interface InputProps extends B { isFoo?: boolean; }
-export declare function Input(props: InputProps): ReactElement | null;",
+export declare function Input(props: InputProps): ReactElement | null;
+export {};",
         @"
     ### @test/pkg
 
@@ -732,12 +734,106 @@ fn inlined_component_props_change_is_annotated() {
 /// `export default` of an expression exports all of its top-level
 /// declarations (U25).
 #[test]
-#[ignore = "upstream-workarounds: U25"]
 fn f37_implicitly_exported_declaration_change_is_reported() {
     assert_api_diff!(
         base: "export interface S { s: string; }\ninterface T { t: string; }",
         branch: "export interface S { s: string; }\ninterface T { t: number; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:T
+    ```diff
+     T {
+    -  t: string
+    +  t: number
+     }
+    ```
+    -----------------------------------
+    "
     );
+}
+
+/// The export names of `files`, starting from the first.
+fn export_names(files: &[(&str, &str)]) -> Vec<String> {
+    api(files).exports.keys().cloned().collect()
+}
+
+/// tsc's probes d and e: `export *` and `export default <expression>` turn
+/// implicit exports off. So do `export {…}` and `export {…} from`.
+#[test]
+fn u25_export_declarations_turn_implicit_exports_off() {
+    for export in [
+        "export * from './other';",
+        "declare const v: number;\nexport default v;",
+        "export {};",
+        "export { O } from './other';",
+    ] {
+        let src = |ty: &str| {
+            format!("export interface S {{ s: string; }}\ninterface R {{ r: {ty}; }}\n{export}")
+        };
+        let (base, branch) = (src("string"), src("number"));
+        let other = ("/other.d.ts", "export interface O {}");
+        let report = diff(
+            &api(&[(ENTRY, base.as_str()), other]),
+            &api(&[(ENTRY, branch.as_str()), other]),
+        );
+        assert!(report.is_empty(), "{export}:\n{report}");
+    }
+}
+
+/// tsc's probe f: an `export default` declaration keeps implicit exports on.
+#[test]
+fn u25_export_default_interface_keeps_implicit_exports() {
+    assert_eq!(
+        export_names(&[(
+            ENTRY,
+            "export default interface D {}\ninterface R { r: string; }"
+        )]),
+        ["default", "R"]
+    );
+}
+
+/// Every overload is exported, as TypeScript requires (TS2383), and ts-doc
+/// keeps the last (U14).
+#[test]
+fn u25_overloads_are_exported() {
+    let names = export_names(&[(
+        ENTRY,
+        "import { A } from 'a';\n\
+         declare function f(a: A): void;\n\
+         declare function f(a: string): void;",
+    )]);
+    assert_eq!(names, ["f"]);
+}
+
+/// Declarations inside `declare module` and `declare global` aren't exports
+/// of the file.
+#[test]
+fn u25_module_blocks_are_not_exported() {
+    let names = export_names(&[(
+        ENTRY,
+        "import { X } from 'ext';\n\
+         interface R { x: X; }\n\
+         declare module 'ext' { interface X { y: string; } }\n\
+         declare global { interface Window { z: string; } }",
+    )]);
+    assert_eq!(names, ["R"]);
+}
+
+/// A file whose only imports are `import()` types is a script, so its
+/// declarations aren't exported, though tsdiff turns those types into
+/// imports (U12).
+#[test]
+fn u25_script_with_import_types_is_left_alone() {
+    let names = export_names(&[
+        (
+            ENTRY,
+            "export interface S { s: string; }\nexport * from './script';",
+        ),
+        ("/script.d.ts", "interface R { t: import('./t').T; }"),
+        ("/t.d.ts", "export interface T {}"),
+    ]);
+    assert_eq!(names, ["S"]);
 }
 
 /// Whether `report` has a `sign` (`-` or `+`) line that contains every one of

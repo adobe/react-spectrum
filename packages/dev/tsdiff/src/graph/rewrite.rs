@@ -1,12 +1,18 @@
-//! swc validation of declaration files, and the in-memory rewrite of
-//! `import("x").Y` types, which ts-doc reads as `any`.
+//! swc validation of declaration files, and the in-memory rewrites that make
+//! ts-doc read them as TypeScript does.
 //!
-//! Each `import("x").A` becomes a binding from a type-only import prepended to
-//! the file, so ts-doc follows it like any other import. The binding is `A`
-//! when that name is free, and otherwise a reserved name that
-//! [`restore_aliases`] maps back to `A` after parsing. The exception is
-//! `import("x").JSX.Element` when `JSX` is taken: it becomes plain
+//! Each `import("x").A`, which ts-doc reads as `any`, becomes a binding from a
+//! type-only import prepended to the file, so ts-doc follows it like any other
+//! import. The binding is `A` when that name is free, and otherwise a reserved
+//! name that [`restore_aliases`] maps back to `A` after parsing. The exception
+//! is `import("x").JSX.Element` when `JSX` is taken: it becomes plain
 //! `JSX.Element`, the text ts-doc recognizes components by.
+//!
+//! Implicitly exported declarations get `export` (the `implicit_exports`
+//! module).
+//!
+//! Every edit is computed from one parse of the original text and applied
+//! together, and the result is parsed again to check it.
 
 use std::collections::HashSet;
 
@@ -21,6 +27,8 @@ use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
 use swc_core::ecma::visit::{Visit, VisitWith};
 use ts_doc::{Type, API};
 
+use super::implicit_exports::implicit_exports;
+
 const RESERVED_PREFIX: &str = "__tsdiff_import_";
 
 /// A declaration file's text, ready for `ts_doc::parse`.
@@ -32,8 +40,8 @@ pub struct Prepared {
     pub warnings: Vec<String>,
 }
 
-/// Validates a declaration file and rewrites its `import("x").Y` types.
-/// `display` names the file in messages.
+/// Validates a declaration file and rewrites it for ts-doc, as the module
+/// docs describe. `display` names the file in messages.
 ///
 /// Any syntax error fails, including one swc recovers from, because ts-doc
 /// silently reads a file it can't parse as empty.
@@ -56,17 +64,48 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             )
         })
         .collect();
-    if collector.sites.is_empty() {
+
+    let mut edits = Edits::default();
+    let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
+    for lo in implicit_exports(&module) {
+        edits.insert(offset(&file, lo), Order::Export, "export ");
+    }
+    if edits.is_empty() {
         return Ok(Prepared {
             code: code.to_string(),
-            aliases: Vec::new(),
+            aliases,
             warnings,
         });
     }
 
-    let mut sites = collector.sites;
+    let rewritten = edits.apply(code);
+    let code = match header {
+        Some(header) => format!("{header}\n{rewritten}"),
+        None => rewritten,
+    };
+    parse(display, &code)
+        .map_err(|e| anyhow!("rewriting {display} for ts-doc produced invalid code: {e:#}"))?;
+    Ok(Prepared {
+        code,
+        aliases,
+        warnings,
+    })
+}
+
+/// Replaces each `import("x").A…` site with its binding. Returns the line of
+/// imports that declare the bindings, unless there are no sites, and the
+/// bindings [`restore_aliases`] renames.
+fn import_types(
+    mut sites: Vec<Site>,
+    idents: &HashSet<Atom>,
+    file: &SourceFile,
+    edits: &mut Edits,
+) -> (Option<String>, Vec<(String, String)>) {
+    if sites.is_empty() {
+        return (None, Vec::new());
+    }
     sites.sort_by_key(|site| site.lo);
-    let prefix = reserved_prefix(&collector.idents);
+    let prefix = reserved_prefix(idents);
     let mut aliases: Vec<(String, String)> = Vec::new();
     let mut taken: HashSet<String> = HashSet::new();
     // (specifier, [(imported, binding)]) in first-use order.
@@ -87,7 +126,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             continue;
         }
         let binding = if is_plain_type_name(imported, &prefix)
-            && !collector.idents.contains(&site.imported)
+            && !idents.contains(&site.imported)
             && !taken.contains(imported)
         {
             imported.to_string()
@@ -106,10 +145,8 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         bindings.push(binding);
     }
 
-    let mut rewritten = code.to_string();
-    for (site, binding) in sites.iter().zip(&bindings).rev() {
-        let range = offset(&file, site.lo)..offset(&file, site.hi);
-        rewritten.replace_range(range, binding);
+    for (site, binding) in sites.iter().zip(bindings) {
+        edits.replace(offset(file, site.lo)..offset(file, site.hi), binding);
     }
     let header: Vec<String> = imports
         .iter()
@@ -129,15 +166,67 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             format!("import type {{ {} }} from {spec};", names.join(", "))
         })
         .collect();
-    let code = format!("{}\n{rewritten}", header.join(" "));
-    parse(display, &code).map_err(|e| {
-        anyhow!("rewriting the `import()` types in {display} produced invalid code: {e:#}")
-    })?;
-    Ok(Prepared {
-        code,
-        aliases,
-        warnings,
-    })
+    (Some(header.join(" ")), aliases)
+}
+
+/// Where an insertion goes among others at the same offset.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Order {
+    Export,
+    /// Replacements come after the insertions at their start.
+    Replace,
+}
+
+/// Edits at byte offsets of a text, applied together.
+#[derive(Default)]
+struct Edits(Vec<Edit>);
+
+struct Edit {
+    lo: usize,
+    hi: usize,
+    order: Order,
+    text: String,
+}
+
+impl Edits {
+    fn insert(&mut self, at: usize, order: Order, text: impl Into<String>) {
+        self.0.push(Edit {
+            lo: at,
+            hi: at,
+            order,
+            text: text.into(),
+        });
+    }
+
+    fn replace(&mut self, range: std::ops::Range<usize>, text: impl Into<String>) {
+        self.0.push(Edit {
+            lo: range.start,
+            hi: range.end,
+            order: Order::Replace,
+            text: text.into(),
+        });
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// `code` with every edit applied. Edits at the same offset keep the
+    /// order they were added in within their [`Order`]. Replaced ranges
+    /// don't overlap.
+    fn apply(mut self, code: &str) -> String {
+        self.0.sort_by_key(|edit| (edit.lo, edit.order));
+        let mut out = String::with_capacity(code.len());
+        let mut copied = 0;
+        for edit in &self.0 {
+            debug_assert!(edit.lo >= copied, "overlapping edits");
+            out.push_str(&code[copied..edit.lo]);
+            out.push_str(&edit.text);
+            copied = edit.hi;
+        }
+        out.push_str(&code[copied..]);
+        out
+    }
 }
 
 /// Renames the reserved bindings [`prepare`] introduced back to the names
