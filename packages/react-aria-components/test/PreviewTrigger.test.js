@@ -134,6 +134,73 @@ describe('PreviewTrigger', () => {
     expect(link).toHaveAttribute('aria-controls', preview.id);
   });
 
+  it('labels the preview dialog by its trigger by default', async () => {
+    let {getByRole, getByTestId} = render(<TestPreviewTrigger />);
+    let link = getByRole('link');
+
+    await user.tab();
+    let preview = getByTestId('preview');
+    expect(preview).toHaveAttribute('role', 'dialog');
+    expect(link.id).toBeTruthy();
+    expect(preview).toHaveAttribute('aria-labelledby', link.id);
+    expect(preview).not.toHaveAttribute('aria-label');
+    expect(getByRole('dialog', {name: 'Example'})).toBe(preview);
+  });
+
+  it('labels the preview dialog by a trigger with its own id', async () => {
+    let {getByRole, getByTestId} = render(
+      <PreviewTrigger delay={0} closeDelay={0}>
+        <Link id="custom-id" href="https://example.com">
+          Example
+        </Link>
+        <Popover data-testid="preview">
+          <p>Preview content</p>
+        </Popover>
+      </PreviewTrigger>
+    );
+    let link = getByRole('link');
+    expect(link).toHaveAttribute('id', 'custom-id');
+
+    await user.tab();
+    expect(getByTestId('preview')).toHaveAttribute('aria-labelledby', 'custom-id');
+  });
+
+  it('prefers an aria-label on the Popover over the trigger', async () => {
+    let {getByRole, getByTestId} = render(
+      <PreviewTrigger delay={0} closeDelay={0}>
+        <Link href="https://example.com">Example</Link>
+        <Popover data-testid="preview" aria-label="Example preview">
+          <p>Preview content</p>
+        </Popover>
+      </PreviewTrigger>
+    );
+
+    await user.tab();
+    let preview = getByTestId('preview');
+    expect(preview).toHaveAttribute('aria-label', 'Example preview');
+    expect(preview).not.toHaveAttribute('aria-labelledby');
+    expect(getByRole('dialog', {name: 'Example preview'})).toBe(preview);
+  });
+
+  it('prefers an aria-labelledby on the Popover over the trigger', async () => {
+    let {getByRole, getByTestId} = render(
+      <>
+        <span id="preview-label">Custom label</span>
+        <PreviewTrigger delay={0} closeDelay={0}>
+          <Link href="https://example.com">Example</Link>
+          <Popover data-testid="preview" aria-labelledby="preview-label">
+            <p>Preview content</p>
+          </Popover>
+        </PreviewTrigger>
+      </>
+    );
+
+    await user.tab();
+    let preview = getByTestId('preview');
+    expect(preview).toHaveAttribute('aria-labelledby', 'preview-label');
+    expect(getByRole('dialog', {name: 'Custom label'})).toBe(preview);
+  });
+
   it('delays opening on keyboard focus', async () => {
     let {getByRole, getByTestId, queryByTestId} = render(<TestPreviewTrigger delay={300} />);
     let link = getByRole('link');
