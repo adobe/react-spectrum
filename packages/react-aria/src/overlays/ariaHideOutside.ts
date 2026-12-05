@@ -206,8 +206,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
   });
 
-  observer.observe(root, {childList: true, subtree: true});
-  let shadowObservers = new Set<MutationObserver>();
+  let shadowObservers = new Map<ShadowRoot, MutationObserver>();
   if (shadowDOM()) {
     for (let shadowRoot of shadowRootsToWatch) {
       // Disconnect single target instead of all https://github.com/whatwg/dom/issues/126
@@ -246,31 +245,32 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
           }
         }
       });
-      shadowObserver.observe(shadowRoot, {childList: true, subtree: true});
-      shadowObservers.add(shadowObserver);
+      shadowObservers.set(shadowRoot, shadowObserver);
     }
   }
 
-  let observerWrapper: ObserverWrapper = {
+  let observersWrapper: ObserverWrapper = {
     visibleNodes,
     hiddenNodes,
     observe() {
       observer.observe(root, {childList: true, subtree: true});
+      for (let [shadowRoot, shadowObserver] of shadowObservers) {
+        shadowObserver.observe(shadowRoot, {childList: true, subtree: true});
+      }
     },
     disconnect() {
       observer.disconnect();
-    }
-  };
-
-  observerStack.push(observerWrapper);
-
-  return (): void => {
-    observer.disconnect();
-    if (shadowDOM()) {
-      for (let shadowObserver of shadowObservers) {
+      for (let shadowObserver of shadowObservers.values()) {
         shadowObserver.disconnect();
       }
     }
+  };
+
+  observersWrapper.observe();
+  observerStack.push(observersWrapper);
+
+  return (): void => {
+    observersWrapper.disconnect();
 
     for (let node of hiddenNodes) {
       let count = refCountMap.get(node);
@@ -286,13 +286,13 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
 
     // Remove this observer from the stack, and start the previous one.
-    if (observerWrapper === observerStack[observerStack.length - 1]) {
+    if (observersWrapper === observerStack[observerStack.length - 1]) {
       observerStack.pop();
       if (observerStack.length) {
         observerStack[observerStack.length - 1].observe();
       }
     } else {
-      observerStack.splice(observerStack.indexOf(observerWrapper), 1);
+      observerStack.splice(observerStack.indexOf(observersWrapper), 1);
     }
   };
 }
