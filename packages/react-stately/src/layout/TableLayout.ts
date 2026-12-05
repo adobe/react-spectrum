@@ -143,20 +143,24 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
         if (this.columnWidths.get(key) !== val) {
           this.columnWidths = invalidationContext.layoutOptions.columnWidths;
           invalidationContext.sizeChanged = true;
+          invalidationContext.widthChanged = true;
           break;
         }
       }
-    } else if (
-      invalidationContext.sizeChanged ||
-      this.columnsChanged(newCollection, this.lastCollection)
-    ) {
-      let columnLayout = new TableColumnLayout({});
-      this.columnWidths = columnLayout.buildColumnWidths(
-        this.virtualizer!.size.width - this.padding * 2,
-        newCollection,
-        new Map()
-      );
-      invalidationContext.sizeChanged = true;
+    } else {
+      let columnsChanged = this.columnsChanged(newCollection, this.lastCollection);
+      if (invalidationContext.sizeChanged || columnsChanged) {
+        let columnLayout = new TableColumnLayout({});
+        this.columnWidths = columnLayout.buildColumnWidths(
+          this.virtualizer!.size.width - this.padding * 2,
+          newCollection,
+          new Map()
+        );
+        invalidationContext.sizeChanged = true;
+        if (columnsChanged) {
+          invalidationContext.widthChanged = true;
+        }
+      }
     }
 
     super.update(invalidationContext);
@@ -526,8 +530,9 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
     // (only if height > 1 for getDropTargetFromPoint)
     if (rect.height > 1) {
       let rowHeight = this.getEstimatedRowHeight();
+      let maxY = rect.maxY;
       rect.y = Math.floor(rect.y / rowHeight) * rowHeight;
-      rect.height = Math.ceil(rect.height / rowHeight) * rowHeight;
+      rect.height = Math.ceil((maxY - rect.y) / rowHeight) * rowHeight;
     }
 
     // If layout hasn't yet been done for the requested rect, union the
