@@ -121,6 +121,25 @@ describe('mergeProps', function () {
     expect(() => render(<Component />)).not.toThrow();
   });
 
+  it('keeps labels associated when a registered id is overridden', function () {
+    function LabelledField() {
+      let id = useId('registered-id');
+      return (
+        <>
+          <label htmlFor={id}>Name</label>
+          <input {...mergeProps({id}, {id: 'input-id'})} />
+        </>
+      );
+    }
+
+    let {getByLabelText, getByText} = render(<LabelledField />);
+    let input = getByLabelText('Name');
+    let label = getByText('Name');
+    expect(input.id).toBe('input-id');
+    expect(label.htmlFor).toBe(input.id);
+    expect(label.control).toBe(input);
+  });
+
   it('overrides other props', function () {
     let id1 = 'id1';
     let id2 = 'id2';
