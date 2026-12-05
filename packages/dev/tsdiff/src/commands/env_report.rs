@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::config::RepoConfig;
+use crate::extract::{find_types_entry, TypesEntry};
 use crate::workspace::run_capture;
 use crate::workspaces::{discover, Workspace};
 
@@ -66,9 +67,14 @@ struct PackageState {
     /// Path relative to repo_root.
     dir: String,
     private: bool,
+    /// Whether the package declares a types entry or has one built, as
+    /// extraction resolves it.
     has_types_entry: bool,
-    /// The `types` / `typings` / `exports["."]["types"]` path if declared.
+    /// The built types entry extraction reads, relative to the package dir.
     types_entry: Option<String>,
+    /// Why there's no `types_entry`: the declared one isn't built, or the
+    /// package has none.
+    types_entry_problem: Option<String>,
     /// Whether the types entry actually exists on disk.
     types_entry_exists: bool,
     /// mtime (unix seconds) of the types entry file, if it exists.
@@ -111,7 +117,8 @@ struct WorkspaceDepResolution {
     /// True when resolved_to points back inside the repo (i.e. this is
     /// a workspace symlink, not a separately-installed copy).
     is_workspace_symlink: bool,
-    /// True when the resolved package has a types entry file on disk.
+    /// Whether the resolved package's types entry is built, as for
+    /// `types_entry_exists`. None when it has no types entry.
     resolved_types_exist: Option<bool>,
 }
 
@@ -128,8 +135,8 @@ struct Summary {
     /// A large CI-vs-local delta here is a smoking gun for partial builds /
     /// partial workspace persistence.
     total_dist_types_files: usize,
-    /// Number of packages that declare a `types` entry but whose `dist/types/`
-    /// directory is absent.
+    /// Number of packages whose types entry isn't built and whose
+    /// `dist/types/` directory is absent.
     packages_missing_dist_types_dir: usize,
 }
 
@@ -148,7 +155,12 @@ pub async fn execute(opts: EnvReportOpts) -> Result<()> {
 
     let tools = collect_tool_versions(&repo_root).await;
     let git = collect_git_info(&repo_root).await;
-    let packages = collect_package_states(&repo_root, &workspaces, &workspace_names)?;
+    let packages = collect_package_states(
+        &repo_root,
+        &workspaces,
+        &workspace_names,
+        &cfg.types_from_source,
+    )?;
     let summary = summarize(&packages);
 
     let report = EnvReport {
@@ -192,7 +204,7 @@ fn short_summary(r: &EnvReport) -> String {
          git HEAD={}  branch={}  dirty files={}\n\
          packages: {} total, {} public, {} with types entry, {} with types on disk, \
          {} stale, {} unresolved workspace deps\n\
-         dist/types: {} files across all packages, {} packages declare types but have no dist/types/ dir",
+         dist/types: {} files across all packages, {} packages have an unbuilt types entry and no dist/types/ dir",
         t.node.as_deref().unwrap_or("?"),
         t.yarn.as_deref().unwrap_or("?"),
         t.tsc.as_deref().unwrap_or("?"),
@@ -266,12 +278,15 @@ fn collect_package_states(
     repo_root: &Path,
     workspaces: &[Workspace],
     workspace_names: &HashSet<String>,
+    types_from_source: &[String],
 ) -> Result<Vec<PackageState>> {
     let mut states = Vec::new();
     // Reuse the shared discovery so the package set matches what the
     // extractor sees.
     for ws in workspaces {
-        if let Ok(state) = inspect_package(repo_root, &ws.location, workspace_names) {
+        if let Ok(state) =
+            inspect_package(repo_root, &ws.location, workspace_names, types_from_source)
+        {
             states.push(state);
         }
     }
@@ -282,6 +297,7 @@ fn inspect_package(
     repo_root: &Path,
     pkg_dir: &Path,
     workspace_names: &HashSet<String>,
+    types_from_source: &[String],
 ) -> Result<PackageState> {
     let pkg_json_path = pkg_dir.join("package.json");
     let contents = std::fs::read_to_string(&pkg_json_path)
@@ -297,16 +313,17 @@ fn inspect_package(
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let types_entry = resolve_types_entry(&pkg);
-    let (types_entry_exists, types_entry_mtime) = match &types_entry {
-        Some(rel) => {
-            let abs = pkg_dir.join(rel);
-            match std::fs::metadata(&abs) {
-                Ok(m) => (true, Some(mtime_secs(&m))),
-                Err(_) => (false, None),
-            }
+    let (has_types_entry, entry) = types_entry(pkg_dir, types_from_source);
+    let (types_entry, types_entry_mtime, types_entry_problem) = match entry {
+        Ok(path) => {
+            let mtime = std::fs::metadata(&path).ok().map(|m| mtime_secs(&m));
+            let dir = pkg_dir
+                .canonicalize()
+                .unwrap_or_else(|_| pkg_dir.to_path_buf());
+            let rel = path.strip_prefix(&dir).unwrap_or(&path);
+            (Some(rel.to_string_lossy().into_owned()), mtime, None)
         }
-        None => (false, None),
+        Err(reason) => (None, None, Some(reason)),
     };
 
     let newest_source_mtime = newest_src_mtime(pkg_dir);
@@ -316,7 +333,7 @@ fn inspect_package(
     };
 
     let workspace_dep_resolution =
-        inspect_workspace_deps(&pkg, pkg_dir, repo_root, workspace_names);
+        inspect_workspace_deps(&pkg, pkg_dir, repo_root, workspace_names, types_from_source);
     let dist_types_files = collect_dist_types_files(pkg_dir);
 
     let rel_dir = pkg_dir
@@ -328,15 +345,27 @@ fn inspect_package(
         name,
         dir: rel_dir,
         private,
-        has_types_entry: types_entry.is_some(),
+        has_types_entry,
+        types_entry_exists: types_entry.is_some(),
         types_entry,
-        types_entry_exists,
+        types_entry_problem,
         types_entry_mtime,
         newest_source_mtime,
         source_newer_than_types,
         workspace_dep_resolution,
         dist_types_files,
     })
+}
+
+/// The types entry of the package in `dir` as extraction resolves it: whether
+/// the package declares one or has one built, and the built file or why
+/// there's none.
+fn types_entry(dir: &Path, types_from_source: &[String]) -> (bool, Result<PathBuf, String>) {
+    match find_types_entry(dir, types_from_source).0 {
+        TypesEntry::Built(path) => (true, Ok(path)),
+        TypesEntry::Unbuilt { reason, declared } => (declared, Err(reason)),
+        TypesEntry::Absent(reason) => (false, Err(reason)),
+    }
 }
 
 /// Enumerate every `.d.ts` file under `<pkg_dir>/dist/types/`, sorted by
@@ -394,38 +423,6 @@ fn mtime_secs(m: &std::fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-/// Mirror of the TS `resolveTypesField` — we need the same answer the
-/// extractor would get. Kept intentionally simple: walk nested objects/arrays
-/// looking for a string ending in `.d.ts`.
-fn resolve_types_entry(pkg: &serde_json::Value) -> Option<String> {
-    // Prefer `exports["."]["types"]`, then `types`, then `typings`.
-    if let Some(v) = pkg.pointer("/exports/./types") {
-        if let Some(s) = walk_for_dts(v) {
-            return Some(s);
-        }
-    }
-    if let Some(v) = pkg.pointer("/exports/.") {
-        if let Some(s) = walk_for_dts(v) {
-            return Some(s);
-        }
-    }
-    if let Some(v) = pkg.get("types").or_else(|| pkg.get("typings")) {
-        if let Some(s) = walk_for_dts(v) {
-            return Some(s);
-        }
-    }
-    None
-}
-
-fn walk_for_dts(v: &serde_json::Value) -> Option<String> {
-    match v {
-        serde_json::Value::String(s) if s.ends_with(".d.ts") => Some(s.clone()),
-        serde_json::Value::Array(arr) => arr.iter().find_map(walk_for_dts),
-        serde_json::Value::Object(map) => map.values().find_map(walk_for_dts),
-        _ => None,
-    }
-}
-
 fn newest_src_mtime(pkg_dir: &Path) -> Option<u64> {
     let src = pkg_dir.join("src");
     if !src.exists() {
@@ -473,6 +470,7 @@ fn inspect_workspace_deps(
     pkg_dir: &Path,
     repo_root: &Path,
     workspace_names: &HashSet<String>,
+    types_from_source: &[String],
 ) -> Vec<WorkspaceDepResolution> {
     let mut out = Vec::new();
     let canonical_root =
@@ -504,11 +502,8 @@ fn inspect_workspace_deps(
                 })
                 .unwrap_or(false);
             let resolved_types_exist = resolved.as_ref().and_then(|r| {
-                let pkg_json = r.join("package.json");
-                let contents = std::fs::read_to_string(&pkg_json).ok()?;
-                let parsed: serde_json::Value = serde_json::from_str(&contents).ok()?;
-                let types_rel = resolve_types_entry(&parsed)?;
-                Some(r.join(types_rel).exists())
+                let (has_types_entry, entry) = types_entry(r, types_from_source);
+                has_types_entry.then_some(entry.is_ok())
             });
             out.push(WorkspaceDepResolution {
                 dep_name: dep_name.clone(),
@@ -560,19 +555,16 @@ fn summarize(packages: &[PackageState]) -> Summary {
         .iter()
         .filter_map(|p| p.dist_types_files.as_ref().map(|v| v.len()))
         .sum();
-    // A package that explicitly points its `types` entry inside `dist/types/`
-    // but has no `dist/types/` directory at all is the most suspicious case —
-    // its subpath imports will silently resolve to empty types. We skip
-    // packages whose types live elsewhere (e.g. `@react-types/*` ship raw .ts
-    // via `src/`) and stub package.json files with no name.
+    // A package whose types entry isn't built and that has no `dist/types/`
+    // directory at all is the most suspicious case: its whole types tree is
+    // missing, not just the entry. Stub package.json files with no name are
+    // skipped.
     let packages_missing_dist_types_dir = packages
         .iter()
         .filter(|p| {
             p.name != "<unnamed>"
-                && p.types_entry
-                    .as_deref()
-                    .map(|t| t.contains("dist/types/"))
-                    .unwrap_or(false)
+                && p.has_types_entry
+                && !p.types_entry_exists
                 && p.dist_types_files.is_none()
         })
         .count();
@@ -595,4 +587,125 @@ fn chrono_like_now() -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     format!("unix:{secs}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::default_types_from_source;
+
+    /// A temp dir holding each `(path, contents)` of `files`.
+    fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::TempDir::new().unwrap();
+        for (path, contents) in files {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, contents).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn the_types_entry_is_the_file_extraction_reads() {
+        // Conditions apply in key order, so `import` wins over the later `types`.
+        let dir = tree(&[
+            (
+                "package.json",
+                r#"{"name": "x", "exports": {".": {"import": {"types": "./a.d.ts"}, "types": "./b.d.ts"}}}"#,
+            ),
+            ("a.d.ts", ""),
+            ("b.d.ts", ""),
+        ]);
+        let (TypesEntry::Built(read), _) = find_types_entry(dir.path(), &[]) else {
+            panic!("extraction found no types entry");
+        };
+        assert_eq!(read, dir.path().canonicalize().unwrap().join("a.d.ts"));
+
+        let state = inspect_package(dir.path(), dir.path(), &HashSet::new(), &[]).unwrap();
+        assert!(state.has_types_entry);
+        assert_eq!(state.types_entry.as_deref(), Some("a.d.ts"));
+        assert_eq!(state.types_entry_problem, None);
+        assert!(state.types_entry_exists);
+        assert!(state.types_entry_mtime.is_some());
+    }
+
+    #[test]
+    fn a_types_entry_that_isnt_built_is_reported_with_the_reason() {
+        let cases = [
+            (
+                r#"{"name": "x", "types": "./dist/types/src/index.d.ts"}"#,
+                true,
+                "its declaration file `dist/types/src/index.d.ts` does not exist",
+            ),
+            (
+                r#"{"name": "x", "source": "src/index.ts"}"#,
+                false,
+                "has no declarations at dist/types/src/index.d.ts or dist/src/index.d.ts or \
+                 src/index.d.ts; build it first",
+            ),
+            (
+                r#"{"name": "x", "main": "index.js"}"#,
+                false,
+                "no types entry",
+            ),
+        ];
+        for (manifest, declared, problem) in cases {
+            let dir = tree(&[("package.json", manifest)]);
+            let types_from_source = default_types_from_source();
+            let state =
+                inspect_package(dir.path(), dir.path(), &HashSet::new(), &types_from_source)
+                    .unwrap();
+            assert_eq!(state.has_types_entry, declared, "{manifest}");
+            assert_eq!(state.types_entry, None);
+            assert!(!state.types_entry_exists);
+            assert_eq!(state.types_entry_problem.as_deref(), Some(problem));
+            let summary = summarize(&[state]);
+            assert_eq!(
+                summary.packages_missing_dist_types_dir,
+                usize::from(declared),
+                "{manifest}"
+            );
+        }
+    }
+
+    #[test]
+    fn workspace_deps_types_are_found_as_extraction_finds_them() {
+        let root = tree(&[
+            (
+                "pkg/package.json",
+                r#"{"name": "pkg", "dependencies": {"inferred": "1", "unbuilt": "1", "untyped": "1"}}"#,
+            ),
+            (
+                "node_modules/inferred/package.json",
+                r#"{"name": "inferred", "source": "src/index.ts"}"#,
+            ),
+            ("node_modules/inferred/dist/types/src/index.d.ts", ""),
+            (
+                "node_modules/unbuilt/package.json",
+                r#"{"name": "unbuilt", "types": "./dist/index.d.ts"}"#,
+            ),
+            (
+                "node_modules/untyped/package.json",
+                r#"{"name": "untyped", "main": "index.js"}"#,
+            ),
+        ]);
+        let pkg_dir = root.path().join("pkg");
+        let manifest = std::fs::read_to_string(pkg_dir.join("package.json")).unwrap();
+        let pkg = serde_json::from_str(&manifest).unwrap();
+        let names = ["inferred", "unbuilt", "untyped"].map(String::from).into();
+        let types_from_source = default_types_from_source();
+        let deps = inspect_workspace_deps(&pkg, &pkg_dir, root.path(), &names, &types_from_source);
+        let found: Vec<_> = deps
+            .iter()
+            .map(|dep| (dep.dep_name.as_str(), dep.resolved_types_exist))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("inferred", Some(true)),
+                ("unbuilt", Some(false)),
+                ("untyped", None)
+            ]
+        );
+    }
 }
