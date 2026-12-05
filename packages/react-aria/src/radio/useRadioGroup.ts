@@ -141,9 +141,8 @@ export function useRadioGroup(props: AriaRadioGroupProps, state: RadioGroupState
     allowRepeats: true
   });
 
-  // useId only reads its argument on mount, so use the name prop directly to follow changes.
   let defaultGroupName = useId();
-  let groupName = name || defaultGroupName;
+  let groupName = name ?? defaultGroupName;
   radioGroupData.set(state, {
     name: groupName,
     form,

@@ -822,14 +822,14 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
   });
 
   it('should update the name of the radios when the name prop changes', () => {
-    let {getAllByRole, rerender} = renderGroup({name: 'rows.1.side'});
+    let {getAllByRole, rerender} = renderGroup({name: 'foo'});
     for (let radio of getAllByRole('radio')) {
-      expect(radio).toHaveAttribute('name', 'rows.1.side');
+      expect(radio).toHaveAttribute('name', 'foo');
     }
 
-    rerender(<TestRadioGroup groupProps={{name: 'rows.0.side'}} />);
+    rerender(<TestRadioGroup groupProps={{name: 'bar'}} />);
     for (let radio of getAllByRole('radio')) {
-      expect(radio).toHaveAttribute('name', 'rows.0.side');
+      expect(radio).toHaveAttribute('name', 'bar');
     }
   });
 
