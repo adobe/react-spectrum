@@ -374,7 +374,7 @@ function buildOgDocument({
     width: ${OG_W}px;
     height: ${OG_H}px;
     overflow: hidden;
-    font-family: 'adobe-clean', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'adobe-clean', -apple-system, BlinkMacSystemFont, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   #canvas {
@@ -443,7 +443,7 @@ function buildOgDocument({
   html, body {
     width: ${OG_W}px !important;
     height: ${OG_H}px !important;
-    font-family: 'adobe-clean', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-family: 'adobe-clean', -apple-system, BlinkMacSystemFont, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif !important;
   }
 
   #canvas {
