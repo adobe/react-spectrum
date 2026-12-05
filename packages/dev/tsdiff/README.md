@@ -141,7 +141,9 @@ on stderr, so it stays out of the report.
 
 `get-published-api` and `get-local-api` end with a `health:` line on stderr,
 and fail if more than `--max-any-ratio` of the exports, 0.5 by default, were
-extracted as a bare `any` (see [Extraction health](#extraction-health)).
+extracted as a bare `any`, or, with `--deny-dropped-exports`, if an export of
+the declarations is missing from `api.json` (see
+[Extraction health](#extraction-health)).
 
 ### 1. Extract the published (baseline) API
 
@@ -405,7 +407,8 @@ it. The rest reports on the package (see
 "meta": {
   "schema": 1,
   "tsDoc": "c43d66804a32068fc9e28ca88c576cdd684ae220",
-  "health": { "exports": 12, "anyExports": 0, "unsupported": {} }
+  "health": { "exports": 12, "anyExports": 0, "unsupported": {} },
+  "droppedExports": []
 }
 ```
 
@@ -439,19 +442,33 @@ Extraction can lose part of a package's API without failing:
 - A node can have a kind tsdiff doesn't model. tsdiff reads it as unsupported
   and renders it as `/* unsupported: <kind> */`, so it degrades only that
   type. A node without a `type` has kind `""`.
+- An export can be missing from `api.json`, since ts-doc drops some forms of
+  export (see [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)). tsdiff parses the
+  declarations again, independently of the graph ts-doc reads, computes the
+  names TypeScript exports from the entry, and lists each one missing from
+  `exports`, with the form of its declaration: `enum`, `namespace`,
+  `exportStarAs` (`export * as ns`), `exportEquals` (`export =`, under the
+  name `export=`), `exportDefaultName` (`export default` of a name),
+  `implicitExport` (a declaration in a file without export statements, which
+  TypeScript exports anyway) or `other`.
 
-`get-local-api` and `get-published-api` count both in each package and write
-the counts to `meta.health` (see [Extractor stamps](#extractor-stamps)):
-`exports` and `anyExports` count top-level exports, and `unsupported` counts
-unsupported nodes by kind, anywhere in `exports` and `links`. On stderr, a
-`warn` line names each package with either loss, and a `health:` line ends the
-run with the totals. The run fails if more than `--max-any-ratio` of all the
-exports, a ratio from 0 to 1 that defaults to 0.5, are a bare `any`.
+`get-local-api` and `get-published-api` count the first two in each package
+and write the counts to `meta.health` (see
+[Extractor stamps](#extractor-stamps)): `exports` and `anyExports` count
+top-level exports, and `unsupported` counts unsupported nodes by kind,
+anywhere in `exports` and `links`. They write the missing exports to
+`meta.droppedExports`, sorted by name. On stderr, `warn` lines name each
+package with any of these losses, and a `health:` line ends the run with the
+totals. The run fails if more than `--max-any-ratio` of all the exports, a
+ratio from 0 to 1 that defaults to 0.5, are a bare `any`. With
+`--deny-dropped-exports`, missing exports are `error` lines, and fail the run
+after every `api.json` is written.
 
-`compare` counts the same in both trees, so trees without `meta` work too. If
-a compared package lost more on the branch than on the base, a loss that can
-hide API changes, the text and `--ci` reports start with a section that lists
-what grew in each such package:
+`compare` counts the first two in both trees, so trees without `meta` work
+too, and reads the missing exports from `meta.droppedExports`. If a compared
+package lost more on the branch than on the base, a loss that can hide API
+changes, the text and `--ci` reports start with a section that lists what grew
+in each such package:
 
 ```
 ### Extraction health
@@ -461,12 +478,15 @@ tsdiff extracted less of these packages' API on the branch than on the base, so 
 #### @demo/button
 - exports extracted as `any`: 0 → 1
 - unsupported `someFutureNode` nodes: 0 → 2
+- exports newly missing from api.json: `Size` (enum)
 -----------------------------------
 ```
 
 It comes first, so that CI's truncation of a long PR comment keeps it, and it
 appears even when no API changed. A package in one tree only counts as losing
-nothing in the other. `--package` applies to it, and `--json` leaves it out.
+nothing in the other. Missing exports are compared by name, and only where
+both files list them. `--package` applies to the section, and `--json` leaves
+it out.
 
 ## Differences from the original scripts
 

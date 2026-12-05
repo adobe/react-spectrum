@@ -90,7 +90,7 @@ use anyhow::{bail, Context, Result};
 use ts_doc::{AssetId, BundleGraph, API};
 
 pub use resolve::Resolution;
-use resolve::Resolver;
+pub(crate) use resolve::Resolver;
 
 /// The name a `.d.mts` or `.d.cts` file is parsed under, inside its own path.
 const VIRTUAL_NAME: &str = "__tsdiff_virtual__.d.ts";

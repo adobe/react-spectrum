@@ -96,6 +96,7 @@ async fn get_local_api_ends_each_api_json_with_its_meta() {
         api["meta"]["health"],
         json!({"exports": 1, "anyExports": 0, "unsupported": {}})
     );
+    assert_eq!(api["meta"]["droppedExports"], json!([]));
 }
 
 /// Exports extracted as a bare `any` suggest declarations that the build
@@ -132,7 +133,7 @@ fn get_local_api_fails_when_too_many_exports_are_any() {
     assert!(
         stderr.ends_with(
             "health: 1 package, 2 exports, 1 extracted as `any` (50.0%; at most 50.0% \
-             allowed), 0 unsupported nodes\n"
+             allowed), 0 unsupported nodes, 0 exports missing from api.json\n"
         ),
         "{stderr}"
     );
@@ -163,6 +164,173 @@ fn get_local_api_fails_when_too_many_exports_are_any() {
             "{stderr}"
         );
     }
+}
+
+/// `meta.droppedExports` of a package `pkg` whose `dist/types` holds
+/// `files`, with `react` installed without declarations.
+async fn dropped_exports(files: &[(&str, &str)]) -> Value {
+    let dir = TempDir::new().unwrap();
+    let entry = write_pkg_files(dir.path(), "pkg", files);
+    write_stub(dir.path(), "react");
+    let out = dir.path().join("out");
+    extract_packages(&[entry], &opts(&out))
+        .await
+        .unwrap_or_else(|e| panic!("{e:#}"));
+    let text = std::fs::read_to_string(out.join("pkg/dist/api.json")).unwrap();
+    let api: Value = serde_json::from_str(&text).unwrap();
+    api["meta"]["droppedExports"].clone()
+}
+
+/// U2 (`known_gaps.rs` f18).
+#[tokio::test]
+async fn an_enum_missing_from_api_json_is_listed() {
+    let dropped = dropped_exports(&[(
+        "index.d.ts",
+        "export declare enum E { A = 'a', B = 'b' }\nexport interface Ok { a: string; }",
+    )]);
+    assert_eq!(dropped.await, json!([{"name": "E", "reason": "enum"}]));
+}
+
+/// U16 (f29c).
+#[tokio::test]
+async fn a_namespace_missing_from_api_json_is_listed() {
+    let dropped = dropped_exports(&[(
+        "index.d.ts",
+        "export declare namespace N { interface I { a: string; } }\n\
+         export interface Ok { a: string; }",
+    )]);
+    assert_eq!(dropped.await, json!([{"name": "N", "reason": "namespace"}]));
+}
+
+/// U22 (f35b). TypeScript names the export `export=`.
+#[tokio::test]
+async fn an_export_assignment_missing_from_api_json_is_listed() {
+    let dropped = dropped_exports(&[(
+        "index.d.ts",
+        "declare function f(a: string): void;\nexport = f;",
+    )]);
+    assert_eq!(
+        dropped.await,
+        json!([{"name": "export=", "reason": "exportEquals"}])
+    );
+}
+
+/// U16 (f29a).
+#[tokio::test]
+async fn a_namespace_reexport_missing_from_api_json_is_listed() {
+    let dropped = dropped_exports(&[
+        (
+            "index.d.ts",
+            "export * as ns from './b';\nexport interface Ok { a: string; }",
+        ),
+        ("b.d.ts", "export interface B { b: string; }"),
+    ]);
+    assert_eq!(
+        dropped.await,
+        json!([{"name": "ns", "reason": "exportStarAs"}])
+    );
+}
+
+/// U22 (f35a).
+#[tokio::test]
+async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
+    let dropped = dropped_exports(&[(
+        "index.d.ts",
+        "declare const x: number;\nexport default x;\nexport interface K { k: string; }",
+    )]);
+    assert_eq!(
+        dropped.await,
+        json!([{"name": "default", "reason": "exportDefaultName"}])
+    );
+}
+
+/// U25 (f37).
+#[tokio::test]
+async fn an_implicit_export_missing_from_api_json_is_listed() {
+    let dropped = dropped_exports(&[(
+        "index.d.ts",
+        "export interface S { s: string; }\ninterface T { t: string; }",
+    )]);
+    assert_eq!(
+        dropped.await,
+        json!([{"name": "T", "reason": "implicitExport"}])
+    );
+}
+
+/// Forms ts-doc extracts, including an exported namespace import, which it
+/// keeps as an opaque identifier (f29b).
+#[tokio::test]
+async fn exports_in_api_json_are_not_listed() {
+    let dropped = dropped_exports(&[
+        (
+            "index.d.ts",
+            "export * from './a';\n\
+             export { ReactNode } from 'react';\n\
+             import * as ns from './b';\n\
+             export { ns };\n\
+             export default interface D { d: string; }\n\
+             export declare const x: number;\n\
+             export { x as y };",
+        ),
+        (
+            "a.d.ts",
+            "export interface A { a: string; }\nexport default interface Hidden {}",
+        ),
+        ("b.d.ts", "export interface B { b: string; }"),
+    ]);
+    assert_eq!(dropped.await, json!([]));
+}
+
+/// Missing exports are warnings unless `--deny-dropped-exports` makes them
+/// errors, which fail the run after writing every `api.json`.
+#[test]
+fn deny_dropped_exports_fails_a_run_with_exports_missing_from_api_json() {
+    let dir = TempDir::new().unwrap();
+    let repo = write_repo(
+        dir.path(),
+        "foo",
+        "export declare enum E { A = 'a' }\nexport declare const ok: number;\n",
+    );
+    let out = dir.path().join("out");
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_tsdiff"))
+            .arg("get-local-api")
+            .arg("--repo-root")
+            .arg(&repo)
+            .arg("--output")
+            .arg(&out)
+            .args(args)
+            .output()
+            .unwrap();
+        (output.status, String::from_utf8(output.stderr).unwrap())
+    };
+    let summary = "health: 1 package, 1 export, 0 extracted as `any` (0.0%; at most 50.0% \
+                   allowed), 0 unsupported nodes, 1 export missing from api.json\n";
+
+    let (status, stderr) = run(&[]);
+    assert!(status.success(), "{stderr}");
+    assert!(
+        stderr.contains("  warn foo: 1 export missing from api.json: `E` (enum)\n"),
+        "{stderr}"
+    );
+    assert!(stderr.ends_with(summary), "{stderr}");
+
+    std::fs::remove_dir_all(&out).unwrap();
+    let (status, stderr) = run(&["--deny-dropped-exports"]);
+    assert!(!status.success(), "{stderr}");
+    assert!(
+        stderr.contains("  error foo: 1 export missing from api.json: `E` (enum)\n"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(summary), "{stderr}");
+    assert!(
+        stderr.contains(
+            "1 export of the declarations is missing from api.json (listed above), which \
+             --deny-dropped-exports forbids."
+        ),
+        "{stderr}"
+    );
+    assert!(out.join("foo/dist/api.json").is_file());
 }
 
 #[tokio::test]

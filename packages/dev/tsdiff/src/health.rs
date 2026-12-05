@@ -83,17 +83,20 @@ impl Health {
     }
 
     /// The summary line of a run that extracted `packages` packages with
-    /// these counts in total.
-    pub fn summary(&self, packages: usize, max_any_ratio: f64) -> String {
+    /// these counts in total, where `dropped` exports of the declarations
+    /// were missing from `api.json`.
+    pub fn summary(&self, packages: usize, max_any_ratio: f64, dropped: usize) -> String {
         format!(
-            "health: {packages} package{}, {} exports, {} extracted as `any` ({:.1}%; at most \
-             {:.1}% allowed), {}",
+            "health: {packages} package{}, {} export{}, {} extracted as `any` ({:.1}%; at most \
+             {:.1}% allowed), {}, {dropped} export{} missing from api.json",
             if packages == 1 { "" } else { "s" },
             self.exports,
+            if self.exports == 1 { "" } else { "s" },
             self.any_exports,
             self.any_ratio() * 100.0,
             max_any_ratio * 100.0,
             describe_unsupported(&self.unsupported),
+            if dropped == 1 { "" } else { "s" },
         )
     }
 }
@@ -177,12 +180,16 @@ pub fn parse_ratio(value: &str) -> Result<f64, String> {
 pub struct HealthChecks {
     /// Fail the run if a larger share of its exports was extracted as `any`.
     pub max_any_ratio: f64,
+    /// Fail the run if an export of a package's declarations is missing from
+    /// its `api.json`, rather than warn.
+    pub deny_dropped_exports: bool,
 }
 
 impl Default for HealthChecks {
     fn default() -> HealthChecks {
         HealthChecks {
             max_any_ratio: DEFAULT_MAX_ANY_RATIO,
+            deny_dropped_exports: false,
         }
     }
 }
@@ -473,9 +480,10 @@ mod tests {
              2 `future`)"
         );
         assert_eq!(
-            health.summary(2, 0.5),
+            health.summary(2, 0.5, 1),
             "health: 2 packages, 3 exports, 1 extracted as `any` (33.3%; at most 50.0% \
-             allowed), 3 unsupported nodes (1 without a type tag, 2 `future`)"
+             allowed), 3 unsupported nodes (1 without a type tag, 2 `future`), 1 export \
+             missing from api.json"
         );
     }
 

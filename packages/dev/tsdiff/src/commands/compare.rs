@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::api_json::ApiJson;
 use crate::differ::{diff_apis, discover_pairs, format_output, ApiPair, Declarations, PackageDiff};
+use crate::export_coverage;
 use crate::health::{self, Health};
 use crate::interface_builder::rebuild_api;
 use crate::meta::{check_stamps, SideStamps, StampCheck};
@@ -76,6 +78,22 @@ fn check_extractors(pairs: &[ApiPair], allow_mismatch: bool) -> Result<()> {
     Ok(())
 }
 
+/// The health line naming the exports missing from the branch's `api.json`
+/// and not from the base's, if any. A side without a file lacks none; a file
+/// without `meta.droppedExports` can't be compared.
+fn newly_dropped(pair: &ApiPair) -> Option<String> {
+    let dropped = |read: bool, api: &ApiJson| {
+        if read {
+            api.meta.as_ref()?.dropped_exports.clone()
+        } else {
+            Some(Vec::new())
+        }
+    };
+    let base = dropped(pair.base_read, &pair.base)?;
+    let branch = dropped(pair.branch_read, &pair.branch)?;
+    export_coverage::regression(&base, &branch)
+}
+
 /// What `compare` prints to stdout: the report, or a line saying there was
 /// nothing to compare or nothing changed. With `is_ci`, nothing changed is an
 /// empty report, which CI treats as no API changes. Unless `json` is set, the
@@ -141,7 +159,8 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
         }
 
         if !opts.json {
-            let lines = health::regressions(&Health::of(&pair.base), &Health::of(&pair.branch));
+            let mut lines = health::regressions(&Health::of(&pair.base), &Health::of(&pair.branch));
+            lines.extend(newly_dropped(pair));
             if !lines.is_empty() {
                 health_regressions.push((pair.package_name.clone(), lines));
             }

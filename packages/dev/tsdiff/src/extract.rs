@@ -19,6 +19,7 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use crate::api_json::ApiJson;
 use crate::config::RepoConfig;
+use crate::export_coverage::{self, DroppedExport};
 use crate::graph::{self, GraphOptions, Resolution};
 use crate::health::{Health, HealthChecks};
 use crate::link_ids::PackageResolver;
@@ -205,24 +206,34 @@ struct Extracted {
     json: String,
     warnings: Vec<String>,
     health: Health,
+    dropped: Vec<DroppedExport>,
 }
 
 impl Extracted {
     /// Validates `json` against [`ApiJson`], which reads a node of a kind it
     /// doesn't model as `Unsupported` rather than failing, and appends its
-    /// `meta` with the package's health.
-    fn new(name: &str, json: String, warnings: Vec<String>) -> Result<Extracted> {
+    /// `meta` with the package's health and the exports that `dropped` finds
+    /// missing from it.
+    fn new(
+        name: &str,
+        json: String,
+        warnings: Vec<String>,
+        dropped: impl FnOnce(&ApiJson) -> Vec<DroppedExport>,
+    ) -> Result<Extracted> {
         let api: ApiJson = serde_json::from_str(&json)
             .with_context(|| format!("parsing extracted api.json for {name}"))?;
         let health = Health::of(&api);
+        let dropped = dropped(&api);
         let meta = Meta {
             health: Some(health.clone()),
+            dropped_exports: Some(dropped.clone()),
             ..Meta::current()
         };
         Ok(Extracted {
             json: meta.append_to(&json),
             warnings,
             health,
+            dropped,
         })
     }
 }
@@ -237,9 +248,11 @@ enum Outcome {
 /// Writes each package's outcome and tallies the run.
 struct Report<'a> {
     opts: &'a ExtractOpts,
-    /// Packages extracted, and their health in total.
+    /// Packages extracted, their health in total, and the exports of their
+    /// declarations missing from their `api.json`.
     extracted: usize,
     health: Health,
+    dropped: usize,
     failures: Vec<String>,
 }
 
@@ -249,6 +262,7 @@ impl<'a> Report<'a> {
             opts,
             extracted: 0,
             health: Health::default(),
+            dropped: 0,
             failures: Vec::new(),
         }
     }
@@ -275,8 +289,23 @@ impl<'a> Report<'a> {
         if let Some(losses) = extracted.health.losses() {
             eprintln!("  warn {}: {losses}", entry.name);
         }
+        if !extracted.dropped.is_empty() {
+            let level = if self.opts.health.deny_dropped_exports {
+                "error"
+            } else {
+                "warn"
+            };
+            let count = extracted.dropped.len();
+            eprintln!(
+                "  {level} {}: {count} export{} missing from api.json: {}",
+                entry.name,
+                if count == 1 { "" } else { "s" },
+                export_coverage::describe(&extracted.dropped)
+            );
+        }
         self.extracted += 1;
         self.health.add(&extracted.health);
+        self.dropped += extracted.dropped.len();
 
         let out_base = self.opts.output_dir.join(&entry.name);
         std::fs::create_dir_all(out_base.join("dist"))
@@ -296,10 +325,16 @@ impl<'a> Report<'a> {
     }
 
     /// Summarizes the run's health, lists the packages that failed, and
-    /// fails a run where too many top-level exports resolved to `any`.
+    /// fails a run where too many top-level exports resolved to `any`, or
+    /// where exports are missing from `api.json` and `deny_dropped_exports`
+    /// is set.
     fn finish(self) -> Result<()> {
         let max_any_ratio = self.opts.health.max_any_ratio;
-        eprintln!("{}", self.health.summary(self.extracted, max_any_ratio));
+        eprintln!(
+            "{}",
+            self.health
+                .summary(self.extracted, max_any_ratio, self.dropped)
+        );
         if !self.failures.is_empty() {
             eprintln!();
             eprintln!(
@@ -326,6 +361,15 @@ impl<'a> Report<'a> {
                 self.health.exports,
                 ratio * 100.0,
                 max_any_ratio * 100.0
+            );
+        }
+        if self.opts.health.deny_dropped_exports && self.dropped > 0 {
+            bail!(
+                "{} export{} of the declarations {} missing from api.json (listed above), \
+                 which --deny-dropped-exports forbids.",
+                self.dropped,
+                if self.dropped == 1 { "" } else { "s" },
+                if self.dropped == 1 { "is" } else { "are" },
             );
         }
         Ok(())
@@ -380,7 +424,12 @@ fn extract_package(
             warnings.push(warning);
         }
     }
-    Extracted::new(&entry.name, json, warnings).map(Outcome::Extracted)
+    Extracted::new(&entry.name, json, warnings, |api| {
+        export_coverage::dropped_exports(&types_abs, &opts.types_from_source, |name| {
+            api.exports.contains_key(name)
+        })
+    })
+    .map(Outcome::Extracted)
 }
 
 /// Runs `extract` for every package on up to `workers` threads, and writes
@@ -529,7 +578,8 @@ mod tests {
             if entry.name == "b" {
                 bail!("cannot extract b");
             }
-            Extracted::new(&entry.name, "{}".to_string(), Vec::new()).map(Outcome::Extracted)
+            Extracted::new(&entry.name, "{}".to_string(), Vec::new(), |_| Vec::new())
+                .map(Outcome::Extracted)
         };
         let packages = entries(&["a", "b", "c"]);
         let written = |out: &Path, name: &str| out.join(name).join("dist/api.json").is_file();

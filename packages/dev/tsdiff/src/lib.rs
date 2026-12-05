@@ -3,6 +3,7 @@ pub mod commands;
 pub mod component_normalizer;
 pub mod config;
 pub mod differ;
+pub mod export_coverage;
 pub mod extract;
 pub mod graph;
 pub mod health;

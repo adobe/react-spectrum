@@ -107,6 +107,12 @@ enum Commands {
         #[arg(long, value_name = "R", default_value_t = health::DEFAULT_MAX_ANY_RATIO, value_parser = health::parse_ratio)]
         max_any_ratio: f64,
 
+        /// Fail if an export of a package's declarations is missing from its
+        /// api.json, instead of warning. The api.json files are written
+        /// either way.
+        #[arg(long)]
+        deny_dropped_exports: bool,
+
         /// Print a per-phase timing breakdown when the command finishes.
         #[arg(long)]
         timing: bool,
@@ -143,6 +149,12 @@ enum Commands {
         /// imports didn't resolve.
         #[arg(long, value_name = "R", default_value_t = health::DEFAULT_MAX_ANY_RATIO, value_parser = health::parse_ratio)]
         max_any_ratio: f64,
+
+        /// Fail if an export of a package's declarations is missing from its
+        /// api.json, instead of warning. The api.json files are written
+        /// either way.
+        #[arg(long)]
+        deny_dropped_exports: bool,
 
         /// Print a per-phase timing breakdown when the command finishes.
         #[arg(long)]
@@ -274,6 +286,7 @@ async fn main() -> anyhow::Result<()> {
             install_dir,
             allow_failures,
             max_any_ratio,
+            deny_dropped_exports,
             timing,
         } => {
             commands::get_published::execute(commands::get_published::GetPublishedOpts {
@@ -284,7 +297,10 @@ async fn main() -> anyhow::Result<()> {
                 concurrency,
                 tag,
                 allow_failures,
-                health: HealthChecks { max_any_ratio },
+                health: HealthChecks {
+                    max_any_ratio,
+                    deny_dropped_exports,
+                },
                 timing,
             })
             .await?;
@@ -296,6 +312,7 @@ async fn main() -> anyhow::Result<()> {
             config,
             allow_failures,
             max_any_ratio,
+            deny_dropped_exports,
             timing,
         } => {
             commands::get_local::execute(commands::get_local::GetLocalOpts {
@@ -303,7 +320,10 @@ async fn main() -> anyhow::Result<()> {
                 output_dir: output,
                 config,
                 allow_failures,
-                health: HealthChecks { max_any_ratio },
+                health: HealthChecks {
+                    max_any_ratio,
+                    deny_dropped_exports,
+                },
                 timing,
             })
             .await?;

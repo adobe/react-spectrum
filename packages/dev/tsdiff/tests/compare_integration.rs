@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs, format_output};
+use tsdiff::export_coverage::{DropReason, DroppedExport};
 use tsdiff::meta::{Meta, SCHEMA};
 use tsdiff::ts_doc_adapter::TS_DOC_REV;
 
@@ -381,6 +382,7 @@ fn old_ts_doc() -> Meta {
         schema: SCHEMA,
         ts_doc: "0".repeat(40),
         health: None,
+        dropped_exports: None,
     }
 }
 
@@ -716,4 +718,98 @@ fn a_new_package_with_unsupported_nodes_is_a_regression() {
         "{report}"
     );
     assert!(!health.contains("@test/old"), "{report}");
+}
+
+/// [`Meta::current`], listing `dropped` as missing from `api.json`.
+fn dropping(dropped: &[(&str, DropReason)]) -> Meta {
+    let dropped = dropped.iter().map(|&(name, reason)| DroppedExport {
+        name: name.to_string(),
+        reason,
+    });
+    Meta {
+        dropped_exports: Some(dropped.collect()),
+        ..Meta::current()
+    }
+}
+
+#[test]
+fn exports_newly_missing_from_api_json_are_a_health_regression() {
+    let base_meta = dropping(&[("A", DropReason::Enum)]);
+    let branch_meta = dropping(&[
+        ("A", DropReason::Enum),
+        ("B", DropReason::Namespace),
+        ("C", DropReason::Namespace),
+    ]);
+    let (_dir, base, branch) = make_button_dirs(
+        &stamped(&button_api(BASE_DTS), &base_meta),
+        &stamped(&button_api(BASE_DTS), &branch_meta),
+    );
+
+    insta::assert_snapshot!(compare_text(&base, &branch, &["--ci"]), @"
+
+    ### Extraction health
+
+    tsdiff extracted less of these packages' API on the branch than on the base, so this report may miss changes in them.
+
+    #### @test/button
+    - exports newly missing from api.json: `B`, `C` (namespace)
+    -----------------------------------
+    ");
+}
+
+#[test]
+fn exports_missing_on_both_sides_are_not_a_regression() {
+    let both = dropping(&[("A", DropReason::Enum)]);
+    let (_dir, base, branch) = make_button_dirs(
+        &stamped(&button_api(BASE_DTS), &both),
+        &stamped(&button_api(BASE_DTS), &both),
+    );
+    assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
+
+    // The branch fixed one.
+    let (_dir, base, branch) = make_button_dirs(
+        &stamped(&button_api(BASE_DTS), &both),
+        &stamped(&button_api(BASE_DTS), &dropping(&[])),
+    );
+    assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
+}
+
+/// A tree from an extractor that didn't list missing exports can't say which
+/// are new.
+#[test]
+fn missing_exports_are_compared_only_when_both_sides_list_them() {
+    let unlisted = Meta {
+        dropped_exports: None,
+        ..Meta::current()
+    };
+    let (_dir, base, branch) = make_button_dirs(
+        &stamped(&button_api(BASE_DTS), &unlisted),
+        &stamped(&button_api(BASE_DTS), &dropping(&[("A", DropReason::Enum)])),
+    );
+    assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
+}
+
+/// A package on one side only has none missing on the other.
+#[test]
+fn a_new_package_with_missing_exports_is_a_regression() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    fs::create_dir_all(&base).unwrap();
+    let api = api_json("@test/new", &[(ENTRY, BASE_DTS)], &[]);
+    write_package(
+        &branch,
+        "new",
+        Some(r#"{"name":"@test/new"}"#),
+        &stamped(&api, &dropping(&[("E", DropReason::Enum)])),
+    );
+
+    let report = compare_text(&base, &branch, &["--ci"]);
+    let (health, _) = report.split_once("\n\n### @test/new\n").unwrap();
+    assert!(
+        health.ends_with(
+            "\n#### @test/new\n- exports newly missing from api.json: `E` (enum)\n\
+             -----------------------------------\n"
+        ),
+        "{report}"
+    );
 }
