@@ -54,6 +54,39 @@ describe('Button keyboard activation', () => {
     }
   );
 
+  it.each([false, true])(
+    'calls onClick before Enter can submit the form (preventDefault=%s)',
+    async preventDefault => {
+      let events: string[] = [];
+      let onPress = vi.fn();
+      let {getByRole} = await render(
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            events.push('submit');
+          }}>
+          <Button
+            type="submit"
+            autoFocus
+            onPress={onPress}
+            onClick={e => {
+              events.push('click');
+              if (preventDefault) {
+                e.preventDefault();
+              }
+            }}>
+            Submit
+          </Button>
+        </form>
+      );
+
+      await expect.element(getByRole('button')).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(events).toEqual(preventDefault ? ['click'] : ['click', 'submit']);
+      expect(onPress).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('should allow virtual activation after a canceled native keyboard click', async () => {
     let onPress = vi.fn();
     let onClick = vi.fn();
