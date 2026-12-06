@@ -575,6 +575,7 @@ describe('Sheet', () => {
       intersect(1);
       intersect(0.5, 0);
       act(() => jest.runAllTimers());
+      expect(onOpenChange).toHaveBeenCalledTimes(2);
       expect(onOpenChange).toHaveBeenLastCalledWith(false);
       expect(tree.queryByRole('dialog')).toBeNull();
     });
@@ -587,7 +588,8 @@ describe('Sheet', () => {
       intersect(1);
       intersect(0, 0.5);
       act(() => jest.runAllTimers());
-      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenLastCalledWith(true);
       expect(tree.getByRole('dialog')).toBeInTheDocument();
       expect(tree.getByTestId('sheet')).not.toHaveAttribute('data-expanded');
     });
