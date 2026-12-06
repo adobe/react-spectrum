@@ -258,8 +258,6 @@ export function usePreviewTrigger(
     },
     popoverProps: {
       id: popoverId,
-      // Name the preview dialog after its trigger by default. An aria-label or aria-labelledby on
-      // the popover itself takes precedence.
       'aria-labelledby': triggerId,
       onFocusWithin: keepOpen,
       onBlurWithin: checkClose
