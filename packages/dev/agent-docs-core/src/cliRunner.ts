@@ -24,6 +24,7 @@ import {clearCacheDir, getCacheStatus, resolveDefaultCacheDir} from './cache.js'
 import {
   diffDocs,
   getCapabilityManifest,
+  listDocs,
   prefetchDocs,
   queryApi,
   queryIcons,
@@ -37,6 +38,7 @@ import {
   formatCacheStatusMarkdown,
   formatDiffJson,
   formatDiffMarkdown,
+  formatListMarkdown,
   formatPrefetchMarkdown,
   formatQueryJson,
   formatReadOutput,
@@ -256,6 +258,7 @@ const SUBCOMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
   manifest: new Set(['help', 'json']),
   resolve: new Set(COMMON_COMMAND_FLAGS),
   search: new Set([...COMMON_COMMAND_FLAGS, 'library', 'limit']),
+  list: new Set([...COMMON_COMMAND_FLAGS, 'library', 'kind', 'limit']),
   read: new Set([
     ...COMMON_COMMAND_FLAGS,
     'sections',
@@ -321,7 +324,10 @@ function validateSubcommandFlags(
     }
   }
   if (
-    (subcommand === 'manifest' || subcommand === 'resolve' || subcommand === 'prefetch') &&
+    (subcommand === 'manifest' ||
+      subcommand === 'resolve' ||
+      subcommand === 'prefetch' ||
+      subcommand === 'list') &&
     restPositionals.length > 0
   ) {
     throw new AgentDocsError(
@@ -375,6 +381,7 @@ export async function runAgentDocsCli(
         json: {type: 'boolean'},
         cwd: {type: 'string'},
         library: {type: 'string'},
+        kind: {type: 'string'},
         sections: {type: 'string'},
         'list-sections': {type: 'boolean'},
         section: {type: 'string', multiple: true},
@@ -493,6 +500,22 @@ export async function runAgentDocsCli(
           writeOut(formatQueryJson(result, includeResolution));
         } else {
           writeOut(formatSearchMarkdown(result));
+        }
+        return EXIT_CODES.OK;
+      }
+
+      case 'list': {
+        const limit = parseIntegerArg('--limit', parsed.values.limit, 1, 1000);
+        const result = await listDocs({
+          ...common,
+          library: parseLibraryArg(parsed.values.library),
+          kind: parsed.values.kind,
+          limit
+        });
+        if (wantJson) {
+          writeOut(formatQueryJson(result, includeResolution));
+        } else {
+          writeOut(formatListMarkdown(result));
         }
         return EXIT_CODES.OK;
       }

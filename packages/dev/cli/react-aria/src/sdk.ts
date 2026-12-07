@@ -14,6 +14,7 @@ import {
   type ApiDocsResult,
   type CommonQueryOptions,
   diffDocs as coreDiffDocs,
+  listDocs as coreListDocs,
   prefetchDocs as corePrefetchDocs,
   queryApi as coreQueryApi,
   readDocs as coreReadDocs,
@@ -21,6 +22,8 @@ import {
   searchDocs as coreSearchDocs,
   type DiffDocsOptions,
   type DiffDocsResult,
+  type ListDocsOptions,
+  type ListDocsResult,
   type PrefetchDocsResult,
   type QueryApiOptions,
   type ReadDocsOptions,
@@ -38,6 +41,10 @@ export function resolveWorkspace(options: CommonQueryOptions = {}): Promise<Reso
 
 export function searchDocs(options: SearchDocsOptions): Promise<SearchDocsResult> {
   return coreSearchDocs({defaultLibrary: 'rac', ...options});
+}
+
+export function listDocs(options: ListDocsOptions = {}): Promise<ListDocsResult> {
+  return coreListDocs({defaultLibrary: 'rac', ...options});
 }
 
 export function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult> {

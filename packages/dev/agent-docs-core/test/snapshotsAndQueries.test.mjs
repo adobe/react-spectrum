@@ -26,6 +26,7 @@ const {createLocalBucketStorage, publishStagedSnapshots} = await import(
 );
 const {
   diffDocs,
+  listDocs,
   loadSnapshotIndex,
   prefetchDocs,
   queryApi,
@@ -1422,6 +1423,182 @@ export function useButton(options: ButtonProps): boolean { return true; }
       cacheDir
     ]);
     assert.equal(invalidFlagRun.code, 2);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
+test('listDocs and CLI list enumerate catalog entries with library, kind, and limit filters', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-list-test-'));
+  try {
+    const target = path.join(tmp, 'target');
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+    createTarget(target);
+    write(
+      target,
+      'packages/react-aria-components/package.json',
+      JSON.stringify({name: 'react-aria-components', version: '1.8.0', source: 'src/index.ts'})
+    );
+    write(target, 'packages/react-aria-components/src/index.ts', 'export function Button() {}\n');
+    write(
+      target,
+      'packages/react-aria/package.json',
+      JSON.stringify({name: 'react-aria', version: '3.38.0', source: 'src/index.ts'})
+    );
+    write(target, 'packages/react-aria/src/index.ts', 'export function useButton() {}\n');
+
+    write(
+      target,
+      'packages/dev/s2-docs/pages/s2/Button.mdx',
+      `# Button
+
+A button allows a user to perform an action.
+`
+    );
+    write(
+      target,
+      'packages/dev/s2-docs/pages/s2/getting-started.mdx',
+      `# Getting Started
+
+Learn how to install and configure Spectrum 2.
+`
+    );
+    write(
+      target,
+      'packages/dev/s2-docs/pages/react-aria/ComboBox.mdx',
+      `# ComboBox
+
+A headless combobox component.
+`
+    );
+    write(
+      target,
+      'packages/dev/s2-docs/pages/react-aria/useButton.mdx',
+      `# useButton
+
+Provides behavior and accessibility for a button element.
+`
+    );
+
+    const snap = await generateSnapshotFromTarget({
+      targetRoot: target,
+      repoRoot: target,
+      outRoot: snapshots,
+      snapshotId: 'snap-list-1',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2', 'rac', 'react-aria']
+    });
+    updateSnapshotsIndex(snapshots, [snap], {markAsLatest: true});
+
+    const workspace = path.join(tmp, 'app');
+    write(
+      workspace,
+      'package.json',
+      JSON.stringify({
+        name: 'app',
+        private: true,
+        dependencies: {
+          '@react-spectrum/s2': '1.0.0',
+          'react-aria-components': '1.8.0',
+          'react-aria': '3.38.0'
+        }
+      })
+    );
+    write(
+      workspace,
+      'node_modules/@react-spectrum/s2/package.json',
+      JSON.stringify({name: '@react-spectrum/s2', version: '1.0.0'})
+    );
+    write(
+      workspace,
+      'node_modules/react-aria-components/package.json',
+      JSON.stringify({name: 'react-aria-components', version: '1.8.0'})
+    );
+    write(
+      workspace,
+      'node_modules/react-aria/package.json',
+      JSON.stringify({name: 'react-aria', version: '3.38.0'})
+    );
+
+    // 1. Full catalog listing orders defaultLibrary first and reports counts
+    const all = await listDocs({
+      cwd: workspace,
+      snapshotSource: snapshots,
+      cacheDir,
+      defaultLibrary: 's2'
+    });
+    assert.equal(all.truncated, false);
+    assert.equal(all.entries[0].library, 's2');
+    assert.equal(all.totalCount, all.entries.length);
+    assert.ok(all.entries.some(e => e.id === 's2:Button'));
+    assert.ok(all.entries.some(e => e.id === 's2:getting-started'));
+    assert.ok(all.entries.some(e => e.id === 'rac:ComboBox'));
+    assert.ok(all.entries.some(e => e.id === 'react-aria:useButton'));
+    assert.ok(all.countsByLibrary.s2 >= 2);
+    assert.ok(all.countsByLibrary.rac >= 1);
+    assert.ok(all.countsByLibrary['react-aria'] >= 1);
+
+    // 2. CLI list with --library, --kind (plural normalization), --limit, Markdown & JSON
+    const runCli = async args => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runAgentDocsCli('s2', '0.1.0', [...args, '--cwd', workspace], {
+        stdout: chunk => {
+          stdout += chunk;
+        },
+        stderr: chunk => {
+          stderr += chunk;
+        }
+      });
+      return {code, stdout, stderr};
+    };
+
+    const jsonRun = await runCli([
+      'list',
+      '--kind',
+      'components,hooks',
+      '--limit',
+      '2',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(jsonRun.code, 0);
+    const parsed = JSON.parse(jsonRun.stdout);
+    assert.ok(parsed.totalCount >= 3);
+    assert.equal(parsed.truncated, true);
+    assert.equal(parsed.entries.length, 2);
+    assert.deepEqual(parsed.kindFilter, ['component', 'hook']);
+    assert.ok(parsed.entries.every(e => e.kind === 'component' || e.kind === 'hook'));
+
+    const mdRun = await runCli([
+      'list',
+      '--library',
+      's2',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(mdRun.code, 0);
+    assert.match(mdRun.stdout, /# Documentation Catalog/);
+    assert.match(mdRun.stdout, /`s2:Button`/);
+    assert.doesNotMatch(mdRun.stdout, /`rac:ComboBox`/);
+
+    // 3. Rejects positional arguments with exit code 2
+    const badPosRun = await runCli([
+      'list',
+      'extra',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(badPosRun.code, 2);
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }

@@ -17,6 +17,7 @@ import {
   DiffEntryResult,
   DiffMemberChange,
   DocWarning,
+  ListDocsResult,
   PrefetchDocsResult,
   ReadDocsResult,
   ResolutionState,
@@ -456,4 +457,59 @@ export function formatDiffMarkdown(result: DiffDocsResult): string {
 
   const blocks = result.entryDiffs.map(formatDiffEntryMarkdown);
   return lines.join('\n') + blocks.join('\n\n---\n\n') + '\n';
+}
+
+export function formatListMarkdown(result: ListDocsResult): string {
+  const lines: string[] = [];
+  if (result.warnings.length > 0) {
+    lines.push(formatWarningsBanner(result.warnings).trimEnd());
+    lines.push('');
+  }
+
+  const filterParts: string[] = [];
+  if (result.libraryFilter) {
+    filterParts.push(`library: ${result.libraryFilter}`);
+  }
+  if (result.kindFilter && result.kindFilter.length > 0) {
+    filterParts.push(`kind: ${result.kindFilter.join(', ')}`);
+  }
+  const filterSuffix = filterParts.length > 0 ? ` (${filterParts.join('; ')})` : '';
+  const countSuffix = result.truncated
+    ? `showing ${result.entries.length} of ${result.totalCount}`
+    : `${result.totalCount} entr${result.totalCount === 1 ? 'y' : 'ies'}`;
+
+  lines.push(`# Documentation Catalog — ${countSuffix}${filterSuffix}`);
+  lines.push('');
+
+  if (result.entries.length === 0) {
+    lines.push('_No matching documentation entries found._');
+    return lines.join('\n') + '\n';
+  }
+
+  const byLibrary = new Map<string, typeof result.entries>();
+  for (const entry of result.entries) {
+    const group = byLibrary.get(entry.library);
+    if (group) {
+      group.push(entry);
+    } else {
+      byLibrary.set(entry.library, [entry]);
+    }
+  }
+
+  for (const [lib, items] of byLibrary) {
+    const firstProv = items[0].provenance;
+    const totalForLib = result.countsByLibrary[lib] ?? items.length;
+    const libCountText =
+      items.length < totalForLib ? `showing ${items.length} of ${totalForLib}` : `${items.length}`;
+    lines.push(
+      `## ${lib} (\`${firstProv.packageName}@${firstProv.packageVersion}\`, ${libCountText})`
+    );
+    for (const item of items) {
+      const summary = item.summary ? ` — ${item.summary}` : '';
+      lines.push(`- \`${item.id}\` (${item.kind})${summary}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trimEnd() + '\n';
 }

@@ -32,6 +32,8 @@ import {
   IconsDocsResult,
   IllustrationStyleFilter,
   LibraryId,
+  ListDocsResult,
+  ListEntryItem,
   PackageSlicePointer,
   PrefetchDocsResult,
   PropIR,
@@ -481,6 +483,148 @@ export async function searchDocs(options: SearchDocsOptions): Promise<SearchDocs
     warnings,
     followUpFlags,
     results: topHits
+  };
+}
+
+export interface ListDocsOptions extends CommonQueryOptions {
+  library?: LibraryId;
+  kind?: string | string[];
+  limit?: number;
+}
+
+function normalizeKindToken(raw: string): string {
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'utilities') {
+    return 'utility';
+  }
+  if (lower.endsWith('s') && lower.length > 3 && !lower.endsWith('ss')) {
+    return lower.slice(0, -1);
+  }
+  return lower;
+}
+
+function parseKindFilters(raw: string | string[] | undefined): string[] | null {
+  if (!raw) {
+    return null;
+  }
+  const rawList = Array.isArray(raw) ? raw : raw.split(',');
+  const normalized = Array.from(
+    new Set(rawList.map(item => normalizeKindToken(item)).filter(Boolean))
+  );
+  return normalized.length > 0 ? normalized : null;
+}
+
+const KIND_SORT_ORDER: Record<string, number> = {
+  component: 0,
+  hook: 1,
+  guide: 2,
+  utility: 3,
+  function: 4,
+  class: 5
+};
+
+export async function listDocs(options: ListDocsOptions = {}): Promise<ListDocsResult> {
+  const index = await loadSnapshotIndex({
+    cacheDir: options.cacheDir,
+    snapshotSource: options.snapshotSource,
+    offline: options.offline
+  });
+  const resolution = await resolveWorkspace(options);
+  const library = options.library ?? null;
+  const kindFilter = parseKindFilters(options.kind);
+  const kindSet = kindFilter ? new Set(kindFilter) : null;
+  const limit =
+    options.limit !== undefined ? Math.max(1, Math.min(options.limit, 1000)) : undefined;
+  const defaultLibrary = options.defaultLibrary || 's2';
+
+  const entries: ListEntryItem[] = [];
+  const usedSnapshots = new Set<string>();
+  const countsByLibrary: Record<string, number> = {};
+  const countsByKind: Record<string, number> = {};
+
+  for (const prov of Object.values(resolution.packages)) {
+    if (library) {
+      const candidatePkgs = LIBRARY_TO_PACKAGES[library] || [];
+      if (candidatePkgs.length > 0 && !candidatePkgs.includes(prov.packageName)) {
+        continue;
+      }
+    }
+    const sliceDir = await openSliceForProvenance(prov, index, options);
+    const records = readSliceSearchIndex(sliceDir);
+    for (const rec of records) {
+      if (library && rec.library !== library) {
+        continue;
+      }
+      if (kindSet && !kindSet.has(normalizeKindToken(rec.kind))) {
+        continue;
+      }
+      usedSnapshots.add(prov.snapshotId);
+      countsByLibrary[rec.library] = (countsByLibrary[rec.library] || 0) + 1;
+      countsByKind[rec.kind] = (countsByKind[rec.kind] || 0) + 1;
+      entries.push({
+        id: rec.id,
+        title: rec.title,
+        kind: rec.kind,
+        library: rec.library,
+        summary: rec.summary,
+        exports: (rec.exports || []).slice(0, 8),
+        sourceUrl: rec.sourceUrl,
+        provenance: {
+          packageName: prov.packageName,
+          packageVersion: prov.packageVersion,
+          snapshotId: prov.snapshotId,
+          exactMatch: prov.exactMatch
+        }
+      });
+    }
+  }
+
+  entries.sort((a, b) => {
+    const aLibRank = a.library === defaultLibrary ? 0 : 1;
+    const bLibRank = b.library === defaultLibrary ? 0 : 1;
+    if (aLibRank !== bLibRank) {
+      return aLibRank - bLibRank;
+    }
+    if (a.library !== b.library) {
+      return a.library.localeCompare(b.library);
+    }
+    const aKindRank = KIND_SORT_ORDER[a.kind.toLowerCase()] ?? 99;
+    const bKindRank = KIND_SORT_ORDER[b.kind.toLowerCase()] ?? 99;
+    if (aKindRank !== bKindRank) {
+      return aKindRank - bKindRank;
+    }
+    if (a.kind !== b.kind) {
+      return a.kind.localeCompare(b.kind);
+    }
+    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+  });
+
+  const totalCount = entries.length;
+  const visibleEntries = limit !== undefined ? entries.slice(0, limit) : entries;
+  const truncated = visibleEntries.length < totalCount;
+
+  const warnings = warningsForPackages(
+    resolution,
+    library ? candidatePackagesForLookup(library, '') : Object.keys(resolution.packages)
+  );
+  const coverageWarning =
+    library === 'react-stately' ? getStatelyCoverageWarning(resolution) : undefined;
+  if (coverageWarning && !warnings.includes(coverageWarning)) {
+    warnings.push(coverageWarning);
+  }
+
+  return {
+    apiVersion: API_VERSION,
+    libraryFilter: library,
+    kindFilter,
+    totalCount,
+    truncated,
+    countsByLibrary,
+    countsByKind,
+    snapshots: collectEnvelopeSnapshots(index, usedSnapshots),
+    resolution,
+    warnings,
+    entries: visibleEntries
   };
 }
 
@@ -2708,6 +2852,25 @@ export function getCapabilityManifest(
         '--limit',
         '--version',
         '--snapshot',
+        '--offline',
+        '--json',
+        '--include-resolution'
+      ]
+    },
+    {
+      name: 'list',
+      summary:
+        'List available components, hooks, guides, and utilities in the resolved documentation catalog.',
+      usage: `${cliName} list [--library s2|rac|react-aria|react-stately|internationalized] [--kind component|hook|guide|...] [--limit N] [--json]`,
+      flags: [
+        '--cwd',
+        '--library',
+        '--kind',
+        '--limit',
+        '--version',
+        '--snapshot',
+        '--strict-version',
+        '--allow-latest',
         '--offline',
         '--json',
         '--include-resolution'

@@ -327,6 +327,36 @@ export interface SearchDocsResult {
   results: SearchHit[];
 }
 
+export interface ListEntryItem {
+  id: string;
+  title: string;
+  kind: string;
+  library: LibraryId;
+  summary: string;
+  exports: string[];
+  sourceUrl: string;
+  provenance: {
+    packageName: string;
+    packageVersion: string;
+    snapshotId: string;
+    exactMatch: boolean;
+  };
+}
+
+export interface ListDocsResult {
+  apiVersion: typeof API_VERSION;
+  libraryFilter: LibraryId | null;
+  kindFilter: string[] | null;
+  totalCount: number;
+  truncated: boolean;
+  countsByLibrary: Record<string, number>;
+  countsByKind: Record<string, number>;
+  snapshots: Record<string, SnapshotEnvelopeRef>;
+  resolution: ResolutionState;
+  warnings: DocWarning[];
+  entries: ListEntryItem[];
+}
+
 export interface ReadSectionRef {
   id: string;
   heading: string;
