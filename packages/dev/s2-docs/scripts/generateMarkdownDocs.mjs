@@ -2063,6 +2063,46 @@ function remarkDocsComponentsToMarkdown() {
         return index;
       }
 
+      // Render a copyable prompt snippet.
+      if (name === 'CopyPrompt') {
+        const promptAttr = node.attributes?.find(a => a.name === 'prompt');
+        if (!promptAttr) {
+          parent.children.splice(index, 1);
+          return index;
+        }
+
+        let prompt = '';
+        if (promptAttr.value?.type === 'mdxJsxAttributeValueExpression') {
+          const raw = promptAttr.value.value.trim();
+          if (
+            (raw.startsWith('`') && raw.endsWith('`')) ||
+            (raw.startsWith('"') && raw.endsWith('"')) ||
+            (raw.startsWith("'") && raw.endsWith("'"))
+          ) {
+            prompt = raw.slice(1, -1).replace(/\\n/g, '\n').trim();
+          } else {
+            prompt = raw;
+          }
+        } else if (typeof promptAttr.value === 'string') {
+          prompt = promptAttr.value.trim();
+        }
+
+        if (!prompt) {
+          parent.children.splice(index, 1);
+          return index;
+        }
+
+        const codeNode = {
+          type: 'code',
+          lang: 'text',
+          meta: '',
+          value: prompt
+        };
+
+        parent.children.splice(index, 1, codeNode);
+        return index;
+      }
+
       // Render an unordered list of icon names.
       if (name === 'IconsPageSearch') {
         const iconList = getIconNames();
