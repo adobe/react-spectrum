@@ -9,50 +9,141 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-aria/i18n';
 
 export const section = 'Utilities';
 export const description = 'Wraps Intl.ListFormat and formats lists of values for the current locale.';
+export const tags = ['useListFormatter', 'Intl.ListFormat', 'list', 'conjunction', 'disjunction', 'unit', 'i18n', 'locale'];
 
 # useListFormatter
 
 <PageDescription>{docs.exports.useListFormatter.description}</PageDescription>
 
-## Introduction
-
-`useListFormatter` wraps a builtin browser [Intl.ListFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat)
-object to provide a React Hook that integrates with the i18n system in React Aria. It handles formatting lists of values for the current locale,
-updating when the locale changes, and caching of list formatters for performance. See the
-[Intl.ListFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat) docs for
-information on formatting options.
-
-## Example
-
-This example joins a list of values into a single localized string for two locales: USA, and Spain. Two instances of the `List` component are rendered,
-using the [I18nProvider](I18nProvider) to specify the locale to display.
-
 ```tsx render
-'use client';
-import {I18nProvider} from 'react-aria/I18nProvider';
+"use client";
+import React from 'react';
+import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useListFormatter} from 'react-aria/useListFormatter';
 
-function List({items}) {
-  let formatter = useListFormatter({type: 'conjunction'});
+const LOCALES = [
+  {code: 'en-US', items: ['Apples', 'Oranges', 'Bananas']},
+  {code: 'es-ES', items: ['manzanas', 'naranjas', 'plátanos']},
+  {code: 'fr-FR', items: ['pommes', 'oranges', 'bananes']},
+  {code: 'ja-JP', items: ['りんご', 'みかん', 'バナナ']}
+] as const;
+
+const TYPES = ['conjunction', 'disjunction', 'unit'] as const;
+const STYLES = ['long', 'short', 'narrow'] as const;
+
+type ListType = (typeof TYPES)[number];
+type ListStyle = (typeof STYLES)[number];
+
+function FormattedList({
+  items,
+  type,
+  style
+}: {
+  items: readonly string[];
+  type: ListType;
+  style: ListStyle;
+}) {
+  let {locale, direction} = useLocale();
+  /*- begin focus -*/
+  let formatter = useListFormatter({type, style});
+  /*- end focus -*/
 
   return (
-    <p>{formatter.format(items)}</p>
+    <div className="demo-card" lang={locale} dir={direction}>
+      <div className="demo-between">
+        <span className="demo-title">Formatted list</span>
+        <span className="demo-badge" data-mono>{locale}</span>
+      </div>
+      <div className="demo-status">
+        {formatter.format(items)}
+      </div>
+    </div>
   );
 }
 
-<>
-  <I18nProvider locale="en-US">
-    <List items={['Apples', 'Oranges', 'Bananas']} />
-  </I18nProvider>
-  <I18nProvider locale="es-ES">
-    <List items={['manzanas', 'naranjas', 'plátanos']} />
-  </I18nProvider>
-</>
+function Example() {
+  let [selected, setSelected] = React.useState<(typeof LOCALES)[number]>(LOCALES[0]);
+  let [type, setType] = React.useState<ListType>('conjunction');
+  let [style, setStyle] = React.useState<ListStyle>('long');
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row" role="group" aria-label="Select locale">
+        {LOCALES.map(item => (
+          <button
+            key={item.code}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={selected.code === item.code || undefined}
+            aria-pressed={selected.code === item.code}
+            onClick={() => setSelected(item)}>
+            {item.code}
+          </button>
+        ))}
+      </div>
+      <div className="demo-row" role="group" aria-label="Select list type">
+        {TYPES.map(t => (
+          <button
+            key={t}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={type === t || undefined}
+            aria-pressed={type === t}
+            onClick={() => setType(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="demo-row" role="group" aria-label="Select list style">
+        {STYLES.map(s => (
+          <button
+            key={s}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={style === s || undefined}
+            aria-pressed={style === s}
+            onClick={() => setStyle(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <I18nProvider locale={selected.code}>
+        <FormattedList items={selected.items} type={type} style={style} />
+      </I18nProvider>
+    </div>
+  );
+}
+```
+
+Try changing the `type`, `style`, or locale to see localized conjunctions, disjunctions, and unit lists.
+
+## Conjunctions, disjunctions, and units
+
+`useListFormatter` wraps [`Intl.ListFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat) for the active [`I18nProvider`](I18nProvider) or browser locale, joining an iterable of strings with language-appropriate separators and grammar instead of hardcoding commas or `"and"`.
+
+- `type: 'conjunction'` joins items with "and" (e.g. `A, B, and C`).
+- `type: 'disjunction'` joins alternatives with "or" (e.g. `A, B, or C`).
+- `type: 'unit'` joins related measurements or compound values without a conjunction (e.g. `5 ft, 6 in`).
+
+Pair `type` with `style` (`'long'`, `'short'`, or `'narrow'`) to control verbosity.
+
+```tsx
+import {useListFormatter} from 'react-aria/useListFormatter';
+
+function CollaboratorSummary({names}: {names: string[]}) {
+  let formatter = useListFormatter({type: 'conjunction', style: 'long'});
+  return <span>Shared with {formatter.format(names)}</span>;
+}
 ```
 
 ## API

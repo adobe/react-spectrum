@@ -17,6 +17,7 @@ import statelyDocs from 'docs:@react-stately/toggle';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a toggle button.';
 export const isSubpage = true;
+export const tags = ['toggle', 'button', 'pressed', 'hooks'];
 
 # useToggleButton
 
@@ -27,6 +28,33 @@ export const isSubpage = true;
 import {ToggleButton} from 'hooks-starter/ToggleButton';
 
 <ToggleButton>Pin</ToggleButton>
+```
+
+## Behavior
+
+`useToggleButton` builds on [useButton](../Button/useButton) and `useToggleState` to wire a pressable button with binary `aria-pressed` state across mouse, touch, and keyboard (<Keyboard>Enter</Keyboard> and <Keyboard>Space</Keyboard>). It returns `buttonProps` alongside `isSelected`, `isPressed`, and `isDisabled`, and supports `elementType` for non-`<button>` elements.
+
+## DOM structure
+
+```tsx
+<button {...buttonProps} ref={ref}>
+  {children}
+</button>
+```
+
+For a group of related toggle buttons with arrow-key roving focus, use [useToggleButtonGroup](../ToggleButtonGroup/useToggleButtonGroup) instead of standalone `useToggleState` instances.
+
+## Composing with React Aria Components
+
+To plug a custom `useToggleButton` component into React Aria Components (including inside a [ToggleButtonGroup](../ToggleButtonGroup)), consume `ToggleButtonContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {ToggleButtonContext} from 'react-aria-components/ToggleButton';
+import {useContextProps} from 'react-aria-components/slots';
+
+let ref = useRef<HTMLButtonElement>(null);
+[props, ref] = useContextProps(props, ref, ToggleButtonContext);
+let {buttonProps} = useToggleButton(props, state, ref);
 ```
 
 ## API

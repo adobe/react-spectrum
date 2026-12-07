@@ -9,78 +9,68 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import docs from 'docs:@react-aria/overlays';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 
 export const section = 'Utilities';
 export const description = 'Allows specifying the container element where overlays like modals and popovers are rendered.';
+export const tags = ['PortalProvider', 'UNSAFE_PortalProvider', 'useUNSAFE_PortalContext', 'portal', 'overlays', 'shadow DOM', 'fullscreen'];
 
 # PortalProvider
 
 <PageDescription>{docs.exports.UNSAFE_PortalProvider.description}</PageDescription>
 
-## Introduction
-
-`UNSAFE_PortalProvider` is a utility wrapper component that can be used to set where components like
-Modals, Popovers, Toasts, and Tooltips will portal their overlay element to. This is typically used when
-your app is already portalling other elements to a location other than the `document.body` and thus requires
-your React Aria components to send their overlays to the same container.
-
 <InlineAlert variant="notice">
   <Heading>Safety</Heading>
-  <Content>`UNSAFE_PortalProvider` is considered `UNSAFE`. Some portal locations may not work with styling, accessibility,
-or for a variety of other reasons. Typically, it is best to portal to the root of the entire application, e.g. the `body` element,
-outside any possible overflow or stacking contexts. `UNSAFE_PortalProvider` can be used to group all of the portalled
-elements into a single container at the root of the app or to control the order of children of the `body` element.</Content>
+  <Content><code>UNSAFE_PortalProvider</code> is considered <code>UNSAFE</code>. Some portal locations may not work with styling, accessibility, or for a variety of other reasons. Typically, it is best to portal to the root of the entire application, e.g. the <code>body</code> element, outside any possible overflow or stacking contexts. <code>UNSAFE_PortalProvider</code> can be used to group all of the portalled elements into a single container at the root of the app or to control the order of children of the <code>body</code> element.</Content>
 </InlineAlert>
 
-## Example
-
-The example below shows how you can use `UNSAFE_PortalProvider` to portal your Toasts to an arbitrary container. Note that
-the Toast in this example is taken directly from the [React Aria Components Toast documentation](Toast), please visit that page for
-a detailed explanation of its implementation.
-
 ```tsx render files={["packages/dev/s2-docs/pages/react-aria/MyToastRegion.tsx"]}
-'use client';
+"use client";
 import React from 'react';
 import {Button} from 'vanilla-starter/Button';
-import {MyToastRegion} from './MyToastRegion'
-import {UNSAFE_PortalProvider} from '@react-aria/overlays';
+import {MyToastRegion} from './MyToastRegion';
+import {UNSAFE_PortalProvider} from 'react-aria/PortalProvider';
 import {UNSTABLE_ToastQueue as ToastQueue} from 'react-aria-components/Toast';
 
-// Define the type for your toast content.
 interface MyToastContent {
-  title: string,
-  description?: string
+  title: string;
+  description?: string;
 }
 
-// Create a global ToastQueue.
 const queue = new ToastQueue<MyToastContent>();
 
-// See the above Toast docs link for the ToastRegion implementation
-function App() {
-  let container = React.useRef(null);
+function Example() {
+  let container = React.useRef<HTMLDivElement>(null);
+
   return (
-    <>
+    <div className="demo-stack">
+      {/*- begin focus -*/}
       <UNSAFE_PortalProvider getContainer={() => container.current}>
         <MyToastRegion queue={queue} />
-        <Button
-          onPress={() => queue.add({
-            title: 'Toast complete!',
-            description: 'Great success.'
-          })}>
-          Open Toast
-        </Button>
+        <div className="demo-row">
+          <Button
+            onPress={() => queue.add({
+              title: 'Toast complete!',
+              description: 'Portalled into the custom container.'
+            })}>
+            Open Toast
+          </Button>
+        </div>
       </UNSAFE_PortalProvider>
-      <div ref={container} style={{height: '110px', width: '200px',  overflow: 'auto', display: 'flex', flexDirection: 'column', gap: '20px', padding: '5px'}}>
-        Toasts are portalled here!
+      {/*- end focus -*/}
+      <div
+        ref={container}
+        className="demo-card"
+        style={{minHeight: 110, maxHeight: 180, overflow: 'auto'}}>
+        <span className="demo-muted">Toasts are portalled here.</span>
       </div>
-    </>
+    </div>
   );
 }
-
-<App />
 ```
 
 ```css render hidden
@@ -149,29 +139,57 @@ function App() {
     }
   }
 }
-
 ```
 
-## Contexts
+Click "Open Toast" to render a toast inside the custom container below instead of `document.body` (see [Toast](Toast) for the `MyToastRegion` implementation).
 
-The `getContainer` set by the nearest PortalProvider can be accessed by calling `useUNSAFE_PortalContext`. This can be
-used by custom overlay components to ensure that they are also being consistently portalled throughout your app.
+## Portalling into a fullscreen or Shadow DOM container
 
-<FunctionAPI links={docs.links} function={docs.exports.useUNSAFE_PortalContext} />
+`UNSAFE_PortalProvider` sets the portal container for descendant modals, popovers, toasts, tooltips, and [`Overlay`](useOverlay) components. This is helpful when overlays need to stay inside a fullscreen element, a Shadow DOM root, or a dedicated app-level portal root.
 
 ```tsx
-import {useUNSAFE_PortalContext} from '@react-aria/overlays';
+import React from 'react';
+import {UNSAFE_PortalProvider} from 'react-aria/PortalProvider';
 
-function MyOverlay(props) {
-  let {children} = props;
-  let {getContainer} = useUNSAFE_PortalContext();
-  return ReactDOM.createPortal(children, getContainer());
+function FullscreenApp({children}: {children: React.ReactNode}) {
+  let rootRef = React.useRef<HTMLDivElement>(null);
+
+  return (
+    <div ref={rootRef}>
+      <UNSAFE_PortalProvider getContainer={() => document.fullscreenElement as HTMLElement ?? rootRef.current}>
+        {children}
+      </UNSAFE_PortalProvider>
+    </div>
+  );
 }
 ```
 
+Pass `getContainer={null}` to a nested `UNSAFE_PortalProvider` to reset descendants back to the default `document.body` container.
+
+## Reading the current portal container
+
+Custom overlay components can read the nearest provider's `getContainer` callback with `useUNSAFE_PortalContext`, falling back to `document.body` when no provider is present.
+
+```tsx
+import ReactDOM from 'react-dom';
+import {useUNSAFE_PortalContext} from 'react-aria/PortalProvider';
+
+function MyOverlay({children}: {children: React.ReactNode}) {
+  let {getContainer} = useUNSAFE_PortalContext();
+  let container = getContainer?.() ?? document.body;
+  return ReactDOM.createPortal(children, container);
+}
+```
+
+React Aria's [Overlay](useOverlay) component reads this context automatically. For more on composing custom modals, popovers, and drawers, see the [Building Overlays](overlays/) guide.
+
 ## API
 
-### PortalProvider
+### UNSAFE_PortalProvider
 
 <PropTable links={docs.links} component={docs.exports.UNSAFE_PortalProvider} />
+
+### useUNSAFE_PortalContext
+
+<FunctionAPI links={docs.links} function={docs.exports.useUNSAFE_PortalContext} />
 

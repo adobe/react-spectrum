@@ -9,8 +9,6 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
-import 'vanilla-starter/theme.css';
-import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
@@ -27,151 +25,51 @@ export const tags = ['preview', 'popover', 'hover', 'tooltip', 'overlay', 'hooks
 
 <PageDescription>{docs.exports.usePreviewTrigger.description}</PageDescription>
 
-```tsx render
+```tsx render files={["starters/hooks/src/PreviewTrigger.tsx", "starters/hooks/src/Popover.css", "starters/hooks/src/Link.css", "starters/hooks/src/Button.css"]}
 "use client";
-import {type ReactNode, type RefObject, useMemo, useRef, useState} from 'react';
-import {usePreviewTrigger} from 'react-aria/usePreviewTrigger';
-import {useTooltipTriggerState} from 'react-stately/useTooltipTriggerState';
-import type {OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
-import {usePopover, type AriaPopoverProps} from 'react-aria/usePopover';
-import {Overlay} from 'react-aria/Overlay';
-import {FocusScope} from 'react-aria/FocusScope';
-import {useButton} from 'react-aria/useButton';
-import {useFocusRing} from 'react-aria/useFocusRing';
-import {mergeProps} from 'react-aria/mergeProps';
+import {useState} from 'react';
+import {PreviewPopover, PreviewTrigger} from 'hooks-starter/PreviewTrigger';
+import {Link} from 'hooks-starter/Link';
+import {Button} from 'hooks-starter/Button';
 
 interface Profile {
   handle: string;
   name: string;
-  role: string;
   bio: string;
   avatar: string;
 }
 
-function FollowButton() {
-  let [following, setFollowing] = useState(false);
-  let ref = useRef<HTMLButtonElement>(null);
-  let {buttonProps} = useButton({onPress: () => setFollowing(v => !v)}, ref);
-  let {focusProps, isFocusVisible} = useFocusRing();
-
-  return (
-    <button
-      {...mergeProps(buttonProps, focusProps)}
-      ref={ref}
-      className="demo-button"
-      data-compact
-      data-variant={following ? 'primary' : undefined}
-      data-focus-visible={isFocusVisible || undefined}>
-      {following ? 'Following' : 'Follow'}
-    </button>
-  );
-}
-
-function PreviewPopover({
-  state,
-  id,
-  triggerRef,
-  popoverRef,
-  children,
-  ...otherProps
-}: Omit<AriaPopoverProps, 'isNonModal'> & {
-  state: OverlayTriggerState;
-  id?: string;
-  triggerRef: RefObject<Element | null>;
-  popoverRef: RefObject<HTMLDivElement | null>;
-  children: ReactNode;
-}) {
-  let {popoverProps} = usePopover(
-    {
-      ...otherProps,
-      triggerRef,
-      popoverRef,
-      offset: 8,
-      placement: 'bottom start',
-      isNonModal: true
-    },
-    state
-  );
-
-  return (
-    <Overlay>
-      <FocusScope restoreFocus>
-        <div
-          {...popoverProps}
-          id={id}
-          ref={popoverRef}
-          role="dialog"
-          tabIndex={-1}
-          className="demo-popover"
-          style={popoverProps.style}>
-          {children}
-        </div>
-      </FocusScope>
-    </Overlay>
-  );
-}
-
 function ProfilePreview({profile}: {profile: Profile}) {
-  let state = useTooltipTriggerState({delay: 600, closeDelay: 200});
-  let triggerRef = useRef<HTMLAnchorElement>(null);
-  let popoverRef = useRef<HTMLDivElement>(null);
-  let {triggerProps, popoverProps} = usePreviewTrigger({triggerRef, popoverRef}, state);
-  let {focusProps, isFocusVisible} = useFocusRing();
-
-  let overlayState = useMemo<OverlayTriggerState>(
-    () => ({
-      isOpen: state.isOpen,
-      open: () => state.open(),
-      close: () => state.close(),
-      setOpen: isOpen => (isOpen ? state.open() : state.close()),
-      toggle: () => (state.isOpen ? state.close() : state.open()),
-      point: null,
-      setPoint: () => {}
-    }),
-    [state]
-  );
+  let [following, setFollowing] = useState(false);
 
   return (
-    <>
-      <a
-        {...mergeProps(triggerProps, focusProps)}
-        ref={triggerRef}
-        href={`#${profile.handle}`}
-        onClick={e => e.preventDefault()}
-        className="demo-link"
-        data-focus-visible={isFocusVisible || undefined}
-        style={triggerProps.style}>
-        @{profile.handle}
-      </a>
-      {state.isOpen && (
-        <PreviewPopover
-          {...popoverProps}
-          state={overlayState}
-          triggerRef={triggerRef}
-          popoverRef={popoverRef}>
-          <div className="demo-between">
-            <div className="demo-between">
-              <img src={profile.avatar} alt="" className="demo-avatar" />
-              <div>
-                <div className="demo-title">{profile.name}</div>
-                <div className="demo-muted">
-                  @{profile.handle} · {profile.role}
-                </div>
-              </div>
-            </div>
-            <FollowButton />
+    <PreviewTrigger>
+      <Link href={`#${profile.handle}`}>@{profile.handle}</Link>
+      <PreviewPopover style={{width: 280}}>
+        <div style={{display: 'flex', gap: 8, alignItems: 'center'}}>
+          <img
+            alt=""
+            src={profile.avatar}
+            style={{width: 40, height: 40, borderRadius: '50%'}} />
+          <div style={{minWidth: 0}}>
+            <div style={{fontWeight: 600, fontSize: 'var(--font-size)'}}>{profile.name}</div>
+            <div style={{fontSize: 'var(--font-size-sm)'}}>@{profile.handle}</div>
           </div>
-          <div>{profile.bio}</div>
-        </PreviewPopover>
-      )}
-    </>
+          <Button
+            variant={following ? 'primary' : 'secondary'}
+            onPress={() => setFollowing(v => !v)}>
+            {following ? 'Following' : 'Follow'}
+          </Button>
+        </div>
+        <div style={{fontSize: 'var(--font-size)', marginTop: 12}}>{profile.bio}</div>
+      </PreviewPopover>
+    </PreviewTrigger>
   );
 }
 
 const maya: Profile = {
   handle: 'mayachen',
   name: 'Maya Chen',
-  role: 'Staff Engineer',
   bio: 'UI engineer, accessibility advocate, and component library enthusiast.',
   avatar:
     'https://images.unsplash.com/photo-1494790108377-be9c29b29330?ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&ixlib=rb-1.2.1&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80'
@@ -180,81 +78,65 @@ const maya: Profile = {
 const charles: Profile = {
   handle: 'cwebb',
   name: 'Charles Webb',
-  role: 'Design Systems',
-  bio: 'Design systems, documentation architecture, and developer experience.',
+  bio: 'Design systems, docs, and developer experience.',
   avatar:
     'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9&auto=format&fit=facearea&facepad=2.25&w=256&h=256&q=80'
 };
 
-<div className="demo-stack">
-  <p>
-    Just shipped the new release with help from <ProfilePreview profile={maya} /> and{' '}
-    <ProfilePreview profile={charles} />. Hover, focus, or long-press a mention to inspect their
-    profile.
-  </p>
-</div>
+<p style={{maxWidth: 480}}>
+  Just shipped a new release with help from <ProfilePreview profile={maya} /> and{' '}
+  <ProfilePreview profile={charles} />. Hover, focus, or long-press a mention to inspect their
+  profile.
+</p>
 ```
 
-Try hovering, tabbing to, or long-pressing a mention above, then move into the card to toggle Follow or press Escape to dismiss.
+Try hovering, tabbing to, or long-pressing a mention above, then move into the card to toggle Follow or press <Keyboard>Escape</Keyboard> to dismiss.
 
-## Hover, focus, and safe-area closing
+## Behavior
 
 `usePreviewTrigger` combines [useTooltipTrigger](../Tooltip/useTooltipTrigger)'s shared warmup and cooldown timing with an interactive [usePopover](../Popover/usePopover) overlay. Unlike a tooltip, the preview can contain buttons or links and stays open while focus is inside or while the pointer travels into the card.
 
 <StaticTable
   headers={['Interaction', 'Behavior']}
-  codeColumns={[0]}
   rows={[
     ['Hover', 'Opens after delay (or immediately during warmup). A safe-area bridge keeps the preview open while moving diagonally into the popover.'],
     ['Keyboard focus', 'Opens after the warmup delay when focus is keyboard-visible, so tabbing quickly past links does not open previews unexpectedly.'],
-    ['Tab (while open)', 'Moves focus directly from the trigger to the first tabbable control inside the preview.'],
+    [<><Keyboard>Tab</Keyboard> (while open)</>, 'Moves focus directly from the trigger to the first tabbable control inside the preview.'],
     ['Touch long press', 'Opens immediately on touch devices and moves focus to the popover so touch screen readers enter the preview.'],
-    ['Escape', 'Closes immediately and restores focus to the trigger without reopening on focus.'],
+    [<Keyboard>Escape</Keyboard>, 'Closes immediately and restores focus to the trigger without reopening on focus.'],
     ['Blur / pointer exit', 'Closes after closeDelay once the pointer leaves the safe area and focus leaves both trigger and popover.']
   ]}
 />
 
-Because `usePreviewTrigger` shares warmup state via `useTooltipTriggerState` while `usePopover` expects an `OverlayTriggerState`, wrap the tooltip state in a small memoized adapter.
+Shorter delays (600 ms open, 200 ms close) feel more responsive than the tooltip defaults (1500 ms / 500 ms), and `triggerProps.style` prevents iOS from showing its native callout menu on long press.
+
+## DOM structure
 
 ```tsx
-let state = useTooltipTriggerState({delay: 600, closeDelay: 200});
-let {triggerProps, popoverProps} = usePreviewTrigger({triggerRef, popoverRef}, state);
-
-let overlayState = useMemo<OverlayTriggerState>(() => ({
-  isOpen: state.isOpen,
-  open: () => state.open(),
-  close: () => state.close(),
-  setOpen: isOpen => (isOpen ? state.open() : state.close()),
-  toggle: () => (state.isOpen ? state.close() : state.open()),
-  point: null,
-  setPoint: () => {}
-}), [state]);
+<FocusableProvider {...triggerProps} ref={triggerRef}>
+  <Link href="...">{trigger}</Link>
+  {state.isOpen && (
+    <Popover {...popoverProps} ref={popoverRef}>
+      {content}
+    </Popover>
+  )}
+</FocusableProvider>
 ```
 
-Passing shorter delays (`600` ms open, `200` ms close) feels more responsive than the tooltip defaults (`1500` ms / `500` ms), and merging `triggerProps.style` onto the trigger prevents iOS from showing its native callout menu on long press.
+Wrap the trigger in `FocusableProvider` so `triggerProps` and `triggerRef` reach the focusable element without extra wrappers, and configure the overlay with `isNonModal: true` so users can interact with controls inside the preview. `useTooltipTriggerState` coordinates shared warmup and cooldown timers across adjacent triggers so moving between them skips delays and animations.
 
-## Keeping the preview open while moving into it
+## Composing with React Aria Components
 
-`usePreviewTrigger` tracks a safe-area polygon between the trigger and popover automatically, and returns `popoverProps` containing `id`, `onFocusWithin`, and `onBlurWithin`. Spread those props into `usePopover` with `isNonModal: true` so moving the pointer or keyboard focus into the preview card keeps it open without flickering.
+Because `usePreviewTrigger` shares warmup state via `useTooltipTriggerState` while [Popover](../Popover) expects an `OverlayTriggerState`, wrap the tooltip state in a memoized adapter and pass it alongside `popoverProps` through `Provider` (see [Contexts](../customization#contexts)). Wrap children in `FocusableProvider` to forward `triggerProps` and `triggerRef` to the nearest focusable child (`Link` or `Button`) without extra wrapper elements.
 
-```tsx
-let {popoverProps: overlayProps} = usePopover(
-  {...popoverProps, triggerRef, popoverRef, offset: 8, isNonModal: true},
-  overlayState
-);
-
-return (
-  <Overlay>
-    <FocusScope restoreFocus>
-      <div {...overlayProps} id={popoverProps.id} ref={popoverRef} role="dialog" tabIndex={-1}>
-        {children}
-      </div>
-    </FocusScope>
-  </Overlay>
-);
-```
-
-Forwarding `id={popoverProps.id}` wires `aria-controls` and `aria-describedby`, `tabIndex={-1}` lets touch screen readers enter the dialog on long press, and `<FocusScope restoreFocus>` coordinates with `usePreviewTrigger` so pressing <Keyboard>Escape</Keyboard> returns focus without reopening the preview.
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', 'Memoized OverlayTriggerState adapter wrapping TooltipTriggerState so Popover syncs with warmup and cooldown timers.'],
+    ['PopoverContext', 'react-aria-components/Popover', "{trigger: 'PreviewTrigger', triggerRef, ref: popoverRef, isNonModal: true, shouldSkipAnimation: state.shouldSkipAnimation, ...popoverProps} — keeps the preview interactive and skips animations when moving between adjacent triggers."]
+  ]}
+/>
 
 ## API
 

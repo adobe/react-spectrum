@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/slider';
 import statelyDocs from 'docs:@react-stately/slider';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/SliderAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/SliderAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a slider component.';
 export const isSubpage = true;
+export const tags = ['slider', 'range', 'thumb', 'drag', 'hooks'];
 
 # useSlider
 
@@ -29,6 +31,55 @@ import {Slider} from 'hooks-starter/Slider';
 
 <Slider label="Opacity" defaultValue={60} />
 ```
+
+## Behavior
+
+`useSlider` and `useSliderThumb` coordinate single- or multi-thumb sliders across horizontal or vertical orientations and RTL layouts. `useSlider` handles track click-and-drag via [useMove](../useMove), group labeling, and `<output>` associations, while `useSliderThumb` wires each draggable thumb alongside a visually hidden native `<input type="range">`.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowRight</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, <>Increments the focused thumb by <code>step</code> (<Keyboard>ArrowRight</Keyboard> decrements in RTL).</>],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Decrements the focused thumb by <code>step</code> (<Keyboard>ArrowLeft</Keyboard> increments in RTL).</>],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, <>Steps the focused thumb by <code>pageSize</code> (<Keyboard>Shift</Keyboard> + arrow keys also step by <code>pageSize</code>).</>],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves the focused thumb to its minimum or maximum allowed value.'],
+    ['Click / Drag track', 'Moves the closest editable thumb to the pointer position and begins dragging.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...groupProps}>
+  <label {...labelProps}>{label}</label>
+  <output {...outputProps}>{value}</output>
+  <div {...trackProps} ref={trackRef}>
+    <div {...thumbProps}>
+      <VisuallyHidden>
+        <input {...inputProps} ref={inputRef} />
+      </VisuallyHidden>
+    </div>
+  </div>
+</div>
+```
+
+Share the same `SliderState` (initialized with `numberFormatter` from [useNumberFormatter](../useNumberFormatter)) and `trackRef` between `useSlider` and every `useSliderThumb`. Preserve `trackProps.style` and `thumbProps.style` when adding custom inline styles so positioning and `touchAction: 'none'` stay intact.
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to compose React Aria Components such as `SliderTrack`, `SliderThumb`, `SliderOutput`, and `Label` with your hook:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['SliderContext', 'react-aria-components/Slider', <>Slider props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['SliderStateContext', 'react-aria-components/Slider', <><code>state</code> from <code>useSliderState</code></>],
+    ['SliderTrackContext', 'react-aria-components/Slider', <><code>{`{...trackProps, ref: trackRef}`}</code></>],
+    ['SliderOutputContext', 'react-aria-components/Slider', <><code>outputProps</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>labelProps</code></>]
+  ]}
+/>
 
 ## API
 

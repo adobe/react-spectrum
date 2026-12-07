@@ -16,6 +16,7 @@ import docs from 'docs:@react-aria/separator';
 export const section = 'Hooks';
 export const description = 'Provides the accessibility implementation for a separator.';
 export const isSubpage = true;
+export const tags = ['separator', 'divider', 'hr', 'accessibility', 'hooks'];
 
 # useSeparator
 
@@ -37,6 +38,33 @@ import {Separator} from 'hooks-starter/Separator';
     Content right
   </div>
 </div>
+```
+
+## Behavior
+
+`useSeparator` returns `role="separator"` and `aria-orientation="vertical"` (when `orientation="vertical"`) for non-native elements, while omitting redundant ARIA attributes when `elementType` is `'hr'`.
+
+## DOM structure
+
+```tsx
+<hr {...separatorProps} />
+```
+
+Match `elementType` to the rendered DOM tag. For `orientation="vertical"`, render `<div {...separatorProps} />` with `elementType: 'div'` because native `<hr>` elements are semantically horizontal.
+
+## Composing with React Aria Components
+
+Consume `SeparatorContext` with `useContextProps` (see [Contexts](../customization#contexts)) so a hook-based separator inherits orientation and styling inside containers such as `Menu`, `Toolbar`, and `ListBox`:
+
+```tsx
+import {useContextProps} from 'react-aria-components/slots';
+import {SeparatorContext} from 'react-aria-components/Separator';
+
+function Separator(props, ref) {
+  [props, ref] = useContextProps(props, ref, SeparatorContext);
+  let {separatorProps} = useSeparator(props);
+  return <div {...separatorProps} ref={ref} />;
+}
 ```
 
 ## API

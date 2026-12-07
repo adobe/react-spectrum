@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,31 +9,111 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
-import {FunctionAPI} from '../../src/FunctionAPI';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import docs from 'docs:@react-aria/i18n';
 
 export const section = 'Utilities';
 export const description = 'Override the default browser locale with an application-defined locale for all child components.';
-
+export const tags = ['I18nProvider', 'i18n', 'internationalization', 'locale', 'rtl', 'direction', 'localization'];
 
 # I18nProvider
 
 <PageDescription>{docs.exports.I18nProvider.description}</PageDescription>
 
-```tsx
-import {I18nProvider} from '@react-aria/i18n';
+```tsx render
+"use client";
+import React from 'react';
+import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
+import {useDateFormatter} from 'react-aria/useDateFormatter';
+import {useNumberFormatter} from 'react-aria/useNumberFormatter';
 
-<I18nProvider locale="fr-FR">
-  <YourApp />
-</I18nProvider>
+const LOCALES = [
+  {code: 'en-US', label: 'English (US)', currency: 'USD'},
+  {code: 'fr-FR', label: 'Français (FR)', currency: 'EUR'},
+  {code: 'ar-AE', label: 'العربية (AE)', currency: 'AED'},
+  {code: 'ja-JP', label: '日本語 (JP)', currency: 'JPY'}
+];
+
+const SAMPLE_DATE = new Date(2026, 5, 15);
+
+function LocaleSummary({currency}: {currency: string}) {
+  let {locale, direction} = useLocale();
+  let dateFormatter = useDateFormatter({dateStyle: 'full'});
+  let numberFormatter = useNumberFormatter({style: 'currency', currency});
+
+  return (
+    <div className="demo-card" lang={locale} dir={direction}>
+      <div className="demo-between">
+        <span className="demo-title">Active locale</span>
+        <span className="demo-row">
+          <span className="demo-badge" data-mono>{locale}</span>
+          <span className="demo-badge" data-mono data-active={direction === 'rtl' || undefined}>
+            {direction}
+          </span>
+        </span>
+      </div>
+      <div className="demo-status">
+        <span><strong>Date:</strong> {dateFormatter.format(SAMPLE_DATE)}</span>
+      </div>
+      <div className="demo-status">
+        <span><strong>Total:</strong> {numberFormatter.format(12480.5)}</span>
+      </div>
+    </div>
+  );
+}
+
+function Example() {
+  let [selected, setSelected] = React.useState(LOCALES[0]);
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row" role="group" aria-label="Select locale">
+        {LOCALES.map(item => (
+          <button
+            key={item.code}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={selected.code === item.code || undefined}
+            aria-pressed={selected.code === item.code}
+            onClick={() => setSelected(item)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {/*- begin focus -*/}
+      <I18nProvider locale={selected.code}>
+        <LocaleSummary currency={selected.currency} />
+      </I18nProvider>
+      {/*- end focus -*/}
+    </div>
+  );
+}
 ```
 
-## Introduction
+Try switching locales to watch the writing direction, formatted date, and currency update across child hooks.
 
-`I18nProvider` allows you to override the default locale as determined by the browser/system setting
-with a locale defined by your application (e.g. application setting). This should be done by wrapping
-your entire application in the provider, which will be cause all child elements to receive the new locale
-information via [useLocale](useLocale).
+## Overriding the locale for a subtree
+
+By default, React Aria detects the browser or system language via `navigator.language` and updates automatically if the user changes their browser language. Wrap your application—or an individual subtree—in `I18nProvider` with a [BCP 47](https://www.ietf.org/rfc/bcp/bcp47.txt) language tag to override that default with an application-defined locale.
+
+`I18nProvider` automatically determines whether the locale is left-to-right (`ltr`) or right-to-left (`rtl`) using `Intl.Locale`, and propagates both `locale` and `direction` to [`useLocale`](useLocale) as well as all formatting and comparison hooks like [`useDateFormatter`](useDateFormatter), [`useNumberFormatter`](useNumberFormatter), [`useCollator`](useCollator), [`useFilter`](useFilter), and [`useListFormatter`](useListFormatter). Omit `locale` to reset a nested subtree back to the browser default.
+
+```tsx
+import {I18nProvider} from 'react-aria/I18nProvider';
+
+function App({userLocale}: {userLocale: string}) {
+  return (
+    <I18nProvider locale={userLocale}>
+      <MainWorkspace />
+      <I18nProvider locale="ar-AE">
+        <ArabicPreview />
+      </I18nProvider>
+    </I18nProvider>
+  );
+}
+```
 
 ## API
 

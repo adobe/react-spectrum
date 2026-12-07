@@ -17,6 +17,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ProgressBarAnatomy.s
 export const section = 'Hooks';
 export const description = 'Provides the accessibility implementation for a progress bar component.';
 export const isSubpage = true;
+export const tags = ['progress bar', 'progress', 'loading', 'accessibility', 'hooks'];
 
 # useProgressBar
 
@@ -27,6 +28,39 @@ export const isSubpage = true;
 import {ProgressBar} from 'hooks-starter/ProgressBar';
 
 <ProgressBar label="Loading…" value={80} />
+```
+
+## Behavior
+
+`useProgressBar` implements the ARIA `progressbar` role, clamping `value` between `minValue` and `maxValue`, formatting localized `aria-valuetext` via [useNumberFormatter](../useNumberFormatter), and omitting numeric value attributes when `isIndeterminate` is `true`.
+
+## DOM structure
+
+```tsx
+<div {...progressBarProps}>
+  <span {...labelProps}>{label}</span>
+  <span>{progressBarProps['aria-valuetext']}</span>
+  <div>
+    <div />
+  </div>
+</div>
+```
+
+Render `labelProps` on a `<span>` rather than a native `<label>` because `role="progressbar"` is not a labelable HTML control, and derive the fill bar width from `percentage` (guarding against `maxValue === minValue`).
+
+## Composing with React Aria Components
+
+Consume `ProgressBarContext` with `useContextProps` (see [Contexts](../customization#contexts)) so a custom hook-based progress bar accepts props from parent React Aria Components:
+
+```tsx
+import {useContextProps} from 'react-aria-components/slots';
+import {ProgressBarContext} from 'react-aria-components/ProgressBar';
+
+function ProgressBar(props, ref) {
+  [props, ref] = useContextProps(props, ref, ProgressBarContext);
+  let {progressBarProps, labelProps} = useProgressBar(props);
+  return <div {...progressBarProps} ref={ref}>...</div>;
+}
 ```
 
 ## API

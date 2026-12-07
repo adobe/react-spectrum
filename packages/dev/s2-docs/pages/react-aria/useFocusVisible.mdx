@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,12 +9,16 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
-import {GroupedPropTable} from '../../src/PropTable';
 import {InterfaceType} from '../../src/types';
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/interactions';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
 export const section = 'Interactions';
 export const description = 'Determines whether keyboard focus should be visible based on interaction mode.';
+export const tags = ['focus', 'focus-visible', 'modality', 'keyboard', 'pointer', 'accessibility', 'interactions'];
 
 # useFocusVisible
 
@@ -22,50 +26,83 @@ export const description = 'Determines whether keyboard focus should be visible 
 
 ```tsx render
 "use client";
+import React from 'react';
 import {useFocusVisible} from 'react-aria/useFocusVisible';
 
 function Example() {
-  let {isFocusVisible} = useFocusVisible({isTextInput: true});
+  /*- begin focus -*/
+  let {isFocusVisible} = useFocusVisible();
+  let {isFocusVisible: isTextInputFocusVisible} = useFocusVisible({
+    isTextInput: true
+  });
+  /*- end focus -*/
 
   return (
-    <>
-      <div>Focus visible: {String(isFocusVisible)}</div>
-      <label style={{display: 'block'}}>
-        First Name: <input />
-      </label>
-      <label style={{display: 'block'}}>
-        Last Name: <input />
-      </label>
-    </>
+    <div className="demo-stack">
+      <div className="demo-card">
+        <div className="demo-row">
+          <button type="button" className="demo-button">Action</button>
+          <button type="button" className="demo-button">Secondary</button>
+        </div>
+        <label className="demo-field">
+          <span>Search query</span>
+          <input className="demo-input" placeholder="Click and type, then press Tab" />
+        </label>
+      </div>
+      <div className="demo-status">
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>
+          Default: {isFocusVisible ? 'visible' : 'hidden'}
+        </span>
+        <span className="demo-badge" data-active={isTextInputFocusVisible || undefined}>
+          isTextInput: {isTextInputFocusVisible ? 'visible' : 'hidden'}
+        </span>
+      </div>
+    </div>
   );
 }
 ```
 
-## Features
+*Click a button or type in the input, then press Tab—watch global focus visibility switch between pointer and keyboard modes.*
 
-`useFocusVisible` handles focus interactions for the page and determines whether keyboard focus
-should be visible (e.g. with a focus ring). Focus visibility is computed based on the current
-interaction mode of the user. When the user interacts via a mouse or touch, then focus is not
-visible. When the user interacts via a keyboard or screen reader, then focus is visible. This is similar to
-the [:focus-visible](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible) pseudo class
-in CSS.
+## Global interaction modality
 
-To determine whether a focus ring should be visible for an individual component rather than
-globally, see [useFocusRing](useFocusRing).
+`useFocusVisible` tracks the user's current page-wide interaction modality so components can show focus indicators for keyboard and assistive technology users without cluttering mouse or touch interactions. To determine whether a specific component should display a focus ring, use [useFocusRing](useFocusRing).
 
-### Making focus visible
+<StaticTable
+  headers={['Modality', 'Triggered by', 'isFocusVisible']}
+  codeColumns={[0]}
+  rows={[
+    ['pointer', 'Mouse, touch, or pen input', 'false — focus rings stay hidden'],
+    ['keyboard', 'Unmodified key presses (or Tab / Escape when isTextInput: true)', 'true — focus rings are shown'],
+    ['virtual', 'Screen reader focus or iOS form navigation without a prior key/pointer event', 'true — focus rings are shown']
+  ]}
+/>
 
-For the most part, focus visibility is handled automatically by `useFocusVisible`. However, if you need to
-manually show the focus ring, such as when moving focus programmatically to the first item
-of an invalid form, you can use `setInteractionModality`.
+When `isTextInput: true` is passed, typing inside a clicked text field keeps focus visibility off until the user presses <Keyboard>Tab</Keyboard> or <Keyboard>Escape</Keyboard> to navigate by keyboard.
+
+## Imperative modality utilities
+
+Focus modality updates automatically on user input, but programmatic focus jumps—such as moving focus to the first invalid field after clicking Submit—keep the prior modality. Call `setInteractionModality('keyboard')` from `react-aria/useFocusVisible` before focusing so the target displays a focus ring. For low-level reads or subscriptions without re-rendering, `getInteractionModality` and `useFocusVisibleListener` are also available from the internal `react-aria/private/interactions/useFocusVisible` subpath.
 
 ```tsx
 import {setInteractionModality} from 'react-aria/useFocusVisible';
+import {
+  getInteractionModality,
+  useFocusVisibleListener
+} from 'react-aria/private/interactions/useFocusVisible';
 
-setInteractionModality('keyboard');
+function focusFirstInvalid(input: HTMLInputElement | null) {
+  if (getInteractionModality() !== 'keyboard') {
+    setInteractionModality('keyboard');
+  }
+  input?.focus();
+}
+
+// Subscribe imperatively to visibility changes without triggering state updates on every keystroke.
+useFocusVisibleListener(isVisible => {
+  elementRef.current?.toggleAttribute('data-focus-visible', isVisible);
+}, []);
 ```
-
-
 
 ## API
 

@@ -9,37 +9,30 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
-import {GroupedPropTable} from '../../src/PropTable';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/dnd';
 import sharedDocs from 'docs:@react-types/shared/src/dnd.d.ts';
 
 export const section = 'Interactions';
 export const description = 'Handles drag interactions for an element, providing accessibility and cross-browser support.';
+export const tags = ['drag', 'dnd', 'drag and drop', 'DragPreview', 'getItems', 'drop operation', 'interactions'];
 
 # useDrag
 
 <PageDescription>{docs.exports.useDrag.description}</PageDescription>
-
-## Introduction
-
-React Aria supports traditional mouse and touch based drag and drop, but also implements keyboard and screen reader friendly interactions. Users can press <Keyboard>Enter</Keyboard> on a draggable element to enter drag and drop mode. Then, they can press <Keyboard>Tab</Keyboard> to navigate between drop targets, and <Keyboard>Enter</Keyboard> to drop or <Keyboard>Escape</Keyboard> to cancel. Touch screen reader users can also drag by double tapping to activate drag and drop mode, swiping between drop targets, and double tapping again to drop.
-
-See the [drag and drop guide](dnd) to learn more.
-
-## Example
-
-This example shows how to make a simple draggable element that provides data as plain text. In order to support keyboard and screen reader drag interactions, the element must be focusable and have an ARIA role (in this case, `button`). While it is being dragged, it is displayed with a dimmed appearance by applying an additional CSS class.
 
 ```tsx render files={["packages/dev/s2-docs/pages/react-aria/DropTarget.tsx", "packages/dev/s2-docs/pages/react-aria/useDragExample.css"]}
 "use client";
 import {useDrag} from 'react-aria/useDrag';
 import {DropTarget} from './DropTarget';
 import './useDragExample.css';
-import 'vanilla-starter/theme.css';
 
 function Draggable() {
+  /*- begin focus -*/
   let {dragProps, isDragging} = useDrag({
     getItems() {
       return [{
@@ -47,6 +40,7 @@ function Draggable() {
       }];
     }
   });
+  /*- end focus -*/
 
   return (
     <div {...dragProps} role="button" tabIndex={0} className={`draggable ${isDragging ? 'dragging' : ''}`}>
@@ -60,11 +54,27 @@ function Draggable() {
   <DropTarget />
 </div>
 ```
+
+*Drag the box onto the target with a pointer or touch, or focus it and press Enter, Tab to the target, and press Enter to drop.*
+
+## Keyboard and screen reader interactions
+
+`useDrag` pairs native mouse and touch dragging with an accessible keyboard and screen reader drag mode. To participate in keyboard drag mode, the draggable element must be focusable and have an ARIA role (such as `button`). See the [drag and drop guide](dnd) for the full architecture.
+
+<StaticTable
+  headers={['Interaction', 'Behavior']}
+  rows={[
+    [<Keyboard>Enter</Keyboard>, 'Starts drag and drop mode from a focused draggable element.'],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Moves focus between valid drop targets while dragging.'],
+    [<><Keyboard>Enter</Keyboard> (on drop target)</>, 'Drops the dragged data onto the focused target.'],
+    [<Keyboard>Escape</Keyboard>, 'Cancels the drag session and restores focus to the drag source.'],
+    ['Touch screen reader', 'Double-tap to start dragging, swipe between drop targets, and double-tap again to drop.']
+  ]}
+/>
+
 ## Drag data
-Data for a draggable element can be provided in multiple formats at once. This allows drop targets to choose data in a format that they understand. For example, you could serialize a complex object as JSON in a custom format for use within your own application, and also provide plain text and/or rich HTML fallbacks that can be used when a user drops data in an external application (e.g. an email message).
-This can be done by returning multiple keys for an item from the `getItems` function. Types can either be a standard [mime type](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Common_types) for interoperability with external applications, or a custom string for use within your own app.
-In addition to providing items in multiple formats, you can also return multiple drag items from `getItems` to transfer multiple objects in a single drag operation.
-This example drags two items, each of which contains representations as plain text, HTML, and a custom app-specific data format. Dropping on the drop targets in this page will use the custom data format to render formatted items. If you drop in an external application supporting rich text, the HTML representation will be used. Dropping in a text editor will use the plain text format.
+
+`getItems` can return multiple items and multiple formats per item—combining a custom app type with standard [MIME types](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Common_types) like `text/html` and `text/plain` so both internal drop targets and external apps can read the data.
 
 ```tsx render
 "use client";
@@ -107,9 +117,11 @@ function Draggable() {
 ///- end collapse -///
 ```
 
+*Drag onto the target to see the formatted custom payload, or drop into a rich text or plain text editor to see the HTML and plain text fallbacks.*
+
 ## Drag previews
-By default, the drag preview shown under the user's pointer or finger is a copy of the original element that started the drag. A custom preview can be rendered using the `<DragPreview>` component. This accepts a function as a child which receives the dragged data that was returned by `getItems`, and returns a rendered preview for those items. The `DragPreview` is linked with `useDrag` via a ref, passed to the `preview` property. The `DragPreview` should be placed in the component hierarchy appropriately, so that it receives any React context or inherited styles that it needs to render correctly.
-This example renders a custom drag preview which shows the text of the first drag item.
+
+By default, the browser shows a snapshot of the dragged element under the pointer. Pass a ref from `<DragPreview>` to `preview` to render custom JSX from the dragged `items`, placing `<DragPreview>` inside your component tree so it inherits React context and styles.
 
 ```tsx render
 "use client";
@@ -127,6 +139,7 @@ function Draggable() {
       }];
     }
   });
+
   return (
     <>
       <div {...dragProps} role="button" tabIndex={0} className={`draggable ${isDragging ? 'dragging' : ''}`}>
@@ -134,31 +147,31 @@ function Draggable() {
       </div>
       {/*- begin highlight -*/}
       <DragPreview ref={preview}>
-        {items => <div style={{background: 'green', color: 'white'}}>{items[0]['text/plain']}</div>}
+        {items => (
+          <div className="demo-pill" data-selected>
+            {items[0]['text/plain']}
+          </div>
+        )}
       </DragPreview>
       {/*- end highlight -*/}
     </>
   );
 }
+
 <div>
   <Draggable />
   <DropTarget />
 </div>
 ```
 
-## Drop operations
-A <TypeLink links={sharedDocs.links} type={sharedDocs.links[sharedDocs.exports.DropOperation.id]} /> is an indication of what will happen when dragged data is dropped on a particular drop target. These are:
-* `move` – indicates that the dragged data will be moved from its source location to the target location.
-* `copy` – indicates that the dragged data will be copied to the target destination.
-* `link` – indicates that there will be a relationship established between the source and target locations.
-* `cancel` – indicates that the drag and drop operation will be canceled, resulting in no changes made to the source or target.
+*Drag the element to see the custom preview rendered from the dragged item's text.*
 
-Many operating systems display these in the form of a cursor change, e.g. a plus sign to indicate a copy operation. The user may also be able to use a modifier key to choose which drop operation to perform, such as <Keyboard>Option</Keyboard> or <Keyboard>Alt</Keyboard> to switch from move to copy.
-The `onDragEnd` event allows the drag source to respond when a drag that it initiated ends, either because it was dropped or because it was canceled by the user. The `dropOperation` property of the event object indicates the operation that was performed. For example, when data is moved, the UI could be updated to reflect this change by removing the original dragged element.
-This example removes the draggable element from the UI when a move operation is completed. Try holding the <Keyboard>Option</Keyboard> or <Keyboard>Alt</Keyboard> keys to change the operation to copy, and see how the behavior changes.
+## Drop operations
+
+A <TypeLink links={sharedDocs.links} type={sharedDocs.links[sharedDocs.exports.DropOperation.id]} /> (`'move'`, `'copy'`, `'link'`, or `'cancel'`) signals what happens on drop, reflected by OS cursors and modifier keys like <Keyboard>Option</Keyboard> or <Keyboard>Alt</Keyboard>. Handle `onDragEnd` and check `e.dropOperation` to update the source—for example, removing an item after a `'move'`.
 
 ```tsx render
-"use client"
+"use client";
 import React from 'react';
 import {useDrag} from 'react-aria/useDrag';
 import {DropTarget} from './DropTarget';
@@ -179,10 +192,15 @@ function Draggable() {
     }
     /*- end highlight -*/
   });
+
   if (moved) {
-    return null;
+    return (
+      <button type="button" className="demo-button" data-compact onClick={() => setMoved(false)}>
+        Reset
+      </button>
+    );
   }
-  // ...
+
   ///- begin collapse -///
   return (
     <div {...dragProps} role="button" tabIndex={0} className={`draggable ${isDragging ? 'dragging' : ''}`}>
@@ -199,7 +217,9 @@ function Draggable() {
 ///- end collapse -///
 ```
 
-The drag source can also control which drop operations are allowed for the data. For example, if moving data is not allowed, and only copying is supported, the `getAllowedDropOperations` function could be implemented to indicate this. When you drag the element below, the cursor now shows the copy affordance by default, and pressing a modifier to switch drop operations results in the drop being canceled.
+*Drag onto the target to move and remove the item, or hold Option/Alt while dropping to copy instead.*
+
+To restrict which operations a drag source allows, return them from `getAllowedDropOperations`. Requesting any other operation via modifier keys cancels the drop.
 
 ```tsx render
 "use client";
@@ -219,10 +239,9 @@ function Draggable() {
     }
     /*- end highlight -*/
   });
-  // ...
   ///- begin collapse -///
   return (
-    <div {...dragProps} className={`draggable ${isDragging ? 'dragging' : ''}`}>
+    <div {...dragProps} role="button" tabIndex={0} className={`draggable ${isDragging ? 'dragging' : ''}`}>
       Drag me
     </div>
   );
@@ -236,16 +255,17 @@ function Draggable() {
 ///- end collapse -///
 ```
 
+*Drag onto the target to see the copy cursor; holding a modifier key to request another operation cancels the drop.*
+
 ## Drag button
 
-In cases where a draggable element has other interactions that conflict with accessible drag and drop (e.g. <Keyboard>Enter</Keyboard> key), or if the element is not focusable, an explicit drag affordance can be added. This acts as a button that keyboard and screen reader users can use to activate drag and drop.
-When the `hasDragButton` option is enabled, the keyboard interactions are moved from the returned `dragProps` to the `dragButtonProps` so that they can be applied to a separate element, while the mouse and touch dragging interactions remain in `dragProps`.
+When a draggable element has conflicting interactions (such as <Keyboard>Enter</Keyboard>) or isn't focusable, set `hasDragButton: true` to move keyboard and screen reader drag handlers onto `dragButtonProps` while keeping mouse and touch dragging on `dragProps`. Spread both `dragProps` and `buttonProps` onto the handle itself to restrict pointer dragging to the button as well.
 
 ```tsx render
 "use client";
 import React from 'react';
 import {useDrag} from 'react-aria/useDrag';
-import {useButton} from '@react-aria/button';
+import {useButton} from 'react-aria/useButton';
 import {DropTarget} from './DropTarget';
 
 function Draggable() {
@@ -260,16 +280,21 @@ function Draggable() {
     }
   });
   /*- begin highlight -*/
-  let ref = React.useRef(null);
-  let {buttonProps} = useButton({...dragButtonProps, elementType: 'div'}, ref);
+  let ref = React.useRef<HTMLSpanElement>(null);
+  let {buttonProps} = useButton({...dragButtonProps, elementType: 'span'}, ref);
   /*- end highlight -*/
+
   return (
-    <div {...dragProps} className={`draggable ${isDragging ? 'dragging' : ''}`} style={{display: 'inline-flex', alignItems: 'center', gap: 5}}>
-      {/*- begin highlight -*/}
-      <span {...buttonProps} aria-label="Drag" ref={ref} style={{fontSize: 18}}>≡</span>
-      {/*- end highlight -*/}
-      <span>Some text</span>
-      <button onClick={() => alert('action')}>Action</button>
+    <div {...dragProps} className={`draggable ${isDragging ? 'dragging' : ''}`}>
+      <span className="demo-row">
+        {/*- begin highlight -*/}
+        <span {...buttonProps} aria-label="Drag" ref={ref} className="demo-button" data-compact>≡</span>
+        {/*- end highlight -*/}
+        <span>Some text</span>
+        <button type="button" className="demo-button" data-compact onClick={() => alert('Action triggered')}>
+          Action
+        </button>
+      </span>
     </div>
   );
 }
@@ -280,10 +305,11 @@ function Draggable() {
 </div>
 ```
 
-To restrict mouse and touch dragging to the drag button as well, spread both `dragProps` and the button props onto the drag button element instead of the parent element.
+*Drag anywhere on the box with a pointer, or tab to the ≡ handle and press Enter to drag with the keyboard.*
 
 ## Disabling dragging
-If you need to temporarily disable dragging, you can pass the `isDisabled` option to `useDrag`. This will prevent dragging an element until it is re-enabled.
+
+Pass `isDisabled` to temporarily prevent drag interactions on the element.
 
 ```tsx render
 "use client";
@@ -300,14 +326,24 @@ function Draggable() {
     isDisabled: true
     /*- end highlight -*/
   });
+
   return (
     <div {...dragProps} role="button" tabIndex={0} className={`draggable ${isDragging ? 'dragging' : ''}`}>
       Drag me
     </div>
   );
 }
+
 <Draggable />
 ```
+
+*Dragging is disabled on this element while `isDisabled` is true.*
+
+## Things to keep in mind
+
+* **Make the drag source focusable with an ARIA role** — Add `role="button"` and `tabIndex={0}` (or use `hasDragButton` with [`useButton`](Button/useButton)) so keyboard and screen reader users can start dragging.
+* **Include a standard MIME fallback** — Pair custom types with `text/plain` or `text/html` in `getItems` for interoperability with external applications.
+* **Dragging items in a list or grid?** — Use [`useDraggableCollection`](useDraggableCollection) to drag selected items together with collection-level keyboard navigation.
 
 ## API
 

@@ -10,11 +10,15 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:react-aria/useContextMenu';
 import {InterfaceType} from '../../src/types';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'Handles context menu interactions across mouse, touch, keyboard, and screen reader.';
+export const tags = ['context menu', 'right click', 'long press', 'menu', 'pointer', 'keyboard', 'interactions'];
 
 # useContextMenu
 
@@ -24,65 +28,129 @@ export const description = 'Handles context menu interactions across mouse, touc
 "use client";
 import React from 'react';
 import {useContextMenu} from 'react-aria/useContextMenu';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {FileText, MoreHorizontal} from 'lucide-react';
 
 function Example() {
   let [events, setEvents] = React.useState<string[]>([]);
+  let [lastPoint, setLastPoint] = React.useState<{x: number; y: number} | null>(null);
 
   /*- begin focus -*/
   let {contextMenuProps} = useContextMenu({
-    onContextMenu: e => setEvents(
-      events => [`context menu at (${e.x}, ${e.y})`, ...events]
-    )
+    onContextMenu: e => {
+      let x = Math.round(e.x);
+      let y = Math.round(e.y);
+      setLastPoint({x, y});
+      setEvents(events => [`context menu at (${x}, ${y})`, ...events].slice(0, 6));
+    }
   });
   /*- end focus -*/
+  let {focusProps, isFocusVisible} = useFocusRing();
 
   return (
-    <>
+    <div className="demo-stack">
       <div
-        {...contextMenuProps}
+        {...mergeProps(contextMenuProps, focusProps)}
         tabIndex={0}
-        style={{
-          width: 250,
-          height: 100,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          border: '2px dashed gray',
-          borderRadius: 10
-        }}>
-        Right click here
+        className="demo-action-tile demo-between"
+        data-focus-visible={isFocusVisible || undefined}>
+        <div className="demo-row">
+          <span aria-hidden="true" className="demo-avatar">
+            <FileText size={16} />
+          </span>
+          <div className="demo-field">
+            <span className="demo-title">Quarterly report.pdf</span>
+            <span className="demo-muted">Context menu target</span>
+          </div>
+        </div>
+        {lastPoint ? (
+          <span className="demo-badge" data-mono data-active>
+            ({lastPoint.x}, {lastPoint.y})
+          </span>
+        ) : (
+          <MoreHorizontal size={16} />
+        )}
       </div>
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+      <ul className="demo-log" aria-label="Context menu events">
+        {events.length === 0 ? (
+          <li className="demo-muted">Trigger a context menu on the card above to log its coordinates.</li>
+        ) : (
+          events.map((e, i) => <li key={i}>{e}</li>)
+        )}
       </ul>
-    </>
+    </div>
   );
 }
 ```
 
-## Features
+*Right-click (or <Keyboard>Control</Keyboard>+click on macOS), long-press on touch, or focus the card and press <Keyboard>Shift</Keyboard>+<Keyboard>F10</Keyboard> (Windows/Linux) or <Keyboard>Control</Keyboard>+<Keyboard>Enter</Keyboard> (macOS).*
 
-There is no standard way to trigger a context menu consistently across platforms, input devices, and assistive technologies. `useContextMenu` normalizes these differences into a single `onContextMenu` event.
+## Platform and assistive technology behavior
 
-* Handles mouse right click and <Keyboard>Control</Keyboard> + click on macOS
-* Handles long press on touch devices, including iOS where the `contextmenu` event does not fire
-* Handles keyboard shortcuts such as <Keyboard>Shift</Keyboard> + <Keyboard>F10</Keyboard> on Windows and Linux, and <Keyboard>Control</Keyboard> + <Keyboard>Enter</Keyboard> on macOS
-* Handles screen reader specific gestures such as VoiceOver's context menu command
-* Prevents the browser and OS context menus from appearing
-* Reports the position the menu should be displayed relative to the target element
+There is no single cross-platform gesture or event for opening a context menu. `useContextMenu` prevents the browser and OS context menus from appearing and normalizes all platform triggers into one `onContextMenu` callback with coordinates relative to the target element.
 
-## Anatomy
+<StaticTable
+  headers={['Platform / input', 'Trigger', 'Behavior']}
+  rows={[
+    [
+      'Mouse',
+      'Right-click',
+      'Prevents the native menu and reports pointer coordinates relative to the target.'
+    ],
+    [
+      'macOS pointer',
+      <>
+        <Keyboard>Control</Keyboard> + Click
+      </>,
+      'Fires onContextMenu at the pointer coordinates relative to the target.'
+    ],
+    [
+      'Touch (iOS & Android)',
+      'Long press',
+      'Uses useLongPress on iOS (where the native contextmenu event does not fire) and normalizes Android long press.'
+    ],
+    [
+      'Windows / Linux keyboard',
+      <>
+        <Keyboard>Shift</Keyboard> + <Keyboard>F10</Keyboard>
+      </>,
+      'Triggers on the focused element and reports coordinates relative to the target.'
+    ],
+    [
+      'macOS keyboard',
+      <>
+        <Keyboard>Control</Keyboard> + <Keyboard>Enter</Keyboard>
+      </>,
+      'Works around missing browser contextmenu events and reports the center of the target.'
+    ],
+    [
+      'VoiceOver',
+      <>
+        Context menu command (<Keyboard>VO</Keyboard> + <Keyboard>Shift</Keyboard> + <Keyboard>M</Keyboard>)
+      </>,
+      'Dispatches onContextMenu on the focused element.'
+    ]
+  ]}
+/>
 
-`useContextMenu` returns props that you spread onto the element that should respond to context menu interactions. The `onContextMenu` handler is called with a [ContextMenuEvent](#contextmenuevent) that includes the target element and the `x` and `y` position where the menu should appear, relative to the target.
+## Positioning a menu at the event coordinates
+
+Because `e.x` and `e.y` are relative to the target element, add the target's bounding rect to get viewport coordinates and pass them to `state.setPoint(...)` from `useOverlayTriggerState`. [usePopover](Popover/usePopover) reads `state.point` automatically to anchor your menu at the pointer (or element center for keyboard triggers). For a ready-made component, [MenuTrigger](Menu#context-menu) supports `trigger="contextMenu"` out of the box.
 
 ```tsx
-import {useContextMenu} from 'react-aria/useContextMenu';
+let triggerRef = useRef<HTMLDivElement>(null);
+let popoverRef = useRef<HTMLDivElement>(null);
+let state = useOverlayTriggerState({});
 
-let {contextMenuProps} = useContextMenu(props);
+let {contextMenuProps} = useContextMenu({
+  onContextMenu(e) {
+    let rect = e.target.getBoundingClientRect();
+    state.setPoint({x: rect.x + e.x, y: rect.y + e.y});
+    state.open();
+  }
+});
+let {popoverProps} = usePopover({triggerRef, popoverRef}, state);
 ```
 
 ## API

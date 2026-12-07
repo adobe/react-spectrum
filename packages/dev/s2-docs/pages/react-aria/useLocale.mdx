@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,38 +9,113 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-aria/i18n';
 
 export const section = 'Utilities';
 export const description = 'Provides access to the current locale and layout direction.';
+export const tags = ['useLocale', 'i18n', 'locale', 'direction', 'rtl', 'ltr', 'lang', 'internationalization'];
 
 # useLocale
 
 <PageDescription>{docs.exports.useLocale.description}</PageDescription>
 
-## Introduction
+```tsx render
+"use client";
+import React from 'react';
+import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 
-`useLocale` allows components to access the current locale and interface layout direction.
-By default, this is automatically detected based on the browser or system language, but it can
-be overridden by using the [I18nProvider](I18nProvider) at the root of your app.
+const LOCALES = [
+  {code: 'en-US', label: 'English (US)', steps: ['1. Details', '2. Shipping', '3. Review']},
+  {code: 'ar-AE', label: 'العربية (AE)', steps: ['١. التفاصيل', '٢. الشحن', '٣. المراجعة']},
+  {code: 'he-IL', label: 'עברית (IL)', steps: ['1. פרטים', '2. משלוח', '3. סיכום']},
+  {code: 'ja-JP', label: '日本語 (JP)', steps: ['1. 詳細', '2. 配送', '3. 確認']}
+];
 
-`useLocale` should be used in the root of your app to define the
-[lang](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/lang)
-and [dir](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir) attributes
-so that the browser knows which language and direction the user interface should be rendered in.
+function LocaleCard({steps}: {steps: string[]}) {
+  /*- begin focus -*/
+  let {locale, direction} = useLocale();
+  /*- end focus -*/
 
-## Example
+  return (
+    <div className="demo-card" lang={locale} dir={direction}>
+      <div className="demo-between">
+        <span className="demo-title">Resolved locale</span>
+        <span className="demo-row">
+          <span className="demo-badge" data-mono>{locale}</span>
+          <span className="demo-badge" data-mono data-active={direction === 'rtl' || undefined}>
+            dir=&quot;{direction}&quot;
+          </span>
+        </span>
+      </div>
+      <div className="demo-row">
+        {steps.map((step, i) => (
+          <span key={step} className="demo-badge" data-active={i === 0 || undefined}>
+            {step}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Example() {
+  let [selected, setSelected] = React.useState(LOCALES[0]);
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row" role="group" aria-label="Select locale">
+        {LOCALES.map(item => (
+          <button
+            key={item.code}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={selected.code === item.code || undefined}
+            aria-pressed={selected.code === item.code}
+            onClick={() => setSelected(item)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <I18nProvider locale={selected.code}>
+        <LocaleCard steps={selected.steps} />
+      </I18nProvider>
+    </div>
+  );
+}
+```
+
+Try switching between left-to-right and right-to-left locales to see `locale`, `direction`, and the card's inline reading order update.
+
+## Adapting layout and keyboard direction
+
+`useLocale` returns the current BCP 47 `locale` and writing `direction` (`'ltr'` or `'rtl'`) from the nearest [`I18nProvider`](I18nProvider), or automatically from the browser language when no provider is present.
+
+Set `lang={locale}` and `dir={direction}` on your app's root element so browsers and assistive technologies render text and layout in the right direction, and pass `direction` into keyboard delegates such as [`ListKeyboardDelegate`](KeyboardDelegate) so horizontal arrow navigation reverses automatically in RTL languages.
 
 ```tsx
 import {useLocale} from 'react-aria/I18nProvider';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 
-function YourApp() {
+function ToolbarList({collection, listRef}) {
   let {locale, direction} = useLocale();
 
+  let delegate = React.useMemo(
+    () => new ListKeyboardDelegate({
+      collection,
+      ref: listRef,
+      orientation: 'horizontal',
+      direction
+    }),
+    [collection, listRef, direction]
+  );
+
   return (
-    <div lang={locale} dir={direction}>
-      {/* your app here */}
+    <div lang={locale} dir={direction} ref={listRef}>
+      {/* Horizontal items navigated with delegate */}
     </div>
   );
 }

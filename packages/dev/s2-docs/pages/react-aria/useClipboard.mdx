@@ -11,400 +11,424 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/dnd';
 import sharedDocs from 'docs:@react-types/shared/src/dnd.d.ts';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
-export const description = 'Handles interactions with the clipboard, including copy and paste operations.';
+export const description = 'Handles interactions with the clipboard, including copy, cut, and paste operations.';
+export const tags = ['clipboard', 'copy', 'cut', 'paste', 'dnd', 'files', 'keyboard', 'interactions'];
 
 # useClipboard
 
 <PageDescription>{docs.exports.useClipboard.description}</PageDescription>
 
-## Introduction
-
-Copy and paste is a common way to transfer data between locations, either within or between apps. Browsers support copy and paste of selected text content by default, but rich objects with custom data can also be copied and pasted using the [clipboard events](https://developer.mozilla.org/en-US/docs/Web/API/ClipboardEvent) API. For example, an app could support copying and pasting a selected card representing a rich object to a new location, or allow a user to paste files from their device to upload them. This can provide a keyboard accessible alternative to drag and drop.
-
-The <TypeLink links={docs.links} type={docs.exports.useClipboard} /> hook provides a simple way to implement copy and paste for a focusable element. When focused, users can press keyboard shortcuts like <Keyboard>⌘C</Keyboard> and <Keyboard>⌘V</Keyboard>, or even use the browser's "Copy" and "Paste" menu commands, to trigger clipboard events. Multiple items can be copied and pasted at once, each represented in one or more different data formats. Because it uses native browser APIs under the hood, copy and paste uses the operating system clipboard, which means it works between applications (e.g. Finder, Windows Explorer, a native email app, etc.) in addition to within the app.
-
-## Example
-
-This example shows a simple focusable element which supports copying a string when focused, and another element which supports pasting plain text.
-
-```tsx render files={["packages/dev/s2-docs/pages/react-aria/useClipboardExample.css"]}
-'use client';
+```tsx render
+"use client";
 import React from 'react';
 import {useClipboard, type TextDropItem} from 'react-aria/useClipboard';
-import './useClipboardExample.css';
-import 'vanilla-starter/theme.css';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Copy, ClipboardPaste} from 'lucide-react';
 
-function Copyable() {
-  let {clipboardProps} = useClipboard({
-    getItems() {
-      return [{
-        'text/plain': 'Hello world'
-      }];
+function Example() {
+  let [sourceText, setSourceText] = React.useState('Hello world');
+  let [pastedText, setPastedText] = React.useState<string | null>(null);
+  let [status, setStatus] = React.useState('Focus a card and use ⌘C / ⌘X / ⌘V (or Ctrl).');
+
+  /*- begin focus -*/
+  let {clipboardProps: copyProps} = useClipboard({
+    getItems: () => [{'text/plain': sourceText}],
+    isDisabled: !sourceText,
+    onCopy: () => setStatus(`Copied "${sourceText}" to the clipboard.`),
+    onCut: () => {
+      setSourceText('');
+      setStatus('Cut text to the clipboard.');
     }
   });
 
-  return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Copyable text">
-      Hello world
-      <kbd>⌘C</kbd>
-    </div>
-  );
-}
-
-function Pasteable() {
-  let [pasted, setPasted] = React.useState<any[] | string | null>(null);
-  let {clipboardProps} = useClipboard({
+  let {clipboardProps: pasteProps} = useClipboard({
     async onPaste(items) {
-      let pasted = await Promise.all(
+      let texts = await Promise.all(
         items
           .filter((item): item is TextDropItem => item.kind === 'text' && item.types.has('text/plain'))
-          .map((item) => item.getText('text/plain'))
+          .map(item => item.getText('text/plain'))
       );
-      setPasted(pasted.join('\n'));
+      if (texts.length > 0) {
+        setPastedText(texts.join('\n'));
+        setStatus('Pasted plain text from the clipboard.');
+      }
     }
   });
+  /*- end focus -*/
+
+  let {focusProps: copyFocus, isFocused: isCopyFocused} = useFocusRing();
+  let {focusProps: pasteFocus, isFocused: isPasteFocused} = useFocusRing();
 
   return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Paste target">
-      {pasted || 'Paste here'}
-      <kbd>⌘V</kbd>
+    <div className="demo-stack">
+      <div
+        {...mergeProps(copyProps, copyFocus)}
+        role="textbox"
+        aria-readonly="true"
+        tabIndex={0}
+        aria-label="Copyable text"
+        className="demo-card"
+        data-active={isCopyFocused || undefined}
+        data-dimmed={!sourceText || undefined}>
+        <div className="demo-between">
+          <span className="demo-row demo-title">
+            <Copy size={14} /> Source
+          </span>
+          <span className="demo-row">
+            <kbd className="demo-kbd">⌘C</kbd>
+            <kbd className="demo-kbd">⌘X</kbd>
+          </span>
+        </div>
+        <div className="demo-between">
+          <span>{sourceText || <span className="demo-muted">Cut — paste below or reset</span>}</span>
+          {!sourceText && (
+            <button
+              type="button"
+              className="demo-button"
+              data-compact
+              onClick={() => {
+                setSourceText('Hello world');
+                setStatus('Restored source text.');
+              }}>
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        {...mergeProps(pasteProps, pasteFocus)}
+        role="textbox"
+        tabIndex={0}
+        aria-label="Paste target"
+        className="demo-card"
+        data-active={isPasteFocused || undefined}>
+        <div className="demo-between">
+          <span className="demo-row demo-title">
+            <ClipboardPaste size={14} /> Target
+          </span>
+          <kbd className="demo-kbd">⌘V</kbd>
+        </div>
+        <div>{pastedText ?? <span className="demo-muted">Paste here</span>}</div>
+      </div>
+
+      <div className="demo-status">{status}</div>
     </div>
   );
 }
-
-<div>
-  <Copyable />
-  <Pasteable />
-</div>
 ```
 
-## Copy data
+*Focus Source and press ⌘C / Ctrl+C to copy (or ⌘X / Ctrl+X to cut), then focus Target and press ⌘V / Ctrl+V to paste.*
 
-Data to copy can be provided in multiple formats at once. This allows the destination where the user pastes to choose the data that it understands.  For example, you could serialize a complex object as JSON in a custom format for use within your own application, and also provide plain text and/or rich HTML fallbacks that can be used when a user pastes in an external application (e.g. an email message).
+## Keyboard and OS clipboard behavior
 
-This can be done by returning multiple keys for an item from the `getItems` function. Types can either be a standard [mime type](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Common_types) for interoperability with external applications, or a custom string for use within your own app.
+`useClipboard` connects any focusable element to the native operating system clipboard using browser [clipboard events](https://developer.mozilla.org/en-US/docs/Web/API/ClipboardEvent)—offering a keyboard-accessible alternative to drag and drop that also works across native apps like Finder, File Explorer, and external editors.
 
-In addition to providing items in multiple formats, you can also return multiple drag items from `getItems` to transfer multiple objects in a single copy and paste operation.
+`clipboardProps` tracks element focus so document clipboard listeners only fire while the element is focused, and intercepts `beforecopy`, `beforecut`, and `beforepaste` so browser Edit menus stay enabled when the matching handlers are provided. Combine `clipboardProps` with other focus hooks using `mergeProps`.
 
-This example copies two items, each of which contains representations as plain text, HTML, and a custom app-specific data format. Pasting on the target will use the custom data format to render formatted items. If you paste in an external application supporting rich text, the HTML representation will be used. Dropping in a text editor will use the plain text format.
+<StaticTable
+  headers={['Action', 'Keyboard shortcut', 'Menu & assistive tech', 'Hook options']}
+  rows={[
+    [
+      'Copy',
+      <><Keyboard>⌘C</Keyboard> / <Keyboard>Ctrl+C</Keyboard></>,
+      'Browser Edit → Copy menu and screen reader copy commands',
+      <><code>getItems</code> (optional <code>onCopy</code>)</>
+    ],
+    [
+      'Cut',
+      <><Keyboard>⌘X</Keyboard> / <Keyboard>Ctrl+X</Keyboard></>,
+      'Browser Edit → Cut menu and screen reader cut commands',
+      <><code>getItems</code> and <code>onCut</code></>
+    ],
+    [
+      'Paste',
+      <><Keyboard>⌘V</Keyboard> / <Keyboard>Ctrl+V</Keyboard></>,
+      'Browser Edit → Paste menu and screen reader paste commands',
+      <code>onPaste</code>
+    ]
+  ]}
+/>
+
+## Multiple formats and custom data
+
+Return multiple items from `getItems`, each keyed by standard [MIME types](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Common_types) (like `text/plain` and `text/html`) for external applications alongside custom app-specific types for rich in-app transfers. On paste, `onPaste` receives `DropItem` entries of kind `text`, `file`, or `directory`; a <TypeLink links={sharedDocs.links} type={sharedDocs.exports.TextDropItem} /> lets you inspect `item.types` and fall back to plain text when pasting from outside your app.
 
 ```tsx render
-'use client';
+"use client";
 import React from 'react';
 import {useClipboard, type TextDropItem} from 'react-aria/useClipboard';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
 
-function Copyable() {
-  let {clipboardProps} = useClipboard({
+interface RichItem {
+  message: string;
+  style?: 'bold' | 'italic';
+}
+
+function Example() {
+  let [pasted, setPasted] = React.useState<RichItem[] | null>(null);
+  let [formatUsed, setFormatUsed] = React.useState<string | null>(null);
+
+  /*- begin focus -*/
+  let {clipboardProps: copyProps} = useClipboard({
     getItems() {
-      return [{
-        'text/plain': 'hello world',
-        'text/html': '<strong>hello world</strong>',
-        'my-app-custom-type': JSON.stringify({
-          message: 'hello world',
-          style: 'bold'
-        })
-      }, {
-        'text/plain': 'foo bar',
-        'text/html': '<em>foo bar</em>',
-        'my-app-custom-type': JSON.stringify({
-          message: 'foo bar',
-          style: 'italic'
-        })
-      }];
+      return [
+        {
+          'text/plain': 'hello world',
+          'text/html': '<strong>hello world</strong>',
+          'my-app-custom-type': JSON.stringify({message: 'hello world', style: 'bold'})
+        },
+        {
+          'text/plain': 'foo bar',
+          'text/html': '<em>foo bar</em>',
+          'my-app-custom-type': JSON.stringify({message: 'foo bar', style: 'italic'})
+        }
+      ];
     }
   });
 
-  return (
-    <div role="textbox" tabIndex={0} {...clipboardProps}>
-      <div>
-        <div><strong>hello world</strong></div>
-        <div><em>foo bar</em></div>
-      </div>
-      <kbd>⌘C</kbd>
-    </div>
-  );
-}
-
-///- begin collapse -///
-function Pasteable() {
-  let [pasted, setPasted] = React.useState<any[] | string | null>(null);
-  let {clipboardProps} = useClipboard({
+  let {clipboardProps: pasteProps} = useClipboard({
     async onPaste(items) {
-      let pasted = await Promise.all(
+      let usedCustom = false;
+      let parsed = await Promise.all(
         items
-          .filter((item): item is TextDropItem => item.kind === 'text' && (item.types.has('text/plain') || item.types.has('my-app-custom-type')))
-          .map(async (item) => {
+          .filter(
+            (item): item is TextDropItem =>
+              item.kind === 'text' &&
+              (item.types.has('my-app-custom-type') || item.types.has('text/plain'))
+          )
+          .map(async item => {
             if (item.types.has('my-app-custom-type')) {
-              return JSON.parse(await item.getText('my-app-custom-type'));
-            } else {
-              return {message: await item.getText('text/plain')};
+              usedCustom = true;
+              return JSON.parse(await item.getText('my-app-custom-type')) as RichItem;
             }
+            return {message: await item.getText('text/plain')};
           })
       );
-      setPasted(pasted);
-    }
-  });
-
-  let message: React.ReactElement[] = [<div key="placeholder">Paste here</div>];
-  if (pasted && Array.isArray(pasted)) {
-    message = pasted.map((d, i) => {
-      let message = d.message;
-      if (d.style === 'bold') {
-        message = <strong>{message}</strong>;
-      } else if (d.style === 'italic') {
-        message = <em>{message}</em>;
+      if (parsed.length > 0) {
+        setPasted(parsed);
+        setFormatUsed(usedCustom ? 'my-app-custom-type' : 'text/plain');
       }
-      return <div key={i}>{message}</div>;
-    });
-  }
-
-  return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Rich text paste target">
-      <div>{message || 'Paste here'}</div>
-      <kbd>⌘V</kbd>
-    </div>
-  );
-}
-
-<div>
-  <Copyable />
-  <Pasteable />
-</div>
-///- end collapse -///
-```
-
-## Paste data
-
-`useClipboard` allows users to paste one or more items, each of which contains data to be pasted. There are three kinds of items:
-
-* `text` – represents data inline as a string in one or more formats
-* `file` – references a file on the user's device
-* `directory` – references the contents of a directory
-
-### Text
-
-A <TypeLink links={sharedDocs.links} type={sharedDocs.exports.TextDropItem} /> represents textual data in one or more different formats. These may be either standard [mime types](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Common_types) or custom app-specific formats. Representing data in multiple formats allows drop targets both within and outside an application to choose data in a format that they understand. For example, a complex object may be serialized in a custom format for use within an application, with fallbacks in plain text and/or rich HTML that can be used when a user drops data from an external application.
-
-The example below works with the above `Copyable` example using a custom app-specific data format to transfer rich data. If no such data is available, it falls back to pasting plain text data.
-
-```tsx render
-'use client';
-import React from 'react';
-import {useClipboard, type TextDropItem} from 'react-aria/useClipboard';
-
-///- begin collapse -///
-function Copyable() {
-  let {clipboardProps} = useClipboard({
-    getItems() {
-      return [{
-        'text/plain': 'hello world',
-        'text/html': '<strong>hello world</strong>',
-        'my-app-custom-type': JSON.stringify({
-          message: 'hello world',
-          style: 'bold'
-        })
-      }, {
-        'text/plain': 'foo bar',
-        'text/html': '<em>foo bar</em>',
-        'my-app-custom-type': JSON.stringify({
-          message: 'foo bar',
-          style: 'italic'
-        })
-      }];
     }
   });
+  /*- end focus -*/
+
+  let {focusProps: copyFocus, isFocused: isCopyFocused} = useFocusRing();
+  let {focusProps: pasteFocus, isFocused: isPasteFocused} = useFocusRing();
 
   return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Rich text to copy">
-      <div>
-        <div><strong>hello world</strong></div>
-        <div><em>foo bar</em></div>
+    <div className="demo-stack">
+      <div
+        {...mergeProps(copyProps, copyFocus)}
+        role="textbox"
+        aria-readonly="true"
+        tabIndex={0}
+        aria-label="Rich text to copy"
+        className="demo-card"
+        data-active={isCopyFocused || undefined}>
+        <div className="demo-between">
+          <span className="demo-title">Multi-format source</span>
+          <kbd className="demo-kbd">⌘C</kbd>
+        </div>
+        <div>
+          <div><strong>hello world</strong></div>
+          <div><em>foo bar</em></div>
+        </div>
       </div>
-      <kbd>⌘C</kbd>
+
+      <div
+        {...mergeProps(pasteProps, pasteFocus)}
+        role="textbox"
+        tabIndex={0}
+        aria-label="Rich text paste target"
+        className="demo-card"
+        data-active={isPasteFocused || undefined}>
+        <div className="demo-between">
+          <span className="demo-title">Paste target</span>
+          <span className="demo-row">
+            {formatUsed && <span className="demo-badge" data-mono data-active>{formatUsed}</span>}
+            <kbd className="demo-kbd">⌘V</kbd>
+          </span>
+        </div>
+        <div>
+          {pasted ? (
+            pasted.map((item, i) => (
+              <div key={i}>
+                {item.style === 'bold'
+                  ? <strong>{item.message}</strong>
+                  : item.style === 'italic'
+                    ? <em>{item.message}</em>
+                    : item.message}
+              </div>
+            ))
+          ) : (
+            <span className="demo-muted">Paste from above or from another app</span>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
-
-///- end collapse -///
-function Pasteable() {
-  let [pasted, setPasted] = React.useState<any[] | string | null>(null);
-  let {clipboardProps} = useClipboard({
-    async onPaste(items) {
-      let pasted = await Promise.all(
-        items
-          .filter((item): item is TextDropItem => item.kind === 'text' && (item.types.has('text/plain') || item.types.has('my-app-custom-type')))
-          .map(async (item) => {
-            if (item.types.has('my-app-custom-type')) {
-              return JSON.parse(await item.getText('my-app-custom-type'));
-            } else {
-              return {message: await item.getText('text/plain')};
-            }
-          })
-      );
-      setPasted(pasted);
-    }
-  });
-
-  let message: React.ReactElement[] = [<div key="placeholder">Paste here</div>];
-  if (pasted && Array.isArray(pasted)) {
-    message = pasted.map((d, i) => {
-      let message = d.message;
-      if (d.style === 'bold') {
-        message = <strong>{message}</strong>;
-      } else if (d.style === 'italic') {
-        message = <em>{message}</em>;
-      }
-      return <div key={i}>{message}</div>;
-    });
-  }
-
-  return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Rich text paste target">
-      <div>{message || 'Paste here'}</div>
-      <kbd>⌘V</kbd>
-    </div>
-  );
-}
-
-///- begin collapse -///
-<div>
-  <Copyable />
-  <Pasteable />
-</div>
-///- end collapse -///
 ```
+
+*Copy the source card and paste it below to preserve formatting via the custom type, or paste into an external editor to test the HTML and plain text fallbacks.*
+
+## Pasting files and directories
+
 ### Files
-A <TypeLink links={sharedDocs.links} type={sharedDocs.exports.FileDropItem} /> references a file on the user's device. It includes the name and mime type of the file, and methods to read the contents as plain text, or retrieve a native [File](https://developer.mozilla.org/en-US/docs/Web/API/File) object which can be attached to form data for uploading.
-This example accepts JPEG and PNG image files, and renders them by creating a local [object URL](https://developer.mozilla.org/en-US/docs/Web/API/URL/createObjectURL).
+
+A <TypeLink links={sharedDocs.links} type={sharedDocs.exports.FileDropItem} /> exposes the file's `name` and MIME `type`, plus async methods to read its text or retrieve a native [File](https://developer.mozilla.org/en-US/docs/Web/API/File) object for previews or uploads.
+
 ```tsx render
-'use client';
+"use client";
 import React from 'react';
 import {useClipboard, type FileDropItem} from 'react-aria/useClipboard';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
 
-function Pasteable() {
-  let [file, setFile] = React.useState<string | null>(null);
+function Example() {
+  let [image, setImage] = React.useState<{url: string; name: string} | null>(null);
+
+  /*- begin focus -*/
   let {clipboardProps} = useClipboard({
     async onPaste(items) {
-      let item = items.find(item => item.kind === 'file' && (item.type === 'image/jpeg' || item.type === 'image/png')) as FileDropItem;
+      let item = items.find(
+        (item): item is FileDropItem =>
+          item.kind === 'file' && (item.type === 'image/jpeg' || item.type === 'image/png')
+      );
       if (item) {
-        setFile(URL.createObjectURL(await item.getFile()));
+        setImage({
+          url: URL.createObjectURL(await item.getFile()),
+          name: item.name
+        });
       }
     }
   });
+  /*- end focus -*/
+
+  let {focusProps, isFocused} = useFocusRing();
+
   return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} style={{width: 150, height: 100}} aria-label="Image paste target">
-      {file ? <img src={file} alt="Pasted image" style={{width: '100%', height: '100%', objectFit: 'contain'}} /> : 'Paste image here'}
+    <div className="demo-stack">
+      <div
+        {...mergeProps(clipboardProps, focusProps)}
+        role="textbox"
+        tabIndex={0}
+        aria-label="Image paste target"
+        className="demo-card"
+        data-active={isFocused || undefined}>
+        <div className="demo-between">
+          <span className="demo-title">{image ? image.name : 'Image paste target'}</span>
+          <kbd className="demo-kbd">⌘V</kbd>
+        </div>
+        {image ? (
+          <img
+            src={image.url}
+            alt="Pasted image"
+            style={{maxWidth: '100%', maxHeight: 160, objectFit: 'contain'}} />
+        ) : (
+          <span className="demo-muted">Copy a PNG or JPEG image and paste here</span>
+        )}
+      </div>
     </div>
   );
 }
 ```
+
+*Copy a PNG or JPEG image (or capture a screenshot to the clipboard), focus the card, and press ⌘V / Ctrl+V.*
+
 ### Directories
-A <TypeLink links={sharedDocs.links} type={sharedDocs.exports.DirectoryDropItem} /> references the contents of a directory on the user's device. It includes the name of the directory, as well as a method to iterate through the files and folders within the directory. The contents of any folders within the directory can be accessed recursively.
-The `getEntries` method returns an [async iterable](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for-await...of) object, which can be used in a `for await...of` loop. This provides each item in the directory as either a <TypeLink links={sharedDocs.links} type={sharedDocs.exports.FileDropItem} /> or <TypeLink links={sharedDocs.links} type={sharedDocs.exports.DirectoryDropItem} />, and you can access the contents of each file as discussed above.
-This example renders the file names within a dropped directory in a grid.
-```tsx render files={["packages/dev/s2-docs/pages/react-aria/useClipboardGrid.css"]}
-'use client';
+
+A <TypeLink links={sharedDocs.links} type={sharedDocs.exports.DirectoryDropItem} /> represents a pasted folder and yields nested <TypeLink links={sharedDocs.links} type={sharedDocs.exports.FileDropItem} /> and <TypeLink links={sharedDocs.links} type={sharedDocs.exports.DirectoryDropItem} /> entries via `getEntries()` in a `for await...of` loop.
+
+```tsx render
+"use client";
 import React from 'react';
 import {useClipboard, type DirectoryDropItem} from 'react-aria/useClipboard';
-import File from '@react-spectrum/s2/icons/File';
-import Folder from '@react-spectrum/s2/icons/Folder';
-import './useClipboardGrid.css';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {File, Folder} from 'lucide-react';
 
-function Pasteable() {
-  let [files, setFiles] = React.useState<Array<{name: string, kind: 'file' | 'directory'}> | null>(null);
+function Example() {
+  let [dirName, setDirName] = React.useState<string | null>(null);
+  let [entries, setEntries] = React.useState<Array<{name: string; kind: 'file' | 'directory'}>>([]);
+
+  /*- begin focus -*/
   let {clipboardProps} = useClipboard({
     async onPaste(items) {
-      // Find the first dropped item that is a directory.
-      let dir = items.find(item => item.kind === 'directory') as DirectoryDropItem;
+      let dir = items.find((item): item is DirectoryDropItem => item.kind === 'directory');
       if (dir) {
-        // Read entries in directory and update state with relevant info.
-        let files: Array<{name: string, kind: 'file' | 'directory'}> = [];
+        let nextEntries: Array<{name: string; kind: 'file' | 'directory'}> = [];
         for await (let entry of dir.getEntries()) {
-          files.push({
-            name: entry.name,
-            kind: entry.kind
-          });
+          nextEntries.push({name: entry.name, kind: entry.kind});
         }
-        setFiles(files);
+        setDirName(dir.name);
+        setEntries(nextEntries);
       }
     }
   });
-  let contents = <>Paste directory here</>;
-  if (files) {
-    contents = (
-      <ul>
-        {files.map(f => (
-          <li key={f.name}>
-            {f.kind === 'directory' ? <Folder /> : <File />}
-            <span>{f.name}</span>
-          </li>
-        ))}
-      </ul>
-    );
-  }
+  /*- end focus -*/
+
+  let {focusProps, isFocused} = useFocusRing();
+
   return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} className="grid" aria-label="Directory paste target">
-      {contents}
+    <div className="demo-stack">
+      <div
+        {...mergeProps(clipboardProps, focusProps)}
+        role="textbox"
+        tabIndex={0}
+        aria-label="Directory paste target"
+        className="demo-card"
+        data-active={isFocused || undefined}>
+        <div className="demo-between">
+          <span className="demo-title">{dirName ?? 'Directory paste target'}</span>
+          <kbd className="demo-kbd">⌘V</kbd>
+        </div>
+        {entries.length > 0 ? (
+          <ul className="demo-list" data-scrollable>
+            {entries.map(entry => (
+              <li key={entry.name} className="demo-item">
+                <span className="demo-row">
+                  {entry.kind === 'directory' ? <Folder size={15} /> : <File size={15} />}
+                  <span>{entry.name}</span>
+                </span>
+                <span className="demo-item-meta">{entry.kind}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="demo-muted">Copy a folder from your file manager and paste here</span>
+        )}
+      </div>
     </div>
   );
 }
 ```
-## Disabling copy and paste
-If you need to temporarily disable copying and pasting, you can pass the `isDisabled` option to `useClipboard`. This will prevent copying and pasting on the element until it is re-enabled.
-```tsx render
-'use client';
-import React from 'react';
-import {useClipboard, type TextDropItem} from 'react-aria/useClipboard';
 
-function Copyable() {
-  let {clipboardProps} = useClipboard({
-    getItems() {
-      return [{
-        'text/plain': 'Hello world'
-      }];
-    },
-    /*- begin highlight -*/
-    isDisabled: true
-    /*- end highlight -*/
-  });
-  return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Disabled copyable text">
-      Hello world
-      <kbd>⌘C</kbd>
-    </div>
-  );
-}
-function Pasteable() {
-  let [pasted, setPasted] = React.useState<any[] | string | null>(null);
-  let {clipboardProps} = useClipboard({
-    async onPaste(items) {
-      let pasted = await Promise.all(
-        items
-          .filter((item): item is TextDropItem => item.kind === 'text' && item.types.has('text/plain'))
-          .map((item) => item.getText('text/plain'))
-      );
-      setPasted(pasted.join('\n'));
-    },
-    /*- begin highlight -*/
-    isDisabled: true
-    /*- end highlight -*/
-  });
-  return (
-    <div role="textbox" tabIndex={0} {...clipboardProps} aria-label="Disabled paste target">
-      {pasted || 'Paste here'}
-      <kbd>⌘V</kbd>
-    </div>
-  );
-}
+*Copy a folder from Finder or File Explorer, focus the card, and press ⌘V / Ctrl+V to list its entries.*
 
-<div>
-  <Copyable />
-  <Pasteable />
-</div>
+## Disabling clipboard interactions
+
+Pass `isDisabled` to temporarily turn off copy, cut, and paste on an element. While disabled, `useClipboard` detaches its document-level clipboard listeners completely.
+
+```tsx
+let {clipboardProps} = useClipboard({
+  isDisabled: isReadOnly,
+  getItems: () => [{'text/plain': value}],
+  onCut: () => setValue(''),
+  async onPaste(items) {
+    // Handle pasted items
+  }
+});
 ```
 
 ## API

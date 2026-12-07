@@ -158,29 +158,7 @@ Try scrolling rapidly through all 5,000 log entries and watch the mounted DOM no
 
 ## Wiring low-level virtualization
 
-The virtualization stack separates layout geometry (`Layout`), view recycling (`useVirtualizerState`), scroll observation (`ScrollView`), and per-item measurement (`useVirtualizerItem`). Connect `ScrollView` to `useVirtualizerState`, then position each visible view with `useVirtualizerItem` and `layoutInfoToStyle`.
-
-```tsx
-let layout = useMemo(() => new ListLayout({rowSize: 36, gap: 4}), []);
-let state = useVirtualizerState({layout, collection, renderView, onVisibleRectChange});
-
-// Render visible views inside ScrollView:
-<ScrollView
-  ref={scrollRef}
-  contentSize={state.contentSize}
-  onVisibleRectChange={state.setVisibleRect}
-  style={{height: 260}}>
-  {state.visibleViews.map(view => (
-    <VirtualRow key={view.key} view={view} />
-  ))}
-</ScrollView>
-
-// Inside VirtualRow:
-useVirtualizerItem({layoutInfo: view.layoutInfo, virtualizer: view.virtualizer, ref});
-return <div ref={ref} style={layoutInfoToStyle(view.layoutInfo, direction)}>{view.rendered}</div>;
-```
-
-Give `ScrollView` a constrained height (or pass `allowsWindowScrolling` to virtualize against the window), and pass `direction` from `useLocale()` to `layoutInfoToStyle` so horizontal positions mirror cleanly in RTL locales.
+The virtualization stack separates layout geometry, view recycling, scroll observation, and per-item measurement into four layers. Give `ScrollView` a constrained height (or pass `allowsWindowScrolling` to virtualize against the window), and pass `direction` from [useLocale](../useLocale) to `layoutInfoToStyle` so horizontal positions mirror cleanly in RTL locales.
 
 <StaticTable
   headers={['Layer', 'Responsibility']}
@@ -353,7 +331,7 @@ shouldInvalidate(newRect: Rect, oldRect: Rect): boolean {
 
 ## Pairing with selection hooks
 
-Pass your `Layout` instance as `layoutDelegate` to `ListKeyboardDelegate` and set `isVirtualized: true` on [useSelectableCollection](../useSelectableCollection) so PageUp, PageDown, and 2D grid keyboard navigation can resolve geometry for items that are not currently mounted in the DOM.
+Pass your `Layout` instance as `layoutDelegate` to `ListKeyboardDelegate` and set `isVirtualized: true` on [useSelectableCollection](../useSelectableCollection) so <Keyboard>PageUp</Keyboard>, <Keyboard>PageDown</Keyboard>, and 2D grid keyboard navigation can resolve geometry for items that are not currently mounted in the DOM.
 
 ```tsx
 let keyboardDelegate = useMemo(

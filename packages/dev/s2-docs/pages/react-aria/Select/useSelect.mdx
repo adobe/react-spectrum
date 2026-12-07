@@ -11,12 +11,14 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/select';
 import statelyDocs from 'docs:@react-stately/select';
 
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a select component.';
 export const isSubpage = true;
+export const tags = ['select', 'dropdown', 'hidden select', 'hooks'];
 
 # useSelect
 
@@ -35,6 +37,64 @@ import {Select, SelectItem} from 'hooks-starter/Select';
   <SelectItem>Snake</SelectItem>
 </Select>
 ```
+
+## Behavior
+
+`useSelect` coordinates a trigger button, a popup listbox, typeahead selection, and a hidden native form control for HTML form submission and autofill.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, 'Opens the popover listbox and focuses the selected, first, or last option.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'When closed in single-selection mode, steps directly to the previous or next enabled option.'],
+    ['Type-to-select', 'Typing characters while the trigger is focused selects the matching option directly.'],
+    [<Keyboard>Escape</Keyboard>, 'Closes the open popover and returns focus to the trigger button.'],
+    ['Pointer press', 'Toggles the popover listbox; dragging onto an option and releasing selects it.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <span {...labelProps}>Favorite animal</span>
+  <button {...triggerProps} ref={buttonRef}>
+    <span {...valueProps}>{state.selectedItem?.rendered ?? 'Select an option'}</span>
+  </button>
+  <HiddenSelect {...hiddenSelectProps} />
+  {state.isOpen && (
+    <Popover triggerRef={buttonRef} state={state}>
+      <div {...menuProps} ref={listBoxRef}>...</div>
+    </Popover>
+  )}
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Because the trigger is a `<button>` rather than a native form input, render `labelProps` on a `<span>` (or pass `elementType: 'span'` in `LabelContext`) instead of an HTML `<label>`. Always render `<HiddenSelect {...hiddenSelectProps} />` alongside the trigger so form submission, reset, browser autofill, and mobile screen readers stay in sync with `SelectState`.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Label`, `Button`, `SelectValue`, `Popover`, and `ListBox`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['SelectContext', 'react-aria-components/Select', <><code>{'{placeholder}'}</code> or select props</>],
+    ['SelectStateContext', 'react-aria-components/Select', <><code>state</code> from <code>useSelectState</code></>],
+    ['SelectValueContext', 'react-aria-components/Select', <><code>valueProps</code> from <code>useSelect</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>{'{...labelProps, elementType: \'span\'}'}</code></>],
+    ['ButtonContext', 'react-aria-components/Button', <><code>{'{...triggerProps, ref: buttonRef, isPressed: state.isOpen}'}</code></>],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', <><code>state</code> from <code>useSelectState</code></>],
+    ['PopoverContext', 'react-aria-components/Popover', <><code>{'{trigger: \'Select\', triggerRef: buttonRef, scrollRef}'}</code></>],
+    ['ListBoxContext', 'react-aria-components/ListBox', <><code>{'{...menuProps, ref: scrollRef}'}</code></>],
+    ['ListStateContext', 'react-aria-components/ListBox', <><code>state</code> from <code>useSelectState</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{'{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <><code>validation</code> result from <code>useSelect</code></>]
+  ]}
+/>
 
 ## API
 

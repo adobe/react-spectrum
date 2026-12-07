@@ -10,11 +10,16 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/interactions';
 import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
 import {InterfaceType} from '../../src/types';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
 export const section = 'Interactions';
 export const description = 'Handles move interactions for pointer and keyboard, useful for sliders and drag operations.';
+export const tags = ['move', 'drag', 'scrub', 'slider', 'pointer', 'touch', 'keyboard', 'arrow keys', 'interactions'];
 
 # useMove
 
@@ -24,100 +29,157 @@ export const description = 'Handles move interactions for pointer and keyboard, 
 "use client";
 import React from 'react';
 import {useMove} from 'react-aria/useMove';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Move} from 'lucide-react';
+
+const AREA_WIDTH = 280;
+const AREA_HEIGHT = 160;
+const PUCK_SIZE = 34;
 
 function Example() {
-  const CONTAINER_SIZE = 200;
-  const BALL_SIZE = 30;
-
   let [events, setEvents] = React.useState<string[]>([]);
-  let [color, setColor] = React.useState('black');
-  let [position, setPosition] = React.useState({
-    x: 0,
-    y: 0
-  });
+  let [isDragging, setDragging] = React.useState(false);
+  let [position, setPosition] = React.useState({x: 120, y: 60});
 
-  let clamp = pos => Math.min(Math.max(pos, 0), CONTAINER_SIZE - BALL_SIZE);
+  let clampX = (x: number) => Math.min(Math.max(x, 0), AREA_WIDTH - PUCK_SIZE);
+  let clampY = (y: number) => Math.min(Math.max(y, 0), AREA_HEIGHT - PUCK_SIZE);
+
+  /*- begin focus -*/
   let {moveProps} = useMove({
     onMoveStart(e) {
-      setColor('red');
-      setEvents(events => [`move start with pointerType = ${e.pointerType}`, ...events]);
+      setDragging(true);
+      setEvents(events => [`move start (${e.pointerType})`, ...events].slice(0, 6));
     },
     onMove(e) {
+      let step = e.pointerType === 'keyboard' && e.shiftKey ? 10 : 1;
       setPosition(({x, y}) => {
-        // Normally, we want to allow the user to continue
-        // dragging outside the box such that they need to
-        // drag back over the ball again before it moves.
-        // This is handled below by clamping during render.
-        // If using the keyboard, however, we need to clamp
-        // here so that dragging outside the container and
-        // then using the arrow keys works as expected.
         if (e.pointerType === 'keyboard') {
-          x = clamp(x);
-          y = clamp(y);
+          x = clampX(x);
+          y = clampY(y);
         }
-
-        x += e.deltaX;
-        y += e.deltaY;
-        return {x, y};
+        return {x: x + e.deltaX * step, y: y + e.deltaY * step};
       });
-
-      setEvents(events => [`move with pointerType = ${e.pointerType}, deltaX = ${e.deltaX}, deltaY = ${e.deltaY}`, ...events]);
+      setEvents(
+        events => [`move (${e.pointerType}) Δx=${e.deltaX}, Δy=${e.deltaY}`, ...events].slice(0, 6)
+      );
     },
     onMoveEnd(e) {
-      setPosition(({x, y}) => {
-        // Clamp position on mouse up
-        x = clamp(x);
-        y = clamp(y);
-        return {x, y};
-      });
-      setColor('black');
-      setEvents(events => [`move end with pointerType = ${e.pointerType}`, ...events]);
+      setPosition(({x, y}) => ({x: clampX(x), y: clampY(y)}));
+      setDragging(false);
+      setEvents(events => [`move end (${e.pointerType})`, ...events].slice(0, 6));
     }
   });
+  /*- end focus -*/
+  let {focusProps, isFocusVisible} = useFocusRing();
+
+  let clampedX = Math.round(clampX(position.x));
+  let clampedY = Math.round(clampY(position.y));
 
   return (
-    <>
-      <div
-        style={{
-          width: CONTAINER_SIZE,
-          height: CONTAINER_SIZE,
-          background: 'white',
-          border: '1px solid black',
-          position: 'relative',
-          touchAction: 'none'
-        }}>
+    <div className="demo-stack">
+      <div className="demo-card">
         <div
-          {...moveProps}
-          tabIndex={0}
           style={{
-            width: BALL_SIZE,
-            height: BALL_SIZE,
-            borderRadius: '100%',
-            position: 'absolute',
-            left: clamp(position.x),
-            top: clamp(position.y),
-            background: color
-          }} />
+            width: AREA_WIDTH,
+            height: AREA_HEIGHT,
+            position: 'relative',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-color)',
+            background: 'var(--gray-50)',
+            touchAction: 'none'
+          }}>
+          <div
+            {...mergeProps(moveProps, focusProps)}
+            tabIndex={0}
+            aria-label="Draggable puck"
+            className="demo-button"
+            data-variant={isDragging ? 'primary' : undefined}
+            data-focus-visible={isFocusVisible || undefined}
+            style={{
+              position: 'absolute',
+              left: clampedX,
+              top: clampedY,
+              width: PUCK_SIZE,
+              height: PUCK_SIZE,
+              padding: 0,
+              borderRadius: '999px',
+              cursor: isDragging ? 'grabbing' : 'grab'
+            }}>
+            <Move size={15} />
+          </div>
+        </div>
+        <div className="demo-status demo-between">
+          <span>{isDragging ? 'Moving puck' : 'Drag or use arrow keys'}</span>
+          <span className="demo-badge" data-mono data-active={isDragging || undefined}>
+            x: {clampedX}, y: {clampedY}
+          </span>
+        </div>
       </div>
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+      <ul className="demo-log" aria-label="Move events">
+        {events.length === 0 ? (
+          <li className="demo-muted">Drag the puck or nudge it with arrow keys to log deltas.</li>
+        ) : (
+          events.map((e, i) => <li key={i}>{e}</li>)
+        )}
       </ul>
-    </>
+    </div>
   );
 }
 ```
 
-## Features
+*Drag the puck with a mouse or finger, or press <Keyboard>Tab</Keyboard> to focus it and nudge with the arrow keys (hold <Keyboard>Shift</Keyboard> for larger steps).*
 
-Move events are emitted after the user presses down and then drags the pointer around. They specify the distance that the pointer traveled since the last event. In addition, after a user focuses the target element, move events are fired when the user presses the arrow keys.
+## Pointer and keyboard behavior
 
-* Handles mouse and touch events
-* Handles arrow key presses
-* Disables text selection while the user drags
+`useMove` reports relative motion deltas rather than absolute coordinates, making it easy to drive sliders, color areas, split panes, and scrubbable inputs across mouse, touch, and keyboard.
+
+<StaticTable
+  headers={['Behavior', 'Details']}
+  rows={[
+    [
+      'Pointer drag deltas',
+      'Tracks mouse and touch drags globally after pointer down and emits incremental pixel deltaX and deltaY values on every move, ignoring emulated mouse events.'
+    ],
+    [
+      'Arrow keys',
+      'When focused, pressing an arrow key fires onMoveStart, onMove with ±1 on deltaX or deltaY, and onMoveEnd.'
+    ],
+    [
+      'Shift modifier',
+      'All move events expose e.shiftKey (alongside ctrlKey, metaKey, and altKey) so you can scale step size or precision.'
+    ],
+    [
+      'Text selection',
+      'Disables document text selection for the duration of a pointer drag and restores it on release.'
+    ],
+    [
+      'Touch scrolling',
+      <>
+        Set <code>style=&#123;&#123;touchAction: 'none'&#125;&#125;</code> (or <code>pan-x</code> / <code>pan-y</code> for single-axis controls) on the drag area so mobile browsers do not hijack drags to scroll the page.
+      </>
+    ]
+  ]}
+/>
+
+## Clamping bounds cleanly
+
+During a pointer drag, accumulate unclamped deltas in state inside `onMove` and clamp when rendering and inside `onMoveEnd`. That way, if a user drags past the edge of a track, the handle stays pinned until the pointer actually travels back over it—while keyboard moves clamp immediately in `onMove` so arrow keys always respond right away from a boundary.
+
+```tsx
+onMove(e) {
+  setPosition(({x, y}) => {
+    if (e.pointerType === 'keyboard') {
+      x = clamp(x);
+      y = clamp(y);
+    }
+    return {x: x + e.deltaX, y: y + e.deltaY};
+  });
+},
+onMoveEnd() {
+  setPosition(({x, y}) => ({x: clamp(x), y: clamp(y)}));
+}
+```
 
 ## API
 

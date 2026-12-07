@@ -9,160 +9,267 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-stately/data';
 
 export const section = 'Utilities';
 export const description = 'Manages asynchronous list data, including loading, pagination, sorting, and filtering.';
+export const tags = ['useAsyncList', 'async', 'fetch', 'pagination', 'loadMore', 'sort', 'filter', 'abort', 'data', 'collections'];
 
 # useAsyncList
 
 <PageDescription>{docs.exports.useAsyncList.description}</PageDescription>
 
-## Introduction
+```tsx render
+"use client";
+import React from 'react';
+import {useAsyncList} from 'react-stately/useAsyncList';
 
-`useAsyncList` extends on [useListData](useListData.html), adding support for async loading, pagination, sorting, and filtering.
-It manages loading and error states, supports abortable requests, and works with any data fetching library or the built-in
-browser [fetch](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API) API.
+interface PackageItem {
+  id: string;
+  name: string;
+  layer: string;
+}
 
-## API
+const CATALOG: PackageItem[] = [
+  {id: 'button', name: 'Button', layer: 'Component'},
+  {id: 'combobox', name: 'ComboBox', layer: 'Collection'},
+  {id: 'datepicker', name: 'DatePicker', layer: 'Date & Time'},
+  {id: 'dialog', name: 'Dialog', layer: 'Overlay'},
+  {id: 'listbox', name: 'ListBox', layer: 'Collection'},
+  {id: 'popover', name: 'Popover', layer: 'Overlay'},
+  {id: 'select', name: 'Select', layer: 'Collection'},
+  {id: 'table', name: 'Table', layer: 'Collection'},
+  {id: 'tree', name: 'Tree', layer: 'Collection'}
+];
 
-<FunctionAPI function={docs.exports.useAsyncList} links={docs.links} />
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    let timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    }, {once: true});
+  });
+}
 
-## Options
+function Example() {
+  let [total, setTotal] = React.useState(CATALOG.length);
 
-<ClassAPI links={docs.links} class={docs.links[docs.exports.useAsyncList.parameters[0].value.base.id]} />
+  /*- begin focus -*/
+  let list = useAsyncList<PackageItem>({
+    initialSortDescriptor: {column: 'name', direction: 'ascending'},
+    async load({signal, cursor, filterText = '', sortDescriptor}) {
+      await wait(250, signal);
 
-## Interface
+      let query = filterText.trim().toLowerCase();
+      let matches = CATALOG.filter(
+        item =>
+          item.name.toLowerCase().includes(query) ||
+          item.layer.toLowerCase().includes(query)
+      );
 
-<ClassAPI links={docs.links} class={docs.links[docs.exports.useAsyncList.return.base.id]} />
+      if (sortDescriptor) {
+        let dir = sortDescriptor.direction === 'descending' ? -1 : 1;
+        matches = [...matches].sort((a, b) => a.name.localeCompare(b.name) * dir);
+      }
 
-## Example
+      let offset = cursor ? Number(cursor) : 0;
+      let pageSize = 3;
+      let nextOffset = offset + pageSize;
+      if (!signal.aborted) {
+        setTotal(matches.length);
+      }
 
-To construct an async list, pass a `load` function to `useAsyncList` that returns the items to render.
-You can use the state returned by `useAsyncList` to render a [collection component](collections.html).
+      return {
+        items: matches.slice(offset, nextOffset),
+        cursor: nextOffset < matches.length ? String(nextOffset) : undefined
+      };
+    }
+  });
+  /*- end focus -*/
 
-This example fetches a list of Pokemon from an API and displays them in a Picker. It uses
-[fetch](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API) to load the data, passing through the abort signal
-given by `useAsyncList` and returning the results from the API. The `isLoading` prop is passed to the Picker
-to tell it to render the loading spinner while data is loading.
+  let direction = list.sortDescriptor?.direction ?? 'ascending';
+  let hasMore = list.items.length < total;
 
-```tsx
-let list = useAsyncList({
-  async load({signal}) {
-    let res = await fetch('https://pokeapi.co/api/v2/pokemon', {signal});
-    let json = await res.json();
-    return {items: json.results};
-  }
-});
-
-<Picker
-  label="Pick a Pokemon"
-  items={list.items}
-  isLoading={list.isLoading}>
-  {item => <Item key={item.name}>{item.name}</Item>}
-</Picker>
+  return (
+    <div className="demo-stack">
+      <input
+        type="search"
+        aria-label="Search components"
+        placeholder="Search by name or category…"
+        className="demo-input"
+        value={list.filterText}
+        onChange={e => list.setFilterText(e.target.value)}
+      />
+      <div className="demo-row">
+        <button
+          type="button"
+          className="demo-button"
+          onClick={() =>
+            list.sort({
+              column: 'name',
+              direction: direction === 'ascending' ? 'descending' : 'ascending'
+            })
+          }>
+          Sort: {direction === 'ascending' ? 'A → Z' : 'Z → A'}
+        </button>
+        <button
+          type="button"
+          className="demo-button"
+          disabled={!hasMore || list.isLoading}
+          onClick={() => list.loadMore()}>
+          {list.loadingState === 'loadingMore' ? 'Loading more…' : 'Load more'}
+        </button>
+        <button
+          type="button"
+          className="demo-button"
+          onClick={() => list.reload()}>
+          Reload
+        </button>
+      </div>
+      <ul className="demo-list" aria-label="Components">
+        {list.items.length === 0 ? (
+          <li className="demo-item" data-locked>
+            {list.isLoading ? 'Loading…' : 'No matching items.'}
+          </li>
+        ) : (
+          list.items.map(item => (
+            <li key={item.id} className="demo-item" data-locked>
+              <span>{item.name}</span>
+              <span className="demo-item-meta">{item.layer}</span>
+            </li>
+          ))
+        )}
+      </ul>
+      <div className="demo-status demo-between">
+        <span>Showing <strong>{list.items.length}</strong> of {total}</span>
+        <span className="demo-badge" data-mono data-active={list.isLoading || undefined}>
+          {list.loadingState}
+        </span>
+      </div>
+    </div>
+  );
+}
 ```
 
-### Infinite loading
+*Type to filter, toggle the sort direction, load additional pages, or reload while watching `loadingState` and request cancellation update.*
 
-`useAsyncList` also supports paginated data, which is common in many APIs to avoid loading too many items at once.
-This is accomplished by returning a cursor in addition to `items` from the load function. When the `loadMore` method
-is called, the cursor is passed back to your `load` function, which you can use to determine the URL for the next
-page. The `onLoadMore` prop supported by many collection components notifies you when you should load more data
-as the user scrolls.
+## Loading data and aborting requests
 
-This example expands on the previous one to support infinite scrolling through all known Pokemon. It returns the
-`next` property from the API response as the `cursor`, and uses it instead of the original API URL for subsequent
-page loads. It passes the `onLoadMore` prop to Picker, which triggers loading more items as the user scrolls down.
+`useAsyncList` extends [`useListData`](useListData) with async loading, pagination, sorting, and filtering. Pass a `load` function that forwards the provided `AbortSignal` to `fetch` (or any abort-aware client) so superseded requests are cancelled automatically whenever a newer reload, sort, or filter starts.
 
 ```tsx
-let list = useAsyncList({
-  async load({signal, cursor}) {
-    // If no cursor is available, then we're loading the first page.
-    // Otherwise, the cursor is the next URL to load, as returned from the previous page.
-    let res = await fetch(cursor || 'https://pokeapi.co/api/v2/pokemon', {signal});
-    let json = await res.json();
-    return {
-      items: json.results,
-      cursor: json.next
-    };
-  }
-});
+import {useAsyncList} from 'react-stately/useAsyncList';
+import {ListBox, ListBoxItem} from 'react-aria-components/ListBox';
 
-<Picker
-  label="Pick a Pokemon"
-  items={list.items}
-  isLoading={list.isLoading}
-  onLoadMore={list.loadMore}>
-  {item => <Item key={item.name}>{item.name}</Item>}
-</Picker>
+interface Pokemon {
+  name: string;
+}
+
+function PokemonList() {
+  let list = useAsyncList<Pokemon>({
+    async load({signal}) {
+      let res = await fetch('https://pokeapi.co/api/v2/pokemon', {signal});
+      let json = await res.json();
+      return {items: json.results};
+    }
+  });
+
+  return (
+    <ListBox aria-label="Pokemon" items={list.items}>
+      {item => <ListBoxItem id={item.name}>{item.name}</ListBoxItem>}
+    </ListBox>
+  );
+}
 ```
 
-### Reloading data
+Use `list.isLoading` for a simple boolean check, `list.loadingState` (`'idle'`, `'loading'`, `'loadingMore'`, `'sorting'`, `'filtering'`, or `'error'`) to distinguish why a request is in flight, and `list.error` when a request rejects.
 
-Data can be reloaded by calling the `reload` method of the list.
+## Pagination
+
+Return a `cursor` alongside `items` from `load` to enable incremental pagination. Calling `list.loadMore()` passes that cursor back into `load` and appends the returned page to `list.items`, making it straightforward to wire into [collection components](collections) with a load-more sentinel such as `<ListBoxLoadMoreItem>`.
 
 ```tsx
-list.reload();
+import {useAsyncList} from 'react-stately/useAsyncList';
+import {ListBox, ListBoxItem, ListBoxLoadMoreItem} from 'react-aria-components/ListBox';
+import {Collection} from 'react-aria-components/Collection';
+
+function PaginatedPokemonList() {
+  let list = useAsyncList<{name: string}>({
+    async load({signal, cursor}) {
+      let res = await fetch(cursor || 'https://pokeapi.co/api/v2/pokemon', {signal});
+      let json = await res.json();
+      return {
+        items: json.results,
+        cursor: json.next
+      };
+    }
+  });
+
+  return (
+    <ListBox aria-label="Pokemon">
+      <Collection items={list.items}>
+        {item => <ListBoxItem id={item.name}>{item.name}</ListBoxItem>}
+      </Collection>
+      <ListBoxLoadMoreItem
+        isLoading={list.loadingState === 'loadingMore'}
+        onLoadMore={list.loadMore}>
+        Loading more…
+      </ListBoxLoadMoreItem>
+    </ListBox>
+  );
+}
 ```
+
+`loadMore()` is a no-op when `cursor` is `undefined` or when a load, filter, or another `loadMore` is already in progress.
 
 ## Sorting
 
-Some components like tables support sorting data. You may also have custom UI to implement this in other components.
-This can be implemented by passing a `sort` function to `useAsyncList`, or by using the `sortDescriptor` passed to
-`load` if no `sort` function is given. Passing a separate `sort` function could be useful when implementing client side
-sorting. Using the `sortDescriptor` in `load` is useful when you need to implement server side sorting, which might be
-an API parameter.
-
-### Client side sorting
-
-This example shows how to implement client side sorting by passing a `sort` function to `useAsyncList` and sorting the
-items array.
-
-```tsx
-let collator = useCollator();
-
-let list = useAsyncList({
-  async load({signal}) {
-    // Same load function as before
-  },
-  sort({items, sortDescriptor}) {
-    return {
-      items: items.sort((a, b) => {
-        // Compare the items by the sorted column
-        let cmp = collator.compare(a[sortDescriptor.column], b[sortDescriptor.column]);
-
-        // Flip the direction if descending order is specified.
-        if (sortDescriptor.direction === 'descending') {
-          cmp *= -1;
-        }
-
-        return cmp;
-      })
-    };
-  }
-});
-```
-
-### Server side sorting
-
-Server side sorting could be implemented by using the `sortDescriptor` in the `load` function, and passing a
-parameter to the API.
+Call `list.sort(sortDescriptor)` to sort the list. If you omit the `sort` option, `useAsyncList` calls `load` with the updated `sortDescriptor` for server-side sorting:
 
 ```tsx
 let list = useAsyncList({
   async load({signal, sortDescriptor}) {
-    let url = new URL('http://example.com/api');
+    let url = new URL('https://example.com/api/items');
     if (sortDescriptor) {
-      url.searchParams.append('sort_key', sortDescriptor.column);
-      url.searchParams.append('sort_direction', sortDescriptor.direction);
+      url.searchParams.set('sort_key', String(sortDescriptor.column));
+      url.searchParams.set('sort_direction', sortDescriptor.direction);
     }
 
     let res = await fetch(url, {signal});
     let json = await res.json();
+    return {items: json.results};
+  }
+});
+```
+
+To sort already-loaded items on the client instead, provide a `sort` callback (using [`useCollator`](useCollator) for locale-aware string comparison):
+
+```tsx
+import {useCollator} from 'react-aria/useCollator';
+import {useAsyncList} from 'react-stately/useAsyncList';
+
+let collator = useCollator();
+
+let list = useAsyncList<Record<string, string>>({
+  async load({signal}) {
+    let res = await fetch('https://example.com/api/items', {signal});
+    let json = await res.json();
+    return {items: json.results};
+  },
+  sort({items, sortDescriptor}) {
     return {
-      items: json.results
+      items: items.sort((a, b) => {
+        let cmp = collator.compare(a[sortDescriptor.column], b[sortDescriptor.column]);
+        return sortDescriptor.direction === 'descending' ? -cmp : cmp;
+      })
     };
   }
 });
@@ -170,79 +277,77 @@ let list = useAsyncList({
 
 ## Filtering
 
-There are many instances where your list of data may need to be filtered, such as during user lookup or query searches.
-For server side filtering, this can be implemented by using the `filterText` option passed to the `load` function.
-The `setFilterText` method updates the current `filterText` value and triggers the `load` function. This allows
-you to reload the results with the new filter text.
-
-### Server side filtering
-
-The example below shows how server side filtering could be implemented by using `filterText` in the `load` function and passing a parameter to the API.
-The input value of the ComboBox is controlled by providing `list.filterText` as the ComboBox's `inputValue` prop, and `list.setFilterText` as the `onInputChange` prop.
-The `loadingState` prop is also used to show the appropriate loading indicator depending on the state of the list.
+Calling `list.setFilterText(value)` updates `list.filterText`, aborts any in-flight request, and invokes `load` with the new `filterText` for server-side search—ideal for controlling an async [`ComboBox`](ComboBox):
 
 ```tsx
-let list = useAsyncList({
-  async load({signal, filterText}) {
-    let res = await fetch(`https://swapi.py4e.com/api/people/?search=${filterText}`, {signal});
-    let json = await res.json();
+import {useAsyncList} from 'react-stately/useAsyncList';
+import {ComboBox, Input, ListBox, ListBoxItem, Popover} from 'react-aria-components/ComboBox';
 
-    return {
-      items: json.results
-    };
-  }
-});
+function CharacterLookup() {
+  let list = useAsyncList<{name: string}>({
+    async load({signal, filterText}) {
+      let res = await fetch(
+        `https://swapi.py4e.com/api/people/?search=${encodeURIComponent(filterText ?? '')}`,
+        {signal}
+      );
+      let json = await res.json();
+      return {items: json.results};
+    }
+  });
 
-<ComboBox
-  label="Star Wars Character Lookup"
-  items={list.items}
-  inputValue={list.filterText}
-  onInputChange={list.setFilterText}
-  loadingState={list.loadingState}>
-  {item => <Item key={item.name}>{item.name}</Item>}
-</ComboBox>
+  return (
+    <ComboBox
+      aria-label="Star Wars character lookup"
+      inputValue={list.filterText}
+      onInputChange={list.setFilterText}
+      items={list.items}>
+      <Input />
+      <Popover>
+        <ListBox>
+          {item => <ListBoxItem id={item.name}>{item.name}</ListBoxItem>}
+        </ListBox>
+      </Popover>
+    </ComboBox>
+  );
+}
 ```
 
-## Pre-selecting items
+## Reloading, selection, and client-side updates
 
-`useAsyncList` manages selection state for the list in addition to its data. If you need to programmatically select items
-during the initial load, you can do so using the `initialSelectedKeys` option or by returning `selectedKeys` from the
-`load` function in addition to `items`.
-
-### Selecting before loading
-
-If you know what keys to select before items are loaded from the server, use the `initialSelectedKeys` option.
+Call `list.reload()` to clear items and re-run `load` from scratch. Selection can be initialized with `initialSelectedKeys` or computed from the response by returning `selectedKeys` from `load`:
 
 ```tsx
-let list = useAsyncList({
-  initialSelectedKeys: ['foo', 'bar'],
+let list = useAsyncList<{id: string; name: string; isSelected: boolean}>({
   async load({signal}) {
-    // Same load function as before
-  }
-});
-```
-
-### Selecting based on loaded data
-
-If you need to compute which keys to select based on the loaded data, return `selectedKeys` from the `load` function
-in addition to the `items`.
-
-```tsx
-let list = useAsyncList({
-  async load({signal}) {
-    let res = await fetch('http://example.com/api', {signal});
+    let res = await fetch('https://example.com/api/items', {signal});
     let json = await res.json();
-
-    // Return items and compute selectedKeys based on the data and return a list of ids.
     return {
       items: json.results,
       selectedKeys: json.results.filter(item => item.isSelected).map(item => item.id)
     };
   }
 });
+
+// Re-fetch from page 1
+list.reload();
 ```
 
-## Client side updates
+All client-side mutation methods from [`useListData`](useListData)—including `insert`, `append`, `remove`, `removeSelectedItems`, `update`, and `move`—are also available on `useAsyncList` for optimistic local updates without waiting for a round trip:
 
-All client side updating methods supported by `useListData` are also supported by `useAsyncList`.
-See the docs for [useListData](useListData.html) for more details.
+```tsx
+list.insert(0, {id: 'new', name: 'Draft item', isSelected: false});
+list.update('new', prev => ({...prev, name: 'Saved item'}));
+list.remove('new');
+```
+
+## API
+
+<FunctionAPI function={docs.exports.useAsyncList} links={docs.links} />
+
+### Options
+
+<ClassAPI links={docs.links} class={docs.links[docs.exports.useAsyncList.parameters[0].value.base.id]} />
+
+### Interface
+
+<ClassAPI links={docs.links} class={docs.links[docs.exports.useAsyncList.return.base.id]} />

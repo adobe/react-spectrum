@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -12,50 +12,98 @@ export default Layout;
 import {InterfaceType} from '../../src/types';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-aria/focus';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'Determines whether a focus ring should be displayed for keyboard focus.';
+export const tags = ['focus', 'focus ring', 'focus-visible', 'keyboard', 'accessibility', 'interactions'];
 
 # useFocusRing
 
 <PageDescription>{docs.exports.useFocusRing.description}</PageDescription>
 
 ```tsx render
-'use client';
+"use client";
+import React from 'react';
 import {useFocusRing} from 'react-aria/useFocusRing';
 
 function Example() {
-  let {isFocusVisible, focusProps} = useFocusRing();
+  /*- begin focus -*/
+  let buttonRing = useFocusRing();
+  let inputRing = useFocusRing({isTextInput: true});
+  /*- end focus -*/
 
   return (
-    <button
-      {...focusProps}
-      style={{
-        WebkitAppearance: 'none',
-        appearance: 'none',
-        background: 'green',
-        border: 'none',
-        color: 'white',
-        fontSize: 14,
-        padding: '8px 12px',
-        borderRadius: 8,
-        outline: isFocusVisible ? '2px solid dodgerblue' : 'none',
-        outlineOffset: 2
-      }}>
-      Test
-    </button>
+    <div className="demo-stack" data-wide>
+      <div className="demo-split">
+        <div className="demo-card">
+          <button
+            {...buttonRing.focusProps}
+            type="button"
+            className="demo-button"
+            data-focus-visible={buttonRing.isFocusVisible || undefined}>
+            Publish draft
+          </button>
+          <div className="demo-row">
+            <span className="demo-badge" data-active={buttonRing.isFocused || undefined}>
+              isFocused: {String(buttonRing.isFocused)}
+            </span>
+            <span className="demo-badge" data-active={buttonRing.isFocusVisible || undefined}>
+              isFocusVisible: {String(buttonRing.isFocusVisible)}
+            </span>
+          </div>
+        </div>
+
+        <div className="demo-card">
+          <input
+            {...inputRing.focusProps}
+            aria-label="Tag name"
+            className="demo-input"
+            placeholder="Type a tag..."
+            data-focus-visible={inputRing.isFocusVisible || undefined} />
+          <div className="demo-row">
+            <span className="demo-badge" data-active={inputRing.isFocused || undefined}>
+              isFocused: {String(inputRing.isFocused)}
+            </span>
+            <span className="demo-badge" data-active={inputRing.isFocusVisible || undefined}>
+              isFocusVisible: {String(inputRing.isFocusVisible)}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 ```
 
-## Features
+*Click each control and compare with pressing Tab—pointer focus sets `isFocused` while keeping `isFocusVisible` false until you navigate by keyboard.*
 
-The `useFocusRing` hook returns whether a focus ring should be displayed to indicate keyboard focus for a component.
-This helps keyboard users determine which element on a page or in an application has keyboard focus as they
-navigate around. Focus rings are only visible when interacting with a keyboard so as not to distract mouse
-and touch screen users.
+## Keyboard focus rings vs. pointer focus
 
-If CSS classes are being used for styling, see the [FocusRing](FocusRing) component for a shortcut.
+`useFocusRing` combines element focus tracking with global [interaction modality](useFocusVisible) so keyboard and screen reader users get a clear focus indicator without showing outlines on mouse or touch taps. If you prefer applying CSS classes declaratively without a hook, see [FocusRing](FocusRing).
+
+Pass `within: true` to display a focus ring on a composite container—such as a search box with a clear button—whenever any descendant inside it receives keyboard focus.
+
+```tsx
+let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
+<div {...focusProps} data-focus-visible={isFocusVisible || undefined}>
+  <input aria-label="Search" />
+  <button type="button">Clear</button>
+</div>
+```
+
+Pass `isTextInput: true` for text inputs so clicking an input and typing does not immediately flash a keyboard focus ring; the ring only appears when navigating with <Keyboard>Tab</Keyboard> or <Keyboard>Escape</Keyboard>.
+
+```tsx
+let {focusProps, isFocused, isFocusVisible} = useFocusRing({isTextInput: true});
+
+<input
+  {...focusProps}
+  data-focused={isFocused || undefined}
+  data-focus-visible={isFocusVisible || undefined} />
+```
 
 ## API
 

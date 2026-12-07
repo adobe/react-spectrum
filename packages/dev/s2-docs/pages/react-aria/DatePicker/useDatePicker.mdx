@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/datepicker';
 import statelyDocs from 'docs:@react-stately/datepicker';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/DatePickerAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/DatePickerAnatomy.sv
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a date picker component.';
 export const isSubpage = true;
+export const tags = ['date picker', 'calendar', 'date field', 'popover', 'dialog', 'hooks'];
 
 # useDatePicker
 
@@ -29,6 +31,65 @@ import {DatePicker} from 'hooks-starter/DatePicker';
 
 <DatePicker label="Event date" />
 ```
+
+## Behavior
+
+`useDatePicker` coordinates a [useDateField](../DateField/useDateField) input, trigger button, and [useCalendar](../Calendar/useCalendar) popover dialog under a single accessible group with shared value, overlay, and validation state.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus between editable date segments in the group.'],
+    [<><Keyboard>Alt+ArrowDown</Keyboard> / <Keyboard>Alt+ArrowUp</Keyboard></>, 'Opens the calendar popover.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard></>, 'Opens the calendar popover when the trigger button is focused.'],
+    [<Keyboard>Escape</Keyboard>, 'Closes the open calendar popover and returns focus to the field.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <span {...labelProps}>{label}</span>
+  <div {...groupProps} ref={groupRef}>
+    <DateField {...fieldProps} />
+    <Button {...buttonProps} />
+  </div>
+  {state.isOpen && (
+    <Popover state={state} triggerRef={groupRef}>
+      <Dialog {...dialogProps}>
+        <Calendar {...calendarProps} />
+      </Dialog>
+    </Popover>
+  )}
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Attach `groupRef` to the `groupProps` element (not the outer wrapper) so focus management and popover anchoring align, and wire `buttonProps` through [useButton](../Button/useButton). Clear outer `GroupContext`, `ButtonContext`, `LabelContext`, and `TextContext` inside the popover when rendering RAC components so calendar controls do not inherit the field's props.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `DateInput`, `Button`, `Popover`, `Dialog`, and `Calendar`:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['DatePickerStateContext', 'react-aria-components/DatePicker', 'state'],
+    ['GroupContext', 'react-aria-components/Group', '{...groupProps, ref: groupRef, isInvalid: state.isInvalid}'],
+    ['DateFieldContext', 'react-aria-components/DateField', 'fieldProps'],
+    ['ButtonContext', 'react-aria-components/Button', '{...buttonProps, isPressed: state.isOpen}'],
+    ['LabelContext', 'react-aria-components/Label', "{...labelProps, elementType: 'span'}"],
+    ['CalendarContext', 'react-aria-components/Calendar', 'calendarProps'],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', 'state'],
+    ['DialogContext', 'react-aria-components/Dialog', 'dialogProps'],
+    ['PopoverContext', 'react-aria-components/Popover', "{trigger: 'DatePicker', triggerRef: groupRef, placement: 'bottom start'}"],
+    ['TextContext', 'react-aria-components/Text', '{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'],
+    ['FieldErrorContext', 'react-aria-components/FieldError', 'validation']
+  ]}
+/>
 
 ## API
 

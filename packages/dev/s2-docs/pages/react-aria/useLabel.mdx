@@ -9,50 +9,84 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import docs from 'docs:@react-aria/label';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 
 export const section = 'Utilities';
 export const description = 'Associates a label with a form field for accessibility.';
+export const tags = ['useLabel', 'label', 'aria-labelledby', 'aria-label', 'forms', 'accessibility'];
 
 # useLabel
 
 <PageDescription>{docs.exports.useLabel.description}</PageDescription>
 
-## Example
-
-The `useLabel` hook associates a label with a field. It automatically handles
-creating an id for the field and associates the label with it.
-
 ```tsx render
-'use client';
-import {useLabel} from 'react-aria/useLabel';
+"use client";
+import React from 'react';
+import {useLabel, type LabelAriaProps} from 'react-aria/useLabel';
 
-function ColorField(props) {
+function ColorField(props: LabelAriaProps) {
+  /*- begin focus -*/
   let {labelProps, fieldProps} = useLabel(props);
+  /*- end focus -*/
 
   return (
-    <>
-      <label {...labelProps}>{props.label}</label>
-      <select {...fieldProps}>
-        <option>Indigo</option>
-        <option>Maroon</option>
-        <option>Chartreuse</option>
-      </select>
-    </>
+    <div className="demo-stack">
+      <div className="demo-field">
+        <label {...labelProps} className="demo-title">{props.label}</label>
+        <select {...fieldProps} className="demo-input" defaultValue="Indigo">
+          <option>Indigo</option>
+          <option>Maroon</option>
+          <option>Chartreuse</option>
+        </select>
+      </div>
+      <div className="demo-status">
+        <div>
+          <strong>id:</strong> <code>{fieldProps.id}</code>
+        </div>
+        <div>
+          <strong>aria-labelledby:</strong> <code>{fieldProps['aria-labelledby']}</code>
+        </div>
+      </div>
+    </div>
   );
 }
 
-<ColorField label="Favorite color" />
+function Example() {
+  return <ColorField label="Favorite color" />;
+}
 ```
 
-By default, `useLabel` assumes that the label is a native HTML label element.
-However, if you are labeling a non-native form element, be sure to use an
-element other than a `<label>` and set the `labelElementType` prop appropriately.
+Click the "Favorite color" label to move focus directly to the select element via the generated `htmlFor` and `id` attributes.
 
-See [useRadioGroup](RadioGroup/useRadioGroup.html#example) and [useTextField](TextField/useTextField.html#example)
-for examples of how `useLabel` is used by components.
+## Native labels vs. ARIA labels
+
+By default, `useLabel` assumes `labelElementType: 'label'`, returning `htmlFor` on `labelProps` alongside `id` and `aria-labelledby` on `fieldProps`. For non-native controls that cannot be associated with a `<label>` element—such as a custom group, slider, or widget—render a `<span>` (or heading) and set `labelElementType: 'span'` so `htmlFor` is omitted and the association relies on `aria-labelledby`.
+
+```tsx
+import {useLabel, type LabelAriaProps} from 'react-aria/useLabel';
+
+function RatingGroup(props: LabelAriaProps & {children: React.ReactNode}) {
+  let {labelProps, fieldProps} = useLabel({
+    ...props,
+    labelElementType: 'span'
+  });
+
+  return (
+    <div>
+      <span {...labelProps}>{props.label}</span>
+      <div {...fieldProps} role="radiogroup">
+        {props.children}
+      </div>
+    </div>
+  );
+}
+```
+
+When no visible `label` prop is provided, pass `aria-label` or `aria-labelledby` and `useLabel` forwards those attributes onto `fieldProps` (logging a development warning if none is supplied). If your field also needs a description or error message, use [useField](useField) instead; see [useRadioGroup](RadioGroup/useRadioGroup) and [useTextField](TextField/useTextField) for examples of how components integrate labeling.
 
 ## API
 

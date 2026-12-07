@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,36 +9,48 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
-import {GroupedPropTable} from '../../src/PropTable';
-import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-aria/focus';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
 export const section = 'Interactions';
 export const description = 'A utility component that applies a visual focus indicator to its child element when focused via keyboard.';
+export const tags = ['focus', 'focus ring', 'focus-visible', 'css', 'keyboard', 'interactions'];
 
 # FocusRing
 
 <PageDescription>{docs.exports.FocusRing.description}</PageDescription>
 
 ```tsx render files={["packages/dev/s2-docs/pages/react-aria/FocusRingExample.css"]}
-'use client';
-import {FocusRing} from '@react-aria/focus';
+"use client";
+import {FocusRing} from 'react-aria/FocusRing';
 import './FocusRingExample.css';
 
 <FocusRing focusRingClass="focus-ring">
-  <button className="button">Test</button>
+  <button type="button" className="button">Save changes</button>
 </FocusRing>
 ```
 
-## Features
+*Click the button versus tabbing to it—the `focus-ring` class is only applied during keyboard navigation.*
 
-`FocusRing` is a utility component that can be used to apply a CSS class when an element has keyboard focus.
-This helps keyboard users determine which element on a page or in an application has keyboard focus as they
-navigate around. Focus rings are only visible when interacting with a keyboard so as not to distract mouse
-and touch screen users. When we are unable to detect if the user is using a mouse or touch screen, such as
-switching in from a different tab, we show the focus ring.
+## Applying focus classes automatically
 
-If CSS classes are not being used for styling, see [useFocusRing](useFocusRing) for a hooks version.
+`FocusRing` clones its single child element, merges focus event handlers, and conditionally appends `focusClass` on any focus and `focusRingClass` only when keyboard focus is visible. Custom child components must accept and forward DOM focus props and `className`.
+
+Set `within` to highlight a composite wrapper whenever an inner control receives keyboard focus, and `isTextInput` when wrapping a text field so typing after a click does not flash the ring.
+
+```tsx
+import {FocusRing} from 'react-aria/FocusRing';
+
+<FocusRing within isTextInput focusClass="focused" focusRingClass="focus-ring">
+  <div className="search-field">
+    <input aria-label="Search" />
+    <button type="button">Clear</button>
+  </div>
+</FocusRing>
+```
+
+When styling with hooks, `data-*` attributes, or render props rather than CSS classes, use [useFocusRing](useFocusRing) directly.
 
 ## API
 

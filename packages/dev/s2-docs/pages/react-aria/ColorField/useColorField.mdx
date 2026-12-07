@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/color';
 import statelyDocs from 'docs:@react-stately/color';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorFieldAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorFieldAnatomy.sv
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a color field.';
 export const isSubpage = true;
+export const tags = ['color field', 'hex', 'color channel', 'spinbutton', 'form', 'hooks'];
 
 # useColorField
 
@@ -29,6 +31,40 @@ import {ColorField} from 'hooks-starter/ColorField';
 
 <ColorField label="Primary Color" defaultValue="#ff0000" />
 ```
+
+## Behavior
+
+`useColorField` parses and normalizes hex color text input with [useSpinButton](../useSpinButton) keyboard and scroll-wheel stepping, committing on blur or <Keyboard>Enter</Keyboard> with HTML form validation and reset. For editing a single numeric channel (such as `hue` or `alpha`), use the companion `useColorChannelFieldState` and `useColorChannelField` hooks instead.
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>{label}</label>
+  <input {...inputProps} ref={inputRef} />
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Attach `inputRef` to the `<input>` so character filtering, wheel stepping, and form reset work properly. For single-channel `useColorChannelField`, also pass `locale` from [useLocale](../useLocale) to `useColorChannelFieldState` and render a hidden `<input type="hidden" name={name} value={state.numberValue} />` when submitting in an HTML form.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `Label`, `Input`, `Text`, `FieldError`, and [ColorPicker](../ColorPicker):
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ColorFieldStateContext', 'react-aria-components/ColorField', 'state'],
+    ['ColorFieldContext', 'react-aria-components/ColorField', 'Consumed via useContextProps inside ColorPicker'],
+    ['LabelContext', 'react-aria-components/Label', 'labelProps'],
+    ['InputContext', 'react-aria-components/Input', '{...inputProps, ref: inputRef}'],
+    ['TextContext', 'react-aria-components/Text', '{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'],
+    ['FieldErrorContext', 'react-aria-components/FieldError', 'validation']
+  ]}
+/>
 
 ## API
 

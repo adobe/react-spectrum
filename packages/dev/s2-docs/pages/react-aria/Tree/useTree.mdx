@@ -9,8 +9,6 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
-import 'vanilla-starter/theme.css';
-import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
@@ -27,161 +25,79 @@ export const tags = ['tree', 'treegrid', 'hierarchy', 'hooks'];
 
 <PageDescription>{docs.exports.useTree.description}</PageDescription>
 
-```tsx render
+```tsx render files={["starters/hooks/src/Tree.tsx", "starters/hooks/src/Tree.css", "starters/hooks/src/Checkbox.tsx", "starters/hooks/src/Checkbox.css"]}
 "use client";
-import {useMemo, useRef} from 'react';
-import {useTree, useTreeItem} from 'react-aria/useTree';
-import {useTreeState, type TreeProps, type TreeState} from 'react-stately/useTreeState';
-import {Item} from 'react-stately/Item';
-import {useButton} from 'react-aria/useButton';
-import {useFocusRing} from 'react-aria/useFocusRing';
-import {mergeProps} from 'react-aria/mergeProps';
-import type {Key, Node} from '@react-types/shared';
-import {ChevronRight, FileText, Folder} from 'lucide-react';
-
-function Tree<T extends object>(props: TreeProps<T> & {'aria-label': string}) {
-  let baseState = useTreeState(props);
-  let state = useMemo<TreeState<T>>(() => {
-    let collection = Object.assign(Object.create(baseState.collection), {
-      getChildren: (key: Key) => baseState.collection.getItem(key)?.childNodes ?? []
-    });
-    return {...baseState, collection};
-  }, [baseState]);
-  let ref = useRef<HTMLDivElement>(null);
-  let {gridProps} = useTree(props, state, ref);
-
-  return (
-    <div className="demo-stack">
-      <div {...gridProps} ref={ref} className="demo-list">
-        {[...state.collection.getKeys()].map(key => {
-          let node = state.collection.getItem(key);
-          return node ? <TreeRow key={key} node={node} state={state} /> : null;
-        })}
-      </div>
-    </div>
-  );
-}
-
-function TreeRow<T>({node, state}: {node: Node<T>; state: TreeState<T>}) {
-  let ref = useRef<HTMLDivElement>(null);
-  let expandRef = useRef<HTMLButtonElement>(null);
-  let {rowProps, gridCellProps, expandButtonProps, isSelected, isDisabled} = useTreeItem(
-    {node, hasChildItems: node.hasChildNodes},
-    state,
-    ref
-  );
-  let {buttonProps} = useButton(expandButtonProps, expandRef);
-  let {focusProps, isFocusVisible} = useFocusRing();
-  let isExpanded = rowProps['aria-expanded'] === true;
-
-  return (
-    <div
-      {...mergeProps(rowProps, focusProps)}
-      ref={ref}
-      className="demo-tree-row"
-      data-selected={isSelected || undefined}
-      data-focus-visible={isFocusVisible || undefined}
-      data-disabled={isDisabled || undefined}
-      style={{paddingLeft: 10 + (node.level ?? 0) * 18}}>
-      <div {...gridCellProps} className="demo-row">
-        {node.hasChildNodes ? (
-          <button {...buttonProps} ref={expandRef} className="demo-expand-btn">
-            <ChevronRight
-              size={14}
-              style={{transform: isExpanded ? 'rotate(90deg)' : undefined}}
-            />
-          </button>
-        ) : (
-          <span className="demo-expand-btn" aria-hidden="true" />
-        )}
-        {node.hasChildNodes ? <Folder size={16} /> : <FileText size={16} />}
-        <span>{node.rendered}</span>
-      </div>
-    </div>
-  );
-}
+import {Tree, TreeItem} from 'hooks-starter/Tree';
 
 <Tree
   aria-label="Project files"
   selectionMode="multiple"
   defaultExpandedKeys={['documents', 'project']}>
-  <Item key="documents" title="Documents">
-    <Item key="project" title="Project">
-      <Item key="report">Weekly Report.md</Item>
-      <Item key="budget">Budget.xlsx</Item>
-    </Item>
-    <Item key="notes">Meeting Notes.txt</Item>
-  </Item>
-  <Item key="photos" title="Photos">
-    <Item key="vacation">Vacation.jpg</Item>
-    <Item key="portrait">Portrait.png</Item>
-  </Item>
-  <Item key="readme">README.md</Item>
+  <TreeItem key="documents" title="Documents">
+    <TreeItem key="project" title="Project">
+      <TreeItem key="report">Weekly Report.md</TreeItem>
+      <TreeItem key="budget">Budget.xlsx</TreeItem>
+    </TreeItem>
+    <TreeItem key="notes">Meeting Notes.txt</TreeItem>
+  </TreeItem>
+  <TreeItem key="photos" title="Photos">
+    <TreeItem key="vacation">Vacation.jpg</TreeItem>
+    <TreeItem key="portrait">Portrait.png</TreeItem>
+  </TreeItem>
+  <TreeItem key="readme">README.md</TreeItem>
 </Tree>
 ```
 
-Try clicking a chevron or pressing ArrowRight and ArrowLeft to expand and collapse folders, or click rows to select them.
+Try clicking a chevron or pressing <Keyboard>ArrowRight</Keyboard> and <Keyboard>ArrowLeft</Keyboard> to expand and collapse folders, or click rows and checkboxes to select them.
 
-## Keyboard navigation
+## Behavior
 
-`useTree` and `useTreeItem` implement a single-column ARIA [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) built on [useGridList](../GridList/useGridList) and `useTreeState`. Unlike a plain `tree` role, rows can contain interactive controls such as checkboxes or action buttons while the tree stays a single tab stop.
+`useTree` and `useTreeItem` implement a single-column ARIA [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) built on [useGridList](../GridList/useGridList) and `useTreeState`. Unlike a plain `tree` role, rows can contain interactive controls such as checkboxes or action buttons while the tree remains a single tab stop.
 
 <StaticTable
   headers={['Key / Interaction', 'Behavior']}
-  codeColumns={[0]}
   rows={[
-    ['ArrowDown / ArrowUp', 'Moves focus to the next or previous visible row in depth-first order.'],
-    ['ArrowRight', 'Expands a collapsed parent row (or collapses in RTL). On an already expanded row with arrow navigation, moves focus into interactive controls inside the row.'],
-    ['ArrowLeft', 'Collapses an expanded parent row (or expands in RTL). On a collapsed or leaf row, moves focus to its parent row.'],
-    ['Home / End', 'Moves focus to the first or last visible row.'],
-    ['Space / Enter', 'Toggles selection or triggers row actions. When selection is disabled and no action is set, activating a parent row toggles expansion.'],
-    ['Type-to-select', 'Typing characters jumps focus to the next visible row matching the typed prefix.']
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, 'Moves focus to the next or previous visible row in depth-first order.'],
+    [<Keyboard>ArrowRight</Keyboard>, 'Expands a collapsed parent row (or collapses in RTL). On an already expanded row with arrow navigation, moves focus into interactive controls inside the row.'],
+    [<Keyboard>ArrowLeft</Keyboard>, 'Collapses an expanded parent row (or expands in RTL). On a collapsed or leaf row, moves focus to its parent row.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last visible row.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Toggles selection or triggers row actions. When selection is disabled and no action is set, activating a parent row toggles expansion.'],
+    ['Type-to-select', 'Typing characters moves focus to the next visible row matching the typed prefix.']
   ]}
 />
 
-## Wiring rows and expand buttons
-
-Render visible rows as a flat list by iterating `state.collection.getKeys()`—`useTreeItem` sets the ARIA hierarchy attributes (`aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded`) while you indent each row using `node.level`. Because `useTreeState`'s collection exposes `childNodes` without a `getChildren` method, attach `getChildren` before passing state into `useTree` and `useTreeItem`, and pass `expandButtonProps` to [useButton](../Button/useButton) rather than directly onto a `<button>`.
+## DOM structure
 
 ```tsx
-let baseState = useTreeState(props);
-let state = useMemo(() => {
-  let collection = Object.assign(Object.create(baseState.collection), {
-    getChildren: (key: Key) => baseState.collection.getItem(key)?.childNodes ?? []
-  });
-  return {...baseState, collection};
-}, [baseState]);
-
-let {rowProps, gridCellProps, expandButtonProps} = useTreeItem(
-  {node, hasChildItems: node.hasChildNodes},
-  state,
-  rowRef
-);
-let {buttonProps} = useButton(expandButtonProps, expandRef);
-let isExpanded = rowProps['aria-expanded'] === true;
+<div {...gridProps} ref={treeRef}>
+  <div {...rowProps} ref={rowRef}>
+    <div {...gridCellProps}>
+      <input {...checkboxProps} />
+      <button {...expandButtonProps} ref={expandButtonRef} />
+      <span>{title}</span>
+    </div>
+  </div>
+</div>
 ```
 
-Always pass an `aria-label` or `aria-labelledby` to `useTree`, and set `hasChildItems: true` for lazily loaded folders so expand controls remain available before their children are fetched.
+Render visible rows as a flat list by iterating `state.collection.getKeys()`. `useTreeItem` provides the ARIA hierarchy attributes (`aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded`), while CSS indents each row using `rowProps['aria-level']`.
 
-## Selection and disabled items
+Because `useTreeState`'s collection exposes `childNodes` without a `getChildren` method, attach `getChildren` (as in the example above) before passing state into `useTree` and `useTreeItem`. Always pass `aria-label` or `aria-labelledby` to `useTree`, and set `hasChildItems: true` for lazily loaded folders so expand controls remain available before children load.
 
-Pass `selectionMode` and `disabledKeys` to `useTreeState` to enable single or multiple row selection and prevent disabled rows from being selected or expanded. For multi-select trees with checkboxes, pair `useTreeItem` with `useGridListSelectionCheckbox` from `react-aria/useGridList`.
+## Composing with React Aria Components
 
-```tsx
-let state = useTreeState({
-  selectionMode: 'multiple',
-  disabledKeys: ['archived']
-});
+Pass tree state and row slot props through `Provider` (see [Contexts](../customization#contexts)) to reuse styled [Button](../Button) and [Checkbox](../Checkbox) components inside each row without prop drilling. Include `[DEFAULT_SLOT]: {}` on slotted contexts so unslotted controls in the row stay unaffected, and configure `selectionMode` and `disabledKeys` on `useTreeState`.
 
-// Inside your row component:
-let {rowProps, gridCellProps, isSelected, isDisabled} = useTreeItem(
-  {node, hasChildItems: node.hasChildNodes},
-  state,
-  rowRef
-);
-let {checkboxProps} = useGridListSelectionCheckbox({key: node.key}, state);
-let {inputProps} = useCheckbox(checkboxProps, useToggleState(checkboxProps), checkboxRef);
-```
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TreeStateContext', 'react-aria-components/Tree', 'TreeState returned by useTreeState (with getChildren attached).'],
+    ['ButtonContext', 'react-aria-components/Button', 'slots: {[DEFAULT_SLOT]: {}, chevron: {...expandButtonProps, ref: expandButtonRef}} for the row expand button.'],
+    ['CheckboxContext', 'react-aria-components', 'slots: {[DEFAULT_SLOT]: {}, selection: checkboxProps} from useGridListSelectionCheckbox for row selection.'],
+    ['CheckboxFieldContext', 'react-aria-components', 'slots: {[DEFAULT_SLOT]: {}, selection: checkboxProps} for CheckboxField-based selection checkboxes.']
+  ]}
+/>
 
 ## API
 

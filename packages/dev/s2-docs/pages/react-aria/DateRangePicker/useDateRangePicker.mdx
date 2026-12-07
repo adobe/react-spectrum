@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/datepicker';
 import statelyDocs from 'docs:@react-stately/datepicker';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/DateRangePickerAnatomy2.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/DateRangePickerAnato
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a date range picker component.';
 export const isSubpage = true;
+export const tags = ['date range picker', 'range calendar', 'date field', 'popover', 'hooks'];
 
 # useDateRangePicker
 
@@ -29,6 +31,67 @@ import {DateRangePicker} from 'hooks-starter/DateRangePicker';
 
 <DateRangePicker label="Trip dates" />
 ```
+
+## Behavior
+
+`useDateRangePicker` coordinates start and end [useDateField](../DateField/useDateField) inputs, a trigger button, and a [useRangeCalendar](../RangeCalendar/useRangeCalendar) popover with shared focus traversal and cross-field range validation.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus continuously across start and end date segments, skipping the trigger button.'],
+    [<><Keyboard>Alt+ArrowDown</Keyboard> / <Keyboard>Alt+ArrowUp</Keyboard></>, 'Opens the range calendar popover.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard></>, 'Opens the range calendar popover when the trigger button is focused.'],
+    [<Keyboard>Escape</Keyboard>, 'Closes the open range calendar popover and returns focus to the field.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <span {...labelProps}>{label}</span>
+  <div {...groupProps} ref={groupRef}>
+    <DateField {...startFieldProps} />
+    <span aria-hidden="true">–</span>
+    <DateField {...endFieldProps} />
+    <Button {...buttonProps} />
+  </div>
+  {state.isOpen && (
+    <Popover state={state} triggerRef={groupRef}>
+      <Dialog {...dialogProps}>
+        <RangeCalendar {...calendarProps} />
+      </Dialog>
+    </Popover>
+  )}
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Attach `groupRef` to the `groupProps` element wrapping both date fields and the trigger button, and wire `buttonProps` through [useButton](../Button/useButton). Clear outer `GroupContext`, `ButtonContext`, `LabelContext`, and `TextContext` inside the popover when rendering RAC components so range calendar controls do not inherit the field's props.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `DateInput`, `Button`, `Popover`, `Dialog`, and `RangeCalendar`:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['DateRangePickerStateContext', 'react-aria-components/DateRangePicker', 'state'],
+    ['GroupContext', 'react-aria-components/Group', '{...groupProps, ref: groupRef, isInvalid: state.isInvalid}'],
+    ['DateFieldContext', 'react-aria-components/DateField', '{slots: {start: startFieldProps, end: endFieldProps}}'],
+    ['ButtonContext', 'react-aria-components/Button', '{...buttonProps, isPressed: state.isOpen}'],
+    ['LabelContext', 'react-aria-components/Label', "{...labelProps, elementType: 'span'}"],
+    ['RangeCalendarContext', 'react-aria-components/RangeCalendar', 'calendarProps'],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', 'state'],
+    ['DialogContext', 'react-aria-components/Dialog', 'dialogProps'],
+    ['PopoverContext', 'react-aria-components/Popover', "{trigger: 'DateRangePicker', triggerRef: groupRef, placement: 'bottom start'}"],
+    ['TextContext', 'react-aria-components/Text', '{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'],
+    ['FieldErrorContext', 'react-aria-components/FieldError', 'validation']
+  ]}
+/>
 
 ## API
 

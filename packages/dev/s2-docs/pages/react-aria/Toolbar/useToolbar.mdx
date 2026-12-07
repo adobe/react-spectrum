@@ -11,12 +11,14 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/toolbar';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ToolbarAnatomy.svg';
 
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a toolbar component.';
 export const isSubpage = true;
+export const tags = ['toolbar', 'roving focus', 'arrow keys', 'keyboard', 'hooks'];
 
 # useToolbar
 
@@ -32,6 +34,42 @@ import {Button} from 'hooks-starter/Button';
   <Button variant="secondary">Cut</Button>
   <Button variant="secondary">Paste</Button>
 </Toolbar>
+```
+
+## Behavior
+
+`useToolbar` applies `role="toolbar"` and `aria-orientation`, coordinating arrow-key roving focus across focusable descendants via `createFocusManager` from [FocusScope](../FocusScope) and restoring the last focused child on re-entry. When nested inside another `[role="toolbar"]`, it switches to `role="group"` and defers keyboard navigation to the outer toolbar.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowRight</Keyboard> / <Keyboard>ArrowLeft</Keyboard></>, 'Moves focus to the next or previous focusable child when horizontal (reversed in RTL).'],
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, <>Moves focus to the next or previous focusable child when <code>orientation="vertical"</code>.</>],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift+Tab</Keyboard></>, 'Exits the toolbar as a single tab stop; re-entering via keyboard restores the last focused child.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...toolbarProps} ref={ref}>
+  {children}
+</div>
+```
+
+Attach `ref` to the element receiving `toolbarProps` and provide an `aria-label` or `aria-labelledby`; focusable children participate automatically without per-item hooks.
+
+## Composing with React Aria Components
+
+To plug a custom `useToolbar` component into React Aria Components, consume `ToolbarContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {ToolbarContext} from 'react-aria-components/Toolbar';
+import {useContextProps} from 'react-aria-components/slots';
+
+let ref = useRef<HTMLDivElement>(null);
+[props, ref] = useContextProps(props, ref, ToolbarContext);
+let {toolbarProps} = useToolbar(props, ref);
 ```
 
 ## API

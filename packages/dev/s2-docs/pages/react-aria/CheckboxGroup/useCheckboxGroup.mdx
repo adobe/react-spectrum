@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/checkbox';
 import statelyDocs from 'docs:@react-stately/checkbox';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/CheckboxGroupAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/CheckboxGroupAnatomy
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a checkbox group component.';
 export const isSubpage = true;
+export const tags = ['checkbox', 'group', 'form', 'validation', 'hooks'];
 
 # useCheckboxGroup
 
@@ -33,6 +35,44 @@ import {CheckboxGroup, Checkbox} from 'hooks-starter/CheckboxGroup';
   <Checkbox value="basketball">Basketball</Checkbox>
 </CheckboxGroup>
 ```
+
+## Behavior
+
+`useCheckboxGroup` and `useCheckboxGroupItem` coordinate a multi-select group of checkboxes backed by `useCheckboxGroupState`, wiring `role="group"`, labels, descriptions, and combined realtime/native validation via [useField](../useField). Each item wraps [useCheckbox](../Checkbox/useCheckbox) and inherits group-level `name`, `form`, `isDisabled`, `isReadOnly`, `isRequired`, and `aria-describedby` associations.
+
+## DOM structure
+
+```tsx
+<div {...groupProps}>
+  <span {...labelProps}>{label}</span>
+  <label {...itemLabelProps}>
+    <VisuallyHidden>
+      <input {...inputProps} ref={inputRef} />
+    </VisuallyHidden>
+    <span>{children}</span>
+  </label>
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Pass the exact same `CheckboxGroupState` instance to `useCheckboxGroup` and every `useCheckboxGroupItem`, and render the group label as a `<span>` rather than a `<label>`.
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to compose React Aria Components such as [Checkbox](../Checkbox), `Label`, and `FieldError` inside your group:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['CheckboxGroupContext', 'react-aria-components/CheckboxGroup', <>Group props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['CheckboxGroupStateContext', 'react-aria-components/CheckboxGroup', <><code>state</code> from <code>useCheckboxGroupState</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>{`{...labelProps, elementType: 'span'}`}</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{`{slots: {description: descriptionProps, errorMessage: errorMessageProps}}`}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <>Validation result from <code>useCheckboxGroup</code></>]
+  ]}
+/>
 
 ## API
 

@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/color';
 import statelyDocs from 'docs:@react-stately/color';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorWheelAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorWheelAnatomy.sv
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a color wheel.';
 export const isSubpage = true;
+export const tags = ['color wheel', 'hue', 'color picker', 'conic gradient', 'hooks'];
 
 # useColorWheel
 
@@ -29,6 +31,47 @@ import {ColorWheel} from 'hooks-starter/ColorWheel';
 
 <ColorWheel defaultValue="hsl(30, 100%, 50%)" />
 ```
+
+## Behavior
+
+`useColorWheel` manages circular hue selection (`0°–360°`) around a conic-gradient ring via polar pointer dragging and a visually hidden `<input type="range">` that wraps continuously across `0°` and `360°`.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Pointer press / drag on ring', 'Maps polar angle around the wheel center to hue (0°–360°), ignoring hits inside innerRadius.'],
+    [<><Keyboard>ArrowRight</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, <>Increments hue by <code>state.step</code> (hold <Keyboard>Shift</Keyboard> for <code>state.pageStep</code>), wrapping past 360°.</>],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Decrements hue by <code>state.step</code> (hold <Keyboard>Shift</Keyboard> for <code>state.pageStep</code>), wrapping below 0°.</>],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, <>Steps hue forward or backward by <code>state.pageStep</code>.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <div {...trackProps} />
+  <div {...thumbProps}>
+    <input ref={inputRef} {...inputProps} />
+  </div>
+</div>
+```
+
+Pass pixel `outerRadius` and `innerRadius` to `useColorWheel`, keep the wrapper `position: relative` so `thumbProps.style` aligns with the track center, and preserve `trackProps.style`. The `<input>` already includes [VisuallyHidden](../VisuallyHidden) styles via `inputProps`.
+
+## Composing with React Aria Components
+
+Provide or consume these contexts (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `ColorWheelTrack` and [ColorPicker](../ColorPicker):
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ColorWheelStateContext', 'react-aria-components/ColorWheel', 'state'],
+    ['ColorWheelTrackContext', 'react-aria-components/ColorWheel', 'trackProps'],
+    ['ColorWheelContext', 'react-aria-components/ColorWheel', 'Consumed via useContextProps inside ColorPicker']
+  ]}
+/>
 
 ## API
 

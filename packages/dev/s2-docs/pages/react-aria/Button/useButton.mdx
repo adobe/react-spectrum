@@ -16,6 +16,7 @@ import docs from 'docs:@react-aria/button';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a button.';
 export const isSubpage = true;
+export const tags = ['button', 'press', 'action', 'hooks'];
 
 # useButton
 
@@ -26,6 +27,33 @@ export const isSubpage = true;
 import {Button} from 'hooks-starter/Button';
 
 <Button onPress={() => alert('Button pressed!')}>Press me</Button>
+```
+
+## Behavior
+
+`useButton` normalizes mouse, touch, and keyboard (<Keyboard>Enter</Keyboard> and <Keyboard>Space</Keyboard>) activation via [usePress](../usePress) and focus handling via [useFocusable](../useFocusable). By default it configures a native `<button type="button">`; when `elementType` is set to another element such as `'a'` or `'div'`, it applies `role="button"`, manages `tabIndex`, and uses `aria-disabled`.
+
+## DOM structure
+
+```tsx
+<button {...buttonProps} ref={ref}>
+  {children}
+</button>
+```
+
+Attach the same `ref` to `useButton` and the rendered element, and set `elementType` whenever rendering anything other than `<button>`. Merge [useHover](../useHover) and [useFocusRing](../useFocusRing) with `buttonProps` via [mergeProps](../mergeProps).
+
+## Composing with React Aria Components
+
+To use a custom `useButton` component inside React Aria Components (such as Dialog, SearchField, or NumberField), consume `ButtonContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {ButtonContext} from 'react-aria-components/Button';
+import {useContextProps} from 'react-aria-components/slots';
+
+let ref = useRef<HTMLButtonElement>(null);
+[props, ref] = useContextProps(props, ref, ButtonContext);
+let {buttonProps} = useButton(props, ref);
 ```
 
 ## API

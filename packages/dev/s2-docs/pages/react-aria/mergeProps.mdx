@@ -11,49 +11,68 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import docs from 'docs:@react-aria/utils';
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 
 export const section = 'Utilities';
-export const description = 'Combines multiple prop objects together, merging event handlers, classNames, styles, and other properties.';
+export const description = 'Combines multiple prop objects together, chaining event handlers and merging classNames, ids, and refs.';
+export const tags = ['mergeProps', 'props', 'compose', 'event handlers', 'className', 'ref', 'utilities'];
 
 # mergeProps
 
 <PageDescription>{docs.exports.mergeProps.description}</PageDescription>
 
-```tsx
-import {mergeProps} from '@react-aria/utils';
+## Composing hook props
 
-let a = {
-  className: 'foo',
-  onKeyDown(e) {
-    if (e.key === 'Enter') {
-      console.log('enter')
-    }
-  }
-};
-
-let b = {
-  className: 'bar',
-  onKeyDown(e) {
-    if (e.key === ' ') {
-      console.log('space')
-    }
-  }
-};
-
-let merged = mergeProps(a, b);
-```
-
-The result of the above example will be equivalent to this:
+React Aria interaction hooks return separate prop objects that often attach listeners to the same DOM events (such as `onKeyDown` or `onBlur`). Passing them to `mergeProps` combines every object into a single prop spread without overwriting earlier handlers or attributes.
 
 ```tsx
-let merged = {
-  className: 'foo bar',
-  onKeyDown(e) {
-    a.onKeyDown(e);
-    b.onKeyDown(e);
-  }
-};
+import {mergeProps} from 'react-aria/mergeProps';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useHover} from 'react-aria/useHover';
+import {usePress} from 'react-aria/usePress';
+
+function InteractiveCard({
+  onPress,
+  children
+}: {
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  let {pressProps, isPressed} = usePress({onPress});
+  let {hoverProps, isHovered} = useHover({});
+  let {focusProps, isFocusVisible} = useFocusRing();
+
+  return (
+    <div
+      {...mergeProps(pressProps, hoverProps, focusProps)}
+      tabIndex={0}
+      role="button"
+      data-pressed={isPressed || undefined}
+      data-hovered={isHovered || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      {children}
+    </div>
+  );
+}
 ```
+
+## Merge behavior
+
+`mergeProps` processes prop objects left to right and safely ignores `null` or `undefined` arguments.
+
+<StaticTable
+  headers={['Property', 'Behavior']}
+  codeColumns={[0]}
+  rows={[
+    ['on*', 'When both values are functions and the key starts with on followed by an uppercase letter (e.g. onClick, onKeyDown), handlers are chained left to right so every callback runs.'],
+    ['className, UNSAFE_className', 'When both values are strings, class names are concatenated with spaces via clsx.'],
+    ['id', 'When both values are truthy, IDs are linked with mergeIds so references to either ID stay synchronized.'],
+    ['ref', 'When both values are truthy, refs are combined with mergeRefs.'],
+    ['Other props', 'The last non-undefined value wins; objects such as style are replaced rather than shallow-merged.']
+  ]}
+/>
+
+When you only need to combine individual callbacks or refs without merging full prop objects, use [`chain`](chain) or [`mergeRefs`](mergeRefs) directly. To merge inline `style` objects, combine them explicitly (for example, `style={{...a.style, ...b.style}}`).
 
 ## API
 

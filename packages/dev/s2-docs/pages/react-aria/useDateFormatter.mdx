@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,51 +9,117 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import docs from 'docs:@react-aria/i18n';
 
 export const section = 'Utilities';
 export const description = 'Wraps Intl.DateTimeFormat and formats dates for the current locale.';
+export const tags = ['useDateFormatter', 'DateFormatter', 'Intl.DateTimeFormat', 'date', 'time', 'range', 'i18n', 'locale'];
 
 # useDateFormatter
 
 <PageDescription>{docs.exports.useDateFormatter.description}</PageDescription>
 
-## Introduction
-
-`useDateFormatter` wraps a builtin browser [Intl.DateTimeFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat)
-object to provide a React Hook that integrates with the i18n system in React Aria. It handles formatting dates for the current locale,
-updating when the locale changes, and caching of date formatters for performance. See the
-[Intl.DateTimeFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat) docs for
-information on formatting options.
-
-## Example
-
-This example displays the current date for two locales: USA, and Russia. Two instances of the `CurrentDate` component are rendered,
-using the [I18nProvider](I18nProvider) to specify the locale to display.
-
 ```tsx render
-'use client';
-import {I18nProvider} from 'react-aria/I18nProvider';
+"use client";
+import React from 'react';
+import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useDateFormatter} from 'react-aria/useDateFormatter';
 
-function CurrentDate() {
-  let formatter = useDateFormatter();
+const LOCALES = ['en-US', 'fr-FR', 'ja-JP', 'ar-AE'] as const;
+const DATE_STYLES = ['full', 'medium', 'short'] as const;
+
+type DateStyle = (typeof DATE_STYLES)[number];
+
+const START = new Date(2026, 5, 15, 14, 30);
+const END = new Date(2026, 5, 18, 17, 0);
+
+function DatePreview({dateStyle}: {dateStyle: DateStyle}) {
+  let {locale, direction} = useLocale();
+  /*- begin focus -*/
+  let dateTimeFormatter = useDateFormatter({dateStyle, timeStyle: 'short'});
+  let rangeFormatter = useDateFormatter({dateStyle});
+  /*- end focus -*/
 
   return (
-    <p>{formatter.format(new Date())}</p>
+    <div className="demo-card" lang={locale} dir={direction}>
+      <div className="demo-between">
+        <span className="demo-title">Formatted output</span>
+        <span className="demo-badge" data-mono>{locale}</span>
+      </div>
+      <div className="demo-status">
+        <span><strong>format():</strong> {dateTimeFormatter.format(START)}</span>
+      </div>
+      <div className="demo-status">
+        <span><strong>formatRange():</strong> {rangeFormatter.formatRange(START, END)}</span>
+      </div>
+    </div>
   );
 }
 
-<>
-  <I18nProvider locale="en-US">
-    <CurrentDate />
-  </I18nProvider>
-  <I18nProvider locale="ru-RU">
-    <CurrentDate />
-  </I18nProvider>
-</>
+function Example() {
+  let [locale, setLocale] = React.useState<(typeof LOCALES)[number]>('en-US');
+  let [dateStyle, setDateStyle] = React.useState<DateStyle>('medium');
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row" role="group" aria-label="Select locale">
+        {LOCALES.map(code => (
+          <button
+            key={code}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={locale === code || undefined}
+            aria-pressed={locale === code}
+            onClick={() => setLocale(code)}>
+            {code}
+          </button>
+        ))}
+      </div>
+      <div className="demo-row" role="group" aria-label="Select date style">
+        {DATE_STYLES.map(style => (
+          <button
+            key={style}
+            type="button"
+            className="demo-button"
+            data-compact
+            data-selected={dateStyle === style || undefined}
+            aria-pressed={dateStyle === style}
+            onClick={() => setDateStyle(style)}>
+            dateStyle: {style}
+          </button>
+        ))}
+      </div>
+      <I18nProvider locale={locale}>
+        <DatePreview dateStyle={dateStyle} />
+      </I18nProvider>
+    </div>
+  );
+}
+```
+
+Try switching locales and `dateStyle` options to compare localized timestamps and date ranges.
+
+## Formatting dates and ranges
+
+`useDateFormatter` returns a [`DateFormatter`](internationalized/date/DateFormatter) from `@internationalized/date` configured for the current [`I18nProvider`](I18nProvider) or browser locale. It wraps [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat) with shallow option memoization so formatters are reused across renders, includes `formatRange` and `formatRangeToParts` fallbacks, and works around browser bugs including Safari's `hourCycle` bug and Chrome's `hour12` handling.
+
+```tsx
+import {useDateFormatter} from 'react-aria/useDateFormatter';
+
+function EventDates({start, end}: {start: Date; end: Date}) {
+  let dateFormatter = useDateFormatter({
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  });
+
+  return <time>{dateFormatter.formatRange(start, end)}</time>;
+}
 ```
 
 ## API

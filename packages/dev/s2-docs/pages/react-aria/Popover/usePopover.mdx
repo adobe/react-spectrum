@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/overlays';
 import statelyDocs from 'docs:@react-stately/overlays';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/PopoverAnatomy2.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/PopoverAnatomy2.svg'
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a popover overlay.';
 export const isSubpage = true;
+export const tags = ['popover', 'overlay', 'positioning', 'hooks'];
 
 # usePopover
 
@@ -36,7 +38,55 @@ import {PopoverTrigger} from 'hooks-starter/Popover';
 </PopoverTrigger>
 ```
 
-**Note**: `usePopover` only handles the overlay itself. It should be combined with [useDialog](../Modal/useModalOverlay#usedialog) to create fully accessible popovers. Other overlays such as menus may also be placed in a popover.
+## Behavior
+
+`usePopover` positions an overlay relative to `triggerRef`, locks scroll and hides outside content for modal popovers, and handles keyboard and outside-press dismissal.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Trigger press', <>Opens or closes the popover anchored to <code>triggerRef</code>, flipping or shifting to stay within the viewport.</>],
+    [<Keyboard>Escape</Keyboard>, 'Closes the topmost open popover and restores focus to the trigger.'],
+    ['Outside press / Blur', <>Dismisses the popover via the underlay (or on focus blur when <code>isNonModal</code> is true).</>],
+    ['Dismiss button', <>Visually hidden <code>DismissButton</code> elements at the start and end let screen reader and touch users close the popover.</>],
+    ['Background isolation', <>Locks page scroll and hides outside content from assistive technology unless <code>isNonModal</code> is true.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<>
+  <button {...triggerProps} ref={triggerRef}>Open popover</button>
+  {state.isOpen && (
+    <Overlay>
+      {!isNonModal && <div {...underlayProps} />}
+      <div {...popoverProps} ref={popoverRef} data-placement={placement}>
+        <DismissButton onDismiss={state.close} />
+        <Dialog {...overlayProps}>{children}</Dialog>
+        <DismissButton onDismiss={state.close} />
+      </div>
+    </Overlay>
+  )}
+</>
+```
+
+`usePopover` only handles overlay positioning and dismissal—combine it with [useDialog](../Modal/useModalOverlay#usedialog) (or another focusable container like [useListBox](../ListBox/useListBox) or [useMenu](../Menu/useMenu)) receiving `overlayProps` from `useOverlayTrigger`. Render inside `<Overlay>` only while `state.isOpen` is true, and include `<DismissButton onDismiss={state.close} />` at the start and end for screen reader dismissal.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Button`, `Popover`, and `Dialog`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ButtonContext', 'react-aria-components/Button', <><code>{'{...triggerProps, ref: triggerRef}'}</code> from <code>useOverlayTrigger</code></>],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', <><code>state</code> from <code>useOverlayTriggerState</code></>],
+    ['PopoverContext', 'react-aria-components/Popover', <><code>{'{triggerRef, placement}'}</code> or popover options</>],
+    ['DialogContext', 'react-aria-components/Dialog', <><code>overlayProps</code> from <code>useOverlayTrigger</code></>]
+  ]}
+/>
 
 ## API
 

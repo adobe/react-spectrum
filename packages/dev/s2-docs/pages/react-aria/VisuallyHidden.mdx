@@ -9,27 +9,110 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import docs from 'docs:@react-aria/visually-hidden';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 
 export const section = 'Utilities';
 export const description = 'Hides its children visually but keeps content accessible to screen readers.';
+export const tags = ['VisuallyHidden', 'useVisuallyHidden', 'screen reader', 'skip link', 'accessibility'];
 
 # VisuallyHidden
 
 <PageDescription>{docs.exports.VisuallyHidden.description}</PageDescription>
 
-```tsx
+```tsx render
+"use client";
+import React from 'react';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
+import {Pencil, Share, Trash} from 'lucide-react';
 
-<VisuallyHidden>I am hidden</VisuallyHidden>
+function Example() {
+  let mainRef = React.useRef<HTMLDivElement>(null);
+  let [status, setStatus] = React.useState('Tab into the card to reveal the skip link, or press an icon button.');
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-card" style={{position: 'relative'}}>
+        {/*- begin focus -*/}
+        <VisuallyHidden isFocusable>
+          <a
+            href="#demo-main-content"
+            className="demo-link"
+            onClick={e => {
+              e.preventDefault();
+              mainRef.current?.focus();
+              setStatus('Skipped to main content.');
+            }}>
+            Skip to content
+          </a>
+        </VisuallyHidden>
+        {/*- end focus -*/}
+        <div className="demo-between">
+          <span className="demo-title">Document actions</span>
+          <div className="demo-row">
+            <button
+              type="button"
+              className="demo-button"
+              onClick={() => setStatus('Triggered "Edit document".')}>
+              <Pencil size={15} aria-hidden="true" />
+              {/*- begin focus -*/}
+              <VisuallyHidden>Edit document</VisuallyHidden>
+              {/*- end focus -*/}
+            </button>
+            <button
+              type="button"
+              className="demo-button"
+              onClick={() => setStatus('Triggered "Share document".')}>
+              <Share size={15} aria-hidden="true" />
+              <VisuallyHidden>Share document</VisuallyHidden>
+            </button>
+            <button
+              type="button"
+              className="demo-button"
+              onClick={() => setStatus('Triggered "Delete document".')}>
+              <Trash size={15} aria-hidden="true" />
+              <VisuallyHidden>Delete document</VisuallyHidden>
+            </button>
+          </div>
+        </div>
+        <div ref={mainRef} tabIndex={-1} className="demo-status">
+          {status}
+        </div>
+      </div>
+    </div>
+  );
+}
 ```
+
+Press <Keyboard>Tab</Keyboard> into the card to reveal the focusable skip link, or click the icon-only buttons whose labels stay accessible to screen readers.
 
 <InlineAlert variant="notice">
   <Heading>Positioning</Heading>
-  <Content>VisuallyHidden is positioned absolutely, so it must have a `position: relative` or `position: absolute` ancestor. Otherwise, undesired scrollbars may appear.</Content>
+  <Content>VisuallyHidden is positioned absolutely, so it must have a <code>position: relative</code> or <code>position: absolute</code> ancestor. Otherwise, undesired scrollbars may appear.</Content>
 </InlineAlert>
+
+## Hook alternative (useVisuallyHidden)
+
+For additional rendering flexibility—or when you want to visually hide an existing element without adding a wrapper—use the `useVisuallyHidden` hook. It accepts the same options as `VisuallyHidden` and returns `visuallyHiddenProps` to spread onto your element.
+
+```tsx
+import {useVisuallyHidden} from 'react-aria/VisuallyHidden';
+
+function SkipLink({href, children}: {href: string, children: React.ReactNode}) {
+  let {visuallyHiddenProps} = useVisuallyHidden({isFocusable: true});
+
+  return (
+    <a {...visuallyHiddenProps} href={href}>
+      {children}
+    </a>
+  );
+}
+```
+
+See [useCheckbox](Checkbox/useCheckbox) and [useRadioGroup](RadioGroup/useRadioGroup) for examples of using `VisuallyHidden` to visually hide native form inputs while keeping them accessible.
 
 ## API
 
@@ -39,12 +122,4 @@ import {VisuallyHidden} from 'react-aria/VisuallyHidden';
 
 ### useVisuallyHidden
 
-For additional rendering flexibility, use the `useVisuallyHidden` hook . It supports the same
-options as the component, and returns props to spread onto the element that should be hidden.
-
 <FunctionAPI links={docs.links} function={docs.exports.useVisuallyHidden} />
-
-## Example
-
-See [useRadioGroup](RadioGroup/useRadioGroup.html#styling) and [useCheckbox](Checkbox/useCheckbox.html#styling)
-for examples of using `VisuallyHidden` to hide native form elements visually.

@@ -10,7 +10,6 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../../src/Layout';
 export default Layout;
 import 'vanilla-starter/theme.css';
-import '../behaviors.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
@@ -34,200 +33,139 @@ export const tags = ['autocomplete', 'filter', 'search', 'virtual focus', 'hooks
 
 ```tsx render
 "use client";
-import {useMemo, useRef, useState} from 'react';
-import {useAutocomplete} from 'react-aria/useAutocomplete';
+import {type ReactNode, useRef} from 'react';
+import {useAutocomplete, type AriaAutocompleteProps} from 'react-aria/useAutocomplete';
 import {useAutocompleteState} from 'react-stately/private/autocomplete/useAutocompleteState';
-import {useSearchField} from 'react-aria/useSearchField';
-import {useSearchFieldState} from 'react-stately/useSearchFieldState';
-import {useListBox, useOption} from 'react-aria/useListBox';
-import {useListState, type ListState} from 'react-stately/useListState';
-import {Item} from 'react-stately/Item';
-import {useButton} from 'react-aria/useButton';
 import {useFilter} from 'react-aria/useFilter';
-import type {Node} from '@react-types/shared';
-import {X} from 'lucide-react';
+import {Provider} from 'react-aria-components/slots';
+import {
+  AutocompleteStateContext,
+  FieldInputContext,
+  SelectableCollectionContext
+} from 'react-aria-components/Autocomplete';
+import {SearchField} from 'vanilla-starter/SearchField';
+import {ListBox, ListBoxItem} from 'vanilla-starter/ListBox';
 
-interface Command {
-  id: string;
-  name: string;
-  shortcut: string;
-}
-
-const commands: Command[] = [
-  {id: 'new-file', name: 'Create new file', shortcut: '⌘ N'},
-  {id: 'open-file', name: 'Open file', shortcut: '⌘ O'},
-  {id: 'save-all', name: 'Save all files', shortcut: '⌥ ⌘ S'},
-  {id: 'toggle-sidebar', name: 'Toggle sidebar', shortcut: '⌘ B'},
-  {id: 'format-doc', name: 'Format document', shortcut: '⇧ ⌥ F'},
-  {id: 'run-tests', name: 'Run test suite', shortcut: '⌘ T'}
-];
-
-function CommandOption({item, state}: {item: Node<Command>; state: ListState<Command>}) {
-  let ref = useRef<HTMLLIElement>(null);
-  let {optionProps, isFocused, isSelected} = useOption({key: item.key}, state, ref);
+function Autocomplete<T>(props: AriaAutocompleteProps<T> & {children: ReactNode}) {
+  let state = useAutocompleteState(props);
+  let inputRef = useRef<HTMLInputElement | null>(null);
+  let collectionRef = useRef<HTMLElement>(null);
+  let {
+    inputProps,
+    collectionProps,
+    collectionRef: mergedCollectionRef,
+    filter: filterFn
+  } = useAutocomplete(
+    {
+      ...props,
+      inputRef,
+      collectionRef
+    },
+    state
+  );
 
   return (
-    <li
-      {...optionProps}
-      ref={ref}
-      className="demo-item"
-      data-focused={isFocused || undefined}
-      data-selected={isSelected || undefined}>
-      <span>{item.rendered}</span>
-      {item.value?.shortcut && <kbd className="demo-item-meta">{item.value.shortcut}</kbd>}
-    </li>
+    <Provider
+      values={[
+        [AutocompleteStateContext, state],
+        [FieldInputContext, {...inputProps, ref: inputRef}],
+        [
+          SelectableCollectionContext,
+          {...collectionProps, filter: filterFn, ref: mergedCollectionRef}
+        ]
+      ]}>
+      {props.children}
+    </Provider>
   );
 }
 
 function Example() {
-  let [lastAction, setLastAction] = useState<string | null>(null);
-  let state = useAutocompleteState({});
-  let inputRef = useRef<HTMLInputElement>(null);
-  let listRef = useRef<HTMLUListElement>(null);
-  let clearRef = useRef<HTMLButtonElement>(null);
-
-  let {inputProps: autocompleteInputProps, collectionProps, collectionRef} = useAutocomplete(
-    {inputRef, collectionRef: listRef},
-    state
-  );
-
-  let searchProps = {
-    ...autocompleteInputProps,
-    'aria-label': 'Filter commands',
-    placeholder: 'Type a command...'
-  };
-  let searchState = useSearchFieldState(searchProps);
-  let {inputProps, clearButtonProps} = useSearchField(searchProps, searchState, inputRef);
-  let {buttonProps} = useButton(clearButtonProps, clearRef);
-
   let {contains} = useFilter({sensitivity: 'base'});
-  let filtered = useMemo(
-    () => commands.filter(cmd => contains(cmd.name, state.inputValue)),
-    [contains, state.inputValue]
-  );
-
-  let listState = useListState({
-    items: filtered,
-    children: item => <Item key={item.id}>{item.name}</Item>
-  });
-
-  let {listBoxProps} = useListBox(
-    {
-      ...collectionProps,
-      'aria-label': 'Commands',
-      onAction: key => {
-        let cmd = commands.find(c => c.id === key);
-        if (cmd) {
-          setLastAction(cmd.name);
-        }
-      }
-    },
-    listState,
-    collectionRef
-  );
 
   return (
-    <div className="demo-stack">
-      <div className="demo-between">
-        <input {...inputProps} ref={inputRef} className="demo-input" />
-        {state.inputValue && (
-          <button {...buttonProps} ref={clearRef} className="demo-button" data-compact>
-            <X size={14} />
-          </button>
-        )}
-      </div>
-
-      <ul
-        {...listBoxProps}
-        ref={collectionRef as React.RefObject<HTMLUListElement | null>}
-        className="demo-list"
-        data-scrollable>
-        {listState.collection.size === 0 ? (
-          <li className="demo-item" data-locked>
-            No matching commands
-          </li>
-        ) : (
-          [...listState.collection].map(item => (
-            <CommandOption key={item.key} item={item} state={listState} />
-          ))
-        )}
-      </ul>
-
-      {lastAction && (
-        <div className="demo-status">
-          <span>
-            Ran command: <strong>{lastAction}</strong>
-          </span>
-        </div>
-      )}
+    <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+      <Autocomplete filter={contains}>
+        <SearchField
+          aria-label="Search commands"
+          placeholder="Type a command..."
+          style={{width: 250}} />
+        <ListBox
+          aria-label="Commands"
+          selectionMode="multiple"
+          renderEmptyState={() => 'No matching commands'}
+          style={{height: 220}}>
+          <ListBoxItem>Create new file</ListBoxItem>
+          <ListBoxItem>Open file</ListBoxItem>
+          <ListBoxItem>Save all files</ListBoxItem>
+          <ListBoxItem>Toggle sidebar</ListBoxItem>
+          <ListBoxItem>Format document</ListBoxItem>
+          <ListBoxItem>Run test suite</ListBoxItem>
+        </ListBox>
+      </Autocomplete>
     </div>
   );
 }
 ```
 
-Try typing to filter the command list, then use ArrowUp, ArrowDown, and Enter to run a command without leaving the search field.
+Try typing to filter the command list, then use <Keyboard>ArrowUp</Keyboard>, <Keyboard>ArrowDown</Keyboard>, and <Keyboard>Enter</Keyboard> to select items without leaving the search field.
 
-## Connecting an input to a collection
+## Behavior
 
-`useAutocomplete` links a text input (such as [useSearchField](../SearchField/useSearchField) or [useTextField](../TextField/useTextField)) with a selectable collection (such as `useListBox` or `useMenu`). Real DOM focus remains in the input while virtual focus moves through matching items via `aria-activedescendant`.
-
-```tsx
-let state = useAutocompleteState({});
-let inputRef = useRef<HTMLInputElement>(null);
-let listRef = useRef<HTMLUListElement>(null);
-
-let {inputProps: acInputProps, collectionProps, collectionRef} = useAutocomplete(
-  {inputRef, collectionRef: listRef},
-  state
-);
-
-let searchProps = {...acInputProps, 'aria-label': 'Filter commands'};
-let searchState = useSearchFieldState(searchProps);
-let {inputProps} = useSearchField(searchProps, searchState, inputRef);
-
-let {listBoxProps} = useListBox(
-  {...collectionProps, 'aria-label': 'Commands', onAction},
-  listState,
-  collectionRef
-);
-```
-
-Always attach the returned `collectionRef` (rather than only your original ref) to both the collection hook and its DOM element—it includes an internal callback ref that tracks focus and checks whether the collection supports virtual focus.
-
-## Custom filtering
-
-Filter your items before creating collection state using `useFilter` and `state.inputValue`, or pass a custom `filter` callback to `useAutocomplete` and consume the returned predicate.
-
-```tsx
-let {contains} = useFilter({sensitivity: 'base'});
-let filtered = useMemo(
-  () => commands.filter(cmd => contains(cmd.name, state.inputValue)),
-  [contains, state.inputValue]
-);
-
-// Or delegate filtering through useAutocomplete:
-let {filter} = useAutocomplete(
-  {inputRef, collectionRef: listRef, filter: (text, input) => contains(text, input)},
-  state
-);
-```
-
-Pass `disableVirtualFocus` when users should tab directly into the collection instead of navigating via virtual focus (this fallback also activates automatically on iOS and Android screen readers, or when the wrapped collection keeps a root `tabindex`).
-
-## Keyboard navigation
-
-Keyboard events in the input are forwarded to the collection while preserving normal text editing.
+`useAutocomplete` links a text input (such as [SearchField](../SearchField) or [TextField](../TextField)) with a selectable collection (such as [ListBox](../ListBox) or [Menu](../Menu)), keeping real DOM focus in the input while forwarding keyboard navigation to the collection via virtual focus (`aria-activedescendant`).
 
 <StaticTable
   headers={['Key / Interaction', 'Behavior']}
-  codeColumns={[0]}
   rows={[
     ['Typing forward', 'Filters the collection and virtually focuses the first match unless disableAutoFocusFirst is set, with a brief announcement delay for screen readers.'],
-    ['Backspace / Delete / Paste', 'Updates the query and clears virtual focus so cursor edits are announced cleanly.'],
-    ['ArrowDown / ArrowUp / Home / End / PageUp / PageDown', 'Navigates collection items and updates aria-activedescendant on the input.'],
-    ['ArrowLeft / ArrowRight', 'Moves the text caret when no item has virtual focus; otherwise forwards to the collection for grids or submenus.'],
-    ['Enter', 'Triggers click or action on the virtually focused item without leaving the input.'],
+    [<><Keyboard>Backspace</Keyboard> / <Keyboard>Delete</Keyboard> / Paste</>, 'Updates the query and clears virtual focus so cursor edits are announced cleanly.'],
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard> / <Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard> / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Navigates collection items and updates aria-activedescendant on the input.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves the text caret when no item has virtual focus; otherwise forwards to the collection for grids or submenus.'],
+    [<Keyboard>Enter</Keyboard>, 'Triggers click or action on the virtually focused item without leaving the input.'],
     ['Pointer down in input', 'Clears virtual focus when clicking back into the input so caret placement works normally.']
+  ]}
+/>
+
+### Custom filtering
+
+Pass a `filter` callback (such as `contains` from [useFilter](../useFilter)) to `useAutocomplete` and forward the returned `filter` through `SelectableCollectionContext` so child collections filter automatically against `state.inputValue`.
+
+```tsx
+let {contains} = useFilter({sensitivity: 'base'});
+
+<Autocomplete filter={(textValue, inputValue) => contains(textValue, inputValue)}>
+  <SearchField aria-label="Search commands" placeholder="Type a command..." />
+  <ListBox aria-label="Commands">
+    {/* items are filtered automatically */}
+  </ListBox>
+</Autocomplete>
+```
+
+Set `disableVirtualFocus` when users should tab directly into the collection instead of navigating via virtual focus (this fallback also activates automatically on iOS and Android screen readers, or when the wrapped collection keeps a root `tabindex`).
+
+## DOM structure
+
+```tsx
+<div>
+  <input {...inputProps} ref={inputRef} />
+  <ul {...collectionProps} ref={mergedCollectionRef}>
+    ...
+  </ul>
+</div>
+```
+
+Pass `inputProps` into [useSearchField](../SearchField/useSearchField) or [useTextField](../TextField/useTextField) and `collectionProps` into [useListBox](../ListBox/useListBox) or [useMenu](../Menu/useMenu), and always attach the merged `collectionRef` returned by `useAutocomplete` so focus and virtual-focus support are tracked.
+
+## Composing with React Aria Components
+
+Pass the hook's returned state, props, and refs through `Provider` (see [Contexts](../customization#contexts)) so child React Aria Components connect automatically. Always forward the `collectionRef` returned by `useAutocomplete` rather than only your original ref—it includes an internal callback ref that tracks focus and virtual-focus support.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['AutocompleteStateContext', 'react-aria-components/Autocomplete', 'AutocompleteState from useAutocompleteState (inputValue, setInputValue, and focusedNodeId).'],
+    ['FieldInputContext', 'react-aria-components/Autocomplete', '{...inputProps, ref: inputRef} wired into child SearchField, TextField, or TokenField components.'],
+    ['SelectableCollectionContext', 'react-aria-components/Autocomplete', '{...collectionProps, filter, ref: mergedCollectionRef} wired into child ListBox, Menu, GridList, Table, or TagGroup components.']
   ]}
 />
 
