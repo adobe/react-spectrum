@@ -18,6 +18,7 @@ import {
   DiffMemberChange,
   DocWarning,
   ListDocsResult,
+  ListVersionsResult,
   PrefetchDocsResult,
   ReadDocsResult,
   ResolutionState,
@@ -507,6 +508,55 @@ export function formatListMarkdown(result: ListDocsResult): string {
     for (const item of items) {
       const summary = item.summary ? ` — ${item.summary}` : '';
       lines.push(`- \`${item.id}\` (${item.kind})${summary}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trimEnd() + '\n';
+}
+
+export function formatVersionsMarkdown(result: ListVersionsResult): string {
+  const lines: string[] = ['# Published Documentation Versions'];
+  const filterParts: string[] = [];
+  if (result.packageFilter) {
+    filterParts.push(`package: \`${result.packageFilter}\``);
+  }
+  if (result.libraryFilter) {
+    filterParts.push(`library: ${result.libraryFilter}`);
+  }
+  lines.push(
+    `Index updated: \`${result.updatedAt}\`${filterParts.length > 0 ? ` · Filter: ${filterParts.join(', ')}` : ''}`
+  );
+  lines.push('');
+
+  if (result.packages.length === 0) {
+    lines.push('_No published documentation versions found._');
+    return lines.join('\n') + '\n';
+  }
+
+  for (const pkg of result.packages) {
+    lines.push(`## \`${pkg.packageName}\`${pkg.latest ? ` (latest: \`${pkg.latest}\`)` : ''}`);
+    if (pkg.channels.length > 0) {
+      const chList = pkg.channels
+        .map(ch => `\`${ch.channel}\` → \`${ch.version}\` (\`${ch.snapshotId}\`)`)
+        .join(', ');
+      lines.push(`Channels: ${chList}`);
+    }
+    if (pkg.versions.length === 0) {
+      lines.push('_No stable versions published._');
+    } else {
+      lines.push('| Version | Snapshot | Entries | Verified Equivalent Patches |');
+      lines.push('|---|---|---|---|');
+      for (const ver of pkg.versions) {
+        const latestTag = pkg.latest === ver.version ? ' *(latest)*' : '';
+        const patches =
+          ver.verifiedEquivalentPatches.length > 0
+            ? ver.verifiedEquivalentPatches.map(p => `\`${p}\``).join(', ')
+            : '—';
+        lines.push(
+          `| \`${ver.version}\`${latestTag} | \`${ver.snapshotId}\` | ${ver.entryCount} | ${patches} |`
+        );
+      }
     }
     lines.push('');
   }

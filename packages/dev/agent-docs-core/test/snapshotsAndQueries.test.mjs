@@ -27,6 +27,7 @@ const {createLocalBucketStorage, publishStagedSnapshots} = await import(
 const {
   diffDocs,
   listDocs,
+  listVersions,
   loadSnapshotIndex,
   prefetchDocs,
   queryApi,
@@ -1592,6 +1593,127 @@ Provides behavior and accessibility for a button element.
     // 3. Rejects positional arguments with exit code 2
     const badPosRun = await runCli([
       'list',
+      'extra',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(badPosRun.code, 2);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
+test('listVersions and CLI versions report published versions, latest, verified patches, and channels', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-versions-test-'));
+  try {
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+    const targetV1 = path.join(tmp, 'v1');
+    const targetV2 = path.join(tmp, 'v2');
+    createTarget(targetV1, '1.0.0');
+    createTarget(targetV2, '1.2.0');
+
+    const snap1 = await generateSnapshotFromTarget({
+      targetRoot: targetV1,
+      repoRoot: targetV1,
+      outRoot: snapshots,
+      snapshotId: 'snap-v1',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    const snap2 = await generateSnapshotFromTarget({
+      targetRoot: targetV2,
+      repoRoot: targetV2,
+      outRoot: snapshots,
+      snapshotId: 'snap-v2',
+      sourceCommit: 'v2',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    updateSnapshotsIndex(snapshots, [snap1, snap2], {markAsLatest: true});
+
+    // Add a verifiedEquivalentPatch and a canary channel pointer to index.json
+    const indexPath = path.join(snapshots, 'index.json');
+    const idx = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+    idx.packages[PACKAGE]['1.0.0'].verifiedEquivalentPatches = ['1.0.1', '1.0.2'];
+    idx.channels = {
+      canary: {
+        [PACKAGE]: {
+          ...idx.packages[PACKAGE]['1.2.0'],
+          packageVersion: '1.3.0-canary.4',
+          snapshotId: 'snap-canary-4'
+        }
+      }
+    };
+    fs.writeFileSync(indexPath, JSON.stringify(idx, null, 2));
+
+    // 1. Programmatic listVersions
+    const res = await listVersions({
+      snapshotSource: snapshots,
+      cacheDir,
+      defaultLibrary: 's2'
+    });
+    assert.equal(res.packages.length, 1);
+    const s2Pkg = res.packages[0];
+    assert.equal(s2Pkg.packageName, PACKAGE);
+    assert.equal(s2Pkg.latest, '1.2.0');
+    assert.deepEqual(
+      s2Pkg.versions.map(v => v.version),
+      ['1.2.0', '1.0.0']
+    );
+    assert.deepEqual(s2Pkg.versions[1].verifiedEquivalentPatches, ['1.0.2', '1.0.1']);
+    assert.equal(s2Pkg.channels.length, 1);
+    assert.equal(s2Pkg.channels[0].channel, 'canary');
+    assert.equal(s2Pkg.channels[0].version, '1.3.0-canary.4');
+
+    // 2. CLI versions (Markdown, JSON, --package filter, positional rejection)
+    const runCli = async args => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runAgentDocsCli('s2', '0.1.0', args, {
+        stdout: chunk => {
+          stdout += chunk;
+        },
+        stderr: chunk => {
+          stderr += chunk;
+        }
+      });
+      return {code, stdout, stderr};
+    };
+
+    const mdRun = await runCli([
+      'versions',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(mdRun.code, 0);
+    assert.match(mdRun.stdout, /# Published Documentation Versions/);
+    assert.match(mdRun.stdout, /1\.2\.0.*\(latest\)/);
+    assert.match(mdRun.stdout, /`canary` → `1\.3\.0-canary\.4`/);
+    assert.match(mdRun.stdout, /`1\.0\.2`, `1\.0\.1`/);
+
+    const jsonRun = await runCli([
+      'versions',
+      '--package',
+      'react-aria-components',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(jsonRun.code, 0);
+    const parsed = JSON.parse(jsonRun.stdout);
+    assert.equal(parsed.packageFilter, 'react-aria-components');
+    assert.equal(parsed.packages.length, 0);
+
+    const badPosRun = await runCli([
+      'versions',
       'extra',
       '--snapshot-source',
       snapshots,

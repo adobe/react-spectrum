@@ -15,6 +15,7 @@ import {
   type CommonQueryOptions,
   diffDocs as coreDiffDocs,
   listDocs as coreListDocs,
+  listVersions as coreListVersions,
   prefetchDocs as corePrefetchDocs,
   queryApi as coreQueryApi,
   readDocs as coreReadDocs,
@@ -24,6 +25,8 @@ import {
   type DiffDocsResult,
   type ListDocsOptions,
   type ListDocsResult,
+  type ListVersionsOptions,
+  type ListVersionsResult,
   type PrefetchDocsResult,
   type QueryApiOptions,
   type ReadDocsOptions,
@@ -45,6 +48,10 @@ export function searchDocs(options: SearchDocsOptions): Promise<SearchDocsResult
 
 export function listDocs(options: ListDocsOptions = {}): Promise<ListDocsResult> {
   return coreListDocs({defaultLibrary: 'rac', ...options});
+}
+
+export function listVersions(options: ListVersionsOptions = {}): Promise<ListVersionsResult> {
+  return coreListVersions({defaultLibrary: 'rac', ...options});
 }
 
 export function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult> {

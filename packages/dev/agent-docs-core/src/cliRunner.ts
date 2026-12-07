@@ -25,6 +25,7 @@ import {
   diffDocs,
   getCapabilityManifest,
   listDocs,
+  listVersions,
   prefetchDocs,
   queryApi,
   queryIcons,
@@ -44,6 +45,7 @@ import {
   formatReadOutput,
   formatResolutionMarkdown,
   formatSearchMarkdown,
+  formatVersionsMarkdown,
   ReadOutputOptions
 } from './format.js';
 import fs from 'node:fs';
@@ -294,6 +296,15 @@ const SUBCOMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
   tokens: new Set([...COMMON_COMMAND_FLAGS, 'property']),
   icons: new Set([...COMMON_COMMAND_FLAGS, 'illustrations', 'style']),
   prefetch: new Set(COMMON_COMMAND_FLAGS),
+  versions: new Set([
+    'help',
+    'json',
+    'package',
+    'library',
+    'offline',
+    'cache-dir',
+    'snapshot-source'
+  ]),
   cache: new Set(['help', 'json', 'cache-dir'])
 };
 
@@ -327,7 +338,8 @@ function validateSubcommandFlags(
     (subcommand === 'manifest' ||
       subcommand === 'resolve' ||
       subcommand === 'prefetch' ||
-      subcommand === 'list') &&
+      subcommand === 'list' ||
+      subcommand === 'versions') &&
     restPositionals.length > 0
   ) {
     throw new AgentDocsError(
@@ -381,6 +393,7 @@ export async function runAgentDocsCli(
         json: {type: 'boolean'},
         cwd: {type: 'string'},
         library: {type: 'string'},
+        package: {type: 'string'},
         kind: {type: 'string'},
         sections: {type: 'string'},
         'list-sections': {type: 'boolean'},
@@ -621,6 +634,23 @@ export async function runAgentDocsCli(
           writeOut(formatQueryJson(result, includeResolution));
         } else {
           writeOut(result.markdown);
+        }
+        return EXIT_CODES.OK;
+      }
+
+      case 'versions': {
+        const result = await listVersions({
+          cacheDir: parsed.values['cache-dir'],
+          snapshotSource: parsed.values['snapshot-source'],
+          offline: Boolean(parsed.values.offline),
+          library: parseLibraryArg(parsed.values.library),
+          packageName: parsed.values.package,
+          defaultLibrary
+        });
+        if (wantJson) {
+          writeOut(JSON.stringify(result, null, 2) + '\n');
+        } else {
+          writeOut(formatVersionsMarkdown(result));
         }
         return EXIT_CODES.OK;
       }

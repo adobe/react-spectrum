@@ -34,9 +34,13 @@ import {
   LibraryId,
   ListDocsResult,
   ListEntryItem,
+  ListVersionsResult,
   PackageSlicePointer,
+  PackageVersionsSummary,
   PrefetchDocsResult,
   PropIR,
+  PublishedChannelInfo,
+  PublishedVersionInfo,
   ReadDocsResult,
   READER_SCHEMA_VERSION,
   ReadItemResult,
@@ -52,6 +56,7 @@ import {
   SnapshotIndex,
   TokensDocsResult
 } from './types.js';
+import {compareSemverDesc, LIBRARY_TO_PACKAGES, resolveWorkspace} from './resolver.js';
 import {createHash} from 'node:crypto';
 import {
   ensurePackageSliceExtracted,
@@ -64,7 +69,6 @@ import {
   resolveDefaultCacheDir
 } from './cache.js';
 import {formatReadOutput, ReadOutputOptions} from './format.js';
-import {LIBRARY_TO_PACKAGES, resolveWorkspace} from './resolver.js';
 import path from 'node:path';
 
 const QUERY_SYNONYMS: Record<string, string[]> = {
@@ -625,6 +629,106 @@ export async function listDocs(options: ListDocsOptions = {}): Promise<ListDocsR
     resolution,
     warnings,
     entries: visibleEntries
+  };
+}
+
+export interface ListVersionsOptions {
+  cacheDir?: string;
+  snapshotSource?: string;
+  offline?: boolean;
+  library?: LibraryId;
+  packageName?: string;
+  defaultLibrary?: LibraryId;
+}
+
+export async function listVersions(options: ListVersionsOptions = {}): Promise<ListVersionsResult> {
+  const index = await loadSnapshotIndex({
+    cacheDir: options.cacheDir,
+    snapshotSource: options.snapshotSource,
+    offline: options.offline
+  });
+  const libraryFilter = options.library ?? null;
+  const packageFilter = options.packageName?.trim() || null;
+  const defaultLibrary = options.defaultLibrary || 's2';
+  const defaultPkgs = new Set(LIBRARY_TO_PACKAGES[defaultLibrary] || []);
+  const libraryPkgs = libraryFilter ? new Set(LIBRARY_TO_PACKAGES[libraryFilter] || []) : null;
+
+  const allPkgNames = new Set<string>([
+    ...Object.keys(index.packages || {}),
+    ...Object.keys(index.latest || {})
+  ]);
+  for (const channelMap of Object.values(index.channels || {})) {
+    for (const pkgName of Object.keys(channelMap || {})) {
+      allPkgNames.add(pkgName);
+    }
+  }
+
+  const filteredPkgNames = Array.from(allPkgNames)
+    .filter(pkgName => {
+      if (packageFilter && pkgName !== packageFilter) {
+        return false;
+      }
+      if (libraryPkgs && !libraryPkgs.has(pkgName)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const aDefault = defaultPkgs.has(a) ? 0 : 1;
+      const bDefault = defaultPkgs.has(b) ? 0 : 1;
+      if (aDefault !== bDefault) {
+        return aDefault - bDefault;
+      }
+      return a.localeCompare(b);
+    });
+
+  const packages: PackageVersionsSummary[] = filteredPkgNames.map(pkgName => {
+    const versionMap = index.packages[pkgName] || {};
+    const versions: PublishedVersionInfo[] = Object.keys(versionMap)
+      .sort(compareSemverDesc)
+      .map(ver => {
+        const ptr = versionMap[ver];
+        return {
+          version: ver,
+          snapshotId: ptr.snapshotId,
+          docRevision: ptr.docRevision,
+          entryCount: ptr.entryCount,
+          verifiedEquivalentPatches: [...(ptr.verifiedEquivalentPatches || [])].sort(
+            compareSemverDesc
+          )
+        };
+      });
+
+    const channels: PublishedChannelInfo[] = [];
+    for (const [channelName, channelMap] of Object.entries(index.channels || {}).sort(([a], [b]) =>
+      a.localeCompare(b)
+    )) {
+      const ptr = channelMap?.[pkgName];
+      if (ptr) {
+        channels.push({
+          channel: channelName,
+          version: ptr.packageVersion,
+          snapshotId: ptr.snapshotId,
+          docRevision: ptr.docRevision,
+          entryCount: ptr.entryCount
+        });
+      }
+    }
+
+    return {
+      packageName: pkgName,
+      latest: index.latest[pkgName] || null,
+      versions,
+      channels
+    };
+  });
+
+  return {
+    apiVersion: API_VERSION,
+    updatedAt: index.updatedAt,
+    libraryFilter,
+    packageFilter,
+    packages
   };
 }
 
@@ -2973,6 +3077,13 @@ export function getCapabilityManifest(
         'Diagnostic check of workspace dependency versions, importer contexts, and matched snapshot slices.',
       usage: `${cliName} resolve [--cwd path] [--json]`,
       flags: ['--cwd', '--version', '--snapshot', '--strict-version', '--offline', '--json']
+    },
+    {
+      name: 'versions',
+      summary:
+        'List published documentation snapshot versions, latest pointers, verified patches, and release channels.',
+      usage: `${cliName} versions [--package name] [--library s2|rac|react-aria|react-stately|internationalized] [--offline] [--json]`,
+      flags: ['--package', '--library', '--offline', '--cache-dir', '--snapshot-source', '--json']
     },
     {
       name: 'prefetch',

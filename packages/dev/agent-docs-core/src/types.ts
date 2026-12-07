@@ -357,6 +357,37 @@ export interface ListDocsResult {
   entries: ListEntryItem[];
 }
 
+export interface PublishedVersionInfo {
+  version: string;
+  snapshotId: string;
+  docRevision: number;
+  entryCount: number;
+  verifiedEquivalentPatches: string[];
+}
+
+export interface PublishedChannelInfo {
+  channel: string;
+  version: string;
+  snapshotId: string;
+  docRevision: number;
+  entryCount: number;
+}
+
+export interface PackageVersionsSummary {
+  packageName: string;
+  latest: string | null;
+  versions: PublishedVersionInfo[];
+  channels: PublishedChannelInfo[];
+}
+
+export interface ListVersionsResult {
+  apiVersion: typeof API_VERSION;
+  updatedAt: string;
+  libraryFilter: LibraryId | null;
+  packageFilter: string | null;
+  packages: PackageVersionsSummary[];
+}
+
 export interface ReadSectionRef {
   id: string;
   heading: string;
