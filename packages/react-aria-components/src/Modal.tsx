@@ -21,7 +21,12 @@ import {
   useContextProps,
   useRenderProps
 } from './utils';
-import {DialogContext, DialogProps, OverlayTriggerStateContext} from './Dialog';
+import {
+  DialogContext,
+  DialogProps,
+  InternalDialogTriggerRefContext,
+  OverlayTriggerStateContext
+} from './Dialog';
 import {DismissButton, Overlay} from 'react-aria/Overlay';
 import {
   DOMAttributes,
@@ -101,7 +106,8 @@ export interface ModalOverlayProps
    * focused when the modal opened. Pass a ref or a function to choose another element, for
    * example when that element was removed while the modal was open. A function receives the
    * current interaction modality and the element focus is about to return to by default, or
-   * `null` if there is none.
+   * `null` if there is none. If not provided and there is nowhere else to return focus to, such
+   * as when the modal was open on mount, focus returns to the DialogTrigger's trigger.
    */
   restoreFocus?:
     | RefObject<FocusableElement | null>
@@ -233,6 +239,7 @@ interface ModalOverlayInnerProps extends ModalOverlayProps {
 function ModalOverlayWithForwardRef(props: ModalOverlayProps, ref: ForwardedRef<HTMLDivElement>) {
   [props, ref] = useContextProps(props, ref, ModalContext);
   let contextState = useContext(OverlayTriggerStateContext);
+  let triggerRef = useContext(InternalDialogTriggerRefContext);
   let localState = useOverlayTriggerState(props);
   let state =
     props.isOpen != null || props.defaultOpen != null || !contextState ? localState : contextState;
@@ -261,9 +268,17 @@ function ModalOverlayWithForwardRef(props: ModalOverlayProps, ref: ForwardedRef<
     return null;
   }
 
+  // Fall back to the trigger when there is nothing else to restore focus to,
+  // e.g. when the modal was open on mount.
+  let restoreFocus = props.restoreFocus;
+  if (restoreFocus == null && triggerRef && state === contextState) {
+    restoreFocus = ({defaultTarget}) => defaultTarget ?? triggerRef.current;
+  }
+
   return (
     <ModalOverlayInner
       {...props}
+      restoreFocus={restoreFocus}
       state={state}
       isExiting={isExiting}
       overlayRef={objectRef}

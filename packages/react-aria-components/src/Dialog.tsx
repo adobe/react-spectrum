@@ -24,7 +24,12 @@ import {
   useRenderProps
 } from './utils';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {forwardRefType, GlobalDOMAttributes} from '@react-types/shared';
+import {
+  FocusableElement,
+  forwardRefType,
+  GlobalDOMAttributes,
+  RefObject
+} from '@react-types/shared';
 import {HeadingContext} from './Heading';
 import {mergeProps} from 'react-aria/mergeProps';
 import {OverlayTriggerProps, OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
@@ -74,6 +79,9 @@ export interface DialogProps
 
 export const DialogContext = createContext<ContextValue<DialogProps, HTMLElement>>(null);
 export const OverlayTriggerStateContext = createContext<OverlayTriggerState | null>(null);
+// The DialogTrigger's trigger element, which a Modal returns focus to if there is nowhere else to.
+export const InternalDialogTriggerRefContext =
+  createContext<RefObject<FocusableElement | null> | null>(null);
 
 /**
  * A DialogTrigger opens a dialog when a trigger element is pressed.
@@ -108,6 +116,7 @@ export function DialogTrigger(props: DialogTriggerProps): JSX.Element | null {
         [OverlayTriggerStateContext, state],
         [RootMenuTriggerStateContext, state],
         [DialogContext, overlayProps],
+        [InternalDialogTriggerRefContext, buttonRef],
         [
           PopoverContext,
           {
