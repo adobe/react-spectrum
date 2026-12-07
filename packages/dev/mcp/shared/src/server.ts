@@ -13,10 +13,11 @@
 import {
   AgentDocsError,
   API_VERSION,
+  BrandId,
   CommonQueryOptions,
   EVERGREEN_SKILL_METADATA,
-  EvergreenSkillBrand,
   EXIT_CODES,
+  findNearestPackageJson,
   formatQueryJson,
   formatReadOutput,
   formatSearchMarkdown,
@@ -32,15 +33,13 @@ import {
   searchDocs,
   SectionFilter
 } from '../../../agent-docs-core/src/index.js';
-import {dirname, join, parse} from 'path';
-import {existsSync} from 'fs';
 import {fileURLToPath} from 'url';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {RootsListChangedNotificationSchema} from '@modelcontextprotocol/sdk/types.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {z} from 'zod';
 
-export type ServerBrand = EvergreenSkillBrand;
+export type ServerBrand = BrandId;
 
 export interface StartServerOptions {
   defaultCwd?: string;
@@ -99,20 +98,6 @@ const RESOLUTION_SCHEMA = z.object({
     })
   )
 });
-
-function findNearestPackageJsonDir(startDir: string): string | null {
-  let current = startDir;
-  const root = parse(current).root;
-  while (true) {
-    if (existsSync(join(current, 'package.json'))) {
-      return current;
-    }
-    if (current === root) {
-      return null;
-    }
-    current = dirname(current);
-  }
-}
 
 function serializePackageVersionsOverride(
   packageVersions?: Record<string, string>,
@@ -190,6 +175,45 @@ async function probeMatchingMcpRoots(
   return matched;
 }
 
+async function resolveFromMcpRoots(
+  server: McpServer,
+  rootsCache: RootsCache,
+  options: {
+    offline?: boolean;
+    strictVersion?: boolean;
+    defaultLibrary: LibraryId;
+    allowAmbiguous?: boolean;
+  }
+): Promise<{cwd?: string; resolution?: ResolutionState; firstRoot?: string}> {
+  const clientRoots = await discoverMcpClientRoots(server, rootsCache);
+  if (clientRoots.length === 0) {
+    return {};
+  }
+  if (clientRoots.length === 1) {
+    return {cwd: clientRoots[0], firstRoot: clientRoots[0]};
+  }
+  const matchedRoots = await probeMatchingMcpRoots(clientRoots, {
+    offline: options.offline,
+    strictVersion: options.strictVersion,
+    defaultLibrary: options.defaultLibrary
+  });
+  if (matchedRoots.length === 1) {
+    return {
+      cwd: matchedRoots[0].root,
+      resolution: matchedRoots[0].state,
+      firstRoot: clientRoots[0]
+    };
+  }
+  if (matchedRoots.length > 1 && !options.allowAmbiguous) {
+    throw new AgentDocsError(
+      'ERR_AMBIGUOUS_WORKSPACE_ROOTS',
+      `Multiple MCP workspace roots contain React Spectrum / React Aria dependencies (${matchedRoots.map(c => c.root).join(', ')}). Pass 'cwd' explicitly to select the target workspace.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+  return {firstRoot: clientRoots[0]};
+}
+
 async function resolveMcpQueryOptions(
   server: McpServer,
   rootsCache: RootsCache,
@@ -242,25 +266,13 @@ async function resolveMcpQueryOptions(
     const isSelfContainedOverride = toolArgs.version === 'latest' || toolArgs.version === 'canary';
     let resolvedCwd = toolArgs.cwd || serverDefaultCwd || process.env.RSP_WORKSPACE_ROOT;
     if (!resolvedCwd) {
-      const clientRoots = await discoverMcpClientRoots(server, rootsCache);
-      if (clientRoots.length === 1) {
-        resolvedCwd = clientRoots[0];
-      } else if (clientRoots.length > 1) {
-        const matchedRoots = await probeMatchingMcpRoots(clientRoots, {
-          offline: toolArgs.offline,
-          strictVersion: toolArgs.strictVersion,
-          defaultLibrary
-        });
-        if (matchedRoots.length === 1) {
-          resolvedCwd = matchedRoots[0].root;
-        } else if (matchedRoots.length > 1 && !isSelfContainedOverride) {
-          throw new AgentDocsError(
-            'ERR_AMBIGUOUS_WORKSPACE_ROOTS',
-            `Multiple MCP workspace roots contain React Spectrum / React Aria dependencies (${matchedRoots.map(c => c.root).join(', ')}). Pass 'cwd' explicitly to select the target workspace.`,
-            EXIT_CODES.INVALID_ARGS
-          );
-        }
-      }
+      const fromRoots = await resolveFromMcpRoots(server, rootsCache, {
+        offline: toolArgs.offline,
+        strictVersion: toolArgs.strictVersion,
+        defaultLibrary,
+        allowAmbiguous: isSelfContainedOverride
+      });
+      resolvedCwd = fromRoots.cwd;
     }
     return {
       cwd: resolvedCwd || process.cwd(),
@@ -286,52 +298,41 @@ async function resolveMcpQueryOptions(
   }
 
   // 4. MCP `roots/list` workspace discovery
-  const clientRoots = await discoverMcpClientRoots(server, rootsCache);
-  if (clientRoots.length === 1) {
+  const fromRoots = await resolveFromMcpRoots(server, rootsCache, {
+    offline: toolArgs.offline,
+    strictVersion: toolArgs.strictVersion,
+    defaultLibrary
+  });
+  if (fromRoots.resolution) {
     return {
-      cwd: clientRoots[0],
+      resolution: fromRoots.resolution,
       offline: toolArgs.offline,
       strictVersion: toolArgs.strictVersion,
       allowLatestFallback: toolArgs.allowLatestFallback,
       defaultLibrary
     };
   }
-  if (clientRoots.length > 1) {
-    const candidateResolutions = await probeMatchingMcpRoots(clientRoots, {
+  if (fromRoots.cwd) {
+    return {
+      cwd: fromRoots.cwd,
       offline: toolArgs.offline,
       strictVersion: toolArgs.strictVersion,
+      allowLatestFallback: toolArgs.allowLatestFallback,
       defaultLibrary
-    });
-    if (candidateResolutions.length === 1) {
-      return {
-        resolution: candidateResolutions[0].state,
-        offline: toolArgs.offline,
-        strictVersion: toolArgs.strictVersion,
-        allowLatestFallback: toolArgs.allowLatestFallback,
-        defaultLibrary
-      };
-    }
-    if (candidateResolutions.length > 1) {
-      throw new AgentDocsError(
-        'ERR_AMBIGUOUS_WORKSPACE_ROOTS',
-        `Multiple MCP workspace roots contain React Spectrum / React Aria dependencies (${candidateResolutions.map(c => c.root).join(', ')}). Pass 'cwd' explicitly to select the target workspace.`,
-        EXIT_CODES.INVALID_ARGS
-      );
-    }
-    if (toolArgs.allowLatestFallback) {
-      return {
-        cwd: clientRoots[0],
-        offline: toolArgs.offline,
-        strictVersion: toolArgs.strictVersion,
-        allowLatestFallback: true,
-        defaultLibrary
-      };
-    }
+    };
+  }
+  if (fromRoots.firstRoot && toolArgs.allowLatestFallback) {
+    return {
+      cwd: fromRoots.firstRoot,
+      offline: toolArgs.offline,
+      strictVersion: toolArgs.strictVersion,
+      allowLatestFallback: true,
+      defaultLibrary
+    };
   }
 
   // 5. Fallback to process.cwd() only when inside a project directory
-  const processProjectDir = findNearestPackageJsonDir(process.cwd());
-  if (processProjectDir) {
+  if (findNearestPackageJson(process.cwd())) {
     return {
       cwd: process.cwd(),
       offline: toolArgs.offline,

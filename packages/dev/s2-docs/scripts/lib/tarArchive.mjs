@@ -10,13 +10,10 @@
  * governing permissions and limitations under the License.
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
 const BLOCK_SIZE = 512;
-const DEFAULT_MAX_FILES = 10000;
-const DEFAULT_MAX_BYTES = 256 * 1024 * 1024;
 
 function normalizeArchivePath(rawPath) {
   if (typeof rawPath !== 'string' || rawPath.length === 0) {
@@ -156,137 +153,4 @@ export function packTarGz(entries) {
     gz[9] = 0x03;
   }
   return gz;
-}
-
-function readCString(buf, offset, length) {
-  let end = offset + length;
-  let nul = buf.indexOf(0, offset);
-  if (nul !== -1 && nul < end) {
-    end = nul;
-  }
-  return buf.subarray(offset, end).toString('utf8');
-}
-
-function readOctal(buf, offset, length) {
-  let raw = readCString(buf, offset, length).trim();
-  if (!raw) {
-    return 0;
-  }
-  let parsed = Number.parseInt(raw, 8);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    throw new Error(`Invalid tar octal field: "${raw}"`);
-  }
-  return parsed;
-}
-
-function parsePaxRecords(buf) {
-  let records = {};
-  let text = buf.toString('utf8');
-  let cursor = 0;
-  while (cursor < text.length) {
-    let spaceIdx = text.indexOf(' ', cursor);
-    if (spaceIdx === -1) {
-      break;
-    }
-    let byteLen = Number.parseInt(text.slice(cursor, spaceIdx), 10);
-    if (!Number.isFinite(byteLen) || byteLen <= 0) {
-      break;
-    }
-    let sliceBytes = Buffer.from(text.slice(cursor), 'utf8').subarray(0, byteLen).toString('utf8');
-    let eqIdx = sliceBytes.indexOf('=');
-    let spIdx = sliceBytes.indexOf(' ');
-    if (spIdx !== -1 && eqIdx > spIdx) {
-      let key = sliceBytes.slice(spIdx + 1, eqIdx);
-      let val = sliceBytes.slice(eqIdx + 1).replace(/\n$/, '');
-      records[key] = val;
-    }
-    cursor += sliceBytes.length;
-  }
-  return records;
-}
-
-/**
- * Safely unpacks a `.tar.gz` buffer into `destDir`, rejecting path traversal, symlinks, and bombs.
- */
-export function unpackTarGzToDir(gzBuffer, destDir, options = {}) {
-  let maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
-  let maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
-  let tarBuf = zlib.gunzipSync(gzBuffer, {maxOutputLength: maxBytes + BLOCK_SIZE * 64});
-
-  let resolvedDest = path.resolve(destDir);
-  fs.mkdirSync(resolvedDest, {recursive: true});
-
-  let offset = 0;
-  let fileCount = 0;
-  let totalBytes = 0;
-  let pendingPax = null;
-
-  while (offset + BLOCK_SIZE <= tarBuf.length) {
-    let header = tarBuf.subarray(offset, offset + BLOCK_SIZE);
-    offset += BLOCK_SIZE;
-
-    let isZeroBlock = true;
-    for (let i = 0; i < BLOCK_SIZE; i++) {
-      if (header[i] !== 0) {
-        isZeroBlock = false;
-        break;
-      }
-    }
-    if (isZeroBlock) {
-      continue;
-    }
-
-    let name = readCString(header, 0, 100);
-    let prefix = readCString(header, 345, 155);
-    let size = readOctal(header, 124, 12);
-    let typeByte = header[156];
-    let typeflag = typeByte === 0 ? '0' : String.fromCharCode(typeByte);
-
-    if (offset + size > tarBuf.length) {
-      throw new Error('Truncated tar archive entry');
-    }
-    let data = tarBuf.subarray(offset, offset + size);
-    offset += Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
-
-    if (typeflag === 'x') {
-      pendingPax = parsePaxRecords(data);
-      continue;
-    }
-    if (typeflag === 'g') {
-      continue;
-    }
-    if (typeflag === 'L') {
-      pendingPax = {...(pendingPax || {}), path: readCString(data, 0, data.length)};
-      continue;
-    }
-    if (typeflag !== '0' && typeflag !== '5') {
-      throw new Error(`Disallowed tar entry type "${typeflag}" (symlinks/links/devices rejected)`);
-    }
-
-    let fullRelPath = pendingPax?.path || (prefix ? `${prefix}/${name}` : name);
-    pendingPax = null;
-
-    let safeRelPath = normalizeArchivePath(fullRelPath);
-    let targetPath = path.resolve(resolvedDest, safeRelPath);
-    if (targetPath !== resolvedDest && !targetPath.startsWith(resolvedDest + path.sep)) {
-      throw new Error(`Archive entry escaped destination root: ${fullRelPath}`);
-    }
-
-    if (typeflag === '5') {
-      fs.mkdirSync(targetPath, {recursive: true});
-      continue;
-    }
-
-    fileCount += 1;
-    totalBytes += data.length;
-    if (fileCount > maxFiles) {
-      throw new Error(`Archive exceeded maximum file count (${maxFiles})`);
-    }
-    if (totalBytes > maxBytes) {
-      throw new Error(`Archive exceeded maximum uncompressed byte limit (${maxBytes})`);
-    }
-
-    fs.mkdirSync(path.dirname(targetPath), {recursive: true});
-    fs.writeFileSync(targetPath, data);
-  }
 }

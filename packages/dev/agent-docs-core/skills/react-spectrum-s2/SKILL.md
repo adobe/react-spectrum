@@ -2,7 +2,7 @@
 name: "react-spectrum-s2"
 description: "Build interfaces with Adobe React Spectrum S2 (@react-spectrum/s2) using version-matched component APIs, usage examples, design tokens, and workflow icons."
 license: "Apache-2.0"
-compatibility: "Requires Node.js >= 18 for @react-spectrum/cli or @react-spectrum/mcp."
+compatibility: "Requires Node.js >= 18.3.0 for @react-spectrum/cli or @react-spectrum/mcp."
 metadata:
   author: "Adobe"
   website: "https://react-spectrum.adobe.com"

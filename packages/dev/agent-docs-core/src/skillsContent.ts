@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-export type EvergreenSkillBrand = 's2' | 'react-aria';
+import {BrandId} from './types.js';
 
 export interface EvergreenSkillMetadata {
   name: string;
@@ -22,23 +22,23 @@ export interface EvergreenSkillMetadata {
   resourceUri: string;
 }
 
-export const EVERGREEN_SKILL_METADATA: Record<EvergreenSkillBrand, EvergreenSkillMetadata> = {
+export const EVERGREEN_SKILL_METADATA: Record<BrandId, EvergreenSkillMetadata> = {
   s2: {
     name: 'react-spectrum-s2',
     description:
       'Build interfaces with Adobe React Spectrum S2 (@react-spectrum/s2) using version-matched component APIs, usage examples, design tokens, and workflow icons.',
     license: 'Apache-2.0',
-    compatibility: 'Requires Node.js >= 18 for @react-spectrum/cli or @react-spectrum/mcp.',
+    compatibility: 'Requires Node.js >= 18.3.0 for @react-spectrum/cli or @react-spectrum/mcp.',
     author: 'Adobe',
     website: 'https://react-spectrum.adobe.com',
     resourceUri: 'skills://react-spectrum-s2/SKILL.md'
   },
-  'react-aria': {
+  rac: {
     name: 'react-aria',
     description:
       'Build accessible UI components and interactions with React Aria Components (react-aria-components), React Aria hooks, React Stately, and @internationalized/* using version-matched documentation and APIs.',
     license: 'Apache-2.0',
-    compatibility: 'Requires Node.js >= 18 for @react-aria/cli or @react-aria/mcp.',
+    compatibility: 'Requires Node.js >= 18.3.0 for @react-aria/cli or @react-aria/mcp.',
     author: 'Adobe',
     website: 'https://react-aria.adobe.com',
     resourceUri: 'skills://react-aria/SKILL.md'
@@ -52,7 +52,7 @@ export const EVERGREEN_SKILL_METADATA: Record<EvergreenSkillBrand, EvergreenSkil
  * composition structure, styling constraints, prop defaults, and deprecated APIs)
  * live inside the versioned documentation catalog rather than this file.
  */
-export function getEvergreenSkillMarkdown(brand: EvergreenSkillBrand): string {
+export function getEvergreenSkillMarkdown(brand: BrandId): string {
   const meta = EVERGREEN_SKILL_METADATA[brand];
   const isS2 = brand === 's2';
   const cliBin = isS2 ? 'spectrum' : 'react-aria';

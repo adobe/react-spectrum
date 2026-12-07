@@ -16,7 +16,7 @@ import {startServer} from '../../shared/src/server.js';
       );
       process.exit(0);
     }
-    await startServer('react-aria', readPackageVersion(import.meta.url), {defaultCwd: cwd});
+    await startServer('rac', readPackageVersion(import.meta.url), {defaultCwd: cwd});
   } catch (err) {
     console.error(errorToString(err));
     process.exit(1);

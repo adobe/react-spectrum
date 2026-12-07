@@ -17,12 +17,15 @@ import {
   DiffEntryResult,
   DiffMemberChange,
   DocWarning,
+  ExportApiIR,
+  IllustrationStyleFilter,
   ListDocsResult,
   ListVersionsResult,
   PrefetchDocsResult,
   ReadDocsResult,
   ResolutionState,
-  SearchDocsResult
+  SearchDocsResult,
+  TokensDocsResult
 } from './types.js';
 
 function formatWarningsBanner(warnings: DocWarning[]): string {
@@ -562,4 +565,238 @@ export function formatVersionsMarkdown(result: ListVersionsResult): string {
   }
 
   return lines.join('\n').trimEnd() + '\n';
+}
+
+function formatMemberDescription(member: {
+  description: string;
+  deprecated?: boolean;
+  deprecationMessage?: string;
+}): string {
+  const parts: string[] = [];
+  if (member.deprecated) {
+    parts.push(
+      member.deprecationMessage ? `*(deprecated: ${member.deprecationMessage})*` : '*(deprecated)*'
+    );
+  }
+  if (member.description) {
+    parts.push(member.description);
+  }
+  return (parts.join(' ') || '—').replace(/\|/g, '\\|');
+}
+
+export function renderDetailedExportMarkdown(exp: ExportApiIR, headingLevel = 2): string {
+  const lines: string[] = [];
+  const heading = '#'.repeat(headingLevel);
+  const genSuffix =
+    exp.typeParameters.length > 0
+      ? `<${exp.typeParameters.map(g => `${g.name}${g.constraint ? ` extends ${g.constraint}` : ''}${g.defaultType ? ` = ${g.defaultType}` : ''}`).join(', ')}>`
+      : '';
+  lines.push(`${heading} \`${exp.name}${genSuffix}\` (${exp.exportKind})`);
+  if (exp.description) {
+    lines.push(exp.description);
+  }
+  if (exp.constraints && exp.constraints.length > 0) {
+    lines.push('');
+    lines.push('**Constraints:**');
+    for (const c of exp.constraints) {
+      lines.push(`- ${c.description}`);
+    }
+  }
+  if (exp.callSignatures.length > 0) {
+    lines.push('');
+    lines.push('```ts');
+    for (const sig of exp.callSignatures) {
+      lines.push(sig.signature);
+    }
+    lines.push('```');
+  }
+  if (exp.typeText) {
+    lines.push('');
+    lines.push('```ts');
+    lines.push(`type ${exp.name} = ${exp.typeText}`);
+    lines.push('```');
+  }
+
+  const props = exp.props;
+  if (props.length > 0) {
+    lines.push('');
+    if (exp.exportKind === 'class') {
+      lines.push(`${heading}# Properties & Methods`);
+      lines.push('| Member | Type | Default | Inherited From | Description |');
+    } else {
+      lines.push(`${heading}# Props`);
+      lines.push('| Prop | Type | Default | Inherited From | Description |');
+    }
+    lines.push('|---|---|---|---|---|');
+    for (const p of props) {
+      const req = p.required ? '**required**' : p.defaultValue || '—';
+      lines.push(
+        `| \`${p.name}\` | \`${p.type.replace(/\|/g, '\\|')}\` | ${req.replace(/\|/g, '\\|')} | ${p.inheritedFrom ? `\`${p.inheritedFrom}\`` : '—'} | ${formatMemberDescription(p)} |`
+      );
+    }
+  }
+  const events = exp.events;
+  if (events.length > 0) {
+    lines.push('');
+    lines.push(`${heading}# Events`);
+    lines.push('| Event | Signature | Description |');
+    lines.push('|---|---|---|');
+    for (const ev of events) {
+      lines.push(
+        `| \`${ev.name}\` | \`${ev.type.replace(/\|/g, '\\|')}\` | ${formatMemberDescription(ev)} |`
+      );
+    }
+  }
+  const rps = exp.renderProps;
+  if (rps.length > 0) {
+    lines.push('');
+    lines.push(`${heading}# Render Props & Data Attributes`);
+    lines.push('| State | Type | CSS Selector | Description |');
+    lines.push('|---|---|---|---|');
+    for (const rp of rps) {
+      lines.push(
+        `| \`${rp.name}\` | \`${rp.type.replace(/\|/g, '\\|')}\` | ${rp.selector ? `\`${rp.selector}\`` : '—'} | ${formatMemberDescription(rp)} |`
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
+export function formatApiMarkdown(params: {
+  title: string;
+  id: string;
+  packageName: string;
+  packageVersion: string;
+  snapshotId: string;
+  imports: string[];
+  warnings: DocWarning[];
+  exports: ExportApiIR[];
+  apiTarget: string;
+  eventsOnly?: boolean;
+  renderPropsOnly?: boolean;
+}): string {
+  const filterByKind = Boolean(params.eventsOnly || params.renderPropsOnly);
+  const mdLines: string[] = [
+    `# API Reference: ${params.title} (\`${params.id}\`)`,
+    `Package: \`${params.packageName}@${params.packageVersion}\` · Snapshot: \`${params.snapshotId}\``
+  ];
+  if (params.imports.length > 0) {
+    mdLines.push('');
+    mdLines.push('```tsx');
+    for (const imp of params.imports) {
+      mdLines.push(imp);
+    }
+    mdLines.push('```');
+  }
+  if (params.warnings.length > 0) {
+    mdLines.push('');
+    for (const warning of params.warnings) {
+      mdLines.push(`> [${warning.code}] ${warning.message}`);
+    }
+  }
+  if (params.exports.length === 0 && filterByKind) {
+    mdLines.push('');
+    const kindLabel =
+      params.eventsOnly && params.renderPropsOnly
+        ? 'events or render props'
+        : params.eventsOnly
+          ? 'events'
+          : 'render props';
+    mdLines.push(`_No matching ${kindLabel} found on ${params.apiTarget}._`);
+  }
+  for (const exp of params.exports) {
+    mdLines.push('');
+    mdLines.push(renderDetailedExportMarkdown(exp));
+  }
+  return mdLines.join('\n').trim() + '\n';
+}
+
+export function formatApiBatchNotFoundMarkdown(
+  requestedId: string,
+  code: string,
+  message: string,
+  suggestions?: string[]
+): string {
+  const errLines = [
+    `# API Reference: \`${requestedId}\` (Not Found)`,
+    '',
+    `> [${code}] ${message}`
+  ];
+  if (suggestions && suggestions.length > 0) {
+    errLines.push(`> Suggestions: ${suggestions.map(s => `\`${s}\``).join(', ')}`);
+  }
+  return errLines.join('\n');
+}
+
+export function formatTokensMarkdown(params: {
+  packageName: string;
+  packageVersion: string;
+  query?: string;
+  propertyFilter?: string;
+  properties: TokensDocsResult['properties'];
+}): string {
+  const mdLines: string[] = [
+    `# S2 Style Macro Tokens (\`${params.packageName}@${params.packageVersion}\`)`,
+    `Import: \`import {style} from '@react-spectrum/s2/style' with {type: 'macro'};\``,
+    ''
+  ];
+  if (params.properties.length === 0) {
+    const searched = [
+      ...(params.query ? [`query \`${params.query}\``] : []),
+      ...(params.propertyFilter ? [`property \`${params.propertyFilter}\``] : [])
+    ].join(' and ');
+    mdLines.push(
+      `_No style macro properties or values matched ${searched || 'this request'}. Search by a property name (\`backgroundColor\`) or a value (\`blue\`)._`
+    );
+  }
+  const MAX_RENDERED_PROPS = 25;
+  for (const p of params.properties.slice(0, MAX_RENDERED_PROPS)) {
+    const countLabel =
+      p.matchingValueCount < p.totalValueCount
+        ? `${p.matchingValueCount} matching of ${p.totalValueCount} allowed values`
+        : `${p.totalValueCount} allowed values`;
+    mdLines.push(`## \`${p.property}\` (${countLabel})`);
+    if (p.description) {
+      mdLines.push(p.description);
+    }
+    const remainingMatching = p.matchingValueCount - p.matchedValues.length;
+    mdLines.push(
+      `Values: ${p.matchedValues.map(v => `\`${v}\``).join(', ')}${remainingMatching > 0 ? ` … (+${remainingMatching} more)` : ''}`
+    );
+    mdLines.push('');
+  }
+  if (params.properties.length > MAX_RENDERED_PROPS) {
+    mdLines.push(
+      `_Showing ${MAX_RENDERED_PROPS} of ${params.properties.length} matching properties. Narrow results with \`--property <name>\` or a more specific query._`
+    );
+  }
+  return mdLines.join('\n').trim() + '\n';
+}
+
+export function formatIconsMarkdown(params: {
+  packageName: string;
+  packageVersion: string;
+  illustrations: boolean;
+  illustrationStyle?: IllustrationStyleFilter;
+  totalCount: number;
+  terms: string[];
+  matches: string[];
+  unmatchedTerms: string[];
+  importExample: string;
+}): string {
+  const kind = params.illustrations ? 'illustrations' : 'icons';
+  const styleNote = params.illustrationStyle ? ` (style: ${params.illustrationStyle})` : '';
+  const mdLines: string[] = [
+    `# S2 ${params.illustrations ? 'Illustrations' : 'Workflow Icons'} (\`${params.packageName}@${params.packageVersion}\`)`,
+    `Matched ${params.matches.length} of ${params.totalCount} ${kind}${styleNote} for: ${params.terms.map(t => `\`${t}\``).join(', ')}`,
+    '',
+    ...(params.importExample ? ['```tsx', params.importExample, '```', ''] : []),
+    params.matches.length > 0
+      ? params.matches.map(m => `- \`${m}\``).join('\n')
+      : '_No matching names found._',
+    ...(params.matches.length > 0 && params.unmatchedTerms.length > 0
+      ? ['', `_No matches for: ${params.unmatchedTerms.map(t => `\`${t}\``).join(', ')}._`]
+      : [])
+  ];
+  return mdLines.join('\n').trim() + '\n';
 }

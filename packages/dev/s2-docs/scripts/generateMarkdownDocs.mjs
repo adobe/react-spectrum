@@ -2079,7 +2079,12 @@ function remarkDocsComponentsToMarkdown() {
             (raw.startsWith('"') && raw.endsWith('"')) ||
             (raw.startsWith("'") && raw.endsWith("'"))
           ) {
-            prompt = raw.slice(1, -1).replace(/\\n/g, '\n').trim();
+            const quote = raw[0];
+            prompt = raw.slice(1, -1).replace(/\\n/g, '\n');
+            if (quote === '`') {
+              prompt = prompt.replace(/\\`/g, '`').replace(/\\\$/g, '$');
+            }
+            prompt = prompt.trim();
           } else {
             prompt = raw;
           }

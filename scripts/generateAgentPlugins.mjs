@@ -134,7 +134,7 @@ export async function generateAllAgentPlugins({
 } = {}) {
   const {EVERGREEN_SKILL_METADATA, getEvergreenSkillMarkdown} = await loadSkillsContentModule();
   const s2SkillMd = getEvergreenSkillMarkdown('s2');
-  const racSkillMd = getEvergreenSkillMarkdown('react-aria');
+  const racSkillMd = getEvergreenSkillMarkdown('rac');
 
   const s2CliVersion = readPkgVersion('packages/dev/cli/s2/package.json');
   const racCliVersion = readPkgVersion('packages/dev/cli/react-aria/package.json');
@@ -147,7 +147,7 @@ export async function generateAllAgentPlugins({
     s2SkillMd
   );
   writeTextFile(
-    path.join(coreSkillsOutRoot, EVERGREEN_SKILL_METADATA['react-aria'].name, 'SKILL.md'),
+    path.join(coreSkillsOutRoot, EVERGREEN_SKILL_METADATA.rac.name, 'SKILL.md'),
     racSkillMd
   );
 
@@ -171,7 +171,7 @@ export async function generateAllAgentPlugins({
       version: racCliVersion,
       description:
         'Version-matched React Aria Components, hooks, React Stately, and @internationalized/* documentation and APIs via @react-aria/cli (lightweight skill, no background MCP server).',
-      skillName: EVERGREEN_SKILL_METADATA['react-aria'].name,
+      skillName: EVERGREEN_SKILL_METADATA.rac.name,
       skillMarkdown: racSkillMd,
       homepage: 'https://react-aria.adobe.com',
       keywords: ['react-aria', 'accessibility', 'adobe', 'aria', 'react', 'cli'],
@@ -199,7 +199,7 @@ export async function generateAllAgentPlugins({
       version: racMcpVersion,
       description:
         'Optional MCP-enabled bundle for React Aria (@react-aria/mcp + evergreen skill) for clients without shell execution.',
-      skillName: EVERGREEN_SKILL_METADATA['react-aria'].name,
+      skillName: EVERGREEN_SKILL_METADATA.rac.name,
       skillMarkdown: racSkillMd,
       homepage: 'https://react-aria.adobe.com',
       keywords: ['react-aria', 'accessibility', 'adobe', 'mcp', 'aria'],
@@ -346,7 +346,7 @@ export function validateGeneratedPlugins(pluginsRoot = path.join(REPO_ROOT, 'plu
     {dir: 'react-aria-mcp', expectsMcp: true, skill: 'react-aria'}
   ];
 
-  // Banned version-sensitive implementation phrases in evergreen SKILL.md (User Correction #4)
+  // Banned version-sensitive implementation phrases in evergreen SKILL.md
   const bannedVersionSensitivePatterns = [
     {
       re: /from\s+['"]@react-spectrum\/s2\/\w+['"]/,

@@ -154,19 +154,6 @@ export interface ExportApiIR {
   description?: string;
 }
 
-export interface ImportPatternIR {
-  preferred: string;
-  alternative: string | null;
-  supportsSubpathExports: boolean;
-}
-
-export interface CatalogExampleIR {
-  title: string;
-  section: string;
-  lang: string;
-  code: string;
-}
-
 export interface CatalogSectionIR {
   id: string;
   heading: string;

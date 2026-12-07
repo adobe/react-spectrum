@@ -143,6 +143,70 @@ async function readResponseBytesBounded(
   return Buffer.concat(chunks, total);
 }
 
+function writeFileAtomic(targetPath: string, data: Buffer | string): void {
+  const tmpPath = `${targetPath}.tmp-${process.pid}-${crypto.randomUUID()}`;
+  try {
+    if (typeof data === 'string') {
+      fs.writeFileSync(tmpPath, data, 'utf8');
+    } else {
+      fs.writeFileSync(tmpPath, data);
+    }
+    fs.renameSync(tmpPath, targetPath);
+  } catch (err) {
+    try {
+      fs.rmSync(tmpPath, {force: true});
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+async function fetchRemoteResponse(
+  url: string,
+  options: {ifNoneMatch?: string; allowNotModified?: boolean} = {}
+): Promise<Response> {
+  const headers: Record<string, string> = {'User-Agent': 'adobe-spectrum-agent-docs/1.0'};
+  if (options.ifNoneMatch) {
+    headers['If-None-Match'] = options.ifNoneMatch;
+  }
+
+  try {
+    const response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    });
+
+    if (options.allowNotModified && response.status === 304) {
+      return response;
+    }
+    if (response.status === 404) {
+      throw new AgentDocsError(
+        'ERR_SNAPSHOT_NOT_FOUND',
+        `Snapshot artifact not found at '${url}' (HTTP 404).`,
+        EXIT_CODES.NOT_FOUND
+      );
+    }
+    if (!response.ok) {
+      throw new AgentDocsError(
+        'ERR_NETWORK_FETCH',
+        `Snapshot fetch failed for '${url}' (HTTP ${response.status}).`,
+        EXIT_CODES.OFFLINE_OR_NETWORK
+      );
+    }
+    return response;
+  } catch (err) {
+    if (err instanceof AgentDocsError) {
+      throw err;
+    }
+    throw new AgentDocsError(
+      'ERR_NETWORK_FETCH',
+      `Failed to fetch '${url}': ${err instanceof Error ? err.message : String(err)}`,
+      EXIT_CODES.OFFLINE_OR_NETWORK
+    );
+  }
+}
+
 async function fetchIndexConditional(
   source: string,
   offline: boolean,
@@ -161,47 +225,12 @@ async function fetchIndexConditional(
   }
 
   const url = `${source}/index.json`;
-  const headers: Record<string, string> = {'User-Agent': 'adobe-spectrum-agent-docs/1.0'};
-  if (ifNoneMatch) {
-    headers['If-None-Match'] = ifNoneMatch;
+  const response = await fetchRemoteResponse(url, {ifNoneMatch, allowNotModified: true});
+  if (response.status === 304) {
+    return {notModified: true, etag: response.headers.get('etag') || ifNoneMatch || null};
   }
-
-  try {
-    const response = await fetch(url, {
-      headers,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    });
-
-    if (response.status === 304) {
-      return {notModified: true, etag: response.headers.get('etag') || ifNoneMatch || null};
-    }
-    if (response.status === 404) {
-      throw new AgentDocsError(
-        'ERR_SNAPSHOT_NOT_FOUND',
-        `Snapshot artifact not found at '${url}' (HTTP 404).`,
-        EXIT_CODES.NOT_FOUND
-      );
-    }
-    if (!response.ok) {
-      throw new AgentDocsError(
-        'ERR_NETWORK_FETCH',
-        `Snapshot fetch failed for '${url}' (HTTP ${response.status}).`,
-        EXIT_CODES.OFFLINE_OR_NETWORK
-      );
-    }
-
-    const bytes = await readResponseBytesBounded(response, url, maxBytes);
-    return {notModified: false, bytes, etag: response.headers.get('etag')};
-  } catch (err) {
-    if (err instanceof AgentDocsError) {
-      throw err;
-    }
-    throw new AgentDocsError(
-      'ERR_NETWORK_FETCH',
-      `Failed to fetch '${url}': ${err instanceof Error ? err.message : String(err)}`,
-      EXIT_CODES.OFFLINE_OR_NETWORK
-    );
-  }
+  const bytes = await readResponseBytesBounded(response, url, maxBytes);
+  return {notModified: false, bytes, etag: response.headers.get('etag')};
 }
 
 function readCachedIndexEtag(metaPath: string): string | undefined {
@@ -230,9 +259,7 @@ function writeCachedIndexEtag(metaPath: string, etag: string | null): void {
     }
     return;
   }
-  const tmpPath = `${metaPath}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmpPath, JSON.stringify({etag}), 'utf8');
-  fs.renameSync(tmpPath, metaPath);
+  writeFileAtomic(metaPath, JSON.stringify({etag}));
 }
 
 async function fetchSourceBytes(
@@ -274,38 +301,8 @@ async function fetchSourceBytes(
   }
 
   const url = `${source}/${cleanRel}`;
-  try {
-    const response = await fetch(url, {
-      headers: {'User-Agent': 'adobe-spectrum-agent-docs/1.0'},
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    });
-
-    if (response.status === 404) {
-      throw new AgentDocsError(
-        'ERR_SNAPSHOT_NOT_FOUND',
-        `Snapshot artifact not found at '${url}' (HTTP 404).`,
-        EXIT_CODES.NOT_FOUND
-      );
-    }
-    if (!response.ok) {
-      throw new AgentDocsError(
-        'ERR_NETWORK_FETCH',
-        `Snapshot fetch failed for '${url}' (HTTP ${response.status}).`,
-        EXIT_CODES.OFFLINE_OR_NETWORK
-      );
-    }
-
-    return await readResponseBytesBounded(response, url, maxBytes);
-  } catch (err) {
-    if (err instanceof AgentDocsError) {
-      throw err;
-    }
-    throw new AgentDocsError(
-      'ERR_NETWORK_FETCH',
-      `Failed to fetch '${url}': ${err instanceof Error ? err.message : String(err)}`,
-      EXIT_CODES.OFFLINE_OR_NETWORK
-    );
-  }
+  const response = await fetchRemoteResponse(url);
+  return await readResponseBytesBounded(response, url, maxBytes);
 }
 
 function downloadTooLargeError(location: string, maxBytes: number): AgentDocsError {
@@ -444,9 +441,7 @@ export async function loadSnapshotIndex(options: CacheAccessOptions = {}): Promi
 
     const parsed = JSON.parse(res.bytes.toString('utf8')) as SnapshotIndex;
     assertCompatibleSchema(parsed.minReaderSchemaVersion, 'Snapshot index');
-    const tmpPath = `${cachedIndexPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(tmpPath, res.bytes);
-    fs.renameSync(tmpPath, cachedIndexPath);
+    writeFileAtomic(cachedIndexPath, res.bytes);
     writeCachedIndexEtag(cachedMetaPath, res.etag);
     return parsed;
   } catch (err) {
@@ -546,9 +541,7 @@ export async function loadSnapshotManifest(
   const manifest = parseAndValidateManifest(raw, snapshot, maxManifestBytes);
   if (!local) {
     fs.mkdirSync(path.dirname(cachedPath), {recursive: true});
-    const tmpPath = `${cachedPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(tmpPath, raw);
-    fs.renameSync(tmpPath, cachedPath);
+    writeFileAtomic(cachedPath, raw);
   }
   return manifest;
 }
@@ -690,7 +683,10 @@ export async function ensurePackageSliceExtracted(
     if (fs.existsSync(readyMarker)) {
       return targetDir;
     }
-    const stagingDir = path.join(slicesRoot, `${sliceKey}.tmp-${process.pid}-${Date.now()}`);
+    const stagingDir = path.join(
+      slicesRoot,
+      `${sliceKey}.tmp-${process.pid}-${crypto.randomUUID()}`
+    );
     try {
       unpackTarGzBufferToDir(gzBytes, stagingDir);
       const sliceMetaPath = path.join(stagingDir, 'slice-manifest.json');

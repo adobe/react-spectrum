@@ -44,12 +44,7 @@ async function createSyntheticSnapshotRepo(rootDir) {
     const searchRecords = [];
     for (const slug of entryIds) {
       const id = `${library}:${slug}`;
-      const mdRel = `docs/${library}/${slug}.md`;
-      const jsonRel = `docs/${library}/${slug}.json`;
-      archiveEntries.push({
-        path: mdRel,
-        content: `# ${slug}\n\nDocs for ${slug} (${pkgVer}).\n`
-      });
+      const jsonRel = `entries/${library}/${slug}.json`;
       archiveEntries.push({
         path: jsonRel,
         content: JSON.stringify({
@@ -65,11 +60,18 @@ async function createSyntheticSnapshotRepo(rootDir) {
           keywords: [slug.toLowerCase()],
           imports: [`import {${slug}} from '${pkgName}';`],
           compositionRules: [],
-          sections: {usage: `Usage for ${slug} in ${pkgVer}`},
+          sections: [
+            {
+              id: 'usage',
+              heading: 'Usage',
+              kind: 'usage',
+              markdown: `Usage for ${slug} in ${pkgVer}`
+            }
+          ],
           exports: [
             {
               name: slug,
-              kind: 'component',
+              exportKind: 'component',
               props: [
                 {
                   name: 'isDisabled',
@@ -82,14 +84,10 @@ async function createSyntheticSnapshotRepo(rootDir) {
               events: [],
               renderProps: [],
               slots: [],
-              typeParameters: [],
-              overloads: [],
-              inheritsFrom: []
+              typeParameters: []
             }
           ],
-          sourceUrl: `https://example.com/${library}/${slug}`,
-          markdownRelPath: mdRel,
-          jsonRelPath: jsonRel
+          sourceUrl: `https://example.com/${library}/${slug}`
         })
       });
       searchRecords.push({
@@ -102,7 +100,10 @@ async function createSyntheticSnapshotRepo(rootDir) {
         packageVersion: pkgVer,
         summary: `${slug} summary (${pkgVer})`,
         keywords: [slug.toLowerCase()],
-        propNames: ['isDisabled']
+        propNames: ['isDisabled'],
+        exportNames: [slug],
+        sectionHeadings: ['Usage'],
+        entryPath: jsonRel
       });
     }
 

@@ -21,6 +21,12 @@
  *    overwrite each other's additions.
  */
 
+import {
+  collectReferencedSnapshotIds,
+  isNewerStableSemver,
+  sha256Hex,
+  sortSemverStrings
+} from './lib/snapshotUtils.mjs';
 import crypto from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -63,6 +69,16 @@ function normalizeRetainCount(value) {
 }
 
 function compareSnapshotsNewestFirst(a, b) {
+  let aEpoch = typeof a.generatedAt === 'string' ? Date.parse(a.generatedAt) : Number.NaN;
+  let bEpoch = typeof b.generatedAt === 'string' ? Date.parse(b.generatedAt) : Number.NaN;
+  let aHasTime = !Number.isNaN(aEpoch);
+  let bHasTime = !Number.isNaN(bEpoch);
+  if (aHasTime && bHasTime && aEpoch !== bEpoch) {
+    return aEpoch < bEpoch ? 1 : -1;
+  }
+  if (aHasTime !== bHasTime) {
+    return aHasTime ? -1 : 1;
+  }
   let aTime = typeof a.generatedAt === 'string' ? a.generatedAt : '';
   let bTime = typeof b.generatedAt === 'string' ? b.generatedAt : '';
   if (aTime !== bTime) {
@@ -72,29 +88,6 @@ function compareSnapshotsNewestFirst(a, b) {
     return a.snapshotId < b.snapshotId ? 1 : -1;
   }
   return (b.docRevision || 0) - (a.docRevision || 0);
-}
-
-function collectReferencedSnapshotIds(packagesMap, channelsMap, extraIds = []) {
-  let referenced = new Set(extraIds);
-  for (let verMap of Object.values(packagesMap || {})) {
-    for (let ptr of Object.values(verMap || {})) {
-      if (ptr?.snapshotId) {
-        referenced.add(ptr.snapshotId);
-      }
-    }
-  }
-  for (let pkgMap of Object.values(channelsMap || {})) {
-    for (let ptr of Object.values(pkgMap || {})) {
-      if (ptr?.snapshotId) {
-        referenced.add(ptr.snapshotId);
-      }
-    }
-  }
-  return referenced;
-}
-
-function sha256Hex(buf) {
-  return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
 function contentTypeForPath(relPath) {
@@ -108,76 +101,6 @@ function contentTypeForPath(relPath) {
     return 'text/markdown;charset=utf-8';
   }
   return 'application/octet-stream';
-}
-
-function parseSemver(v) {
-  let m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/);
-  if (!m) {
-    return null;
-  }
-  return {
-    major: Number(m[1]),
-    minor: Number(m[2]),
-    patch: Number(m[3]),
-    prerelease: m[4] || null
-  };
-}
-
-function comparePrerelease(aPre, bPre) {
-  let aParts = aPre.split('.');
-  let bParts = bPre.split('.');
-  let len = Math.max(aParts.length, bParts.length);
-  for (let i = 0; i < len; i++) {
-    if (i >= aParts.length) {
-      return -1;
-    }
-    if (i >= bParts.length) {
-      return 1;
-    }
-    let aNum = /^\d+$/.test(aParts[i]);
-    let bNum = /^\d+$/.test(bParts[i]);
-    if (aNum && bNum) {
-      let diff = Number(aParts[i]) - Number(bParts[i]);
-      if (diff !== 0) {
-        return diff;
-      }
-    } else if (aNum !== bNum) {
-      return aNum ? -1 : 1;
-    } else if (aParts[i] !== bParts[i]) {
-      return aParts[i] < bParts[i] ? -1 : 1;
-    }
-  }
-  return 0;
-}
-
-function isNewerStableSemver(candidate, current) {
-  if (!current) {
-    return true;
-  }
-  let a = parseSemver(candidate);
-  let b = parseSemver(current);
-  if (!a || !b) {
-    return candidate > current;
-  }
-  if (a.prerelease && !b.prerelease) {
-    return false;
-  }
-  if (!a.prerelease && b.prerelease) {
-    return true;
-  }
-  if (a.major !== b.major) {
-    return a.major > b.major;
-  }
-  if (a.minor !== b.minor) {
-    return a.minor > b.minor;
-  }
-  if (a.patch !== b.patch) {
-    return a.patch > b.patch;
-  }
-  if (a.prerelease && b.prerelease) {
-    return comparePrerelease(a.prerelease, b.prerelease) >= 0;
-  }
-  return true;
 }
 
 /**
@@ -216,12 +139,12 @@ export function mergeSnapshotIndices(remoteIndex, stagedIndex, options = {}) {
       let existing = mergedPackages[pkgName][ver];
       let stagedDocRevision = sliceInfo.docRevision || 1;
       let existingDocRevision = existing?.docRevision || 1;
-      let unionPatches = Array.from(
+      let unionPatches = sortSemverStrings(
         new Set([
           ...(existing?.verifiedEquivalentPatches || []),
           ...(sliceInfo.verifiedEquivalentPatches || [])
         ])
-      ).sort();
+      );
       if (!existing || stagedDocRevision > existingDocRevision) {
         mergedPackages[pkgName][ver] = {
           ...sliceInfo,
@@ -329,7 +252,7 @@ export function createLocalBucketStorage(bucketRootDir) {
     async putImmutableObject(key, bodyBuf, {sha256, contentType, cacheControl}) {
       let target = objPath(key);
       fs.mkdirSync(path.dirname(target), {recursive: true});
-      let tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
+      let tmp = `${target}.tmp-${process.pid}-${crypto.randomUUID()}`;
       fs.writeFileSync(tmp, bodyBuf);
       try {
         // linkSync fails with EEXIST instead of replacing, matching S3 `If-None-Match: *`.
@@ -420,7 +343,7 @@ export function createLocalBucketStorage(bucketRootDir) {
         }
         let buf = Buffer.from(bodyStr, 'utf8');
         let newEtag = `"${sha256Hex(buf)}"`;
-        let tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
+        let tmp = `${target}.tmp-${process.pid}-${crypto.randomUUID()}`;
         fs.writeFileSync(tmp, buf);
         fs.renameSync(tmp, target);
         fs.writeFileSync(

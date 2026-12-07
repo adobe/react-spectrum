@@ -1279,3 +1279,151 @@ test('loadSnapshotManifest discards corrupt cached manifest on disk and refetche
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('index updates populate generatedAt, sort verifiedEquivalentPatches by SemVer, and evict channels chronologically across timezones', async () => {
+  const {mergeSnapshotIndices} = await publishModPromise;
+  const {updateSnapshotsIndex} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/snapshotExtractor.mjs'))
+      .href
+  );
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-index-semver-'));
+  try {
+    const snapId = 'snap-no-generated-at';
+    const snapDir = path.join(tmp, 'by-id', snapId);
+    fs.mkdirSync(snapDir, {recursive: true});
+    const manifest = {
+      schemaVersion: 1,
+      minReaderSchemaVersion: 1,
+      snapshotId: snapId,
+      docRevision: 1,
+      sourceTag: '@react-spectrum/s2@1.8.0',
+      sourceCommit: 'abc',
+      extractorCommit: 'abc',
+      docsLayouts: {s2: 's2-docs'},
+      packages: {'@react-spectrum/s2': '1.8.0'},
+      files: {},
+      slices: {
+        '@react-spectrum/s2': {
+          packageName: '@react-spectrum/s2',
+          packageVersion: '1.8.0',
+          snapshotId: snapId,
+          docRevision: 1,
+          sliceRelPath: `by-id/${snapId}/packages/s2.tar.gz`,
+          sliceSha256: 'a'.repeat(64),
+          sliceBytes: 10,
+          entryCount: 1,
+          verifiedEquivalentPatches: ['1.8.10', '1.8.2', '1.8.1']
+        }
+      }
+    };
+    fs.writeFileSync(path.join(snapDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+
+    const updated = updateSnapshotsIndex(tmp, [{manifest, slices: manifest.slices}], {
+      markAsLatest: true
+    });
+    assert.ok(
+      typeof updated.snapshots[snapId].generatedAt === 'string' &&
+        !Number.isNaN(Date.parse(updated.snapshots[snapId].generatedAt)),
+      'Expected updateSnapshotsIndex to populate valid ISO generatedAt'
+    );
+    assert.deepEqual(updated.packages['@react-spectrum/s2']['1.8.0'].verifiedEquivalentPatches, [
+      '1.8.1',
+      '1.8.2',
+      '1.8.10'
+    ]);
+
+    // mergeSnapshotIndices preserves SemVer patch sorting and evicts by real UTC instant across TZ offsets
+    const remoteIndex = {
+      schemaVersion: 1,
+      minReaderSchemaVersion: 1,
+      updatedAt: '2026-04-20T00:00:00.000Z',
+      latest: {'@react-spectrum/s2': '1.8.0'},
+      snapshots: {
+        'snap-tz-newer': {
+          snapshotId: 'snap-tz-newer',
+          channel: 'canary',
+          // 11:00Z — chronologically NEWER than 10:30Z despite lexically smaller "12:00" vs "12:30"
+          generatedAt: '2026-04-20T12:00:00+01:00',
+          packages: {'@react-spectrum/s2': '1.8.0'}
+        },
+        'snap-tz-older': {
+          snapshotId: 'snap-tz-older',
+          channel: 'canary',
+          // 10:30Z — chronologically OLDER
+          generatedAt: '2026-04-20T12:30:00+02:00',
+          packages: {'@react-spectrum/s2': '1.8.0'}
+        }
+      },
+      channels: {
+        canary: {
+          '@react-spectrum/s2': {
+            packageName: '@react-spectrum/s2',
+            packageVersion: '1.8.0',
+            snapshotId: 'snap-tz-newer',
+            docRevision: 1
+          }
+        }
+      },
+      packages: {
+        '@react-spectrum/s2': {
+          '1.8.0': {
+            packageName: '@react-spectrum/s2',
+            packageVersion: '1.8.0',
+            snapshotId: snapId,
+            docRevision: 1,
+            verifiedEquivalentPatches: ['1.8.10', '1.8.2']
+          }
+        }
+      }
+    };
+    const stagedIndex = {
+      schemaVersion: 1,
+      minReaderSchemaVersion: 1,
+      updatedAt: '2026-04-21T00:00:00.000Z',
+      latest: {},
+      snapshots: {
+        'snap-tz-latest': {
+          snapshotId: 'snap-tz-latest',
+          channel: 'canary',
+          generatedAt: '2026-04-20T13:00:00.000Z',
+          packages: {'@react-spectrum/s2': '1.8.0'}
+        }
+      },
+      channels: {
+        canary: {
+          '@react-spectrum/s2': {
+            packageName: '@react-spectrum/s2',
+            packageVersion: '1.8.0',
+            snapshotId: 'snap-tz-latest',
+            docRevision: 1
+          }
+        }
+      },
+      packages: {
+        '@react-spectrum/s2': {
+          '1.8.0': {
+            packageName: '@react-spectrum/s2',
+            packageVersion: '1.8.0',
+            snapshotId: snapId,
+            docRevision: 1,
+            verifiedEquivalentPatches: ['1.8.3', '1.8.11']
+          }
+        }
+      }
+    };
+
+    const merged = mergeSnapshotIndices(remoteIndex, stagedIndex, {
+      retainChannelSnapshots: 1
+    });
+    assert.deepEqual(merged.packages['@react-spectrum/s2']['1.8.0'].verifiedEquivalentPatches, [
+      '1.8.2',
+      '1.8.3',
+      '1.8.10',
+      '1.8.11'
+    ]);
+    assert.ok(merged.snapshots['snap-tz-newer']);
+    assert.equal(merged.snapshots['snap-tz-older'], undefined);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});

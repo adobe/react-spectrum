@@ -6,7 +6,7 @@
     "noEmit": true,
     "module": "esnext",
     "moduleResolution": "bundler",
-    "target": "es2020",
+    "target": "es2022",
     "types": ["node"],
     "declaration": false,
     "sourceMap": true,

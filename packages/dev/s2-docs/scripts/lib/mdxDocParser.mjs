@@ -1,0 +1,722 @@
+/*
+ * Copyright 2026 Adobe. All rights reserved.
+ * This file is licensed to you under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License. You may obtain a copy
+ * of the License at http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+ * OF ANY KIND, either express or implied. See the License for the specific language
+ * governing permissions and limitations under the License.
+ */
+
+import {extractExportIR} from './tsApiExtractor.mjs';
+import fs from 'node:fs';
+import {mdxToMarkdown} from 'mdast-util-mdx';
+import path from 'node:path';
+import remarkMdx from 'remark-mdx';
+import remarkParse from 'remark-parse';
+import {toMarkdown} from 'mdast-util-to-markdown';
+import {ts} from 'ts-morph';
+import {unified} from 'unified';
+import {visit} from 'unist-util-visit';
+
+const LICENSE_COMMENT_REGEX = /\{\/\*\s*Copyright[\s\S]*?\*\/\}\s*/m;
+const MID_FILE_FRONTMATTER_REGEX = /(?:^|\n)---\r?\n([\s\S]*?)\r?\n---(?=\r?\n|$)/m;
+const HIGHLIGHT_COMMENT_REGEX =
+  /\s*\{\/\*-\s*(?:begin|end)\s+(?:highlight|collapse)\s*-\*\/\}|\s*\/\*-\s*(?:begin|end)\s+(?:highlight|collapse)\s*-\*\//g;
+
+export function parseSimpleYamlFrontmatter(yamlBlock) {
+  let meta = {keywords: [], category: null, type: null};
+  if (!yamlBlock) {
+    return meta;
+  }
+  for (let line of yamlBlock.split(/\r?\n/)) {
+    let m = line.match(/^([\w-]+)\s*:\s*(.+)$/);
+    if (!m) {
+      continue;
+    }
+    let [, key, rawVal] = m;
+    let val = rawVal.trim();
+    if (key === 'keywords') {
+      let inner = val.replace(/^\[|\]$/g, '');
+      meta.keywords = inner
+        .split(',')
+        .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
+        .filter(Boolean);
+    } else if (key === 'category') {
+      meta.category = val.replace(/^['"]|['"]$/g, '');
+    } else if (key === 'type') {
+      meta.type = val.replace(/^['"]|['"]$/g, '');
+    }
+  }
+  return meta;
+}
+
+export function parseEsmMetadata(rawMdx) {
+  let tags = [];
+  let section = null;
+  let description = null;
+
+  let tagsMatch = rawMdx.match(/export\s+const\s+tags\s*=\s*\[([^\]]*)\]/m);
+  if (tagsMatch) {
+    tags = tagsMatch[1]
+      .split(',')
+      .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
+      .filter(Boolean);
+  }
+  let secMatch = rawMdx.match(/export\s+const\s+section\s*=\s*['"]([^'"]+)['"]/m);
+  if (secMatch) {
+    section = secMatch[1].trim();
+  }
+  let descMatch = rawMdx.match(
+    /export\s+const\s+description\s*=\s*("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*')/
+  );
+  if (descMatch) {
+    let source = ts.createSourceFile('description.ts', descMatch[1], ts.ScriptTarget.Latest);
+    let statement = source.statements[0];
+    if (ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression)) {
+      description = statement.expression.text.trim();
+    }
+  }
+
+  let docsImports = new Map();
+  let importRe = /import\s+([\w$]+)\s+from\s+['"]docs:([^'"]+)['"]/g;
+  let match;
+  while ((match = importRe.exec(rawMdx)) !== null) {
+    docsImports.set(match[1], match[2]);
+  }
+
+  return {tags, section, description, docsImports};
+}
+
+export function getReactAriaPageLibrary(rawMdx, pageName, slug) {
+  let {docsImports} = parseEsmMetadata(rawMdx);
+  if (/^use[A-Z]/.test(pageName)) {
+    // A page may document several related hooks from both libraries. Use the
+    // package of the export that matches the page name.
+    for (let [, alias, exportName] of rawMdx.matchAll(/([\w$]+)\.exports\.([\w$]+)/g)) {
+      let pkg = docsImports.get(alias);
+      if (exportName === pageName && pkg) {
+        return /^(?:@react-stately\/|react-stately(?:\/|$))/.test(pkg)
+          ? 'react-stately'
+          : 'react-aria';
+      }
+    }
+    return 'react-aria';
+  }
+
+  // Component testing guides import `@react-aria/test-utils` but belong under RAC.
+  if (pageName === 'testing' || slug.endsWith('/testing')) {
+    return 'rac';
+  }
+
+  let docPackages = [...docsImports.values()].filter(pkg => pkg !== '@react-aria/test-utils');
+  if (docPackages.some(pkg => /^react-aria-components(?:\/|$)/.test(pkg))) {
+    return 'rac';
+  }
+  let hasStately = docPackages.some(pkg => /^(?:@react-stately\/|react-stately(?:\/|$))/.test(pkg));
+  let hasAria = docPackages.some(pkg => /^(?:@react-aria\/|react-aria(?:\/|$))/.test(pkg));
+  if (hasStately && !hasAria) {
+    return 'react-stately';
+  }
+  if (hasAria) {
+    return 'react-aria';
+  }
+  return 'rac';
+}
+
+export function classifyHeadingCategory(heading, slug) {
+  let h = heading.toLowerCase();
+  if (
+    h === 'props' ||
+    h === 'api' ||
+    h === 'events' ||
+    h === 'render props' ||
+    h === 'methods' ||
+    h === 'properties' ||
+    h === 'return value' ||
+    h === 'parameters' ||
+    h.endsWith(' props')
+  ) {
+    return 'api';
+  }
+  if (
+    h.includes('accessib') ||
+    h.includes('labeling') ||
+    h.includes('keyboard') ||
+    h.includes('aria') ||
+    h.includes('internationalization')
+  ) {
+    return 'accessibility';
+  }
+  if (
+    h.includes('styl') ||
+    h.includes('tailwind') ||
+    h.includes('vanilla css') ||
+    h.includes('customiz') ||
+    h.includes('css') ||
+    slug === 'styling' ||
+    slug === 'style-macro'
+  ) {
+    return 'styling';
+  }
+  if (h.includes('test')) {
+    return 'testing';
+  }
+  return 'usage';
+}
+
+export function slugifyHeading(heading) {
+  return (
+    heading
+      .toLowerCase()
+      .replace(/[^\w\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-') || 'overview'
+  );
+}
+
+/**
+ * Splits Markdown into heading-delimited sections (`##` / `###`) while respecting fenced code
+ * blocks (` ``` ` / `~~~`) so `#` comments inside code samples are never mistaken for headings.
+ */
+export function splitMarkdownIntoHeadingSections(markdown, options = {}) {
+  let {
+    defaultTitle = 'Overview',
+    firstH1Only = false,
+    categoryForHeading = heading => classifyHeadingCategory(heading, ''),
+    shouldIncludeSection = () => true
+  } = options;
+
+  let title = defaultTitle;
+  let foundH1 = false;
+  let sections = [];
+  let currentHeading = 'Overview';
+  let currentLevel = 2;
+  let currentLines = [];
+
+  const flushSection = () => {
+    let body = currentLines.join('\n').trim();
+    currentLines = [];
+    if (!body) {
+      return;
+    }
+    let category = categoryForHeading(currentHeading);
+    if (!shouldIncludeSection({heading: currentHeading, level: currentLevel, category, body})) {
+      return;
+    }
+    sections.push({
+      id: slugifyHeading(currentHeading),
+      category,
+      heading: currentHeading,
+      level: currentLevel,
+      markdown: body
+    });
+  };
+
+  let activeFence = null;
+  const updateFenceState = line => {
+    let fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (!fenceMatch) {
+      return false;
+    }
+    let marker = fenceMatch[1];
+    if (!activeFence) {
+      activeFence = {char: marker[0], length: marker.length};
+      return true;
+    }
+    if (
+      marker[0] === activeFence.char &&
+      marker.length >= activeFence.length &&
+      /^\s*$/.test(line.slice(fenceMatch[0].length))
+    ) {
+      activeFence = null;
+      return true;
+    }
+    return false;
+  };
+
+  for (let line of markdown.split(/\r?\n/)) {
+    if (updateFenceState(line) || activeFence) {
+      currentLines.push(line);
+      continue;
+    }
+    if (!firstH1Only || !foundH1) {
+      let h1 = line.match(/^#\s+(.+)$/);
+      if (h1) {
+        title = h1[1].trim();
+        foundH1 = true;
+        continue;
+      }
+    }
+    let hMatch = line.match(/^(#{2,3})\s+(.+)$/);
+    if (hMatch) {
+      flushSection();
+      currentLevel = hMatch[1].length;
+      currentHeading = hMatch[2].trim();
+      continue;
+    }
+    currentLines.push(line);
+  }
+  flushSection();
+
+  return {title, sections};
+}
+
+/**
+ * Converts MDX AST (from either s2-docs or pre-s2-docs legacy docs) into structured prose+code
+ * sections and collects referenced TypeScript export names.
+ */
+export function parseMdxIntoStructuredDoc({
+  ctx,
+  rawMdx,
+  filePath,
+  slug,
+  library,
+  defaultPackageName,
+  supportsSubpathExports
+}) {
+  let content = rawMdx.replace(LICENSE_COMMENT_REGEX, '');
+
+  // Extract mid-file or top-of-file YAML frontmatter (`category`, `keywords`, `type`)
+  let frontmatter = {keywords: [], category: null, type: null};
+  let fmMatch = content.match(MID_FILE_FRONTMATTER_REGEX);
+  if (fmMatch) {
+    frontmatter = parseSimpleYamlFrontmatter(fmMatch[1]);
+    content = content.replace(MID_FILE_FRONTMATTER_REGEX, '\n');
+  }
+
+  let esmMeta = parseEsmMetadata(content);
+  let referencedExports = [];
+  let seenExports = new Set();
+  const recordExport = (name, pkgOverride) => {
+    if (!name || seenExports.has(`${pkgOverride || defaultPackageName}:${name}`)) {
+      return;
+    }
+    seenExports.add(`${pkgOverride || defaultPackageName}:${name}`);
+    referencedExports.push({name, pkgName: pkgOverride || defaultPackageName});
+  };
+
+  // Detect `<PropTable component={docs.exports.X} />`, `<InterfaceType ... />`, `<FunctionAPI ... />`, `<ClassAPI ... />`, `<HeaderInfo componentNames={[...]} />`
+  let propTableRe =
+    /<(?:PropTable|FunctionJSDoc|ComponentJSDoc)\b[^>]*?(?:component|function)=\{([\w$]+)\.exports\.([\w$]+)\}/g;
+  let m;
+  while ((m = propTableRe.exec(content)) !== null) {
+    let pkg = esmMeta.docsImports.get(m[1]) || defaultPackageName;
+    recordExport(m[2], pkg);
+  }
+  let stateTableRe =
+    /<StateTable\b[^>]*?properties=\{([\w$]+)\.exports\.([\w$]+)RenderProps\.properties\}/g;
+  while ((m = stateTableRe.exec(content)) !== null) {
+    let pkg = esmMeta.docsImports.get(m[1]) || defaultPackageName;
+    recordExport(m[2], pkg);
+  }
+  let headerNamesRe = /componentNames=\{\[([^\]]+)\]\}/g;
+  while ((m = headerNamesRe.exec(content)) !== null) {
+    let names = m[1]
+      .split(',')
+      .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
+      .filter(Boolean);
+    for (let n of names) {
+      recordExport(n, defaultPackageName);
+    }
+  }
+
+  // Also ensure the page's primary PascalCase / camelCase identifier is recorded if it matches an export
+  let baseSlug = path.posix.basename(slug);
+
+  // Strip `<details>...Show CSS...</details>` blocks in legacy MDX so CSS walls don't bloat usage tokens
+  content = content.replace(/<details>\s*<summary[\s\S]*?Show CSS[\s\S]*?<\/details>/g, '');
+
+  // Transform MDX AST into clean Markdown without inline PropTables (since API is structured in `exports` IR!)
+  let pageDescription = esmMeta.description || '';
+
+  const starterCodeNodes = expression => {
+    const files = [...expression.matchAll(/['"]([^'"]+\.tsx)['"]/g)].map(match => match[1]);
+    return files.flatMap(file => {
+      const absolutePath = path.join(ctx.targetRoot, file);
+      if (!fs.existsSync(absolutePath)) {
+        return [];
+      }
+      const code = fs
+        .readFileSync(absolutePath, 'utf8')
+        .replace(/^\s*import\s+['"][^'"]+\.css['"];?\s*$/gm, '')
+        .trim();
+      return [
+        {type: 'code', lang: 'tsx', meta: null, value: `// Starter wrapper (${file}):\n${code}`}
+      ];
+    });
+  };
+
+  const remarkCleanMdx = () => tree => {
+    // Remove ESM imports/exports
+    tree.children = tree.children.filter(n => n.type !== 'mdxjsEsm');
+
+    visit(tree, (node, index, parent) => {
+      if (!parent || typeof index !== 'number') {
+        return;
+      }
+
+      if (node.type === 'code') {
+        let codeVal = (node.value || '').replace(HIGHLIGHT_COMMENT_REGEX, '').trim();
+        let metaStr = node.meta || '';
+        if (metaStr.includes('hidden')) {
+          parent.children.splice(index, 1);
+          return index;
+        }
+        node.value = codeVal;
+        node.meta = '';
+        return;
+      }
+
+      if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
+        let elName = node.name || '';
+
+        if (['FunctionAPI', 'FunctionAPIGroup', 'InterfaceType', 'ClassAPI'].includes(elName)) {
+          for (const attr of node.attributes || []) {
+            const expression =
+              typeof attr.value === 'string' ? attr.value : attr.value?.value || '';
+            for (const match of expression.matchAll(/([\w$]+)\.exports\.([\w$]+)/g)) {
+              recordExport(match[2], esmMeta.docsImports.get(match[1]) || defaultPackageName);
+            }
+          }
+        }
+
+        if (elName === 'VisualExample') {
+          const files = node.attributes?.find(attr => attr.name === 'files');
+          parent.children.splice(index, 1, ...starterCodeNodes(files?.value?.value || ''));
+          return index;
+        }
+
+        if (elName === 'PageDescription') {
+          let exprChild = node.children?.find(
+            c => c.type === 'mdxFlowExpression' || c.type === 'mdxTextExpression'
+          );
+          let dm = exprChild?.value.match(/([\w$]+)\.exports\.([\w$]+)\.description/);
+          let expIr = dm
+            ? extractExportIR(
+                ctx,
+                esmMeta.docsImports.get(dm[1]) || defaultPackageName,
+                dm[2],
+                library
+              )
+            : null;
+          if (expIr?.description) {
+            pageDescription = pageDescription || expIr.description;
+            parent.children[index] = {
+              type: 'paragraph',
+              children: [{type: 'text', value: expIr.description}]
+            };
+            return;
+          }
+          let textChildren = (node.children || []).filter(c => c.type !== 'mdxjsEsm');
+          if (textChildren.length > 0) {
+            parent.children.splice(index, 1, ...textChildren);
+            return index;
+          }
+          parent.children.splice(index, 1);
+          return index;
+        }
+
+        if (elName === 'InlineAlert') {
+          let variantAttr = node.attributes?.find(a => a.name === 'variant');
+          let label = variantAttr?.value === 'notice' ? 'Important' : 'Note';
+          let innerText = toMarkdown(
+            {type: 'root', children: (node.children || []).filter(c => c.type !== 'mdxjsEsm')},
+            {extensions: mdxToMarkdown.extensions}
+          )
+            .replace(/<\/?(?:Heading|Content)>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          parent.children[index] = {
+            type: 'blockquote',
+            children: [
+              {
+                type: 'paragraph',
+                children: [{type: 'text', value: `${label}: ${innerText}`}]
+              }
+            ]
+          };
+          return;
+        }
+
+        if (elName === 'TypeLink') {
+          let typeAttr = node.attributes?.find(a => a.name === 'type');
+          let expr = typeAttr?.value?.value || '';
+          let tm = expr.match(/\.exports\.([\w$]+)/);
+          let typeLabel = tm ? tm[1] : 'object';
+          parent.children[index] = {type: 'inlineCode', value: typeLabel};
+          return;
+        }
+
+        if (elName === 'S2StyleProperties') {
+          let propAttr = node.attributes?.find(a => a.name === 'properties');
+          let expr = propAttr?.value?.value || '';
+          let propsList = [...expr.matchAll(/['"]([\w-]+)['"]/g)].map(x => x[1]);
+          if (propsList.length > 0) {
+            parent.children[index] = {
+              type: 'paragraph',
+              children: [
+                {
+                  type: 'text',
+                  value: `Supported \`styles\` properties: ${propsList.map(p => `\`${p}\``).join(', ')}.`
+                }
+              ]
+            };
+            return;
+          }
+        }
+
+        if (elName === 'ExampleSwitcher') {
+          // Keep only the first example child inside ExampleSwitcher to avoid duplicating Vanilla CSS + Tailwind walls,
+          // and inline referenced `.tsx` starter wrapper files (skipping `.css`) so agents see real `react-aria-components` primitives!
+          let innerElements = (node.children || []).filter(c => c.type !== 'mdxjsEsm');
+          let firstChild = innerElements[0];
+          let replacements = firstChild ? [firstChild] : [];
+          let filesAttrMatch =
+            firstChild?.type === 'code' && typeof firstChild.meta === 'string'
+              ? firstChild.meta.match(/files=\{\[([^\]]+)\]\}/)
+              : null;
+          replacements.push(...starterCodeNodes(filesAttrMatch?.[1] || ''));
+          parent.children.splice(index, 1, ...replacements);
+          return index;
+        }
+
+        // Remove interactive/API-table JSX nodes (`PropTable`, `StateTable`, `HeaderInfo`, `Anatomy`, `StarterKits`, etc.)
+        // because structured API tables are rendered deterministically from `exports` IR!
+        parent.children.splice(index, 1);
+        return index;
+      }
+
+      if (node.type === 'mdxFlowExpression' || node.type === 'mdxTextExpression') {
+        parent.children.splice(index, 1);
+        return index;
+      }
+    });
+  };
+
+  let mdText = '';
+  try {
+    let processor = unified().use(remarkParse).use(remarkMdx).use(remarkCleanMdx);
+    let tree = processor.parse({value: content, path: filePath});
+    let transformed = processor.runSync(tree);
+    mdText = toMarkdown(transformed, {
+      fences: true,
+      bullet: '-',
+      listItemIndent: 'one',
+      extensions: mdxToMarkdown.extensions
+    });
+  } catch {
+    // Fallback regex strip if an exotic historical MDX construct fails strict remark-mdx parsing
+    mdText = content
+      .replace(/^import\s+.*$/gm, '')
+      .replace(/^export\s+.*$/gm, '')
+      .replace(HIGHLIGHT_COMMENT_REGEX, '')
+      .replace(/<[A-Z][\w.]*(?:\s[^>]*)?\/>/g, '')
+      .trim();
+  }
+
+  // Convert relative `.html` links to doc IDs
+  mdText = mdText.replace(/\[([^\]]+)\]\(([^)]+\.html(?:#[^)]*)?)\)/g, (full, text, href) => {
+    if (href.startsWith('http') || href.startsWith('//')) {
+      return full;
+    }
+    return `[${text}](${href.replace(/\.html/, '')})`;
+  });
+
+  let {title: pageTitle, sections} = splitMarkdownIntoHeadingSections(mdText, {
+    defaultTitle: baseSlug,
+    firstH1Only: false,
+    categoryForHeading: heading => classifyHeadingCategory(heading, slug),
+    shouldIncludeSection: ({heading, category, body}) => {
+      // Skip empty API headings whose <PropTable> was extracted into `exports`
+      if (category === 'api' && body.length < 20 && !body.includes('```')) {
+        return false;
+      }
+      // Skip redundant starter CSS/Tailwind boilerplate sections on RAC component pages unless explicitly styling
+      if (
+        library === 'rac' &&
+        (heading.toLowerCase() === 'tailwind example' || heading.endsWith('.css'))
+      ) {
+        return false;
+      }
+      return true;
+    }
+  });
+
+  if (!pageDescription && sections.length > 0) {
+    let firstPara = sections[0].markdown
+      .split(/\n\n/)
+      .map(s => s.trim())
+      .find(s => s && !s.startsWith('```') && !s.startsWith('>') && !s.startsWith('|'));
+    if (firstPara) {
+      pageDescription = firstPara.replace(/\s+/g, ' ').slice(0, 280);
+    }
+  }
+
+  // Extract structured exports from TypeScript in targetRoot
+  if (
+    /^[A-Za-z][\w$]*$/.test(baseSlug) &&
+    baseSlug !== 'index' &&
+    !referencedExports.some(ref => ref.name === baseSlug)
+  ) {
+    recordExport(baseSlug, defaultPackageName);
+  }
+  let exportsIR = [];
+  for (let ref of referencedExports) {
+    let exp = extractExportIR(ctx, ref.pkgName, ref.name, library);
+    if (exp) {
+      exportsIR.push(exp);
+    }
+  }
+
+  // Extract canonical import statements from code examples in this targetRoot MDX (version-accurate!),
+  // falling back to `supportsSubpathExports` inspection of targetRoot's package.json!
+  let importsBySource = new Map();
+  let bindingSources = new Map();
+  let importStmtRe =
+    /^import[ \t]+\{([^}]+)\}[ \t]+from[ \t]+['"]((?:@react-spectrum\/s2|react-aria-components|react-aria|react-stately|@internationalized\/[\w-]+)(?:\/[\w-]+)?)['"](?:[ \t]+(with[ \t]+\{[^}]+\}))?;?$/gm;
+  let im;
+  while ((im = importStmtRe.exec(mdText)) !== null) {
+    let [, specifiers, source, rawWithClause] = im;
+    let withClause = rawWithClause ? rawWithClause.replace(/\s+/g, ' ').trim() : '';
+    let sourceKey = withClause ? `${source}\0${withClause}` : source;
+    if (importsBySource.size === 3 && !importsBySource.has(sourceKey)) {
+      continue;
+    }
+    let entry = importsBySource.get(sourceKey) || {source, withClause, bindings: new Map()};
+    for (let specifier of specifiers.split(',')) {
+      let binding = specifier.trim().replace(/\s+/g, ' ');
+      let match = binding.match(/^(type )?([\w$]+)(?: as ([\w$]+))?$/);
+      if (!match) {
+        continue;
+      }
+      let [, typeOnly, imported, alias] = match;
+      let local = alias || imported;
+      let owner = bindingSources.get(local);
+      if (owner && owner !== sourceKey) {
+        continue;
+      }
+      let previous = entry.bindings.get(local);
+      if (!previous || (!typeOnly && previous === `type ${binding}`)) {
+        entry.bindings.set(local, binding);
+      }
+      bindingSources.set(local, sourceKey);
+    }
+    if (entry.bindings.size > 0) {
+      importsBySource.set(sourceKey, entry);
+    }
+  }
+  let imports = [...importsBySource.values()].map(
+    ({source, withClause, bindings}) =>
+      `import {${[...bindings.values()].join(', ')}} from '${source}'${withClause ? ` ${withClause}` : ''};`
+  );
+
+  if (imports.length === 0 && exportsIR.length > 0) {
+    let mainNames = exportsIR.slice(0, 4).map(e => e.name);
+    let importTarget =
+      supportsSubpathExports && /^[A-Z]/.test(baseSlug)
+        ? `${defaultPackageName}/${baseSlug}`
+        : defaultPackageName;
+    imports.push(`import {${mainNames.join(', ')}} from '${importTarget}';`);
+  }
+
+  // Synthesize concise version-accurate composition rules
+  let compositionRules = [];
+  if (library === 's2' && exportsIR.some(e => e.exportKind === 'component')) {
+    compositionRules.push(
+      supportsSubpathExports
+        ? `Import from component subpath \`${defaultPackageName}/${baseSlug}\` (or root \`${defaultPackageName}\`).`
+        : `In ${defaultPackageName}@${ctx.packageVersions[defaultPackageName]}, import from root \`${defaultPackageName}\` (component subpath exports were introduced in a later minor release).`
+    );
+    if (exportsIR[0]?.props.some(p => p.name === 'label')) {
+      compositionRules.push(
+        'Pass the `label` prop directly to Spectrum 2 field components rather than nesting a child `<Label>` element; use `aria-label` or `aria-labelledby` only when no visible label exists.'
+      );
+    }
+  } else if (library === 'rac' && exportsIR.some(e => e.exportKind === 'component')) {
+    compositionRules.push(
+      supportsSubpathExports
+        ? `Import primitives from \`react-aria-components/${baseSlug}\` or \`react-aria-components\` and compose required child elements explicitly (for example \`<Label>\`, \`<Input>\`, \`<Button>\`, \`<Popover>\`, \`<ListBox>\`).`
+        : `Import primitives from \`react-aria-components\` and compose required child elements explicitly (for example \`<Label>\`, \`<Input>\`, \`<Button>\`, \`<Popover>\`, \`<ListBox>\`).`
+    );
+  }
+
+  let keywords = [
+    ...new Set([
+      ...frontmatter.keywords,
+      ...esmMeta.tags,
+      ...(esmMeta.section ? [esmMeta.section.toLowerCase()] : [])
+    ])
+  ];
+
+  let kind = 'component';
+  if (/^use[A-Z]/.test(baseSlug)) {
+    kind = 'hook';
+  } else if (
+    esmMeta.section?.toLowerCase() === 'guides' ||
+    frontmatter.category === 'Concepts' ||
+    /^[a-z]/.test(baseSlug)
+  ) {
+    kind = slug === 'style-macro' ? 'tokens' : 'guide';
+  }
+
+  return {
+    title: pageTitle,
+    summary: pageDescription,
+    kind,
+    keywords,
+    imports,
+    compositionRules,
+    sections,
+    exports: exportsIR
+  };
+}
+
+export function createMarkdownGuideEntry({
+  id,
+  slug,
+  library,
+  kind,
+  packageName,
+  packageVersion,
+  rawMarkdown,
+  fallbackTitle,
+  sourceUrl,
+  schemaVersion = 1
+}) {
+  let clean = rawMarkdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
+  let {title, sections} = splitMarkdownIntoHeadingSections(clean, {
+    defaultTitle: fallbackTitle,
+    firstH1Only: true,
+    categoryForHeading: heading =>
+      kind === 'guide' ? 'guide' : classifyHeadingCategory(heading, slug)
+  });
+
+  let summary =
+    sections[0]?.markdown
+      .split(/\n\n/)
+      .map(s => s.trim())
+      .find(s => s && !s.startsWith('```') && !s.startsWith('|') && !s.startsWith('-'))
+      ?.replace(/\s+/g, ' ')
+      .slice(0, 260) || `${title} (${packageName}@${packageVersion})`;
+
+  return {
+    schemaVersion,
+    id,
+    slug,
+    library,
+    kind,
+    title,
+    packageName,
+    packageVersion,
+    summary,
+    keywords: [kind, library, ...slug.split(/[/-]/).filter(Boolean)],
+    imports: [],
+    compositionRules: [],
+    sections,
+    exports: [],
+    sourceUrl
+  };
+}

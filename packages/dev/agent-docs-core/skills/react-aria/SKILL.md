@@ -2,7 +2,7 @@
 name: "react-aria"
 description: "Build accessible UI components and interactions with React Aria Components (react-aria-components), React Aria hooks, React Stately, and @internationalized/* using version-matched documentation and APIs."
 license: "Apache-2.0"
-compatibility: "Requires Node.js >= 18 for @react-aria/cli or @react-aria/mcp."
+compatibility: "Requires Node.js >= 18.3.0 for @react-aria/cli or @react-aria/mcp."
 metadata:
   author: "Adobe"
   website: "https://react-aria.adobe.com"

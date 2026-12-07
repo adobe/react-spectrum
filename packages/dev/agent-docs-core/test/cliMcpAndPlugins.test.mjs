@@ -32,6 +32,10 @@ const corePromise = import(
   pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/agent-docs-core/src/index.js')).href
 );
 
+const CURRENT_RAC_VERSION = JSON.parse(
+  fs.readFileSync(path.join(REPO_ROOT, 'packages/react-aria-components/package.json'), 'utf8')
+).version;
+
 function currentCli(t, brand = 's2') {
   const bin = path.join(REPO_ROOT, `packages/dev/cli/${brand}/dist/cli/${brand}/src/index.js`);
   const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-cli-'));
@@ -779,9 +783,12 @@ test('CLI handles partial-batch resilience (exit code 0 with valid entries prese
       [s2CliBin, ['search', 'button', '--events-only']],
       [s2CliBin, ['read', 's2:Button', '--property', 'gap']],
       [s2CliBin, ['resolve', 'extra-arg']],
-      [s2CliBin, ['api', 's2:Button', 'extra-arg']],
+      [s2CliBin, ['prefetch', 'extra-arg']],
       [racCliBin, ['tokens', 'padding']],
-      [racCliBin, ['icons', 'Edit']]
+      [racCliBin, ['icons', 'Edit']],
+      [racCliBin, ['tokens', '--help']],
+      [racCliBin, ['icons', '--help']],
+      [racCliBin, ['help', 'tokens']]
     ]) {
       let invalidErr;
       try {
@@ -987,11 +994,14 @@ test('MCP v2 servers support roots/list workspace discovery, reusable resolution
   fs.mkdirSync(path.join(appWorkspaceDir, 'node_modules/react-aria-components'), {recursive: true});
   fs.writeFileSync(
     path.join(appWorkspaceDir, 'package.json'),
-    JSON.stringify({name: 'workspace-app', dependencies: {'react-aria-components': '1.22.1'}})
+    JSON.stringify({
+      name: 'workspace-app',
+      dependencies: {'react-aria-components': CURRENT_RAC_VERSION}
+    })
   );
   fs.writeFileSync(
     path.join(appWorkspaceDir, 'node_modules/react-aria-components/package.json'),
-    JSON.stringify({name: 'react-aria-components', version: '1.22.1'})
+    JSON.stringify({name: 'react-aria-components', version: CURRENT_RAC_VERSION})
   );
 
   // Start `@react-spectrum/mcp` in an EMPTY directory (`serverStartDir`) with NO `--cwd`,
@@ -1023,7 +1033,7 @@ test('MCP v2 servers support roots/list workspace discovery, reusable resolution
   try {
     await client.connect(transport);
 
-    // 1. Tool surface is cleanly v2 (legacy `list_s2_pages` / `get_s2_page` removed per User Correction #8)
+    // 1. Tool surface is cleanly v2 (legacy `list_s2_pages` / `get_s2_page` removed)
     const {tools} = await client.listTools();
     const toolNames = new Set(tools.map(t => t.name));
     assert.deepEqual([...toolNames].sort(), [
@@ -1043,7 +1053,10 @@ test('MCP v2 servers support roots/list workspace discovery, reusable resolution
     const resolvedPayload = JSON.parse(resolveRes.content[0].text);
     const resolvedState = resolvedPayload.resolution;
     assert.equal(resolvedState.workspacePackageName, 'workspace-app');
-    assert.equal(resolvedState.packages['react-aria-components'].packageVersion, '1.22.1');
+    assert.equal(
+      resolvedState.packages['react-aria-components'].packageVersion,
+      CURRENT_RAC_VERSION
+    );
 
     // 3. Pass reusable `resolution` into batched `read_docs`
     const readRes = await client.callTool({
@@ -1242,11 +1255,14 @@ test('MCP multi-root discovery ignores unrelated roots under allowLatestFallback
   fs.mkdirSync(path.join(appRoot, 'node_modules/react-aria-components'), {recursive: true});
   fs.writeFileSync(
     path.join(appRoot, 'package.json'),
-    JSON.stringify({name: 'spectrum-app', dependencies: {'react-aria-components': '1.22.1'}})
+    JSON.stringify({
+      name: 'spectrum-app',
+      dependencies: {'react-aria-components': CURRENT_RAC_VERSION}
+    })
   );
   fs.writeFileSync(
     path.join(appRoot, 'node_modules/react-aria-components/package.json'),
-    JSON.stringify({name: 'react-aria-components', version: '1.22.1'})
+    JSON.stringify({name: 'react-aria-components', version: CURRENT_RAC_VERSION})
   );
 
   const entry = path.join(REPO_ROOT, 'packages/dev/mcp/s2/dist/mcp/s2/src/index.js');
@@ -1293,7 +1309,7 @@ test('MCP multi-root discovery ignores unrelated roots under allowLatestFallback
     assert.equal(overridePayload.resolution.workspacePackageName, 'spectrum-app');
     assert.equal(
       overridePayload.resolution.packages['react-aria-components']?.packageVersion,
-      '1.22.1'
+      CURRENT_RAC_VERSION
     );
 
     // 3. `search_docs` Markdown uses MCP `read_docs` guidance, not CLI shell commands
@@ -1313,11 +1329,14 @@ test('MCP multi-root discovery ignores unrelated roots under allowLatestFallback
     fs.mkdirSync(path.join(secondAppRoot, 'node_modules/react-aria-components'), {recursive: true});
     fs.writeFileSync(
       path.join(secondAppRoot, 'package.json'),
-      JSON.stringify({name: 'spectrum-app-2', dependencies: {'react-aria-components': '1.22.1'}})
+      JSON.stringify({
+        name: 'spectrum-app-2',
+        dependencies: {'react-aria-components': CURRENT_RAC_VERSION}
+      })
     );
     fs.writeFileSync(
       path.join(secondAppRoot, 'node_modules/react-aria-components/package.json'),
-      JSON.stringify({name: 'react-aria-components', version: '1.22.1'})
+      JSON.stringify({name: 'react-aria-components', version: CURRENT_RAC_VERSION})
     );
     client.setRequestHandler(ListRootsRequestSchema, async () => ({
       roots: [
@@ -1853,4 +1872,46 @@ test('CLI supports illustration --style filters, cache status/path/clear, and MC
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
+});
+
+test('CLI SDK entrypoints export only the curated public API without internal helpers', async () => {
+  const s2Sdk = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/cli/s2/src/sdk.js')).href
+  );
+  const racSdk = await import(
+    pathToFileURL(
+      path.join(REPO_ROOT, 'packages/dev/cli/react-aria/dist/cli/react-aria/src/sdk.js')
+    ).href
+  );
+
+  for (const sdk of [s2Sdk, racSdk]) {
+    for (const expected of [
+      'resolveWorkspace',
+      'searchDocs',
+      'listDocs',
+      'listVersions',
+      'readDocs',
+      'queryApi',
+      'queryApis',
+      'diffDocs',
+      'prefetchDocs',
+      'getCapabilityManifest'
+    ]) {
+      assert.equal(typeof sdk[expected], 'function', `Expected SDK export ${expected}`);
+    }
+    for (const internal of [
+      'runAgentDocsCli',
+      'unpackTarGzBufferToDir',
+      'getEvergreenSkillMarkdown',
+      'parseLockfilesInWorkspace',
+      'readPackageVersion'
+    ]) {
+      assert.equal(sdk[internal], undefined, `Internal helper ${internal} leaked from SDK`);
+    }
+  }
+
+  assert.equal(typeof s2Sdk.queryTokens, 'function');
+  assert.equal(typeof s2Sdk.queryIcons, 'function');
+  assert.equal(racSdk.queryTokens, undefined);
+  assert.equal(racSdk.queryIcons, undefined);
 });

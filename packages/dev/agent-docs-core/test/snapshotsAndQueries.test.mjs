@@ -2167,4 +2167,16 @@ test('CLI per-subcommand --help and help <command> render targeted help and reje
   const unknownHelp = await runCli('s2', ['help', 'nonexistent']);
   assert.equal(unknownHelp.code, 2);
   assert.match(unknownHelp.stderr, /Unknown command 'nonexistent'/);
+
+  // S2-only commands (`tokens`, `icons`) are rejected under react-aria even for `--help` and `help <cmd>`
+  for (const args of [
+    ['tokens', '--help'],
+    ['icons', '-h'],
+    ['help', 'tokens'],
+    ['help', 'icons']
+  ]) {
+    const res = await runCli('rac', args);
+    assert.equal(res.code, 2, `Expected exit 2 for react-aria ${args.join(' ')}`);
+    assert.match(res.stderr, /Unknown command '(tokens|icons)'/);
+  }
 });

@@ -46,7 +46,6 @@ export const SCENARIOS = [
     },
     assertions: {
       mustContainSubstrings: ['@react-spectrum/s2/ComboBox', 'ComboBoxItem', 'prefix'],
-      mustNotContainProps: [],
       expectedPackages: {'@react-spectrum/s2': HEAD_VERSIONS.s2}
     }
   },
@@ -74,7 +73,6 @@ export const SCENARIOS = [
         '@react-spectrum/s2/TextField',
         '@react-spectrum/s2/Button'
       ],
-      mustNotContainProps: [],
       expectedPackages: {'@react-spectrum/s2': HEAD_VERSIONS.s2}
     }
   },
@@ -92,7 +90,6 @@ export const SCENARIOS = [
     },
     assertions: {
       mustContainSubstrings: ['@react-spectrum/s2/TableView', 'TableHeader', 'TableBody'],
-      mustNotContainProps: [],
       expectedPackages: {'@react-spectrum/s2': HEAD_VERSIONS.s2}
     }
   },
@@ -110,7 +107,6 @@ export const SCENARIOS = [
     },
     assertions: {
       mustContainSubstrings: ['@react-spectrum/s2/style', 'backgroundColor'],
-      mustNotContainProps: [],
       expectedPackages: {'@react-spectrum/s2': HEAD_VERSIONS.s2}
     }
   },
@@ -134,7 +130,6 @@ export const SCENARIOS = [
     },
     assertions: {
       mustContainSubstrings: ['@react-spectrum/s2/ComboBox', 'ComboBoxItem'],
-      mustNotContainProps: [],
       expectedPackages: {'@react-spectrum/s2': HEAD_VERSIONS.s2}
     }
   },
@@ -152,7 +147,6 @@ export const SCENARIOS = [
     },
     assertions: {
       mustContainSubstrings: ['react-aria-components', 'Label', 'ListBoxItem'],
-      mustNotContainProps: [],
       expectedPackages: {'react-aria-components': HEAD_VERSIONS.rac}
     }
   },

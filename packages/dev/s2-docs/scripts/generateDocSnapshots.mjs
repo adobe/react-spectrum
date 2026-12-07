@@ -22,6 +22,7 @@ import {
 import os from 'node:os';
 import {parseArgs} from 'node:util';
 import path from 'node:path';
+import {sortSemverStrings} from './lib/snapshotUtils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
@@ -210,7 +211,7 @@ export async function verifyAndRecordEquivalentPatch({
       }
       let set = new Set(pkgRecord.verifiedEquivalentPatches || []);
       set.add(patchVersion);
-      pkgRecord.verifiedEquivalentPatches = [...set].sort();
+      pkgRecord.verifiedEquivalentPatches = sortSemverStrings(set);
       fs.writeFileSync(indexPath, JSON.stringify(indexData, null, 2) + '\n', 'utf8');
     } else if (commitPatchOnDiff) {
       let patchSnapId = patchRes.manifest.snapshotId;
@@ -245,8 +246,7 @@ async function main() {
       channel: {type: 'string'},
       'doc-revision': {type: 'string'},
       libraries: {type: 'string'},
-      'filter-slugs': {type: 'string'},
-      prototype: {type: 'boolean', default: false}
+      'filter-slugs': {type: 'string'}
     },
     allowPositionals: true
   });
@@ -265,52 +265,6 @@ async function main() {
         .map(s => s.trim())
         .filter(Boolean)
     : null;
-
-  if (values.prototype) {
-    console.log('[1/3] Extracting current HEAD snapshot...');
-    let headRes = await extractGitRefSnapshot({
-      gitRef: 'HEAD',
-      outRoot,
-      docRevision,
-      libraries,
-      filterSlugs,
-      markAsLatest: true
-    });
-    console.log(
-      `  -> ${headRes.manifest.snapshotId} (${headRes.entryCount} entries, packages: ${JSON.stringify(headRes.manifest.packages)})`
-    );
-
-    console.log(
-      '[2/3] Extracting historical @react-spectrum/s2@1.2.0 snapshot via detached git worktree...'
-    );
-    let s2OldRes = await extractGitRefSnapshot({
-      gitRef: '@react-spectrum/s2@1.2.0',
-      outRoot,
-      docRevision,
-      libraries: ['s2'],
-      filterSlugs,
-      markAsLatest: false
-    });
-    console.log(
-      `  -> ${s2OldRes.manifest.snapshotId} (${s2OldRes.entryCount} entries, layout: ${JSON.stringify(s2OldRes.manifest.docsLayouts)})`
-    );
-
-    console.log(
-      '[3/3] Extracting historical pre-s2-docs react-aria-components@1.4.0 snapshot via detached git worktree...'
-    );
-    let racOldRes = await extractGitRefSnapshot({
-      gitRef: 'react-aria-components@1.4.0',
-      outRoot,
-      docRevision,
-      libraries: ['rac'],
-      filterSlugs,
-      markAsLatest: false
-    });
-    console.log(
-      `  -> ${racOldRes.manifest.snapshotId} (${racOldRes.entryCount} entries, layout: ${JSON.stringify(racOldRes.manifest.docsLayouts)})`
-    );
-    return;
-  }
 
   let ref = values.tag || 'HEAD';
   let channel = values.channel ? values.channel.trim() || null : null;

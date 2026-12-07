@@ -45,7 +45,7 @@ export const LIBRARY_TO_PACKAGES: Record<LibraryId, string[]> = {
   internationalized: ['@internationalized/date', '@internationalized/number']
 };
 
-function findNearestPackageJson(startDir: string): string | null {
+export function findNearestPackageJson(startDir: string): string | null {
   let curr = path.resolve(startDir);
   while (true) {
     const candidate = path.join(curr, 'package.json');
@@ -330,127 +330,129 @@ function parseVersionOverrides(
   return overrides;
 }
 
-/**
- * Resolves workspace dependencies per documented package, preserving importer context
- * (detecting divergent direct vs. nested package instances) and lockfile fallbacks.
- */
-export async function resolveWorkspace(options: CommonQueryOptions = {}): Promise<ResolutionState> {
-  if (options.resolution) {
-    return options.resolution;
-  }
+interface EffectivePackageRequest {
+  version: string;
+  requestedVersion?: string;
+  importer: string;
+  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback';
+  channelPointer?: PackageSlicePointer;
+}
 
-  const cwd = path.resolve(options.cwd || process.cwd());
-  const index = await loadSnapshotIndex({
-    cacheDir: options.cacheDir,
-    snapshotSource: options.snapshotSource,
-    offline: options.offline,
-    forceRefreshIndex: options.refresh
-  });
-  let snapshotSlices: Record<string, PackageSlicePointer> | undefined;
-  if (options.snapshotOverride) {
-    const snapshot = index.snapshots[options.snapshotOverride];
-    if (!snapshot) {
-      throw new AgentDocsError(
-        'ERR_SNAPSHOT_NOT_FOUND',
-        `Unknown snapshot '${options.snapshotOverride}'.`,
-        EXIT_CODES.NOT_FOUND
-      );
-    }
-    snapshotSlices = (await loadSnapshotManifest(snapshot, options)).slices;
-  }
+interface WorkspaceContext {
+  workspacePkgJsonPath: string | null;
+  workspaceDir: string | null;
+  workspacePackageName: string | null;
+  declaredSpecs: Record<string, string>;
+}
 
-  const warnings: DocWarning[] = [];
-  const instances: PackageInstanceResolution[] = [];
-  const resolvedPackages: Record<string, ResolvedPackageProvenance> = {};
-  const overrides = parseVersionOverrides(options.versionOverride, options.defaultLibrary || 's2');
-
+function readWorkspaceContext(cwd: string): WorkspaceContext {
   const workspacePkgJsonPath = findNearestPackageJson(cwd);
-  let workspaceDir: string | null = null;
+  if (!workspacePkgJsonPath) {
+    return {
+      workspacePkgJsonPath: null,
+      workspaceDir: null,
+      workspacePackageName: null,
+      declaredSpecs: {}
+    };
+  }
+  const workspaceDir = path.dirname(workspacePkgJsonPath);
   let workspacePackageName: string | null = null;
   let declaredSpecs: Record<string, string> = {};
-
-  if (workspacePkgJsonPath) {
-    workspaceDir = path.dirname(workspacePkgJsonPath);
-    try {
-      const pkgJson = JSON.parse(fs.readFileSync(workspacePkgJsonPath, 'utf8'));
-      workspacePackageName = pkgJson.name || null;
-      declaredSpecs = {
-        ...(pkgJson.peerDependencies || {}),
-        ...(pkgJson.devDependencies || {}),
-        ...(pkgJson.dependencies || {})
-      };
-    } catch {
-      // ignore malformed package.json
-    }
+  try {
+    const pkgJson = JSON.parse(fs.readFileSync(workspacePkgJsonPath, 'utf8'));
+    workspacePackageName = pkgJson.name || null;
+    declaredSpecs = {
+      ...(pkgJson.peerDependencies || {}),
+      ...(pkgJson.devDependencies || {}),
+      ...(pkgJson.dependencies || {})
+    };
+  } catch {
+    // ignore malformed package.json
   }
+  return {workspacePkgJsonPath, workspaceDir, workspacePackageName, declaredSpecs};
+}
 
-  // 1. Resolve installed packages from workspace anchor + nested importer anchors (e.g. inside @react-spectrum/s2)
+function scanInstalledDependencies(
+  workspacePkgJsonPath: string | null,
+  instances: PackageInstanceResolution[],
+  warnings: DocWarning[]
+): Map<string, {version: string; pkgJsonPath: string}> {
   const installedByPkg = new Map<string, {version: string; pkgJsonPath: string}>();
-  if (workspacePkgJsonPath) {
-    for (const pkgName of DOCUMENTED_PACKAGES) {
-      const found = resolveInstalledPackageFromAnchor(workspacePkgJsonPath, pkgName);
-      if (found) {
-        installedByPkg.set(pkgName, found);
-        instances.push({
-          packageName: pkgName,
-          version: found.version,
-          importer: 'workspace',
-          source: 'installed',
-          resolvedPath: found.pkgJsonPath
-        });
-      }
-    }
+  if (!workspacePkgJsonPath) {
+    return installedByPkg;
+  }
 
-    // Check nested importer context inside @react-spectrum/s2 (e.g. divergent react-aria-components or @internationalized/*)
-    const s2Installed = installedByPkg.get('@react-spectrum/s2');
-    if (s2Installed) {
-      for (const nestedCandidate of [
-        'react-aria-components',
-        '@internationalized/date',
-        '@internationalized/number'
-      ]) {
-        const nestedFound = resolveInstalledPackageFromAnchor(
-          s2Installed.pkgJsonPath,
-          nestedCandidate
-        );
-        if (!nestedFound) {
-          continue;
-        }
-        const directFound = installedByPkg.get(nestedCandidate);
-        if (directFound && directFound.version !== nestedFound.version) {
-          instances.push({
-            packageName: nestedCandidate,
-            version: nestedFound.version,
-            importer: '@react-spectrum/s2',
-            source: 'installed',
-            resolvedPath: nestedFound.pkgJsonPath
-          });
-          warnings.push({
-            code: 'WARN_MULTIPLE_PACKAGE_INSTANCES',
-            packageName: nestedCandidate,
-            message: `Multiple versions of '${nestedCandidate}' detected: workspace resolves ${nestedCandidate}@${directFound.version} directly, while @react-spectrum/s2@${s2Installed.version} resolves nested ${nestedCandidate}@${nestedFound.version}. Direct '${nestedCandidate === 'react-aria-components' ? 'rac:' : 'internationalized:'}' queries use workspace version ${directFound.version}.`,
-            details: {
-              workspaceVersion: directFound.version,
-              nestedImporter: '@react-spectrum/s2',
-              nestedVersion: nestedFound.version
-            }
-          });
-        } else if (!directFound) {
-          // Transitive resolution via S2 when workspace doesn't directly list it
-          installedByPkg.set(nestedCandidate, nestedFound);
-          instances.push({
-            packageName: nestedCandidate,
-            version: nestedFound.version,
-            importer: '@react-spectrum/s2',
-            source: 'installed',
-            resolvedPath: nestedFound.pkgJsonPath
-          });
-        }
-      }
+  for (const pkgName of DOCUMENTED_PACKAGES) {
+    const found = resolveInstalledPackageFromAnchor(workspacePkgJsonPath, pkgName);
+    if (found) {
+      installedByPkg.set(pkgName, found);
+      instances.push({
+        packageName: pkgName,
+        version: found.version,
+        importer: 'workspace',
+        source: 'installed',
+        resolvedPath: found.pkgJsonPath
+      });
     }
   }
 
-  // 2. Inspect workspace lockfile (fallback when node_modules is missing + mismatch detection when both exist)
+  // Check nested importer context inside @react-spectrum/s2 (e.g. divergent react-aria-components or @internationalized/*)
+  const s2Installed = installedByPkg.get('@react-spectrum/s2');
+  if (!s2Installed) {
+    return installedByPkg;
+  }
+
+  for (const nestedCandidate of [
+    'react-aria-components',
+    '@internationalized/date',
+    '@internationalized/number'
+  ]) {
+    const nestedFound = resolveInstalledPackageFromAnchor(s2Installed.pkgJsonPath, nestedCandidate);
+    if (!nestedFound) {
+      continue;
+    }
+    const directFound = installedByPkg.get(nestedCandidate);
+    if (directFound && directFound.version !== nestedFound.version) {
+      instances.push({
+        packageName: nestedCandidate,
+        version: nestedFound.version,
+        importer: '@react-spectrum/s2',
+        source: 'installed',
+        resolvedPath: nestedFound.pkgJsonPath
+      });
+      warnings.push({
+        code: 'WARN_MULTIPLE_PACKAGE_INSTANCES',
+        packageName: nestedCandidate,
+        message: `Multiple versions of '${nestedCandidate}' detected: workspace resolves ${nestedCandidate}@${directFound.version} directly, while @react-spectrum/s2@${s2Installed.version} resolves nested ${nestedCandidate}@${nestedFound.version}. Direct '${nestedCandidate === 'react-aria-components' ? 'rac:' : 'internationalized:'}' queries use workspace version ${directFound.version}.`,
+        details: {
+          workspaceVersion: directFound.version,
+          nestedImporter: '@react-spectrum/s2',
+          nestedVersion: nestedFound.version
+        }
+      });
+    } else if (!directFound) {
+      // Transitive resolution via S2 when workspace doesn't directly list it
+      installedByPkg.set(nestedCandidate, nestedFound);
+      instances.push({
+        packageName: nestedCandidate,
+        version: nestedFound.version,
+        importer: '@react-spectrum/s2',
+        source: 'installed',
+        resolvedPath: nestedFound.pkgJsonPath
+      });
+    }
+  }
+
+  return installedByPkg;
+}
+
+function applyLockfileResolutions(
+  workspaceDir: string | null,
+  declaredSpecs: Record<string, string>,
+  installedByPkg: Map<string, {version: string; pkgJsonPath: string}>,
+  instances: PackageInstanceResolution[],
+  warnings: DocWarning[]
+): ReturnType<typeof resolveFromWorkspaceLockfile> {
   const lockInfo = workspaceDir
     ? resolveFromWorkspaceLockfile(workspaceDir, declaredSpecs, [...DOCUMENTED_PACKAGES])
     : null;
@@ -460,72 +462,79 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
       code: 'WARN_UNSUPPORTED_LOCKFILE',
       message: `Found unsupported lockfile '${lockInfo.lockfilePath}' without installed node_modules. Install dependencies or pass --version <pkg@ver>.`
     });
+    return lockInfo;
   }
 
-  if (lockInfo && lockInfo.lockfileKind !== 'unsupported') {
-    for (const [pkgName, lockVer] of Object.entries(lockInfo.workspacePackages)) {
-      const inst = installedByPkg.get(pkgName);
-      if (inst && inst.version !== lockVer) {
-        warnings.push({
-          code: 'WARN_LOCKFILE_MISMATCH',
-          packageName: pkgName,
-          message: `Installed ${pkgName}@${inst.version} differs from ${path.basename(lockInfo.lockfilePath)} (${lockVer}); using installed version ${inst.version}.`,
-          details: {installedVersion: inst.version, lockfileVersion: lockVer}
-        });
-      } else if (!inst) {
-        instances.push({
-          packageName: pkgName,
-          version: lockVer,
-          importer: 'workspace',
-          source: 'lockfile'
-        });
-      }
-    }
-    const s2NestedLock = lockInfo.nestedPackages['@react-spectrum/s2'] || {};
-    for (const [nestedPkg, nestedLockVer] of Object.entries(s2NestedLock)) {
-      const wsVer = installedByPkg.get(nestedPkg)?.version || lockInfo.workspacePackages[nestedPkg];
-      const alreadyWarned = warnings.some(
-        w => w.code === 'WARN_MULTIPLE_PACKAGE_INSTANCES' && w.packageName === nestedPkg
-      );
-      if (wsVer && wsVer !== nestedLockVer && !alreadyWarned) {
-        instances.push({
-          packageName: nestedPkg,
-          version: nestedLockVer,
-          importer: '@react-spectrum/s2',
-          source: 'lockfile'
-        });
-        warnings.push({
-          code: 'WARN_MULTIPLE_PACKAGE_INSTANCES',
-          packageName: nestedPkg,
-          message: `Multiple versions of '${nestedPkg}' in lockfile: workspace uses ${wsVer}, while @react-spectrum/s2 uses nested ${nestedLockVer}.`,
-          details: {
-            workspaceVersion: wsVer,
-            nestedImporter: '@react-spectrum/s2',
-            nestedVersion: nestedLockVer
-          }
-        });
-      } else if (!wsVer && !installedByPkg.has(nestedPkg)) {
-        instances.push({
-          packageName: nestedPkg,
-          version: nestedLockVer,
-          importer: '@react-spectrum/s2',
-          source: 'lockfile'
-        });
-      }
+  if (!lockInfo || lockInfo.lockfileKind === 'unsupported') {
+    return lockInfo;
+  }
+
+  for (const [pkgName, lockVer] of Object.entries(lockInfo.workspacePackages)) {
+    const inst = installedByPkg.get(pkgName);
+    if (inst && inst.version !== lockVer) {
+      warnings.push({
+        code: 'WARN_LOCKFILE_MISMATCH',
+        packageName: pkgName,
+        message: `Installed ${pkgName}@${inst.version} differs from ${path.basename(lockInfo.lockfilePath)} (${lockVer}); using installed version ${inst.version}.`,
+        details: {installedVersion: inst.version, lockfileVersion: lockVer}
+      });
+    } else if (!inst) {
+      instances.push({
+        packageName: pkgName,
+        version: lockVer,
+        importer: 'workspace',
+        source: 'lockfile'
+      });
     }
   }
 
-  // 3. Match each discovered or overridden package against the per-package snapshot index
-  const effectiveRequest = new Map<
-    string,
-    {
-      version: string;
-      requestedVersion?: string;
-      importer: string;
-      source: 'installed' | 'lockfile' | 'override' | 'latest-fallback';
-      channelPointer?: PackageSlicePointer;
+  const s2NestedLock = lockInfo.nestedPackages['@react-spectrum/s2'] || {};
+  for (const [nestedPkg, nestedLockVer] of Object.entries(s2NestedLock)) {
+    const wsVer = installedByPkg.get(nestedPkg)?.version || lockInfo.workspacePackages[nestedPkg];
+    const alreadyWarned = warnings.some(
+      w => w.code === 'WARN_MULTIPLE_PACKAGE_INSTANCES' && w.packageName === nestedPkg
+    );
+    if (wsVer && wsVer !== nestedLockVer && !alreadyWarned) {
+      instances.push({
+        packageName: nestedPkg,
+        version: nestedLockVer,
+        importer: '@react-spectrum/s2',
+        source: 'lockfile'
+      });
+      warnings.push({
+        code: 'WARN_MULTIPLE_PACKAGE_INSTANCES',
+        packageName: nestedPkg,
+        message: `Multiple versions of '${nestedPkg}' in lockfile: workspace uses ${wsVer}, while @react-spectrum/s2 uses nested ${nestedLockVer}.`,
+        details: {
+          workspaceVersion: wsVer,
+          nestedImporter: '@react-spectrum/s2',
+          nestedVersion: nestedLockVer
+        }
+      });
+    } else if (!wsVer && !installedByPkg.has(nestedPkg)) {
+      instances.push({
+        packageName: nestedPkg,
+        version: nestedLockVer,
+        importer: '@react-spectrum/s2',
+        source: 'lockfile'
+      });
     }
-  >();
+  }
+
+  return lockInfo;
+}
+
+function buildEffectivePackageRequests(
+  index: SnapshotIndex,
+  instances: PackageInstanceResolution[],
+  overrides: Record<string, string>,
+  options: CommonQueryOptions,
+  lockInfo: ReturnType<typeof resolveFromWorkspaceLockfile>,
+  installedByPkg: Map<string, {version: string; pkgJsonPath: string}>,
+  cwd: string,
+  warnings: DocWarning[]
+): Map<string, EffectivePackageRequest> {
+  const effectiveRequest = new Map<string, EffectivePackageRequest>();
 
   for (const inst of instances) {
     // Workspace direct dependency takes precedence over transitive nested dependency for direct lookups
@@ -667,7 +676,19 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
     }
   }
 
+  return effectiveRequest;
+}
+
+function matchEffectiveRequests(
+  index: SnapshotIndex,
+  effectiveRequest: Map<string, EffectivePackageRequest>,
+  options: CommonQueryOptions,
+  snapshotSlices: Record<string, PackageSlicePointer> | undefined,
+  warnings: DocWarning[]
+): Record<string, ResolvedPackageProvenance> {
+  const resolvedPackages: Record<string, ResolvedPackageProvenance> = {};
   const deferredAuxErrors: AgentDocsError[] = [];
+
   for (const [pkgName, req] of effectiveRequest.entries()) {
     const isPrimary =
       pkgName === '@react-spectrum/s2' ||
@@ -734,44 +755,116 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
   if (Object.keys(resolvedPackages).length === 0 && deferredAuxErrors.length > 0) {
     throw deferredAuxErrors[0];
   }
+  return resolvedPackages;
+}
 
-  // Use auxiliary versions from the primary package's snapshot when the
-  // workspace has no resolved dependency or override for that package.
+function backfillAuxiliaryPackages(
+  index: SnapshotIndex,
+  effectiveRequest: Map<string, EffectivePackageRequest>,
+  resolvedPackages: Record<string, ResolvedPackageProvenance>,
+  options: CommonQueryOptions,
+  snapshotSlices: Record<string, PackageSlicePointer> | undefined
+): void {
   const s2Prov =
     resolvedPackages['@react-spectrum/s2'] || resolvedPackages['react-aria-components'];
   const primaryProv = s2Prov || resolvedPackages['react-aria'];
   const snapSummary = primaryProv ? index.snapshots[primaryProv.snapshotId] : undefined;
-  if (primaryProv && snapSummary) {
-    const auxiliaryPackages = s2Prov
-      ? ['@internationalized/date', '@internationalized/number', 'react-aria', 'react-stately']
-      : ['@internationalized/date', '@internationalized/number', 'react-stately'];
-    for (const auxPkg of auxiliaryPackages) {
-      const auxVer = !effectiveRequest.has(auxPkg) ? snapSummary.packages[auxPkg] : undefined;
-      const channelAuxPtr =
-        primaryProv.requestedVersion === 'canary' ? index.channels?.canary?.[auxPkg] : undefined;
-      const auxPtr = options.snapshotOverride
-        ? snapshotSlices?.[auxPkg]
-        : channelAuxPtr && channelAuxPtr.snapshotId === primaryProv.snapshotId
-          ? channelAuxPtr
-          : auxVer
-            ? index.packages[auxPkg]?.[auxVer]
-            : undefined;
-      if (auxVer && auxPtr) {
-        resolvedPackages[auxPkg] = {
-          packageName: auxPkg,
-          packageVersion: auxVer,
-          requestedVersion:
-            primaryProv.requestedVersion === 'canary' && channelAuxPtr ? 'canary' : auxVer,
-          importer: primaryProv.packageName,
-          source: primaryProv.source,
-          snapshotId: auxPtr.snapshotId,
-          exactMatch: primaryProv.exactMatch,
-          slicePath: auxPtr.sliceRelPath,
-          sliceSha256: auxPtr.sliceSha256
-        };
-      }
+  if (!primaryProv || !snapSummary) {
+    return;
+  }
+
+  const auxiliaryPackages = s2Prov
+    ? ['@internationalized/date', '@internationalized/number', 'react-aria', 'react-stately']
+    : ['@internationalized/date', '@internationalized/number', 'react-stately'];
+  for (const auxPkg of auxiliaryPackages) {
+    const auxVer = !effectiveRequest.has(auxPkg) ? snapSummary.packages[auxPkg] : undefined;
+    const channelAuxPtr =
+      primaryProv.requestedVersion === 'canary' ? index.channels?.canary?.[auxPkg] : undefined;
+    const auxPtr = options.snapshotOverride
+      ? snapshotSlices?.[auxPkg]
+      : channelAuxPtr && channelAuxPtr.snapshotId === primaryProv.snapshotId
+        ? channelAuxPtr
+        : auxVer
+          ? index.packages[auxPkg]?.[auxVer]
+          : undefined;
+    if (auxVer && auxPtr) {
+      resolvedPackages[auxPkg] = {
+        packageName: auxPkg,
+        packageVersion: auxVer,
+        requestedVersion:
+          primaryProv.requestedVersion === 'canary' && channelAuxPtr ? 'canary' : auxVer,
+        importer: primaryProv.packageName,
+        source: primaryProv.source,
+        snapshotId: auxPtr.snapshotId,
+        exactMatch: primaryProv.exactMatch,
+        slicePath: auxPtr.sliceRelPath,
+        sliceSha256: auxPtr.sliceSha256
+      };
     }
   }
+}
+
+/**
+ * Resolves workspace dependencies per documented package, preserving importer context
+ * (detecting divergent direct vs. nested package instances) and lockfile fallbacks.
+ */
+export async function resolveWorkspace(options: CommonQueryOptions = {}): Promise<ResolutionState> {
+  if (options.resolution) {
+    return options.resolution;
+  }
+
+  const cwd = path.resolve(options.cwd || process.cwd());
+  const index = await loadSnapshotIndex({
+    cacheDir: options.cacheDir,
+    snapshotSource: options.snapshotSource,
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
+  });
+  let snapshotSlices: Record<string, PackageSlicePointer> | undefined;
+  if (options.snapshotOverride) {
+    const snapshot = index.snapshots[options.snapshotOverride];
+    if (!snapshot) {
+      throw new AgentDocsError(
+        'ERR_SNAPSHOT_NOT_FOUND',
+        `Unknown snapshot '${options.snapshotOverride}'.`,
+        EXIT_CODES.NOT_FOUND
+      );
+    }
+    snapshotSlices = (await loadSnapshotManifest(snapshot, options)).slices;
+  }
+
+  const warnings: DocWarning[] = [];
+  const instances: PackageInstanceResolution[] = [];
+  const overrides = parseVersionOverrides(options.versionOverride, options.defaultLibrary || 's2');
+
+  const {workspacePkgJsonPath, workspaceDir, workspacePackageName, declaredSpecs} =
+    readWorkspaceContext(cwd);
+  const installedByPkg = scanInstalledDependencies(workspacePkgJsonPath, instances, warnings);
+  const lockInfo = applyLockfileResolutions(
+    workspaceDir,
+    declaredSpecs,
+    installedByPkg,
+    instances,
+    warnings
+  );
+  const effectiveRequest = buildEffectivePackageRequests(
+    index,
+    instances,
+    overrides,
+    options,
+    lockInfo,
+    installedByPkg,
+    cwd,
+    warnings
+  );
+  const resolvedPackages = matchEffectiveRequests(
+    index,
+    effectiveRequest,
+    options,
+    snapshotSlices,
+    warnings
+  );
+  backfillAuxiliaryPackages(index, effectiveRequest, resolvedPackages, options, snapshotSlices);
 
   return {
     cwd,
