@@ -13,9 +13,8 @@
 import {BoundingNode} from '@react-types/shared';
 import {genScrollParents, ScrollParentOptions} from './getScrollParents';
 import {getMaxScrollLeft, getMaxScrollTop} from './getScrollOffset';
-import {getOverflowingElement} from 'react-aria/private/utils/layoutHelpers';
+import {getOverflowingElement, getScrollingElement, getStylingElement} from './layoutHelpers';
 import {getOwnerDocument, getOwnerWindow} from './domHelpers';
-import {getScrollingElement, getStylingElement} from './layoutHelpers';
 import {nodeContains} from './shadowdom/DOMFunctions';
 
 /**
