@@ -603,6 +603,32 @@ describeOrSkip('PromptField', () => {
   });
 
   describe('dismissing completions with Escape', () => {
+    it('only fires onKeyDown for Escape after the completion menu is dismissed', async () => {
+      let onKeyDown = jest.fn();
+      let {getByRole} = render(
+        <PromptField>
+          <PromptTokenField
+            completionTrigger={/(?<=^|\s)@/}
+            onKeyDown={onKeyDown}
+            renderCompletions={() => [<MenuItem key="blah">blah</MenuItem>]}
+          />
+        </PromptField>
+      );
+
+      await user.click(getByRole('textbox'));
+      await user.keyboard('@');
+      expect(await findMenuItem('blah')).toBeInTheDocument();
+      onKeyDown.mockClear();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('blah')).not.toBeInTheDocument());
+      expect(onKeyDown).not.toHaveBeenCalled();
+
+      await user.keyboard('{Escape}');
+      expect(onKeyDown).toHaveBeenCalledTimes(1);
+      expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
+    });
+
     it('closes the completion menu on Escape while keeping typed text and focus', async () => {
       let {user, textbox, getValue} = renderPromptField();
       await user.click(textbox);

@@ -821,17 +821,14 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
     segments: typeof prompt.segments;
     key: string;
   } | null>(null);
-  if (
-    dismissed != null &&
-    (!isFocused || dismissed.segments !== prompt.segments || dismissed.key !== key)
-  ) {
-    setDismissed(null);
-  }
   let isDismissed =
     dismissed != null &&
     isFocused &&
     dismissed.segments === prompt.segments &&
     dismissed.key === key;
+  if (dismissed != null && !isDismissed) {
+    setDismissed(null);
+  }
 
   let isOpen =
     !isDismissed &&
