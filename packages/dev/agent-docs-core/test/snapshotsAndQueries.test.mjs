@@ -2120,3 +2120,51 @@ test('CLI --refresh bypasses index TTL cache, sends If-None-Match, and rejects -
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('CLI per-subcommand --help and help <command> render targeted help and reject unknown commands', async () => {
+  const runCli = async (brand, args) => {
+    let stdout = '';
+    let stderr = '';
+    const code = await runAgentDocsCli(brand, '0.1.0', args, {
+      stdout: chunk => {
+        stdout += chunk;
+      },
+      stderr: chunk => {
+        stderr += chunk;
+      }
+    });
+    return {code, stdout, stderr};
+  };
+
+  // Top-level help mentions per-subcommand help
+  const topHelp = await runCli('s2', ['--help']);
+  assert.equal(topHelp.code, 0);
+  assert.match(topHelp.stdout, /spectrum <command> --help/);
+
+  // `spectrum read --help` shows read-specific flags and omits unrelated flags like --from
+  const readHelp = await runCli('s2', ['read', '--help']);
+  assert.equal(readHelp.code, 0);
+  assert.match(readHelp.stdout, /^spectrum read — /);
+  assert.match(readHelp.stdout, /--examples-only/);
+  assert.match(readHelp.stdout, /--max-tokens/);
+  assert.match(readHelp.stdout, /Examples:/);
+  assert.doesNotMatch(readHelp.stdout, /--from <spec>/);
+
+  // `react-aria help diff` matches `react-aria diff -h` with brand-specific examples
+  const diffHelpLong = await runCli('rac', ['help', 'diff']);
+  const diffHelpShort = await runCli('rac', ['diff', '-h']);
+  assert.equal(diffHelpLong.code, 0);
+  assert.equal(diffHelpLong.stdout, diffHelpShort.stdout);
+  assert.match(diffHelpLong.stdout, /^react-aria diff — /);
+  assert.match(diffHelpLong.stdout, /--from <spec>/);
+  assert.match(diffHelpLong.stdout, /react-aria diff rac:Button/);
+
+  // Unknown subcommand with --help or `help <unknown>` exits with code 2
+  const unknownFlag = await runCli('s2', ['nonexistent', '--help']);
+  assert.equal(unknownFlag.code, 2);
+  assert.match(unknownFlag.stderr, /Unknown command 'nonexistent'/);
+
+  const unknownHelp = await runCli('s2', ['help', 'nonexistent']);
+  assert.equal(unknownHelp.code, 2);
+  assert.match(unknownHelp.stderr, /Unknown command 'nonexistent'/);
+});

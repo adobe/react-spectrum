@@ -81,6 +81,266 @@ export function readPackageVersion(entryUrl: string, fallback = '0.1.0'): string
   return fallback;
 }
 
+const FLAG_DESCRIPTIONS: Record<string, {syntax: string; description: string}> = {
+  // Command-specific flags
+  library: {
+    syntax: '--library <name>',
+    description: 'Filter by library (s2, rac, react-aria, react-stately, internationalized)'
+  },
+  package: {
+    syntax: '--package <name>',
+    description: 'Filter by npm package name (e.g. @react-spectrum/s2, react-aria-components)'
+  },
+  kind: {
+    syntax: '--kind <kind>',
+    description: 'Filter catalog entries by kind (e.g. component, hook, guide, utility)'
+  },
+  limit: {
+    syntax: '--limit <N>',
+    description: 'Maximum number of results or entries to return'
+  },
+  sections: {
+    syntax: '--sections <list>',
+    description: 'Comma-separated section kinds (usage,api,accessibility,styling,testing,guide,all)'
+  },
+  'list-sections': {
+    syntax: '--list-sections',
+    description: 'List available headings and section IDs without body content'
+  },
+  section: {
+    syntax: '--section <heading|id>',
+    description: 'Read a specific section by heading or section ID (repeatable)'
+  },
+  'examples-only': {
+    syntax: '--examples-only',
+    description: 'Return only fenced code examples (strip prose and API tables)'
+  },
+  'max-tokens': {
+    syntax: '--max-tokens <N>',
+    description: 'Bound rendered read output (~4 UTF-8 bytes/token)'
+  },
+  cursor: {
+    syntax: '--cursor <value>',
+    description: 'Resume a truncated read for one document using its continuation cursor'
+  },
+  'json-content': {
+    syntax: '--json-content <type>',
+    description: 'Read JSON payload format: entry (default) or markdown'
+  },
+  export: {
+    syntax: '--export <name>',
+    description: 'Filter API output to a specific exported symbol name'
+  },
+  prop: {
+    syntax: '--prop <filter>',
+    description: 'Filter API props/events/members by substring match'
+  },
+  'events-only': {
+    syntax: '--events-only',
+    description: 'Show only event handler props (on*)'
+  },
+  'render-props': {
+    syntax: '--render-props',
+    description: 'Show only render props / data attributes'
+  },
+  'include-deprecated': {
+    syntax: '--include-deprecated',
+    description: 'Include @deprecated props, events, and render props'
+  },
+  from: {
+    syntax: '--from <spec>',
+    description: 'Base version spec for diff (repeatable; default: workspace)'
+  },
+  to: {
+    syntax: '--to <spec>',
+    description: 'Target version spec for diff (repeatable; default: latest when --from is omitted)'
+  },
+  property: {
+    syntax: '--property <name>',
+    description: 'Inspect allowed S2 style macro token values for a specific CSS/macro property'
+  },
+  illustrations: {
+    syntax: '--illustrations',
+    description: 'Search S2 illustrations instead of workflow icons'
+  },
+  style: {
+    syntax: '--style <variant>',
+    description: 'Filter illustrations by style (linear, gradient, gradient1, gradient2)'
+  },
+  // Common flags
+  cwd: {
+    syntax: '--cwd <dir>',
+    description: 'Resolve workspace dependencies from <dir> (default: process.cwd())'
+  },
+  version: {
+    syntax: '--version <spec>',
+    description:
+      'Override package version (repeatable; e.g. 1.2.0, latest, canary, @react-spectrum/s2@1.2.0)'
+  },
+  snapshot: {
+    syntax: '--snapshot <id>',
+    description: 'Pin an exact immutable snapshot ID'
+  },
+  'strict-version': {
+    syntax: '--strict-version',
+    description: 'Fail instead of warning when an unverified patch falls back to same-minor'
+  },
+  'allow-latest': {
+    syntax: '--allow-latest',
+    description: 'Fall back to latest published docs when workspace has no matching packages'
+  },
+  offline: {
+    syntax: '--offline',
+    description: 'Read strictly from local cache without network requests'
+  },
+  refresh: {
+    syntax: '--refresh',
+    description: 'Bypass the local index TTL cache and revalidate against the remote index'
+  },
+  'cache-dir': {
+    syntax: '--cache-dir <dir>',
+    description: 'Override shared documentation cache directory'
+  },
+  'snapshot-source': {
+    syntax: '--snapshot-source <src>',
+    description: 'Override snapshot CDN URL or local snapshot directory'
+  },
+  'include-resolution': {
+    syntax: '--include-resolution',
+    description: 'Include full workspace resolution in JSON output'
+  },
+  json: {
+    syntax: '--json',
+    description: 'Output structured JSON envelope (apiVersion: 1)'
+  },
+  help: {
+    syntax: '-h, --help',
+    description: 'Show help for this command'
+  }
+};
+
+function getSubcommandExamples(brand: BrandId, subcommand: string): string[] {
+  const cli = brand === 's2' ? 'spectrum' : 'react-aria';
+  const idPrefix = brand === 's2' ? 's2' : 'rac';
+  switch (subcommand) {
+    case 'search':
+      return [
+        `${cli} search "date picker"`,
+        `${cli} search combobox --library ${idPrefix} --limit 5`
+      ];
+    case 'list':
+      return [
+        `${cli} list`,
+        `${cli} list --library ${idPrefix} --kind component`,
+        `${cli} list --kind guide --json`
+      ];
+    case 'read':
+      return [
+        `${cli} read ${idPrefix}:Button`,
+        `${cli} read ${idPrefix}:Button --examples-only`,
+        `${cli} read ${idPrefix}:Button --list-sections`,
+        `${cli} read ${idPrefix}:Button --section "Props" --max-tokens 1500`
+      ];
+    case 'api':
+      return [
+        `${cli} api ${idPrefix}:Button`,
+        `${cli} api ${idPrefix}:Button ${idPrefix}:Menu --prop press`,
+        `${cli} api ${idPrefix}:TextField --events-only --json`
+      ];
+    case 'diff':
+      return [
+        `${cli} diff`,
+        `${cli} diff ${idPrefix}:Button --from 1.0.0 --to latest`,
+        `${cli} diff --from 1.0.0 --to 1.2.0 --library ${idPrefix}`
+      ];
+    case 'tokens':
+      return [`${cli} tokens backgroundColor`, `${cli} tokens --property spacing`];
+    case 'icons':
+      return [`${cli} icons search close`, `${cli} icons cloud --illustrations --style gradient1`];
+    case 'resolve':
+      return [`${cli} resolve`, `${cli} resolve --cwd ./apps/web --json`];
+    case 'versions':
+      return [
+        `${cli} versions`,
+        `${cli} versions --library ${idPrefix}`,
+        `${cli} versions --refresh --json`
+      ];
+    case 'prefetch':
+      return [`${cli} prefetch`, `${cli} prefetch --cache-dir ./.docs-cache`];
+    case 'cache':
+      return [`${cli} cache status`, `${cli} cache path`, `${cli} cache clear`];
+    case 'manifest':
+      return [`${cli} manifest`, `${cli} manifest --json`];
+    default:
+      return [];
+  }
+}
+
+function renderSubcommandHelpText(
+  brand: BrandId,
+  version: string,
+  subcommand: string
+): string | null {
+  const allowed = SUBCOMMAND_ALLOWED_FLAGS[subcommand];
+  if (!allowed) {
+    return null;
+  }
+  const manifest = getCapabilityManifest(brand, version);
+  const cmd =
+    manifest.commands.find(c => c.name === subcommand) ||
+    getCapabilityManifest('s2', version).commands.find(c => c.name === subcommand);
+  if (!cmd) {
+    return null;
+  }
+
+  const commonFlagSet = new Set<string>(COMMON_COMMAND_FLAGS);
+  const specificFlags: string[] = [];
+  const commonFlags: string[] = [];
+  for (const flag of allowed) {
+    if (flag === 'help') {
+      continue;
+    }
+    if (commonFlagSet.has(flag)) {
+      commonFlags.push(flag);
+    } else {
+      specificFlags.push(flag);
+    }
+  }
+  const orderedFlags = [...specificFlags, ...commonFlags, 'help'];
+
+  const lines: string[] = [
+    `${manifest.cliName} ${cmd.name} — ${cmd.summary}`,
+    '',
+    'Usage:',
+    `  ${cmd.usage}`,
+    '',
+    'Flags:'
+  ];
+
+  const entries = orderedFlags.map(flag => {
+    const info = FLAG_DESCRIPTIONS[flag];
+    return {
+      syntax: info?.syntax || `--${flag}`,
+      description: info?.description || ''
+    };
+  });
+  const width = Math.max(...entries.map(e => e.syntax.length), 24);
+  for (const entry of entries) {
+    lines.push(`  ${entry.syntax.padEnd(width + 2)}${entry.description}`);
+  }
+
+  const examples = getSubcommandExamples(brand, subcommand);
+  if (examples.length > 0) {
+    lines.push('');
+    lines.push('Examples:');
+    for (const example of examples) {
+      lines.push(`  ${example}`);
+    }
+  }
+
+  return lines.join('\n') + '\n';
+}
+
 function renderHelpText(brand: BrandId, version: string): string {
   const manifest = getCapabilityManifest(brand, version);
   const lines: string[] = [
@@ -93,6 +353,10 @@ function renderHelpText(brand: BrandId, version: string): string {
     lines.push(`  ${cmd.usage}`);
     lines.push(`    ${cmd.summary}`);
   }
+  lines.push('');
+  lines.push(
+    `Run '${manifest.cliName} <command> --help' or '${manifest.cliName} help <command>' for command-specific flags and examples.`
+  );
   lines.push('');
   lines.push('Common Flags:');
   lines.push(
@@ -437,6 +701,19 @@ export async function runAgentDocsCli(
     }
 
     if (parsed.values.help || !subcommand || subcommand === 'help') {
+      const targetSubcommand = subcommand === 'help' ? restPositionals[0] : subcommand;
+      if (targetSubcommand && targetSubcommand !== 'help') {
+        const subcommandHelp = renderSubcommandHelpText(brand, packageVersion, targetSubcommand);
+        if (!subcommandHelp) {
+          throw new AgentDocsError(
+            'ERR_INVALID_ARGS',
+            `Unknown command '${targetSubcommand}'. Run '${cliCommandPrefix} --help' for usage.`,
+            EXIT_CODES.INVALID_ARGS
+          );
+        }
+        writeOut(subcommandHelp);
+        return EXIT_CODES.OK;
+      }
       writeOut(renderHelpText(brand, packageVersion));
       return EXIT_CODES.OK;
     }
