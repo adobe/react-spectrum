@@ -46,7 +46,7 @@ export const ColorSwatchPickerExample: ColorSwatchPickerStory = {
           })}>
           {({isSelected}) => (
             <>
-              <ColorSwatchExampleRender.render />
+              <ColorSwatchExampleRender />
               {isSelected && (
                 <div
                   style={{
@@ -97,7 +97,7 @@ export const ItemFocusEvents: ColorSwatchPickerStory = {
             })}>
             {({isSelected}) => (
               <>
-                <ColorSwatchExampleRender.render />
+                <ColorSwatchExampleRender />
                 {isSelected && (
                   <div
                     style={{
