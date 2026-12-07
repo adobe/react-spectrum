@@ -25,12 +25,14 @@ const {createLocalBucketStorage, publishStagedSnapshots} = await import(
   new URL('../../s2-docs/scripts/publishSnapshots.mjs', import.meta.url).href
 );
 const {
+  diffDocs,
   loadSnapshotIndex,
   prefetchDocs,
   queryApi,
   queryIcons,
   readDocs,
   resolveWorkspace,
+  runAgentDocsCli,
   searchDocs
 } = await import(new URL('../../cli/s2/dist/agent-docs-core/src/index.js', import.meta.url).href);
 const {extractGitRefSnapshot} = await import(
@@ -1178,6 +1180,248 @@ test('tracks code fences when splitting headings and isolates @internationalized
     });
     assert.equal(aliasRead.results[0].ok, true);
     assert.equal(aliasRead.results[0].id, 'rac:Button');
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
+test('diffDocs and CLI diff compare catalog entries and component APIs across versions', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-agent-diff-'));
+  try {
+    const v1Target = path.join(tmp, 'v1');
+    const v2Target = path.join(tmp, 'v2');
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+
+    createTarget(v1Target, '1.0.0');
+    write(
+      v1Target,
+      'packages/dev/s2-docs/pages/s2/LegacyBox.mdx',
+      '# LegacyBox\n\nOld component.\n'
+    );
+
+    write(v2Target, 'package.json', JSON.stringify({name: 'agent-docs-fixture', private: true}));
+    write(
+      v2Target,
+      `${PACKAGE_DIR}/package.json`,
+      JSON.stringify({name: PACKAGE, version: '1.2.0', source: 'src/index.ts'})
+    );
+    write(
+      v2Target,
+      `${PACKAGE_DIR}/src/index.ts`,
+      `
+export interface ButtonProps<T extends object = {id: string}> {
+  /** Current value. */
+  value?: T;
+  /**
+   * Initial value.
+   * @deprecated Use value instead.
+   */
+  defaultValue?: T;
+  /** Called when pressed. */
+  onPress?: () => void;
+  /**
+   * Size of the button.
+   * @default 'L'
+   */
+  size?: 'S' | 'M' | 'L';
+  /** Leading icon slot. */
+  prefix?: string;
+}
+export interface ButtonRenderProps {
+  /**
+   * Whether the button is pressed.
+   * @selector [data-active]
+   */
+  isPressed: boolean;
+}
+export function Button<T extends object = {id: string}>(props: ButtonProps<T>): void {}
+export function ButtonGroup(): void {}
+export function useButton(options: ButtonProps): boolean { return true; }
+`
+    );
+    write(
+      v2Target,
+      'packages/dev/s2-docs/pages/s2/Button.mdx',
+      `${PAGE}\n## Accessibility\n\nAccessible button.\n`
+    );
+    write(
+      v2Target,
+      'packages/dev/s2-docs/pages/s2/useButton.mdx',
+      '# useButton\n\nUse a button hook.\n'
+    );
+    write(v2Target, 'packages/dev/s2-docs/pages/s2/Badge.mdx', '# Badge\n\nNew badge component.\n');
+
+    const snap1 = await generateSnapshotFromTarget({
+      targetRoot: v1Target,
+      repoRoot: v1Target,
+      outRoot: snapshots,
+      snapshotId: 'snap-1-0-0',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    const snap2 = await generateSnapshotFromTarget({
+      targetRoot: v2Target,
+      repoRoot: v2Target,
+      outRoot: snapshots,
+      snapshotId: 'snap-1-2-0',
+      sourceCommit: 'v2',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    updateSnapshotsIndex(snapshots, [snap1, snap2], {markAsLatest: true});
+
+    // Consumer workspace pinned to 1.0.0
+    const workspace = path.join(tmp, 'app');
+    write(
+      workspace,
+      'package.json',
+      JSON.stringify({name: 'app', private: true, dependencies: {[PACKAGE]: '1.0.0'}})
+    );
+    write(
+      workspace,
+      `node_modules/${PACKAGE}/package.json`,
+      JSON.stringify({name: PACKAGE, version: '1.0.0'})
+    );
+
+    // 1. Catalog diff defaulting to workspace (1.0.0) -> latest (1.2.0)
+    const catalogDiff = await diffDocs({
+      cwd: workspace,
+      snapshotSource: snapshots,
+      cacheDir,
+      defaultLibrary: 's2'
+    });
+    assert.equal(catalogDiff.mode, 'catalog');
+    assert.equal(catalogDiff.from.packages[PACKAGE].packageVersion, '1.0.0');
+    assert.equal(catalogDiff.to.packages[PACKAGE].packageVersion, '1.2.0');
+    assert.deepEqual(
+      catalogDiff.catalogDiff?.addedEntries.map(e => e.id),
+      ['s2:Badge']
+    );
+    assert.deepEqual(
+      catalogDiff.catalogDiff?.removedEntries.map(e => e.id),
+      ['s2:LegacyBox']
+    );
+    const changedButton = catalogDiff.catalogDiff?.changedEntries.find(e => e.id === 's2:Button');
+    assert.ok(changedButton);
+    assert.ok(changedButton.addedProps >= 2); // prefix prop + onPress event
+    assert.ok(changedButton.removedProps >= 1); // onChange event
+    assert.equal(changedButton.newlyDeprecated, 1); // defaultValue
+    assert.equal(changedButton.sectionsChanged, true);
+
+    // 2. Entry-level diff via CLI (JSON + Markdown) covering changed, added, removed, and not-found
+    const runCli = async args => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runAgentDocsCli('s2', '0.1.0', [...args, '--cwd', workspace], {
+        stdout: chunk => {
+          stdout += chunk;
+        },
+        stderr: chunk => {
+          stderr += chunk;
+        }
+      });
+      return {code, stdout, stderr};
+    };
+
+    const jsonRun = await runCli([
+      'diff',
+      's2:Button',
+      's2:Badge',
+      's2:LegacyBox',
+      's2:MissingWidget',
+      '--from',
+      '1.0.0',
+      '--to',
+      '1.2.0',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(jsonRun.code, 0);
+    const parsed = JSON.parse(jsonRun.stdout);
+    assert.equal(parsed.mode, 'entries');
+    assert.equal('fromResolution' in parsed, false);
+    const buttonDiff = parsed.entryDiffs.find(e => e.requestedId === 's2:Button');
+    assert.equal(buttonDiff.status, 'changed');
+    assert.deepEqual(buttonDiff.sections.added, ['Accessibility']);
+    const buttonExp = buttonDiff.exports.changed.find(e => e.name === 'Button');
+    assert.ok(buttonExp);
+    assert.deepEqual(
+      buttonExp.addedProps.map(p => p.name),
+      ['prefix']
+    );
+    assert.deepEqual(
+      buttonExp.addedEvents.map(e => e.name),
+      ['onPress']
+    );
+    assert.deepEqual(
+      buttonExp.removedEvents.map(e => e.name),
+      ['onChange']
+    );
+    const sizeChange = buttonExp.changedProps.find(c => c.name === 'size');
+    assert.ok(sizeChange);
+    assert.ok(sizeChange.changes.some(c => c.includes('type:')));
+    assert.ok(sizeChange.changes.some(c => c.includes('default:')));
+    const deprecatedChange = buttonExp.changedProps.find(c => c.name === 'defaultValue');
+    assert.ok(deprecatedChange);
+    assert.ok(deprecatedChange.changes.some(c => c.includes('deprecated')));
+    const rpChange = buttonExp.changedRenderProps.find(c => c.name === 'isPressed');
+    assert.ok(rpChange);
+    assert.ok(rpChange.changes.some(c => c.includes('selector:')));
+
+    assert.equal(parsed.entryDiffs.find(e => e.requestedId === 's2:Badge').status, 'added');
+    assert.equal(parsed.entryDiffs.find(e => e.requestedId === 's2:LegacyBox').status, 'removed');
+    assert.equal(
+      parsed.entryDiffs.find(e => e.requestedId === 's2:MissingWidget').status,
+      'not-found'
+    );
+
+    // 3. Markdown output for catalog diff
+    const mdRun = await runCli([
+      'diff',
+      '--cwd',
+      workspace,
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(mdRun.code, 0);
+    assert.match(mdRun.stdout, /# Documentation Diff \(workspace → latest\)/);
+    assert.match(mdRun.stdout, /## Added Entries[\s\S]*s2:Badge/);
+    assert.match(mdRun.stdout, /## Removed Entries[\s\S]*s2:LegacyBox/);
+    assert.match(mdRun.stdout, /## Changed Entries[\s\S]*s2:Button/);
+
+    // 4. All requested IDs missing -> exit code 3
+    const notFoundRun = await runCli([
+      'diff',
+      's2:DoesNotExist',
+      '--from',
+      '1.0.0',
+      '--to',
+      '1.2.0',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(notFoundRun.code, 3);
+
+    // 5. Rejects --version on diff -> exit code 2
+    const invalidFlagRun = await runCli([
+      'diff',
+      '--version',
+      '1.0.0',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(invalidFlagRun.code, 2);
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }

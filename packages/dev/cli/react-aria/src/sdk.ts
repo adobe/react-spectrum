@@ -13,11 +13,14 @@
 import {
   type ApiDocsResult,
   type CommonQueryOptions,
+  diffDocs as coreDiffDocs,
   prefetchDocs as corePrefetchDocs,
   queryApi as coreQueryApi,
   readDocs as coreReadDocs,
   resolveWorkspace as coreResolveWorkspace,
   searchDocs as coreSearchDocs,
+  type DiffDocsOptions,
+  type DiffDocsResult,
   type PrefetchDocsResult,
   type QueryApiOptions,
   type ReadDocsOptions,
@@ -43,6 +46,10 @@ export function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult> {
 
 export function queryApi(options: QueryApiOptions): Promise<ApiDocsResult> {
   return coreQueryApi({defaultLibrary: 'rac', ...options});
+}
+
+export function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsResult> {
+  return coreDiffDocs({defaultLibrary: 'rac', ...options});
 }
 
 export function prefetchDocs(options: CommonQueryOptions = {}): Promise<PrefetchDocsResult> {

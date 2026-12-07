@@ -13,6 +13,9 @@
 import {
   CacheClearResult,
   CacheStatusResult,
+  DiffDocsResult,
+  DiffEntryResult,
+  DiffMemberChange,
   DocWarning,
   PrefetchDocsResult,
   ReadDocsResult,
@@ -224,4 +227,233 @@ export function formatCacheClearMarkdown(result: CacheClearResult): string {
     return `Cache directory \`${result.cacheDir}\` was already empty.\n`;
   }
   return `Cleared documentation cache at \`${result.cacheDir}\` (freed ${formatHumanBytes(result.removedBytes)}).\n`;
+}
+
+export function formatDiffJson(result: DiffDocsResult, includeResolution?: boolean): string {
+  const {fromResolution, toResolution, ...rest} = result;
+  return JSON.stringify(includeResolution ? {...rest, fromResolution, toResolution} : rest) + '\n';
+}
+
+function formatDiffMemberChanges(label: string, changes: DiffMemberChange[]): string[] {
+  if (changes.length === 0) {
+    return [];
+  }
+  const lines = [`- Changed ${label}:`];
+  for (const ch of changes) {
+    lines.push(`  - \`${ch.name}\`: ${ch.changes.join('; ')}`);
+  }
+  return lines;
+}
+
+function formatDiffEntryMarkdown(entry: DiffEntryResult): string {
+  const lines: string[] = [];
+  if (entry.status === 'not-found' && entry.error) {
+    const suggestionText =
+      entry.error.suggestions && entry.error.suggestions.length > 0
+        ? ` Did you mean: ${entry.error.suggestions.map(s => `\`${s}\``).join(', ')}?`
+        : '';
+    lines.push(
+      `## \`${entry.requestedId}\` — Not Found [${entry.error.code}]\n${entry.error.message}${suggestionText}`
+    );
+    return lines.join('\n');
+  }
+
+  const versionTag =
+    entry.from && entry.to
+      ? ` (\`${entry.from.packageVersion}\` → \`${entry.to.packageVersion}\`)`
+      : entry.to
+        ? ` (added in \`${entry.to.packageVersion}\`)`
+        : entry.from
+          ? ` (removed after \`${entry.from.packageVersion}\`)`
+          : '';
+  lines.push(`## \`${entry.id}\`${versionTag}`);
+
+  if (entry.status === 'added') {
+    lines.push(`Added entry${entry.title ? `: ${entry.title}` : ''}.`);
+    if (entry.exports.added.length > 0) {
+      lines.push(
+        `- Exports: ${entry.exports.added.map(e => `\`${e.name}\` (${e.exportKind})`).join(', ')}`
+      );
+    }
+    return lines.join('\n');
+  }
+
+  if (entry.status === 'removed') {
+    lines.push(`Removed entry${entry.title ? `: ${entry.title}` : ''}.`);
+    if (entry.exports.removed.length > 0) {
+      lines.push(
+        `- Removed exports: ${entry.exports.removed.map(e => `\`${e.name}\` (${e.exportKind})`).join(', ')}`
+      );
+    }
+    return lines.join('\n');
+  }
+
+  if (entry.status === 'unchanged') {
+    lines.push('_No API, import, or section changes._');
+    return lines.join('\n');
+  }
+
+  if (entry.imports.added.length > 0 || entry.imports.removed.length > 0) {
+    lines.push('### Imports');
+    for (const imp of entry.imports.added) {
+      lines.push(`- Added: \`${imp}\``);
+    }
+    for (const imp of entry.imports.removed) {
+      lines.push(`- Removed: \`${imp}\``);
+    }
+  }
+
+  if (
+    entry.exports.added.length > 0 ||
+    entry.exports.removed.length > 0 ||
+    entry.exports.changed.length > 0
+  ) {
+    lines.push('### Exports');
+    for (const exp of entry.exports.added) {
+      lines.push(`- Added export: \`${exp.name}\` (${exp.exportKind})`);
+    }
+    for (const exp of entry.exports.removed) {
+      lines.push(`- Removed export: \`${exp.name}\` (${exp.exportKind})`);
+    }
+    for (const exp of entry.exports.changed) {
+      lines.push(`#### \`${exp.name}\` (${exp.exportKind})`);
+      if (exp.addedProps.length > 0) {
+        lines.push(
+          `- Added props: ${exp.addedProps.map(p => `\`${p.name}\` (\`${p.type}\`)`).join(', ')}`
+        );
+      }
+      if (exp.removedProps.length > 0) {
+        lines.push(`- Removed props: ${exp.removedProps.map(p => `\`${p.name}\``).join(', ')}`);
+      }
+      lines.push(...formatDiffMemberChanges('props', exp.changedProps));
+      if (exp.addedEvents.length > 0) {
+        lines.push(
+          `- Added events: ${exp.addedEvents.map(e => `\`${e.name}\` (\`${e.type}\`)`).join(', ')}`
+        );
+      }
+      if (exp.removedEvents.length > 0) {
+        lines.push(`- Removed events: ${exp.removedEvents.map(e => `\`${e.name}\``).join(', ')}`);
+      }
+      lines.push(...formatDiffMemberChanges('events', exp.changedEvents));
+      if (exp.addedRenderProps.length > 0) {
+        lines.push(
+          `- Added render props: ${exp.addedRenderProps.map(rp => `\`${rp.name}\` (\`${rp.type}\`)`).join(', ')}`
+        );
+      }
+      if (exp.removedRenderProps.length > 0) {
+        lines.push(
+          `- Removed render props: ${exp.removedRenderProps.map(rp => `\`${rp.name}\``).join(', ')}`
+        );
+      }
+      lines.push(...formatDiffMemberChanges('render props', exp.changedRenderProps));
+      if (exp.addedSlots.length > 0) {
+        lines.push(`- Added slots: ${exp.addedSlots.map(s => `\`${s}\``).join(', ')}`);
+      }
+      if (exp.removedSlots.length > 0) {
+        lines.push(`- Removed slots: ${exp.removedSlots.map(s => `\`${s}\``).join(', ')}`);
+      }
+    }
+  }
+
+  if (entry.sections.added.length > 0 || entry.sections.removed.length > 0) {
+    lines.push('### Documentation Sections');
+    if (entry.sections.added.length > 0) {
+      lines.push(`- Added: ${entry.sections.added.map(s => `\`${s}\``).join(', ')}`);
+    }
+    if (entry.sections.removed.length > 0) {
+      lines.push(`- Removed: ${entry.sections.removed.map(s => `\`${s}\``).join(', ')}`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+export function formatDiffMarkdown(result: DiffDocsResult): string {
+  const lines: string[] = [];
+  if (result.warnings.length > 0) {
+    lines.push(formatWarningsBanner(result.warnings).trimEnd());
+    lines.push('');
+  }
+
+  const pkgPairs = Array.from(
+    new Set([...Object.keys(result.from.packages), ...Object.keys(result.to.packages)])
+  )
+    .sort()
+    .map(pkg => {
+      const f = result.from.packages[pkg]?.packageVersion || 'none';
+      const t = result.to.packages[pkg]?.packageVersion || 'none';
+      return `\`${pkg}\` (\`${f}\` → \`${t}\`)`;
+    });
+
+  lines.push(`# Documentation Diff (${result.from.spec} → ${result.to.spec})`);
+  if (pkgPairs.length > 0) {
+    lines.push(`Packages: ${pkgPairs.join(', ')}`);
+  }
+  lines.push('');
+
+  if (result.mode === 'catalog' && result.catalogDiff) {
+    const {addedEntries, removedEntries, changedEntries, unchangedCount} = result.catalogDiff;
+    if (addedEntries.length === 0 && removedEntries.length === 0 && changedEntries.length === 0) {
+      lines.push(`_No differences found across ${unchangedCount} entry/entries._`);
+      return lines.join('\n') + '\n';
+    }
+
+    lines.push(
+      `Summary: **${addedEntries.length} added**, **${removedEntries.length} removed**, **${changedEntries.length} changed**, ${unchangedCount} unchanged.`
+    );
+    lines.push('');
+
+    if (addedEntries.length > 0) {
+      lines.push('## Added Entries');
+      for (const e of addedEntries) {
+        lines.push(`- **\`${e.id}\`** — ${e.title} (${e.kind})`);
+      }
+      lines.push('');
+    }
+
+    if (removedEntries.length > 0) {
+      lines.push('## Removed Entries');
+      for (const e of removedEntries) {
+        lines.push(`- **\`${e.id}\`** — ${e.title} (${e.kind})`);
+      }
+      lines.push('');
+    }
+
+    if (changedEntries.length > 0) {
+      lines.push('## Changed Entries');
+      for (const e of changedEntries) {
+        const parts: string[] = [];
+        if (e.addedExports.length > 0) {
+          parts.push(`+${e.addedExports.length} export(s)`);
+        }
+        if (e.removedExports.length > 0) {
+          parts.push(`-${e.removedExports.length} export(s)`);
+        }
+        if (e.addedProps > 0) {
+          parts.push(`+${e.addedProps} member(s)`);
+        }
+        if (e.removedProps > 0) {
+          parts.push(`-${e.removedProps} member(s)`);
+        }
+        if (e.changedProps > 0) {
+          parts.push(`~${e.changedProps} changed`);
+        }
+        if (e.newlyDeprecated > 0) {
+          parts.push(`${e.newlyDeprecated} newly deprecated`);
+        }
+        if (e.importsChanged) {
+          parts.push('imports changed');
+        }
+        if (e.sectionsChanged) {
+          parts.push('sections changed');
+        }
+        lines.push(`- **\`${e.id}\`** (${e.kind}): ${parts.join(', ')}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n').trimEnd() + '\n';
+  }
+
+  const blocks = result.entryDiffs.map(formatDiffEntryMarkdown);
+  return lines.join('\n') + blocks.join('\n\n---\n\n') + '\n';
 }

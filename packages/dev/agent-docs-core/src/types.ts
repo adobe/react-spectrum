@@ -474,6 +474,128 @@ export interface PrefetchDocsResult {
   }>;
 }
 
+export interface DiffMemberChange {
+  name: string;
+  changes: string[];
+  before: {
+    type: string;
+    required?: boolean;
+    defaultValue?: string;
+    selector?: string;
+    deprecated?: boolean;
+    deprecationMessage?: string;
+  };
+  after: {
+    type: string;
+    required?: boolean;
+    defaultValue?: string;
+    selector?: string;
+    deprecated?: boolean;
+    deprecationMessage?: string;
+  };
+}
+
+export interface DiffExportResult {
+  name: string;
+  exportKind: ExportApiIR['exportKind'];
+  addedProps: PropIR[];
+  removedProps: PropIR[];
+  changedProps: DiffMemberChange[];
+  addedEvents: PropIR[];
+  removedEvents: PropIR[];
+  changedEvents: DiffMemberChange[];
+  addedRenderProps: RenderPropIR[];
+  removedRenderProps: RenderPropIR[];
+  changedRenderProps: DiffMemberChange[];
+  addedSlots: string[];
+  removedSlots: string[];
+}
+
+export type DiffEntryStatus = 'unchanged' | 'changed' | 'added' | 'removed' | 'not-found';
+
+export interface DiffEntryProvenance {
+  packageName: string;
+  packageVersion: string;
+  snapshotId: string;
+  exactMatch: boolean;
+}
+
+export interface DiffEntryResult {
+  requestedId: string;
+  id: string;
+  title?: string;
+  kind?: string;
+  status: DiffEntryStatus;
+  from?: DiffEntryProvenance;
+  to?: DiffEntryProvenance;
+  imports: {
+    added: string[];
+    removed: string[];
+  };
+  exports: {
+    added: Array<{name: string; exportKind: ExportApiIR['exportKind']}>;
+    removed: Array<{name: string; exportKind: ExportApiIR['exportKind']}>;
+    changed: DiffExportResult[];
+  };
+  sections: {
+    added: string[];
+    removed: string[];
+  };
+  error?: {
+    code: string;
+    message: string;
+    suggestions?: string[];
+  };
+}
+
+export interface DiffCatalogEntrySummary {
+  id: string;
+  title: string;
+  kind: string;
+  summary: string;
+}
+
+export interface DiffCatalogChangedSummary {
+  id: string;
+  title: string;
+  kind: string;
+  addedExports: string[];
+  removedExports: string[];
+  addedProps: number;
+  removedProps: number;
+  changedProps: number;
+  newlyDeprecated: number;
+  importsChanged: boolean;
+  sectionsChanged: boolean;
+}
+
+export interface DiffCatalogResult {
+  addedEntries: DiffCatalogEntrySummary[];
+  removedEntries: DiffCatalogEntrySummary[];
+  changedEntries: DiffCatalogChangedSummary[];
+  unchangedCount: number;
+}
+
+export interface DiffDocsResult {
+  apiVersion: typeof API_VERSION;
+  mode: 'catalog' | 'entries';
+  libraryFilter: LibraryId | null;
+  from: {
+    spec: string;
+    packages: Record<string, {packageVersion: string; snapshotId: string; exactMatch: boolean}>;
+  };
+  to: {
+    spec: string;
+    packages: Record<string, {packageVersion: string; snapshotId: string; exactMatch: boolean}>;
+  };
+  fromResolution: ResolutionState;
+  toResolution: ResolutionState;
+  snapshots: Record<string, SnapshotEnvelopeRef>;
+  warnings: DocWarning[];
+  catalogDiff?: DiffCatalogResult;
+  entryDiffs: DiffEntryResult[];
+}
+
 export interface CliCapabilityManifest {
   apiVersion: typeof API_VERSION;
   readerSchemaVersion: typeof READER_SCHEMA_VERSION;

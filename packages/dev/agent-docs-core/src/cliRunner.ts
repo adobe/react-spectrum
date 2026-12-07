@@ -21,19 +21,8 @@ import {
   SectionFilter
 } from './types.js';
 import {clearCacheDir, getCacheStatus, resolveDefaultCacheDir} from './cache.js';
-import {fileURLToPath} from 'node:url';
 import {
-  formatCacheClearMarkdown,
-  formatCacheStatusMarkdown,
-  formatPrefetchMarkdown,
-  formatQueryJson,
-  formatReadOutput,
-  formatResolutionMarkdown,
-  formatSearchMarkdown,
-  ReadOutputOptions
-} from './format.js';
-import fs from 'node:fs';
-import {
+  diffDocs,
   getCapabilityManifest,
   prefetchDocs,
   queryApi,
@@ -42,6 +31,20 @@ import {
   readDocs,
   searchDocs
 } from './query.js';
+import {fileURLToPath} from 'node:url';
+import {
+  formatCacheClearMarkdown,
+  formatCacheStatusMarkdown,
+  formatDiffJson,
+  formatDiffMarkdown,
+  formatPrefetchMarkdown,
+  formatQueryJson,
+  formatReadOutput,
+  formatResolutionMarkdown,
+  formatSearchMarkdown,
+  ReadOutputOptions
+} from './format.js';
+import fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import path from 'node:path';
 import {resolveWorkspace} from './resolver.js';
@@ -271,6 +274,20 @@ const SUBCOMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
     'render-props',
     'include-deprecated'
   ]),
+  diff: new Set([
+    'help',
+    'json',
+    'cwd',
+    'include-resolution',
+    'strict-version',
+    'offline',
+    'allow-latest',
+    'cache-dir',
+    'snapshot-source',
+    'from',
+    'to',
+    'library'
+  ]),
   tokens: new Set([...COMMON_COMMAND_FLAGS, 'property']),
   icons: new Set([...COMMON_COMMAND_FLAGS, 'illustrations', 'style']),
   prefetch: new Set(COMMON_COMMAND_FLAGS),
@@ -374,6 +391,8 @@ export async function runAgentDocsCli(
         property: {type: 'string'},
         illustrations: {type: 'boolean'},
         style: {type: 'string'},
+        from: {type: 'string', multiple: true},
+        to: {type: 'string', multiple: true},
         snapshot: {type: 'string'},
         'strict-version': {type: 'boolean'},
         offline: {type: 'boolean'},
@@ -524,6 +543,31 @@ export async function runAgentDocsCli(
           writeOut(formatQueryJson(result, includeResolution));
         } else {
           writeOut(result.markdown);
+        }
+        return EXIT_CODES.OK;
+      }
+
+      case 'diff': {
+        const fromVersion = parsed.values.from?.filter(Boolean).join(',') || undefined;
+        const toVersion = parsed.values.to?.filter(Boolean).join(',') || undefined;
+        const result = await diffDocs({
+          ...common,
+          ids: restPositionals,
+          fromVersion,
+          toVersion,
+          library: parseLibraryArg(parsed.values.library)
+        });
+        if (wantJson) {
+          writeOut(formatDiffJson(result, includeResolution));
+        } else {
+          writeOut(formatDiffMarkdown(result));
+        }
+        if (
+          result.mode === 'entries' &&
+          result.entryDiffs.length > 0 &&
+          result.entryDiffs.every(entry => entry.status === 'not-found')
+        ) {
+          return EXIT_CODES.NOT_FOUND;
         }
         return EXIT_CODES.OK;
       }
