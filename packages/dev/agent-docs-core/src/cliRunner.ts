@@ -122,6 +122,9 @@ function renderHelpText(brand: BrandId, version: string): string {
   );
   lines.push('  --list-sections          List available headings and section IDs');
   lines.push('  --section <heading|id>   Read a specific section (repeatable)');
+  lines.push(
+    '  --examples-only          Return only fenced code examples (strip prose and API tables)'
+  );
   lines.push('  --max-tokens <N>         Bound rendered read output (~4 UTF-8 bytes/token)');
   lines.push('  --cursor <value>         Resume a truncated read for one document');
   lines.push('  --include-deprecated     Include @deprecated props, events, and render props');
@@ -267,6 +270,7 @@ const SUBCOMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
     'sections',
     'list-sections',
     'section',
+    'examples-only',
     'cursor',
     'json-content',
     'max-tokens',
@@ -392,6 +396,7 @@ export async function runAgentDocsCli(
         sections: {type: 'string'},
         'list-sections': {type: 'boolean'},
         section: {type: 'string', multiple: true},
+        'examples-only': {type: 'boolean'},
         cursor: {type: 'string'},
         'json-content': {type: 'string'},
         'include-resolution': {type: 'boolean'},
@@ -540,6 +545,7 @@ export async function runAgentDocsCli(
           sections: parseSectionsArg(parsed.values.sections),
           listSections: parsed.values['list-sections'],
           sectionHeadings: parsed.values.section,
+          examplesOnly: Boolean(parsed.values['examples-only']),
           includeDeprecated: Boolean(parsed.values['include-deprecated']),
           maxTokens,
           cursor: parsed.values.cursor,

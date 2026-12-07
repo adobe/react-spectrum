@@ -1089,11 +1089,47 @@ export interface ReadDocsOptions extends CommonQueryOptions {
   sections?: SectionFilter[];
   listSections?: boolean;
   sectionHeadings?: string[];
+  examplesOnly?: boolean;
   includeDeprecated?: boolean;
   maxTokens?: number;
   cursor?: string;
   output?: ReadOutputOptions;
   cliCommandPrefix?: string;
+}
+
+function extractFencedCodeBlocks(markdown: string): string {
+  const lines = markdown.split('\n');
+  const blocks: string[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let currentBlock: string[] = [];
+
+  for (const line of lines) {
+    if (!inFence) {
+      const openMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (openMatch) {
+        inFence = true;
+        fenceChar = openMatch[1][0];
+        fenceLen = openMatch[1].length;
+        currentBlock = [line];
+      }
+    } else {
+      currentBlock.push(line);
+      const closeMatch = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}\\s*$`).exec(line);
+      if (closeMatch) {
+        blocks.push(currentBlock.join('\n'));
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+        currentBlock = [];
+      }
+    }
+  }
+  if (inFence && currentBlock.length > 0) {
+    blocks.push(currentBlock.join('\n'));
+  }
+  return blocks.join('\n\n');
 }
 
 /**
@@ -1136,6 +1172,13 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
       EXIT_CODES.INVALID_ARGS
     );
   }
+  if (options.listSections && options.examplesOnly) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      'Cannot combine --list-sections with --examples-only.',
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
 
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
@@ -1155,6 +1198,7 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
     ...(sections ? ['--sections', sections.join(',')] : []),
     ...(options.listSections ? ['--list-sections'] : []),
     ...headings.flatMap(heading => ['--section', quoteShellArg(heading)]),
+    ...(options.examplesOnly ? ['--examples-only'] : []),
     ...(options.includeDeprecated ? ['--include-deprecated'] : []),
     ...(options.maxTokens === undefined ? [] : ['--max-tokens', String(options.maxTokens)]),
     ...(options.output?.format === 'json' ? ['--json'] : []),
@@ -1289,6 +1333,7 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
 
     const {entry: rawEntry, prov} = matchedData;
     const includeDeprecated = Boolean(options.includeDeprecated);
+    const examplesOnly = Boolean(options.examplesOnly);
     const fullEntry: CatalogEntryIR = {
       ...rawEntry,
       exports: rawEntry.exports.map(exp => filterExportDeprecatedMembers(exp, includeDeprecated))
@@ -1304,7 +1349,26 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
       results.push({requestedId, ok: false, error: selection.error});
       continue;
     }
-    const {chunks} = selection;
+    const chunks = examplesOnly
+      ? selection.chunks.flatMap(chunk => {
+          if (!('section' in chunk)) {
+            return [];
+          }
+          const codeOnly = extractFencedCodeBlocks(chunk.section.markdown);
+          if (!codeOnly) {
+            return [];
+          }
+          return [
+            {
+              ...chunk,
+              section: {
+                ...chunk.section,
+                markdown: codeOnly
+              }
+            }
+          ];
+        })
+      : selection.chunks;
     const selectedIds = new Set(chunks.map(chunk => chunk.id));
     const filteredIds = allChunks.map(chunk => chunk.id).filter(id => !selectedIds.has(id));
     const cursorScope = [
@@ -1312,6 +1376,7 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
       prov.snapshotId,
       prov.sliceSha256,
       sections,
+      ...(examplesOnly ? ['examples-only'] : []),
       ...(includeDeprecated ? ['deprecated'] : [])
     ];
     const cursorKey = createHash('sha256')
@@ -1346,7 +1411,8 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
         : {
             ...fullEntry,
             compositionRules:
-              !sections || sections.includes('usage') || sections.includes('accessibility')
+              !examplesOnly &&
+              (!sections || sections.includes('usage') || sections.includes('accessibility'))
                 ? fullEntry.compositionRules
                 : []
           };
@@ -3067,12 +3133,13 @@ export function getCapabilityManifest(
       name: 'read',
       summary:
         'Read compact usage, anatomy, styling, accessibility, and API docs for one or more IDs in a single call.',
-      usage: `${cliName} read <id...> [--sections usage,api,accessibility,styling,testing,guide,all] [--list-sections | --section heading-or-id] [--include-deprecated] [--max-tokens N] [--cursor value] [--json [--json-content entry|markdown]]`,
+      usage: `${cliName} read <id...> [--sections usage,api,accessibility,styling,testing,guide,all] [--list-sections | --section heading-or-id] [--examples-only] [--include-deprecated] [--max-tokens N] [--cursor value] [--json [--json-content entry|markdown]]`,
       flags: [
         '--cwd',
         '--sections',
         '--list-sections',
         '--section',
+        '--examples-only',
         '--include-deprecated',
         '--max-tokens',
         '--cursor',

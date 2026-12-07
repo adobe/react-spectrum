@@ -1859,3 +1859,137 @@ test('queryApis and CLI api support batched multi-ID lookups with partial-batch 
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('readDocs and CLI read --examples-only strip prose and API tables while preserving fenced code blocks', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-examples-only-test-'));
+  try {
+    const target = path.join(tmp, 'target');
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+    createTarget(target);
+    write(
+      target,
+      'packages/dev/s2-docs/pages/s2/Button.mdx',
+      `import docs from 'docs:@react-spectrum/s2';
+
+# Button
+
+A fixture button.
+
+## Usage
+
+Prose explanation before example.
+
+\`\`\`tsx
+import {Button} from '@react-spectrum/s2';
+<Button variant="accent">Save</Button>;
+\`\`\`
+
+Trailing prose paragraph.
+
+## Accessibility
+
+Prose-only accessibility notes without any code blocks.
+
+## Styling
+
+\`\`\`tsx
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+<Button styles={style({marginTop: 8})}>Styled</Button>;
+\`\`\`
+
+## API
+
+<PropTable component={docs.exports.Button} />
+`
+    );
+
+    const snap = await generateSnapshotFromTarget({
+      targetRoot: target,
+      repoRoot: target,
+      outRoot: snapshots,
+      snapshotId: 'snap-examples-only',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    updateSnapshotsIndex(snapshots, [snap], {markAsLatest: true});
+
+    const workspace = path.join(tmp, 'app');
+    write(
+      workspace,
+      'package.json',
+      JSON.stringify({name: 'app', private: true, dependencies: {[PACKAGE]: '1.0.0'}})
+    );
+    write(
+      workspace,
+      `node_modules/${PACKAGE}/package.json`,
+      JSON.stringify({name: PACKAGE, version: '1.0.0'})
+    );
+
+    const runCli = async args => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runAgentDocsCli('s2', '0.1.0', [...args, '--cwd', workspace], {
+        stdout: chunk => {
+          stdout += chunk;
+        },
+        stderr: chunk => {
+          stderr += chunk;
+        }
+      });
+      return {code, stdout, stderr};
+    };
+
+    const mdRun = await runCli([
+      'read',
+      's2:Button',
+      '--examples-only',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(mdRun.code, 0);
+    assert.match(mdRun.stdout, /<Button variant="accent">Save<\/Button>/);
+    assert.match(mdRun.stdout, /marginTop: 8/);
+    assert.doesNotMatch(mdRun.stdout, /Prose explanation before example/);
+    assert.doesNotMatch(mdRun.stdout, /Trailing prose paragraph/);
+    assert.doesNotMatch(mdRun.stdout, /Prose-only accessibility notes/);
+    assert.doesNotMatch(mdRun.stdout, /\| Prop \| Type \|/);
+
+    const jsonRun = await runCli([
+      'read',
+      's2:Button',
+      '--examples-only',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(jsonRun.code, 0);
+    const parsed = JSON.parse(jsonRun.stdout);
+    assert.equal(parsed.results[0].ok, true);
+    assert.deepEqual(
+      parsed.results[0].entry.sections.map(s => s.heading),
+      ['Usage', 'Styling']
+    );
+    assert.equal(parsed.results[0].entry.exports.length, 0);
+
+    // Rejects combining --examples-only with --list-sections
+    const badCombo = await runCli([
+      'read',
+      's2:Button',
+      '--examples-only',
+      '--list-sections',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(badCombo.code, 2);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
