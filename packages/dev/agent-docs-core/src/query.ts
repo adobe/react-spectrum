@@ -371,9 +371,10 @@ export async function searchDocs(options: SearchDocsOptions): Promise<SearchDocs
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
-  const resolution = await resolveWorkspace(options);
+  const resolution = await resolveWorkspace({...options, refresh: false});
   const limit = Math.max(1, Math.min(options.limit ?? 10, 50));
   const cliPrefix =
     options.cliCommandPrefix || (options.defaultLibrary === 'rac' ? 'react-aria' : 'spectrum');
@@ -533,9 +534,10 @@ export async function listDocs(options: ListDocsOptions = {}): Promise<ListDocsR
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
-  const resolution = await resolveWorkspace(options);
+  const resolution = await resolveWorkspace({...options, refresh: false});
   const library = options.library ?? null;
   const kindFilter = parseKindFilters(options.kind);
   const kindSet = kindFilter ? new Set(kindFilter) : null;
@@ -638,6 +640,7 @@ export interface ListVersionsOptions {
   cacheDir?: string;
   snapshotSource?: string;
   offline?: boolean;
+  refresh?: boolean;
   library?: LibraryId;
   packageName?: string;
   defaultLibrary?: LibraryId;
@@ -647,7 +650,8 @@ export async function listVersions(options: ListVersionsOptions = {}): Promise<L
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
   const libraryFilter = options.library ?? null;
   const packageFilter = options.packageName?.trim() || null;
@@ -1183,9 +1187,10 @@ export async function readDocs(options: ReadDocsOptions): Promise<ReadDocsResult
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
-  const resolution = await resolveWorkspace(options);
+  const resolution = await resolveWorkspace({...options, refresh: false});
   const defaultLibrary = options.defaultLibrary || 's2';
   const cliPrefix =
     options.cliCommandPrefix || (defaultLibrary === 'rac' ? 'react-aria' : 'spectrum');
@@ -2064,9 +2069,10 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
-  const resolution = await resolveWorkspace({...options, defaultLibrary: 's2'});
+  const resolution = await resolveWorkspace({...options, defaultLibrary: 's2', refresh: false});
   const s2Prov = resolution.packages['@react-spectrum/s2'];
   if (!s2Prov) {
     throw new AgentDocsError(
@@ -2245,9 +2251,10 @@ export async function queryIcons(options: QueryIconsOptions): Promise<IconsDocsR
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
-  const resolution = await resolveWorkspace({...options, defaultLibrary: 's2'});
+  const resolution = await resolveWorkspace({...options, defaultLibrary: 's2', refresh: false});
   const s2Prov = resolution.packages['@react-spectrum/s2'];
   if (!s2Prov) {
     throw new AgentDocsError(
@@ -2793,7 +2800,8 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
 
   const [fromResolution, toResolution] = await Promise.all([

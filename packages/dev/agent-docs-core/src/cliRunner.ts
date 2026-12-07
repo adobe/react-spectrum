@@ -109,6 +109,9 @@ function renderHelpText(brand: BrandId, version: string): string {
     '  --allow-latest           Fall back to latest published docs when workspace has no matching packages'
   );
   lines.push('  --offline                Read strictly from local cache without network requests');
+  lines.push(
+    '  --refresh                Bypass the local index TTL cache and revalidate against the remote index'
+  );
   lines.push('  --cache-dir <dir>        Override shared documentation cache directory');
   lines.push('  --snapshot-source <src>  Override snapshot CDN URL or local snapshot directory');
   lines.push('  --include-resolution     Include full workspace resolution in JSON output');
@@ -255,6 +258,7 @@ const COMMON_COMMAND_FLAGS = [
   'snapshot',
   'strict-version',
   'offline',
+  'refresh',
   'allow-latest',
   'cache-dir',
   'snapshot-source'
@@ -291,6 +295,7 @@ const SUBCOMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
     'include-resolution',
     'strict-version',
     'offline',
+    'refresh',
     'allow-latest',
     'cache-dir',
     'snapshot-source',
@@ -307,6 +312,7 @@ const SUBCOMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
     'package',
     'library',
     'offline',
+    'refresh',
     'cache-dir',
     'snapshot-source'
   ]),
@@ -415,6 +421,7 @@ export async function runAgentDocsCli(
         snapshot: {type: 'string'},
         'strict-version': {type: 'boolean'},
         offline: {type: 'boolean'},
+        refresh: {type: 'boolean'},
         'allow-latest': {type: 'boolean'},
         'cache-dir': {type: 'string'},
         'snapshot-source': {type: 'string'}
@@ -435,11 +442,21 @@ export async function runAgentDocsCli(
     }
 
     const versionOverride = parsed.values.version?.filter(Boolean).join(',') || undefined;
+    const offline = Boolean(parsed.values.offline);
+    const refresh = Boolean(parsed.values.refresh);
+    if (offline && refresh) {
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        'Cannot combine --refresh with --offline.',
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
     const common: CommonQueryOptions = {
       cwd: parsed.values.cwd,
       cacheDir: parsed.values['cache-dir'],
       snapshotSource: parsed.values['snapshot-source'],
-      offline: Boolean(parsed.values.offline),
+      offline,
+      refresh,
       allowLatestFallback: Boolean(parsed.values['allow-latest']),
       strictVersion: Boolean(parsed.values['strict-version']),
       versionOverride,
@@ -656,7 +673,8 @@ export async function runAgentDocsCli(
         const result = await listVersions({
           cacheDir: parsed.values['cache-dir'],
           snapshotSource: parsed.values['snapshot-source'],
-          offline: Boolean(parsed.values.offline),
+          offline,
+          refresh,
           library: parseLibraryArg(parsed.values.library),
           packageName: parsed.values.package,
           defaultLibrary

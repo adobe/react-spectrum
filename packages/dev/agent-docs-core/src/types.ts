@@ -290,6 +290,7 @@ export interface CommonQueryOptions {
   cacheDir?: string;
   snapshotSource?: string;
   offline?: boolean;
+  refresh?: boolean;
   allowLatestFallback?: boolean;
   strictVersion?: boolean;
   versionOverride?: string;

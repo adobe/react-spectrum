@@ -373,6 +373,13 @@ export async function loadSnapshotIndex(options: CacheAccessOptions = {}): Promi
   const cacheDir = resolveDefaultCacheDir(options.cacheDir);
   const source = resolveSnapshotSource(options.snapshotSource);
   const offline = Boolean(options.offline || process.env.RSP_AGENT_DOCS_OFFLINE === '1');
+  if (offline && options.forceRefreshIndex) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      'Cannot combine --refresh with --offline.',
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
 
   fs.mkdirSync(cacheDir, {recursive: true});
   const sourceHash = crypto.createHash('sha256').update(source).digest('hex').slice(0, 12);

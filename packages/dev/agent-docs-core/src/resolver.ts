@@ -343,7 +343,8 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
-    offline: options.offline
+    offline: options.offline,
+    forceRefreshIndex: options.refresh
   });
   let snapshotSlices: Record<string, PackageSlicePointer> | undefined;
   if (options.snapshotOverride) {

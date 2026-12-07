@@ -1993,3 +1993,130 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('CLI --refresh bypasses index TTL cache, sends If-None-Match, and rejects --offline', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-refresh-test-'));
+  let server;
+  try {
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+    const targetV1 = path.join(tmp, 'v1');
+    createTarget(targetV1, '1.0.0');
+    const snap1 = await generateSnapshotFromTarget({
+      targetRoot: targetV1,
+      repoRoot: targetV1,
+      outRoot: snapshots,
+      snapshotId: 'snap-r1',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    updateSnapshotsIndex(snapshots, [snap1], {markAsLatest: true});
+
+    let indexPayload = fs.readFileSync(path.join(snapshots, 'index.json'), 'utf8');
+    let currentEtag = '"etag-v1"';
+    let indexRequests = 0;
+    const seenIfNoneMatch = [];
+
+    server = createServer((req, res) => {
+      if (req.url === '/index.json') {
+        indexRequests++;
+        seenIfNoneMatch.push(req.headers['if-none-match'] || null);
+        if (req.headers['if-none-match'] === currentEtag) {
+          res.writeHead(304, {ETag: currentEtag});
+          res.end();
+          return;
+        }
+        res.writeHead(200, {'Content-Type': 'application/json', ETag: currentEtag});
+        res.end(indexPayload);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const {port} = server.address();
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const runCli = async args => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runAgentDocsCli('s2', '0.1.0', args, {
+        stdout: chunk => {
+          stdout += chunk;
+        },
+        stderr: chunk => {
+          stderr += chunk;
+        }
+      });
+      return {code, stdout, stderr};
+    };
+
+    // 1. Initial call fetches index.json
+    const first = await runCli([
+      'versions',
+      '--snapshot-source',
+      baseUrl,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(first.code, 0);
+    assert.equal(indexRequests, 1);
+
+    // 2. Second call within TTL uses cache (no network request)
+    const cached = await runCli([
+      'versions',
+      '--snapshot-source',
+      baseUrl,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(cached.code, 0);
+    assert.equal(indexRequests, 1);
+
+    // 3. Server updates index; --refresh bypasses TTL, sends If-None-Match, and sees new version
+    const updatedIdx = JSON.parse(indexPayload);
+    updatedIdx.latest[PACKAGE] = '1.1.0';
+    updatedIdx.packages[PACKAGE]['1.1.0'] = {
+      ...updatedIdx.packages[PACKAGE]['1.0.0'],
+      packageVersion: '1.1.0',
+      snapshotId: 'snap-r2'
+    };
+    indexPayload = JSON.stringify(updatedIdx);
+    currentEtag = '"etag-v2"';
+
+    const refreshed = await runCli([
+      'versions',
+      '--refresh',
+      '--snapshot-source',
+      baseUrl,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(refreshed.code, 0);
+    assert.equal(indexRequests, 2);
+    assert.equal(seenIfNoneMatch[1], '"etag-v1"');
+    const parsed = JSON.parse(refreshed.stdout);
+    assert.equal(parsed.packages[0].latest, '1.1.0');
+
+    // 4. Rejects --refresh combined with --offline
+    const conflict = await runCli([
+      'versions',
+      '--refresh',
+      '--offline',
+      '--snapshot-source',
+      baseUrl,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(conflict.code, 2);
+  } finally {
+    if (server) {
+      await new Promise(resolve => server.close(resolve));
+    }
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
