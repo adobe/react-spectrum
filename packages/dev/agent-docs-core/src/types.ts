@@ -453,6 +453,36 @@ export interface ApiDocsResult {
   markdown: string;
 }
 
+export type ApiBatchItemResult =
+  | {
+      requestedId: string;
+      ok: true;
+      resolvedId: string;
+      provenance: ApiDocsResult['provenance'];
+      warnings: DocWarning[];
+      imports: string[];
+      exports: ExportApiIR[];
+      markdown: string;
+    }
+  | {
+      requestedId: string;
+      ok: false;
+      error: {
+        code: string;
+        message: string;
+        suggestions?: string[];
+      };
+    };
+
+export interface ApiBatchDocsResult {
+  apiVersion: typeof API_VERSION;
+  snapshots: Record<string, SnapshotEnvelopeRef>;
+  resolution: ResolutionState;
+  warnings: DocWarning[];
+  results: ApiBatchItemResult[];
+  markdown: string;
+}
+
 export interface TokensDocsResult {
   apiVersion: typeof API_VERSION;
   query: string | null;

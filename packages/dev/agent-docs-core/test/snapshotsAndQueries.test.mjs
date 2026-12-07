@@ -31,6 +31,7 @@ const {
   loadSnapshotIndex,
   prefetchDocs,
   queryApi,
+  queryApis,
   queryIcons,
   readDocs,
   resolveWorkspace,
@@ -1721,6 +1722,139 @@ test('listVersions and CLI versions report published versions, latest, verified 
       cacheDir
     ]);
     assert.equal(badPosRun.code, 2);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
+test('queryApis and CLI api support batched multi-ID lookups with partial-batch resilience', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-api-batch-test-'));
+  try {
+    const target = path.join(tmp, 'target');
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+    createTarget(target);
+    write(
+      target,
+      'packages/dev/s2-docs/pages/s2/Button.mdx',
+      `import docs from 'docs:@react-spectrum/s2';\n\n# Button\n\n<PropTable component={docs.exports.Button} />\n`
+    );
+    write(
+      target,
+      'packages/dev/s2-docs/pages/s2/useButton.mdx',
+      `import docs from 'docs:@react-spectrum/s2';\n\n# useButton\n\n<FunctionAPI function={docs.exports.useButton} />\n`
+    );
+
+    const snap = await generateSnapshotFromTarget({
+      targetRoot: target,
+      repoRoot: target,
+      outRoot: snapshots,
+      snapshotId: 'snap-api-batch',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    updateSnapshotsIndex(snapshots, [snap], {markAsLatest: true});
+
+    const workspace = path.join(tmp, 'app');
+    write(
+      workspace,
+      'package.json',
+      JSON.stringify({name: 'app', private: true, dependencies: {[PACKAGE]: '1.0.0'}})
+    );
+    write(
+      workspace,
+      `node_modules/${PACKAGE}/package.json`,
+      JSON.stringify({name: PACKAGE, version: '1.0.0'})
+    );
+
+    const runCli = async args => {
+      let stdout = '';
+      let stderr = '';
+      const code = await runAgentDocsCli('s2', '0.1.0', [...args, '--cwd', workspace], {
+        stdout: chunk => {
+          stdout += chunk;
+        },
+        stderr: chunk => {
+          stderr += chunk;
+        }
+      });
+      return {code, stdout, stderr};
+    };
+
+    // 1. Partial-batch JSON: 2 valid IDs + 1 missing ID -> exit 0
+    const batchJson = await runCli([
+      'api',
+      's2:Button',
+      's2:useButton',
+      's2:MissingWidget',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(batchJson.code, 0);
+    const parsed = JSON.parse(batchJson.stdout);
+    assert.equal(parsed.results.length, 3);
+    assert.equal(parsed.results[0].ok, true);
+    assert.equal(parsed.results[0].resolvedId, 's2:Button');
+    assert.equal(parsed.results[1].ok, true);
+    assert.equal(parsed.results[1].resolvedId, 's2:useButton');
+    assert.equal(parsed.results[2].ok, false);
+    assert.equal(parsed.results[2].error.code, 'ERR_ENTRY_NOT_FOUND');
+
+    // 2. Partial-batch Markdown separates entries with ---
+    const batchMd = await runCli([
+      'api',
+      's2:Button',
+      's2:MissingWidget',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir
+    ]);
+    assert.equal(batchMd.code, 0);
+    assert.match(batchMd.stdout, /# API Reference: Button/);
+    assert.match(batchMd.stdout, /\n---\n/);
+    assert.match(batchMd.stdout, /# API Reference: `s2:MissingWidget` \(Not Found\)/);
+
+    // 3. All-missing batch returns exit code 3
+    const allMissing = await runCli([
+      'api',
+      's2:MissingOne',
+      's2:MissingTwo',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(allMissing.code, 3);
+
+    // 4. Single-ID lookup preserves original ApiDocsResult shape
+    const singleJson = await runCli([
+      'api',
+      's2:Button',
+      '--snapshot-source',
+      snapshots,
+      '--cache-dir',
+      cacheDir,
+      '--json'
+    ]);
+    assert.equal(singleJson.code, 0);
+    const singleParsed = JSON.parse(singleJson.stdout);
+    assert.equal(singleParsed.resolvedId, 's2:Button');
+    assert.equal('results' in singleParsed, false);
+
+    // 5. Programmatic queryApis reuses resolution across IDs
+    const prog = await queryApis({
+      cwd: workspace,
+      snapshotSource: snapshots,
+      cacheDir,
+      ids: ['s2:Button', 's2:useButton']
+    });
+    assert.equal(prog.results.filter(r => r.ok).length, 2);
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }

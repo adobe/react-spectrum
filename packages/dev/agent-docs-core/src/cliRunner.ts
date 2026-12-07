@@ -28,6 +28,7 @@ import {
   listVersions,
   prefetchDocs,
   queryApi,
+  queryApis,
   queryIcons,
   queryTokens,
   readDocs,
@@ -348,13 +349,6 @@ function validateSubcommandFlags(
       EXIT_CODES.INVALID_ARGS
     );
   }
-  if (subcommand === 'api' && restPositionals.length > 1) {
-    throw new AgentDocsError(
-      'ERR_INVALID_ARGS',
-      `Command '${cliCommandPrefix} api' accepts a single <id-or-export> argument (got: ${restPositionals.join(' ')}).`,
-      EXIT_CODES.INVALID_ARGS
-    );
-  }
 }
 
 export async function runAgentDocsCli(
@@ -558,29 +552,43 @@ export async function runAgentDocsCli(
       }
 
       case 'api': {
-        const id = restPositionals[0];
-        if (!id) {
+        if (restPositionals.length === 0) {
           throw new AgentDocsError(
             'ERR_INVALID_ARGS',
-            `Usage: ${cliCommandPrefix} api <id-or-export> [--export Name] [--prop filter]`,
+            `Usage: ${cliCommandPrefix} api <id-or-export...> [--export Name] [--prop filter]`,
             EXIT_CODES.INVALID_ARGS
           );
         }
-        const result = await queryApi({
+        const sharedApiOpts = {
           ...common,
-          id,
           exportName: parsed.values.export,
           propFilter: parsed.values.prop,
           eventsOnly: Boolean(parsed.values['events-only']),
           renderPropsOnly: Boolean(parsed.values['render-props']),
           includeDeprecated: Boolean(parsed.values['include-deprecated'])
+        };
+        if (restPositionals.length === 1) {
+          const result = await queryApi({
+            ...sharedApiOpts,
+            id: restPositionals[0]
+          });
+          if (wantJson) {
+            writeOut(formatQueryJson(result, includeResolution));
+          } else {
+            writeOut(result.markdown);
+          }
+          return EXIT_CODES.OK;
+        }
+        const batchResult = await queryApis({
+          ...sharedApiOpts,
+          ids: restPositionals
         });
         if (wantJson) {
-          writeOut(formatQueryJson(result, includeResolution));
+          writeOut(formatQueryJson(batchResult, includeResolution));
         } else {
-          writeOut(result.markdown);
+          writeOut(batchResult.markdown);
         }
-        return EXIT_CODES.OK;
+        return batchResult.results.some(r => r.ok) ? EXIT_CODES.OK : EXIT_CODES.NOT_FOUND;
       }
 
       case 'diff': {

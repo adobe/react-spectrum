@@ -13,6 +13,8 @@
 import {
   AgentDocsError,
   API_VERSION,
+  ApiBatchDocsResult,
+  ApiBatchItemResult,
   ApiDocsResult,
   BrandId,
   CatalogEntryIR,
@@ -1906,6 +1908,87 @@ export async function queryApi(options: QueryApiOptions): Promise<ApiDocsResult>
   };
 }
 
+export interface QueryApisOptions extends CommonQueryOptions {
+  ids: string[];
+  exportName?: string;
+  propFilter?: string;
+  eventsOnly?: boolean;
+  renderPropsOnly?: boolean;
+  includeDeprecated?: boolean;
+}
+
+export async function queryApis(options: QueryApisOptions): Promise<ApiBatchDocsResult> {
+  const ids = options.ids.map(id => id.trim()).filter(Boolean);
+  if (ids.length === 0) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      'Provide at least one document ID or export name.',
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  const resolution = await resolveWorkspace(options);
+  const snapshots: Record<string, SnapshotEnvelopeRef> = {};
+  const allWarnings: DocWarning[] = [];
+  const results: ApiBatchItemResult[] = [];
+  const markdownBlocks: string[] = [];
+
+  for (const id of ids) {
+    try {
+      const single = await queryApi({
+        ...options,
+        id,
+        resolution
+      });
+      Object.assign(snapshots, single.snapshots);
+      allWarnings.push(...single.warnings);
+      results.push({
+        requestedId: id,
+        ok: true,
+        resolvedId: single.resolvedId,
+        provenance: single.provenance,
+        warnings: single.warnings,
+        imports: single.imports,
+        exports: single.exports,
+        markdown: single.markdown
+      });
+      markdownBlocks.push(single.markdown.trimEnd());
+    } catch (err) {
+      if (err instanceof AgentDocsError) {
+        results.push({
+          requestedId: id,
+          ok: false,
+          error: {
+            code: err.code,
+            message: err.message,
+            ...(err.suggestions && err.suggestions.length > 0 ? {suggestions: err.suggestions} : {})
+          }
+        });
+        const errLines = [
+          `# API Reference: \`${id}\` (Not Found)`,
+          '',
+          `> [${err.code}] ${err.message}`
+        ];
+        if (err.suggestions && err.suggestions.length > 0) {
+          errLines.push(`> Suggestions: ${err.suggestions.map(s => `\`${s}\``).join(', ')}`);
+        }
+        markdownBlocks.push(errLines.join('\n'));
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  return {
+    apiVersion: API_VERSION,
+    snapshots,
+    resolution,
+    warnings: deduplicateWarnings(allWarnings),
+    results,
+    markdown: markdownBlocks.join('\n\n---\n\n') + '\n'
+  };
+}
+
 export interface QueryTokensOptions extends CommonQueryOptions {
   query?: string;
   propertyFilter?: string;
@@ -3004,8 +3087,8 @@ export function getCapabilityManifest(
     },
     {
       name: 'api',
-      summary: 'Inspect TypeScript APIs by document ID or export name.',
-      usage: `${cliName} api <id-or-export> [--export Name] [--prop filter] [--events-only] [--render-props] [--include-deprecated] [--json]`,
+      summary: 'Inspect TypeScript APIs for one or more document IDs or export names.',
+      usage: `${cliName} api <id-or-export...> [--export Name] [--prop filter] [--events-only] [--render-props] [--include-deprecated] [--json]`,
       flags: [
         '--cwd',
         '--export',
