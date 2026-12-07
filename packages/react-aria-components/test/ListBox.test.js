@@ -33,6 +33,7 @@ import {ListLayout} from 'react-stately/useVirtualizerState';
 import {Modal} from '../src/Modal';
 import React, {useEffect, useState} from 'react';
 import {Selection} from 'react-stately/src/selection/Selection';
+import {Separator} from '../src/Separator';
 import {Text} from '../src/Text';
 import {User} from '@react-aria/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -122,6 +123,22 @@ describe('ListBox', () => {
     for (let option of options) {
       expect(option).toHaveAttribute('data-rac');
     }
+  });
+
+  it('should not expose separators as role="separator" inside the listbox', () => {
+    let {getByRole, getAllByRole} = render(
+      <ListBox aria-label="Test">
+        <ListBoxItem id="cat">Cat</ListBoxItem>
+        <Separator />
+        <ListBoxItem id="dog">Dog</ListBoxItem>
+      </ListBox>
+    );
+    let listbox = getByRole('listbox');
+    expect(within(listbox).queryByRole('separator')).toBeNull();
+    let separator = listbox.querySelector('.react-aria-Separator');
+    expect(separator.tagName).toBe('DIV');
+    expect(separator).toHaveAttribute('role', 'presentation');
+    expect(getAllByRole('option')).toHaveLength(2);
   });
 
   it('should render with default classes', () => {
@@ -2521,6 +2538,39 @@ describe('keyboard modifier keys', () => {
       expect(document.activeElement).toBe(options[1]);
       await user.keyboard('{Control>}{Home}{/Control}');
       expect(document.activeElement).toBe(options[1]);
+    });
+
+    it('does not activate an element focused during selection with Enter', async () => {
+      let onClick = jest.fn();
+      let triggerRef = React.createRef();
+      let {getByRole} = render(
+        <>
+          <button ref={triggerRef} onClick={onClick}>
+            Trigger
+          </button>
+          <ListBox
+            aria-label="Favorite Animal"
+            selectionMode="single"
+            onSelectionChange={() => {
+              // oxlint-disable-next-line rsp-rules/act-events-test
+              triggerRef.current.focus();
+            }}>
+            <ListBoxItem id="cat">Cat</ListBoxItem>
+            <ListBoxItem id="dog">Dog</ListBoxItem>
+          </ListBox>
+        </>
+      );
+
+      let options = within(getByRole('listbox')).getAllByRole('option');
+      act(() => options[0].focus());
+
+      // Selection moves focus to the trigger during keydown. Unless Enter's default is
+      // prevented, the browser dispatches the activation click to the newly focused
+      // element.
+      await user.keyboard('{Enter}');
+
+      expect(triggerRef.current).toHaveFocus();
+      expect(onClick).not.toHaveBeenCalled();
     });
 
     describe('multiple selection, replace behavior', () => {

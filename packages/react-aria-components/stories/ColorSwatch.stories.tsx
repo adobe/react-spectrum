@@ -17,7 +17,8 @@ import './styles.css';
 
 export default {
   title: 'React Aria Components/ColorSwatch',
-  component: ColorSwatch
+  component: ColorSwatch,
+  excludeStories: ['ColorSwatchExampleRender']
 } as Meta<typeof ColorSwatch>;
 
 export type ColorSwatchStory = StoryObj<typeof ColorSwatch>;
