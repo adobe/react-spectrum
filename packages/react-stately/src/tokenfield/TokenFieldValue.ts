@@ -306,6 +306,10 @@ export class TokenFieldValue<T = any> {
 
   /** Find a line boundary before or after a position. */
   findLineBoundary(position: Position, direction: Direction): Position | null {
+    if (this.segments.length === 0) {
+      return {index: 0, offset: 0};
+    }
+
     let res = this.findText(position, direction, '\n');
     if (res) {
       return res;
