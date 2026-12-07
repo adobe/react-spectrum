@@ -41,6 +41,13 @@ executors:
     environment: *global-environment
     working_directory: ~/react-spectrum
 
+  rsp-xlarge-browsers:
+    docker:
+      - image: cimg/node:24.14.1-browsers
+    resource_class: xlarge.gen2
+    environment: *global-environment
+    working_directory: ~/react-spectrum
+
   rsp-2xlarge:
     docker:
       - image: cimg/node:24.14.1
@@ -583,10 +590,16 @@ jobs:
             - '*/storybook-s2/'
 
   s2-docs:
-    executor: rsp-xlarge
+    executor: rsp-xlarge-browsers
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
+
+      - run:
+          name: install playwright chromium and emoji fonts
+          command: |
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+            yarn playwright install chromium --only-shell
 
       - run:
           name: build s2 docs
@@ -598,10 +611,16 @@ jobs:
             - 's2-docs/'
 
   s2-docs-stage:
-    executor: rsp-xlarge
+    executor: rsp-xlarge-browsers
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
+
+      - run:
+          name: install playwright chromium and emoji fonts
+          command: |
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+            yarn playwright install chromium --only-shell
 
       - run:
           name: build s2 docs
@@ -613,10 +632,16 @@ jobs:
             - 's2-docs/'
 
   s2-docs-production:
-    executor: rsp-xlarge
+    executor: rsp-xlarge-browsers
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
+
+      - run:
+          name: install playwright chromium and emoji fonts
+          command: |
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+            yarn playwright install chromium --only-shell
 
       - run:
           name: build s2 docs

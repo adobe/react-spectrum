@@ -1,0 +1,82 @@
+<div class="stage-center">
+  <div style="position: relative; width: 582px; height: 186px; display: flex; align-items: center">
+    <svg
+      width="582"
+      height="186"
+      viewBox="0 0 582 186"
+      fill="none"
+      style="position: absolute; inset: 0; mix-blend-mode: plus-lighter">
+      <defs>
+        <linearGradient id="ag-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--surface-fill-top)" />
+          <stop offset="100%" stop-color="var(--surface-fill-bot)" />
+        </linearGradient>
+        <linearGradient id="ag-stroke" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--surface-stroke-top)" />
+          <stop offset="100%" stop-color="var(--surface-stroke-bot)" />
+        </linearGradient>
+        <mask id="ag-m1">
+          <rect width="582" height="186" fill="white" />
+          <circle cx="221" cy="93" r="93" fill="black" />
+        </mask>
+        <mask id="ag-m2">
+          <rect width="582" height="186" fill="white" />
+          <circle cx="353" cy="93" r="93" fill="black" />
+        </mask>
+        <mask id="ag-m3">
+          <rect width="582" height="186" fill="white" />
+          <circle cx="489" cy="93" r="97" fill="black" />
+        </mask>
+      </defs>
+      <circle
+        cx="89"
+        cy="93"
+        r="87.5"
+        fill="url(#ag-fill)"
+        stroke="url(#ag-stroke)"
+        stroke-width="2.5"
+        mask="url(#ag-m1)" />
+      <circle
+        cx="221"
+        cy="93"
+        r="87.5"
+        fill="url(#ag-fill)"
+        stroke="url(#ag-stroke)"
+        stroke-width="2.5"
+        mask="url(#ag-m2)" />
+      <circle
+        cx="353"
+        cy="93"
+        r="87.5"
+        fill="url(#ag-fill)"
+        stroke="url(#ag-stroke)"
+        stroke-width="2.5"
+        mask="url(#ag-m3)" />
+    </svg>
+    <div
+      class="glass-panel glass-circle"
+      style="
+        position: absolute;
+        right: 0;
+        width: 186px;
+        height: 186px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+      ">
+      <div class="glass-active glass-circle" style="width: 60px; height: 60px"></div>
+      <div
+        class="glass-active"
+        data-no-shadow
+        style="
+          width: 124px;
+          height: 74px;
+          border-radius: 64px 64px 0 0;
+          margin-bottom: -12px;
+        "></div>
+    </div>
+  </div>
+</div>

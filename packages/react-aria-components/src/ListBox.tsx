@@ -419,7 +419,7 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
             [ListBoxContext, props],
             [ListStateContext, state],
             [DragAndDropContext, {dragAndDropHooks, dragState, dropState}],
-            [SeparatorContext, {elementType: 'div'}],
+            [SeparatorContext, {elementType: 'div', role: 'presentation'}],
             [DropIndicatorContext, {render: ListBoxDropIndicatorWrapper}],
             [SectionContext, {name: 'ListBoxSection', render: ListBoxSectionInner}]
           ]}>
