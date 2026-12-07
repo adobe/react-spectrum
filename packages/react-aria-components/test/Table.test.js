@@ -734,6 +734,44 @@ describe('Table', () => {
     expect(checkbox2).toBeChecked();
   });
 
+  it('should let Escape close a parent dialog when the selection cannot be emptied', async () => {
+    let tree = render(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Modal>
+          <Dialog aria-label="Choose one">
+            <Table
+              aria-label="Options"
+              selectionMode="single"
+              disallowEmptySelection
+              defaultSelectedKeys={['a']}>
+              <TableHeader>
+                <Column isRowHeader>Name</Column>
+              </TableHeader>
+              <TableBody>
+                <Row id="a">
+                  <Cell>A</Cell>
+                </Row>
+                <Row id="b">
+                  <Cell>B</Cell>
+                </Row>
+              </TableBody>
+            </Table>
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    await user.click(tree.getByRole('button', {name: 'Open'}));
+    let dialog = tree.getByRole('dialog');
+    await user.tab();
+    expect(document.activeElement).toBe(tree.getAllByRole('row')[1]);
+
+    await user.keyboard('{Escape}');
+    act(() => jest.runAllTimers());
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it('should not render checkboxes for selection with selectionBehavior=replace', async () => {
     let {getAllByRole} = renderTable({
       tableProps: {
@@ -1534,6 +1572,111 @@ describe('Table', () => {
     expect(document.activeElement).toBe(rowElements[1]);
     await user.keyboard('boo');
     expect(document.activeElement).toBe(rowElements[3]);
+  });
+
+  it('should cycle through matching rows on repeated character typeahead', async () => {
+    let items = [
+      {id: 1, name: 'Apple', date: '6/7/2020', type: 'File'},
+      {id: 2, name: 'Apricot', date: '4/7/2021', type: 'File'},
+      {id: 3, name: 'Avocado', date: '11/20/2010', type: 'File'},
+      {id: 4, name: 'Banana', date: '1/18/2016', type: 'File'}
+    ];
+    let {getAllByRole} = render(
+      <Table aria-label="Fruits">
+        <MyTableHeader columns={columns}>
+          {column => (
+            <MyColumn isRowHeader={column.isRowHeader} childColumns={column.children}>
+              {column.name}
+            </MyColumn>
+          )}
+        </MyTableHeader>
+        <TableBody items={items}>
+          {item => <MyRow columns={columns}>{column => <Cell>{item[column.id]}</Cell>}</MyRow>}
+        </TableBody>
+      </Table>
+    );
+    let rowElements = getAllByRole('row');
+
+    await user.tab();
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // Rapid repeated keystrokes cycle through matching rows and wrap around.
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[2]);
+
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[3]);
+
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // After timeout, typing the same character again still advances to the next match.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[2]);
+
+    // Multi-character search still matches across the table.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('av');
+    expect(document.activeElement).toBe(rowElements[3]);
+
+    // Typing a multi-character search whose only match is before the focused row wraps around.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('app');
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // Typing a non-matching character leaves focus unchanged.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('z');
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // Typing a character that only matches the currently focused row keeps focus on that row.
+    await user.keyboard('b');
+    expect(document.activeElement).toBe(rowElements[4]);
+    await user.keyboard('b');
+    expect(document.activeElement).toBe(rowElements[4]);
+  });
+
+  it('should preserve cell focus when cycling and wrapping via repeated character typeahead', async () => {
+    let items = [
+      {id: 1, name: 'Apple', date: '6/7/2020', type: 'File'},
+      {id: 2, name: 'Apricot', date: '4/7/2021', type: 'File'},
+      {id: 3, name: 'Banana', date: '1/18/2016', type: 'File'}
+    ];
+    let {getAllByRole} = render(
+      <Table aria-label="Fruits">
+        <MyTableHeader columns={columns}>
+          {column => (
+            <MyColumn isRowHeader={column.isRowHeader} childColumns={column.children}>
+              {column.name}
+            </MyColumn>
+          )}
+        </MyTableHeader>
+        <TableBody items={items}>
+          {item => <MyRow columns={columns}>{column => <Cell>{item[column.id]}</Cell>}</MyRow>}
+        </TableBody>
+      </Table>
+    );
+    let rowHeaders = getAllByRole('rowheader');
+
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(rowHeaders[0]);
+
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowHeaders[1]);
+
+    // Wrapping around from the last matching row preserves cell focus.
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowHeaders[0]);
   });
 
   it('should support updating columns', () => {

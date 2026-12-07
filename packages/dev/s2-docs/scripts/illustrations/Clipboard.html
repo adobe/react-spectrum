@@ -1,0 +1,35 @@
+<div class="stage-center">
+  <div style="position: relative; width: 320px; height: 320px">
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <mask id="clipboard-cut">
+          <rect x="0" y="0" width="196" height="196" fill="white" />
+          <rect x="-34" y="84" width="146" height="146" rx="34" fill="black" />
+        </mask>
+      </defs>
+    </svg>
+    <div
+      class="glass-dashed"
+      style="
+        position: absolute;
+        right: 20px;
+        top: 20px;
+        width: 196px;
+        height: 196px;
+        border-radius: 34px;
+        --dash-width: 8px;
+        -webkit-mask: url(#clipboard-cut);
+        mask: url(#clipboard-cut);
+      "></div>
+    <div
+      class="glass-surface"
+      style="
+        position: absolute;
+        left: 20px;
+        bottom: 20px;
+        width: 196px;
+        height: 196px;
+        border-radius: 34px;
+      "></div>
+  </div>
+</div>
