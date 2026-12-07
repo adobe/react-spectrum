@@ -85,4 +85,28 @@ describe('Separator', () => {
     expect(separator).toHaveAttribute('role', 'separator');
     expect(separator).toHaveAttribute('aria-orientation', 'vertical');
   });
+  it.each([
+    ['hr', {}],
+    ['div', {elementType: 'div'}],
+    ['vertical', {orientation: 'vertical'}]
+  ])('should support role="presentation" (%s)', (_, props) => {
+    let {container, queryByRole} = render(<Separator {...props} role="presentation" />);
+    expect(queryByRole('separator')).toBeNull();
+    let separator = container.querySelector('.react-aria-Separator');
+    expect(separator).toHaveAttribute('role', 'presentation');
+    expect(separator).not.toHaveAttribute('aria-orientation');
+  });
+
+  it('should support role from context', () => {
+    let {container, queryByRole} = render(
+      <SeparatorContext.Provider value={{elementType: 'div', role: 'presentation'}}>
+        <Separator />
+      </SeparatorContext.Provider>
+    );
+    expect(queryByRole('separator')).toBeNull();
+    expect(container.querySelector('.react-aria-Separator')).toHaveAttribute(
+      'role',
+      'presentation'
+    );
+  });
 });
