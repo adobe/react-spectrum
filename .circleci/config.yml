@@ -957,6 +957,10 @@ jobs:
 
   publish-agent-snapshots:
     executor: rsp-large
+    parameters:
+      channel:
+        type: string
+        default: ''
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
@@ -974,7 +978,12 @@ jobs:
           role_session_name: 'CircleCI-Deploy-Session'
       - run:
           name: generate agent documentation snapshots
-          command: yarn generate:snapshots
+          command: |
+            if [ -n "<< parameters.channel >>" ]; then
+              yarn generate:snapshots --channel "<< parameters.channel >>"
+            else
+              yarn generate:snapshots
+            fi
       - run:
           name: publish agent documentation snapshots to S3
           command: node packages/dev/s2-docs/scripts/publishSnapshots.mjs --bucket react-spectrum-prod --prefix snapshots
@@ -1241,6 +1250,20 @@ workflows:
     jobs:
       - install
       - publish-nightly
+      - test-agent-docs:
+          filters:
+            branches:
+              only: main
+          requires:
+            - install
+      - publish-agent-snapshots:
+          name: publish-agent-snapshots-canary
+          channel: canary
+          filters:
+            branches:
+              only: main
+          requires:
+            - test-agent-docs
 
   nightly-manual:
     when:
@@ -1250,3 +1273,17 @@ workflows:
     jobs:
       - install
       - publish-nightly
+      - test-agent-docs:
+          filters:
+            branches:
+              only: main
+          requires:
+            - install
+      - publish-agent-snapshots:
+          name: publish-agent-snapshots-canary
+          channel: canary
+          filters:
+            branches:
+              only: main
+          requires:
+            - test-agent-docs
