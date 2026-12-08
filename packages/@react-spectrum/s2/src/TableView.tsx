@@ -1912,9 +1912,6 @@ const rowBackgroundColor = {
     default: 'gray-25',
     isQuiet: '--s2-container-bg'
   },
-  forcedColors: {
-    default: 'Background'
-  },
   isHovered: colorMix('gray-25', 'gray-900', 7), // table-row-hover-color
   isPressed: colorMix('gray-25', 'gray-900', 10), // table-row-hover-color
   isSelected: {
@@ -1932,12 +1929,19 @@ const rowBackgroundColor = {
       isSelected: {
         default: colorMix('gray-25', 'blue-900', 10),
         isHovered: colorMix('gray-25', 'blue-900', 15),
-        isPressed: colorMix('gray-25', 'blue-900', 15),
-        forcedColors: 'Highlight'
+        isPressed: colorMix('gray-25', 'blue-900', 15)
       }
     }
   },
   isInFooter: 'gray-200',
+  forcedColors: {
+    default: 'Background',
+    selectionStyle: {
+      highlight: {
+        isSelected: 'Highlight'
+      }
+    }
+  },
   ':is([role="grid"][data-drop-target] *)': rootRowDropStyles,
   isDropTarget: rowDropStyles
 } as const;
@@ -1945,19 +1949,17 @@ const rowBackgroundColor = {
 const rowTextColor = {
   default: baseColor('neutral-subdued'),
   isSelected: baseColor('neutral'),
+  isDisabled: 'disabled',
+  isInFooter: 'neutral',
   forcedColors: {
     default: 'ButtonText',
     isSelected: {
       selectionStyle: {
         highlight: 'HighlightText'
       }
-    }
-  },
-  isDisabled: {
-    default: 'disabled',
-    forcedColors: 'GrayText'
-  },
-  isInFooter: 'neutral'
+    },
+    isDisabled: 'GrayText'
+  }
 } as const;
 
 const row = style<

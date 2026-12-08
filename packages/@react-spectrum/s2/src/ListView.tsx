@@ -204,10 +204,8 @@ const listView = style<GridListRenderProps & {isQuiet?: boolean; isDropTarget?: 
   backgroundColor: {
     default: 'gray-25',
     isQuiet: 'transparent',
-    isDropTarget: {
-      default: dropTargetBackground,
-      forcedColors: 'Background'
-    }
+    isDropTarget: dropTargetBackground,
+    forcedColors: 'Background'
   },
   borderRadius: {
     default: 'default',
