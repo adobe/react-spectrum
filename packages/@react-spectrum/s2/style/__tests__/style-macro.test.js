@@ -828,9 +828,52 @@ describe('style-macro', () => {
     expect(prop.toCSSValue('red/0')).toBe('rgb(from #f00 r g b / 0%)');
     expect(() => prop.toCSSValue('unknown')).toThrow('Invalid style value: unknown');
     expect(() => prop.toCSSValue('unknown/50')).toThrow('Invalid style value: unknown');
+    expect(() => prop.toCSSValue('toString')).toThrow('Invalid style value: toString');
+    expect(() => testStyle({fontWeight: 'toString'})).toThrow('Invalid style value: toString');
 
     expect(() => color('not-a-color')).toThrow('Invalid color not-a-color');
     expect(() => color('toString')).toThrow('Invalid color toString');
+    expect(() => testStyle({color: 'gray-800'}, ['toString'])).toThrow(
+      'Invalid property toString in allowedOverrides'
+    );
+  });
+
+  it('should pass array and null values directly to function shorthands', () => {
+    let customStyle = createTheme({
+      properties: {
+        gridTemplateColumns: new ArbitraryProperty('gridTemplateColumns', v =>
+          Array.isArray(v) ? v.join(' ') : String(v)
+        ),
+        gridTemplateRows: new ArbitraryProperty('gridTemplateRows', v =>
+          v === null ? 'none' : String(v)
+        )
+      },
+      conditions: {},
+      shorthands: {
+        gridTracks: value => ({
+          gridTemplateColumns: value ?? 'none',
+          gridTemplateRows: value === null ? null : 'auto'
+        })
+      }
+    });
+
+    let css = '';
+    customStyle.call(
+      {
+        addAsset({content}) {
+          css = content;
+        }
+      },
+      {
+        gridTracks: {
+          default: ['1fr', '2fr'],
+          isEmpty: null
+        }
+      }
+    );
+    expect(css).toContain('grid-template-columns: 1fr 2fr;');
+    expect(css).toContain('grid-template-columns: none;');
+    expect(css).toContain('grid-template-rows: none;');
   });
 
   it('should accept any Property subclass as mapping in ExpandedProperty', () => {

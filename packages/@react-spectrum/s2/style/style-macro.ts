@@ -93,7 +93,10 @@ export class MappedProperty<T extends CSSValue>
       }
       return value;
     } else {
-      let res = this.mapping[String(value)];
+      let key = String(value);
+      let res = Object.prototype.hasOwnProperty.call(this.mapping, key)
+        ? this.mapping[key]
+        : undefined;
       if (res == null) {
         throw new Error('Invalid style value: ' + value);
       }
@@ -229,7 +232,7 @@ function mapConditionalValue<T, U>(
   value: PropertyValueDefinition<T>,
   fn: (value: T) => U
 ): PropertyValueDefinition<U> {
-  if (typeof value === 'object' && !Array.isArray(value)) {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     let res: PropertyValueDefinition<U> = {};
     for (let condition in value) {
       res[condition] = mapConditionalValue((value as any)[condition], fn);
@@ -244,7 +247,7 @@ function mapConditionalShorthand<T, C extends string, R extends RenderProps<stri
   value: PropertyValueDefinition<T>,
   fn: ShorthandProperty<T>
 ): {[property: string]: StyleValue<Value, C, R>} {
-  if (typeof value === 'object') {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     let res = {};
     for (let condition in value) {
       let properties = mapConditionalShorthand(value[condition], fn);
@@ -442,7 +445,9 @@ export function createTheme<T extends Theme>(
         : 'let rules = " ";\n';
     if (allowedOverrides?.length) {
       for (let property of allowedOverrides) {
-        let shorthand = theme.shorthands[property];
+        let shorthand = Object.prototype.hasOwnProperty.call(theme.shorthands, property)
+          ? theme.shorthands[property]
+          : undefined;
         let props = Array.isArray(shorthand)
           ? shorthand
           : typeof shorthand === 'function'
