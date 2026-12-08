@@ -38,7 +38,7 @@ import {ContextValue, Provider, useSlottedContext} from 'react-aria-components/s
 import {focusRing, lightDark, style} from '../style' with {type: 'macro'};
 import {forwardRefType, GlobalDOMAttributes} from '@react-types/shared';
 import {getAllowedOverrides, StyleProps} from './style-utils' with {type: 'macro'};
-import {Header, HeaderContext, HeadingContext} from './Content';
+import {HeaderContext, HeadingContext} from './Content';
 import {helpTextStyles} from './Field';
 import intlMessages from '../intl/*.json';
 import {pressScale} from './pressScale';
@@ -530,8 +530,9 @@ export const Calendar = /*#__PURE__*/ (forwardRef as forwardRefType)(function Ca
 });
 
 export const CalendarHeader = ({visibleMonths}: {visibleMonths: number}): ReactElement => {
+  // A plain div rather than <header>, which would be exposed as a banner landmark.
   return (
-    <Header styles={headerStyles}>
+    <div className={headerStyles}>
       {Array.from({length: visibleMonths}).map((_, i) => (
         <div key={i} className={headingStyles}>
           {i === 0 && (
@@ -547,7 +548,7 @@ export const CalendarHeader = ({visibleMonths}: {visibleMonths: number}): ReactE
           )}
         </div>
       ))}
-    </Header>
+    </div>
   );
 };
 
