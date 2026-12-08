@@ -28,7 +28,7 @@ import {useStyleProps} from '../../src/utils/styleProps';
 export default {
   title: 'Card/default',
   component: Card,
-  excludeStories: ['WithColorfulIllustratedMessage']
+  excludeStories: ['WithColorfulIllustratedMessage', 'FileAsset']
 } as Meta<typeof Card>;
 
 export type CardStory = StoryObj<typeof Card>;
@@ -297,7 +297,7 @@ export const Selected: CardStory = SelectedStory;
 
 // actually use Illustration???
 // where to get the three asset svgs to use with Illustration
-function FileAsset(props: any): JSX.Element {
+export function FileAsset(props: any): JSX.Element {
   props = useSlotProps(props, 'asset');
   let {styleProps} = useStyleProps(props);
   return (

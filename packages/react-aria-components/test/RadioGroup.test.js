@@ -821,6 +821,18 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
     }
   });
 
+  it('should update the name of the radios when the name prop changes', () => {
+    let {getAllByRole, rerender} = renderGroup({name: 'foo'});
+    for (let radio of getAllByRole('radio')) {
+      expect(radio).toHaveAttribute('name', 'foo');
+    }
+
+    rerender(<TestRadioGroup groupProps={{name: 'bar'}} />);
+    for (let radio of getAllByRole('radio')) {
+      expect(radio).toHaveAttribute('name', 'bar');
+    }
+  });
+
   it('should not trigger onBlur/onFocus on sequential presses of a Radio', async () => {
     let onBlur = jest.fn();
     let onFocus = jest.fn();
