@@ -447,10 +447,7 @@ const indicator = style({
   position: 'relative',
   '--activeElement': {
     type: 'outlineColor',
-    value: {
-      default: 'focus-ring',
-      forcedColors: 'Highlight'
-    }
+    value: 'focus-ring'
   },
   '--borderOffset': {
     type: 'top',

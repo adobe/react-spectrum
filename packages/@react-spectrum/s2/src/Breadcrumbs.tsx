@@ -323,10 +323,7 @@ const linkStyles = style<LinkRenderProps & {size?: 'M' | 'L'; isCurrent?: boolea
     default: 'pointer',
     isDisabled: 'default'
   },
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: 'Highlight'
-  },
+  outlineColor: 'focus-ring',
   disableTapHighlight: true
 });
 

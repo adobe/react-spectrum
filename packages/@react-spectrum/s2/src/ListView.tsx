@@ -493,7 +493,6 @@ const listitem = style<
   borderBottomWidth: {
     default: 1,
     isLastItem: {
-      default: 1,
       isQuiet: 0
     }
   },
@@ -747,10 +746,9 @@ let listRowFocusRing = style<
   },
   outlineColor: {
     default: 'focus-ring',
-    forcedColors: {
-      default: 'Highlight',
-      selectionStyle: {
-        highlight: 'ButtonBorder'
+    selectionStyle: {
+      highlight: {
+        forcedColors: 'ButtonBorder'
       }
     }
   },

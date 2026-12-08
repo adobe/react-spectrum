@@ -81,10 +81,7 @@ export const focusRing = () =>
       default: 'none',
       isFocusVisible: 'solid'
     },
-    outlineColor: {
-      default: 'focus-ring',
-      forcedColors: 'Highlight'
-    },
+    outlineColor: 'focus-ring',
     outlineWidth: 2,
     outlineOffset: 2
   }) as const;

@@ -682,12 +682,7 @@ const cellFocus = {
   },
   outlineOffset: -2,
   outlineWidth: 2,
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: {
-      default: 'Highlight'
-    }
-  },
+  outlineColor: 'focus-ring',
   borderRadius: '[5px]',
   // We need to render the cell focus ring on top of the cell divider if there is one. The divider has a z-index of 1.
   zIndex: 2
@@ -2026,7 +2021,6 @@ const row = style<
       default: 'none',
       selectionStyle: {
         highlight: {
-          default: 'none',
           isSelected: '[5px]',
           isNextSelected: 'none'
         }
@@ -2039,7 +2033,6 @@ const row = style<
       default: 'none',
       selectionStyle: {
         highlight: {
-          default: 'none',
           isSelected: '[5px]',
           isPrevSelected: 'none'
         }
@@ -2128,10 +2121,7 @@ const row = style<
   },
   '--focusRingColor': {
     type: 'outlineColor',
-    value: {
-      default: 'focus-ring',
-      forcedColors: 'Highlight'
-    }
+    value: 'focus-ring'
   },
   fontWeight: {
     default: 'normal',
