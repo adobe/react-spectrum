@@ -1,0 +1,610 @@
+/* Split pane layout primitives */
+.split-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+.split-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  position: relative;
+}
+
+.split-pane[data-focus-visible] {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.split-pane-sidebar {
+  flex-shrink: 0;
+  background: var(--background-color);
+}
+
+.split-pane-editor {
+  flex: 1;
+  min-width: 0;
+  background: var(--field-background);
+}
+
+.split-pane-inspector {
+  flex-shrink: 0;
+  background: var(--background-color);
+}
+
+/* Accessible splitter handle */
+.split-divider {
+  position: relative;
+  flex-shrink: 0;
+  width: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background-color);
+  cursor: col-resize;
+  user-select: none;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+
+.split-divider::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--gray-300);
+  transition:
+    background-color 120ms ease,
+    width 120ms ease;
+}
+
+.split-divider-grip {
+  position: relative;
+  z-index: 1;
+  width: 3px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--border-color);
+  transition:
+    background-color 120ms ease,
+    height 120ms ease,
+    width 120ms ease;
+}
+
+.split-divider[data-hovered] {
+  background: var(--highlight-hover);
+}
+
+.split-divider[data-hovered]::before {
+  background: var(--focus-ring-color);
+}
+
+.split-divider[data-hovered] .split-divider-grip {
+  height: 44px;
+  background: var(--focus-ring-color);
+}
+
+.split-divider[data-dragging] {
+  background: var(--highlight-overlay);
+}
+
+.split-divider[data-dragging]::before {
+  width: 2px;
+  background: var(--highlight-background);
+}
+
+.split-divider[data-dragging] .split-divider-grip {
+  width: 4px;
+  height: 56px;
+  background: var(--highlight-background);
+}
+
+.split-divider[data-focus-visible] {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.split-divider[data-focus-visible] .split-divider-grip {
+  height: 44px;
+  background: var(--highlight-background);
+}
+
+.split-divider[data-collapsed] .split-divider-grip {
+  height: 36px;
+  background: var(--focus-ring-color);
+}
+
+/* Workbench chrome */
+.split-workbench {
+  width: 100%;
+  max-width: 780px;
+  height: 400px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  background: var(--field-background);
+  color: var(--text-color);
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 8px 24px rgb(0 0 0 / 0.06);
+  box-sizing: border-box;
+}
+
+.split-workbench *,
+.split-workbench *::before,
+.split-workbench *::after {
+  box-sizing: border-box;
+}
+
+.split-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  background: var(--background-color);
+  border-bottom: 1px solid var(--gray-300);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.split-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.split-traffic-lights {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.split-traffic-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--gray-300);
+  border: 1px solid var(--border-color);
+}
+
+.split-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--field-text-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.split-title-muted {
+  font-weight: 400;
+  color: var(--gray-1000);
+}
+
+.split-titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.split-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.split-icon-button:hover {
+  background: var(--highlight-hover);
+  color: var(--field-text-color);
+}
+
+.split-icon-button[aria-pressed='true'] {
+  background: var(--highlight-overlay);
+  color: var(--field-text-color);
+}
+
+.split-icon-button[data-focus-visible] {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
+.split-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--gray-300);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.split-pane-heading {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gray-1000);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.split-landmark-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--gray-200);
+  color: var(--gray-1000);
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.split-pane[data-focus-visible] .split-landmark-badge {
+  background: var(--highlight-background);
+  color: var(--highlight-foreground);
+}
+
+.split-pane-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+/* File explorer */
+.split-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--gray-1000);
+  user-select: none;
+}
+
+.split-file-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.split-file-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px 6px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+
+.split-file-button:hover {
+  background: var(--highlight-hover);
+  color: var(--field-text-color);
+}
+
+.split-file-button[data-selected] {
+  background: var(--highlight-overlay);
+  color: var(--field-text-color);
+  font-weight: 500;
+}
+
+.split-file-button[data-focus-visible] {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+.split-file-icon {
+  flex-shrink: 0;
+  color: var(--gray-1000);
+}
+
+.split-file-button[data-selected] .split-file-icon {
+  color: var(--highlight-background);
+}
+
+.split-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Editor pane */
+.split-editor-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--field-text-color);
+}
+
+.split-editor-lang {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--gray-200);
+  color: var(--text-color);
+  flex-shrink: 0;
+}
+
+.split-code-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 0;
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--field-text-color);
+}
+
+.split-code-line {
+  display: flex;
+  align-items: baseline;
+  padding: 0 12px;
+  white-space: pre;
+  transition: background-color 120ms ease;
+}
+
+.split-code-line[data-highlighted] {
+  background: var(--highlight-overlay);
+}
+
+.split-line-number {
+  width: 24px;
+  margin-right: 12px;
+  text-align: right;
+  color: var(--gray-1000);
+  user-select: none;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.split-line-text {
+  white-space: pre;
+}
+
+/* Inspector pane */
+.split-inspector-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.split-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray-1000);
+  margin: 0 0 6px;
+}
+
+.split-metrics-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.split-metric-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.split-metric-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.split-metric-name {
+  color: var(--field-text-color);
+  font-weight: 500;
+}
+
+.split-metric-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--gray-1000);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.split-metric-bar-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gray-200);
+  overflow: hidden;
+}
+
+.split-metric-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--highlight-background);
+  transition: width 40ms linear;
+}
+
+.split-outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.split-outline-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.split-outline-button:hover {
+  background: var(--highlight-hover);
+  color: var(--field-text-color);
+}
+
+.split-outline-button[data-selected] {
+  background: var(--highlight-overlay);
+  color: var(--field-text-color);
+}
+
+.split-outline-button[data-focus-visible] {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+.split-outline-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split-outline-line {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--gray-1000);
+  flex-shrink: 0;
+}
+
+.split-reset-button {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--overlay-background);
+  color: var(--field-text-color);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.split-reset-button:hover {
+  background: var(--highlight-hover);
+}
+
+.split-reset-button[data-focus-visible] {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+/* Status bar */
+.split-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 26px;
+  padding: 0 10px;
+  background: var(--background-color);
+  border-top: 1px solid var(--gray-300);
+  font-size: 11px;
+  color: var(--gray-1000);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.split-status-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.split-kbd {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid var(--gray-300);
+  background: var(--field-background);
+  color: var(--text-color);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.2;
+}

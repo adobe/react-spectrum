@@ -1,0 +1,318 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'timeline',
+  'video editor',
+  'audio editor',
+  'useGrid',
+  'useMove',
+  'useScrollWheel',
+  'useKeyboard',
+  'useFocusRing',
+  'LiveAnnouncer'
+];
+export const description = 'A multi-track video and audio timeline with draggable clips, edge trimming, scrubbable playhead, and wheel zoom.';
+
+# Timeline Editor
+
+<PageDescription>A multi-track video and audio timeline editor built on an ARIA grid with draggable clips, edge trim handles, a scrubbable playhead, wheel scrubbing and zoom, and 2D keyboard navigation.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/Timeline.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/TimelineTrack.tsx','packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/TimelineClip.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/TimelinePlayhead.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/TimelineRuler.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/TimelineKeyboardDelegate.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/timeline-editor/TimelineEditor.css']} type="vanilla" expanded
+"use client";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {Button} from 'vanilla-starter/Button';
+import {Pause, Play, RotateCcw, Trash2, ZoomIn, ZoomOut} from 'lucide-react';
+import {
+  Timeline,
+  clamp,
+  formatTime,
+  type Clip,
+  type Track
+} from './timeline-editor/Timeline';
+
+const TOTAL_DURATION = 20;
+const DEFAULT_ZOOM = 44;
+const MIN_ZOOM = 28;
+const MAX_ZOOM = 110;
+
+const TRACKS: Track[] = [
+  {id: 'video', name: 'Video', code: 'V1', kind: 'video'},
+  {id: 'overlay', name: 'Overlay', code: 'T1', kind: 'overlay'},
+  {id: 'audio', name: 'Audio', code: 'A1', kind: 'audio'}
+];
+
+const INITIAL_CLIPS: Clip[] = [
+  {id: 'clip-intro', track: 'video', label: 'Intro Aerial', start: 0, duration: 5.5},
+  {id: 'clip-broll', track: 'video', label: 'Studio B-Roll', start: 6.2, duration: 5.8},
+  {id: 'clip-outro', track: 'video', label: 'Sunset Outro', start: 13, duration: 5.2},
+  {id: 'clip-title', track: 'overlay', label: 'Opening Title', start: 1, duration: 4},
+  {id: 'clip-lower', track: 'overlay', label: 'Lower Third', start: 7.5, duration: 4.5},
+  {id: 'clip-music', track: 'audio', label: 'Ambient Synth', start: 0, duration: 11.4},
+  {id: 'clip-voice', track: 'audio', label: 'Voiceover Take 2', start: 12.2, duration: 6.4}
+];
+
+function isInteractiveControl(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest('button, a, input, textarea, select') != null
+  );
+}
+
+export default function TimelineEditor() {
+  let [clips, setClips] = useState<Clip[]>(INITIAL_CLIPS);
+  let [selectedClipId, setSelectedClipId] = useState<string | null>('clip-intro');
+  let [playhead, setPlayhead] = useState(4.2);
+  let [isPlaying, setIsPlaying] = useState(false);
+  let [pxPerSecond, setPxPerSecond] = useState(DEFAULT_ZOOM);
+  let playheadTimeRef = useRef(playhead);
+
+  playheadTimeRef.current = playhead;
+
+  let orderedClips = useMemo(() => {
+    let trackOrder = new Map(TRACKS.map((track, idx) => [track.id, idx]));
+    return [...clips].sort((a, b) => {
+      let diff = (trackOrder.get(a.track) ?? 0) - (trackOrder.get(b.track) ?? 0);
+      return diff !== 0 ? diff : a.start - b.start;
+    });
+  }, [clips]);
+
+  let selectedClip = useMemo(
+    () => (selectedClipId != null ? clips.find(c => c.id === selectedClipId) ?? null : null),
+    [clips, selectedClipId]
+  );
+
+  let selectedTrack = useMemo(
+    () => (selectedClip ? TRACKS.find(t => t.id === selectedClip.track) ?? null : null),
+    [selectedClip]
+  );
+
+  // Animate playhead smoothly via requestAnimationFrame while playing.
+  useEffect(() => {
+    if (!isPlaying) {
+      return;
+    }
+    let frameId = 0;
+    let lastTimestamp: number | null = null;
+
+    let step = (timestamp: number) => {
+      if (lastTimestamp == null) {
+        lastTimestamp = timestamp;
+      }
+      let dt = (timestamp - lastTimestamp) / 1000;
+      lastTimestamp = timestamp;
+      let next = playheadTimeRef.current + dt;
+      if (next >= TOTAL_DURATION) {
+        playheadTimeRef.current = TOTAL_DURATION;
+        setPlayhead(TOTAL_DURATION);
+        setIsPlaying(false);
+        announce('Playback reached end of timeline', 'polite');
+        return;
+      }
+      playheadTimeRef.current = next;
+      setPlayhead(next);
+      frameId = requestAnimationFrame(step);
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  }, [isPlaying]);
+
+  let togglePlay = useCallback(() => {
+    setIsPlaying(playing => {
+      if (!playing) {
+        if (playheadTimeRef.current >= TOTAL_DURATION - 0.05) {
+          playheadTimeRef.current = 0;
+          setPlayhead(0);
+        }
+        announce('Playing', 'polite');
+      } else {
+        announce('Paused', 'polite');
+      }
+      return !playing;
+    });
+  }, []);
+
+  let adjustZoom = useCallback((delta: number) => {
+    setPxPerSecond(z => clamp(Math.round(z + delta), MIN_ZOOM, MAX_ZOOM));
+  }, []);
+
+  let moveClip = useCallback((clipId: string, start: number) => {
+    setClips(prev => prev.map(c => (c.id === clipId ? {...c, start} : c)));
+  }, []);
+
+  let trimClip = useCallback((clipId: string, start: number, duration: number) => {
+    setClips(prev => prev.map(c => (c.id === clipId ? {...c, start, duration} : c)));
+  }, []);
+
+  let deleteSelectedClip = useCallback(() => {
+    if (!selectedClip) {
+      return;
+    }
+    let idx = orderedClips.findIndex(c => c.id === selectedClip.id);
+    let nextClip = orderedClips[idx + 1] ?? orderedClips[idx - 1] ?? null;
+    setClips(prev => prev.filter(c => c.id !== selectedClip.id));
+    setSelectedClipId(nextClip?.id ?? null);
+    announce(`Deleted ${selectedClip.label}`, 'polite');
+  }, [selectedClip, orderedClips]);
+
+  let resetTimeline = useCallback(() => {
+    setIsPlaying(false);
+    setClips(INITIAL_CLIPS);
+    setPlayhead(4.2);
+    setPxPerSecond(DEFAULT_ZOOM);
+    setSelectedClipId('clip-intro');
+    announce('Timeline reset to default clips', 'polite');
+  }, []);
+
+  let {keyboardProps: editorKeyboardProps} = useKeyboard({
+    shortcuts: {
+      Space: e => {
+        if (isInteractiveControl(e.target)) {
+          return false;
+        }
+        togglePlay();
+      },
+      Delete: e => {
+        if (isInteractiveControl(e.target)) {
+          return false;
+        }
+        deleteSelectedClip();
+      },
+      Backspace: e => {
+        if (isInteractiveControl(e.target)) {
+          return false;
+        }
+        deleteSelectedClip();
+      },
+      '=': () => adjustZoom(10),
+      '-': () => adjustZoom(-10)
+    }
+  });
+
+  let zoomPercent = Math.round((pxPerSecond / DEFAULT_ZOOM) * 100);
+
+  return (
+    <div
+      {...editorKeyboardProps}
+      className="timeline-editor"
+      role="region"
+      aria-label="Timeline editor">
+      <div className="timeline-toolbar" role="toolbar" aria-label="Timeline controls">
+        <div className="timeline-toolbar-group">
+          <Button
+            variant="primary"
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+            onPress={togglePlay}>
+            {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+          </Button>
+          <div className="timeline-timecode" aria-live="off">
+            <span
+              className="timeline-timecode-dot"
+              data-playing={isPlaying || undefined}
+              aria-hidden="true" />
+            <span>{formatTime(playhead, TOTAL_DURATION)}</span>
+            <span className="timeline-timecode-total">
+              / {formatTime(TOTAL_DURATION, TOTAL_DURATION)}
+            </span>
+          </div>
+        </div>
+
+        <div className="timeline-toolbar-group">
+          <Button
+            variant="secondary"
+            aria-label="Zoom out"
+            isDisabled={pxPerSecond <= MIN_ZOOM}
+            onPress={() => adjustZoom(-10)}>
+            <ZoomOut size={15} />
+          </Button>
+          <span className="timeline-zoom-label" aria-label={`Zoom ${zoomPercent} percent`}>
+            {zoomPercent}%
+          </span>
+          <Button
+            variant="secondary"
+            aria-label="Zoom in"
+            isDisabled={pxPerSecond >= MAX_ZOOM}
+            onPress={() => adjustZoom(10)}>
+            <ZoomIn size={15} />
+          </Button>
+          <Button
+            variant="secondary"
+            aria-label="Delete selected clip"
+            isDisabled={!selectedClip}
+            onPress={deleteSelectedClip}>
+            <Trash2 size={15} />
+          </Button>
+          <Button variant="quiet" aria-label="Reset timeline" onPress={resetTimeline}>
+            <RotateCcw size={15} />
+            <span>Reset</span>
+          </Button>
+        </div>
+      </div>
+
+      <Timeline
+        tracks={TRACKS}
+        clips={clips}
+        duration={TOTAL_DURATION}
+        playhead={playhead}
+        pxPerSecond={pxPerSecond}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
+        selectedClipId={selectedClipId}
+        onPlayheadChange={setPlayhead}
+        onZoomChange={setPxPerSecond}
+        onSelectClip={setSelectedClipId}
+        onMoveClip={moveClip}
+        onTrimClip={trimClip}
+        onScrubStart={() => setIsPlaying(false)} />
+
+      <div className="timeline-footer">
+        <div className="timeline-selection-info">
+          {selectedClip ? (
+            <>
+              <span
+                className="timeline-selection-dot"
+                data-track={selectedTrack?.kind ?? selectedClip.track}
+                aria-hidden="true" />
+              <strong>{selectedClip.label}</strong>
+              <span className="timeline-selection-range">
+                {formatTime(selectedClip.start, TOTAL_DURATION)} –{' '}
+                {formatTime(selectedClip.start + selectedClip.duration, TOTAL_DURATION)} (
+                {selectedClip.duration.toFixed(1)}s)
+              </span>
+            </>
+          ) : (
+            <span className="timeline-hint">No clip selected</span>
+          )}
+        </div>
+        <span className="timeline-hint">
+          Space play · Arrows navigate · Alt+←/→ nudge · Tab trim · Alt+Scroll zoom
+        </span>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useGrid',
+    'react-aria/useMove',
+    'react-aria/useScrollWheel',
+    'react-aria/useKeyboard',
+    'react-aria/useFocusRing',
+    'react-aria/LiveAnnouncer'
+  ]} />

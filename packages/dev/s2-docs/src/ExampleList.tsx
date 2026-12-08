@@ -3,6 +3,8 @@ import crud from 'url:../pages/react-aria/examples/crud.png?as=avif&quality=50';
 import crudDark from 'url:../pages/react-aria/examples/crud-dark.png?as=avif&quality=50';
 import emojiPicker from 'url:../pages/react-aria/examples/emoji-picker.png?as=avif&quality=50';
 import emojiPickerDark from 'url:../pages/react-aria/examples/emoji-picker-dark.png?as=avif&quality=50';
+import imageCropper from 'url:../pages/react-aria/examples/image-cropper.png?as=avif&quality=50';
+import imageCropperDark from 'url:../pages/react-aria/examples/image-cropper-dark.png?as=avif&quality=50';
 import iosList from 'url:../pages/react-aria/examples/ios-list.png?as=avif&quality=50';
 import iosListDark from 'url:../pages/react-aria/examples/ios-list-dark.png?as=avif&quality=50';
 import kanban from 'url:../pages/react-aria/examples/kanban.png?as=avif&quality=50';
@@ -11,18 +13,31 @@ import path from 'path';
 import photos from 'url:../pages/react-aria/examples/photos.png?as=avif&quality=50';
 import photosDark from 'url:../pages/react-aria/examples/photos-dark.png?as=avif&quality=50';
 import rippleButton from 'url:../pages/react-aria/examples/ripple-button.png?as=avif&quality=50';
+import seatMap from 'url:../pages/react-aria/examples/seat-map.png?as=avif&quality=50';
+import seatMapDark from 'url:../pages/react-aria/examples/seat-map-dark.png?as=avif&quality=50';
 import {size, style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import splitPane from 'url:../pages/react-aria/examples/split-pane.png?as=avif&quality=50';
+import splitPaneDark from 'url:../pages/react-aria/examples/split-pane-dark.png?as=avif&quality=50';
+import spreadsheet from 'url:../pages/react-aria/examples/spreadsheet.png?as=avif&quality=50';
+import spreadsheetDark from 'url:../pages/react-aria/examples/spreadsheet-dark.png?as=avif&quality=50';
 import swipeableTabs from 'url:../pages/react-aria/examples//swipeable-tabs.png?as=avif&quality=50';
 import swipeableTabsDark from 'url:../pages/react-aria/examples//swipeable-tabs-dark.png?as=avif&quality=50';
+import timelineEditor from 'url:../pages/react-aria/examples/timeline-editor.png?as=avif&quality=50';
+import timelineEditorDark from 'url:../pages/react-aria/examples/timeline-editor-dark.png?as=avif&quality=50';
 
 export const images: Record<string, [string, string]> = {
   'ios-list': [iosList, iosListDark],
   'emoji-picker': [emojiPicker, emojiPickerDark],
+  'image-cropper': [imageCropper, imageCropperDark],
   kanban: [kanban, kanbanDark],
   photos: [photos, photosDark],
   crud: [crud, crudDark],
   'ripple-button': [rippleButton, rippleButton],
-  'swipeable-tabs': [swipeableTabs, swipeableTabsDark]
+  'seat-map': [seatMap, seatMapDark],
+  'split-pane': [splitPane, splitPaneDark],
+  spreadsheet: [spreadsheet, spreadsheetDark],
+  'swipeable-tabs': [swipeableTabs, swipeableTabsDark],
+  'timeline-editor': [timelineEditor, timelineEditorDark]
 };
 
 export function ExampleList({tag, pages}) {
