@@ -380,8 +380,8 @@ function TagGroupInner<T>({
                   position: 'absolute',
                   top: 0,
                   bottom: 0,
-                  start: -4,
-                  end: 4,
+                  insetStart: -4,
+                  insetEnd: 4,
                   visibility: 'hidden',
                   overflow: 'hidden',
                   opacity: 0

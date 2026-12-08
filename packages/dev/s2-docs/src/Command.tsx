@@ -31,7 +31,7 @@ const preStyle = style({
   paddingX: 0,
   margin: 0,
   whiteSpace: 'pre',
-  flex: 1,
+  flexGrow: 1,
   minWidth: 0,
   overflow: 'auto'
 });

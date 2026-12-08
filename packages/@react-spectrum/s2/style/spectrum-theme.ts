@@ -154,7 +154,7 @@ export function resolveColorToken(token: string | ColorToken | ColorRef): ColorT
 export function colorTokenToString(token: ColorToken, opacity?: string | number) {
   let result =
     token.light === token.dark ? token.light : `light-dark(${token.light}, ${token.dark})`;
-  if (opacity) {
+  if (opacity != null && opacity !== '') {
     result = `rgb(from ${result} r g b / ${opacity}%)`;
   }
   return result;
@@ -199,7 +199,12 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
   toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
     let [colorWithOpacity, state] = value.split(':');
     let [color, opacity] = colorWithOpacity.split('/');
-    let token: string | ColorToken | ColorRef = this.mapping[color];
+    let token: string | ColorToken | ColorRef | undefined = Object.prototype.hasOwnProperty.call(
+      this.mapping,
+      color
+    )
+      ? this.mapping[color]
+      : undefined;
     if (!token) {
       throw new Error('Invalid color ' + value);
     }
@@ -274,7 +279,13 @@ export function color(value: SpectrumColor): string {
     return arbitrary;
   }
   let [colorValue, opacity] = value.split('/');
-  return colorTokenToString(resolveColorToken(baseColors[colorValue]), opacity);
+  let token = Object.prototype.hasOwnProperty.call(baseColors, colorValue)
+    ? baseColors[colorValue]
+    : undefined;
+  if (!token) {
+    throw new Error('Invalid color ' + value);
+  }
+  return colorTokenToString(resolveColorToken(token), opacity);
 }
 
 /**
@@ -597,23 +608,39 @@ const fontWeightBase = {
   }
 } as const;
 
+type FontWeightName = keyof typeof fontWeightBase;
+
+function resolveFontWeight(
+  sansSerif: FontWeightName,
+  cjk: FontWeightName
+): {readonly default: string} | {readonly default: string; readonly ':lang(ja, ko, zh)': string} {
+  let defaultWeight = fontWeightBase[sansSerif].default;
+  let cjkEntry = fontWeightBase[cjk];
+  let cjkWeight =
+    ':lang(ja, ko, zh)' in cjkEntry ? cjkEntry[':lang(ja, ko, zh)'] : cjkEntry.default;
+  if (cjkWeight === defaultWeight) {
+    return {default: defaultWeight};
+  }
+  return {
+    default: defaultWeight,
+    ':lang(ja, ko, zh)': cjkWeight
+  };
+}
+
 export const fontWeight = {
   ...fontWeightBase,
-  heading: {
-    ...fontWeightBase[getToken('heading-sans-serif-font-weight') as keyof typeof fontWeightBase],
-    ':lang(ja, ko, zh, zh-Hant, zh-Hans)':
-      fontWeightBase[getToken('heading-cjk-font-weight') as keyof typeof fontWeightBase]
-  },
-  title: {
-    ...fontWeightBase[getToken('title-sans-serif-font-weight') as keyof typeof fontWeightBase],
-    ':lang(ja, ko, zh, zh-Hant, zh-Hans)':
-      fontWeightBase[getToken('title-cjk-font-weight') as keyof typeof fontWeightBase]
-  },
-  detail: {
-    ...fontWeightBase[getToken('detail-sans-serif-font-weight') as keyof typeof fontWeightBase],
-    ':lang(ja, ko, zh, zh-Hant, zh-Hans)':
-      fontWeightBase[getToken('detail-cjk-font-weight') as keyof typeof fontWeightBase]
-  }
+  heading: resolveFontWeight(
+    getToken('heading-sans-serif-font-weight') as FontWeightName,
+    getToken('heading-cjk-font-weight') as FontWeightName
+  ),
+  title: resolveFontWeight(
+    getToken('title-sans-serif-font-weight') as FontWeightName,
+    getToken('title-cjk-font-weight') as FontWeightName
+  ),
+  detail: resolveFontWeight(
+    getToken('detail-sans-serif-font-weight') as FontWeightName,
+    getToken('detail-cjk-font-weight') as FontWeightName
+  )
 } as const;
 
 export const i18nFonts = {
@@ -1264,7 +1291,8 @@ export const style = createTheme({
       'bottom right',
       'bottom',
       'bottom left',
-      'left'
+      'left',
+      'top left'
     ] as const,
     cursor: [
       'auto',

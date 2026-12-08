@@ -48,7 +48,7 @@ const appStyles = style({
   },
   gridTemplateRows: ['auto', '1fr', 'auto'],
   gridTemplateColumns: ['1fr', '1fr'],
-  gridGap: 8,
+  gap: 8,
   gridAutoFlow: 'row',
   gridAutoColumns: '1fr',
   gridAutoRows: 'auto'

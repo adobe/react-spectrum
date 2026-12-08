@@ -109,8 +109,8 @@ export class ColorProperty<C extends string>
 {
   toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
     let [color, opacity] = value.split('/');
-    return mapConditionalValue(this.mapping[color], value => {
-      return opacity ? `rgb(from ${value} r g b / ${opacity}%)` : value;
+    return mapConditionalValue(super.toCSSValue(color as C), value => {
+      return opacity != null && opacity !== '' ? `rgb(from ${value} r g b / ${opacity}%)` : value;
     });
   }
 }
@@ -195,8 +195,8 @@ export class ExpandedProperty<T extends Value> implements Property<T> {
   ) {
     this.cssProperties = properties;
     this.expand = expand;
-    if (mapping instanceof MappedProperty) {
-      this.mapping = mapping;
+    if (mapping && typeof (mapping as Property<T>).toCSSValue === 'function') {
+      this.mapping = mapping as Property<T>;
     } else if (mapping) {
       this.mapping = new MappedProperty<any>(properties[0], mapping as any);
     } else {
@@ -341,12 +341,31 @@ export function createTheme<T extends Theme>(
 
       // Get the type of custom properties in the theme.
       if (key.startsWith('--')) {
+        if (!value || typeof value !== 'object') {
+          throw new Error('Invalid value for custom property ' + key);
+        }
         themeProperty = value.type;
         value = value.value;
+        if (
+          !Object.prototype.hasOwnProperty.call(theme.properties, themeProperty) &&
+          Object.prototype.hasOwnProperty.call(theme.shorthands, themeProperty)
+        ) {
+          let shorthand = theme.shorthands[themeProperty];
+          if (
+            Array.isArray(shorthand) &&
+            Object.prototype.hasOwnProperty.call(theme.properties, shorthand[0])
+          ) {
+            themeProperty = shorthand[0];
+          } else {
+            throw new Error(
+              'Style properties that expand into multiple CSS properties cannot be set as CSS variables.'
+            );
+          }
+        }
       }
 
       // Expand shorthands to longhands so that merging works as expected.
-      if (theme.shorthands[key]) {
+      if (!key.startsWith('--') && Object.prototype.hasOwnProperty.call(theme.shorthands, key)) {
         let shorthand = theme.shorthands[key];
         if (typeof shorthand === 'function') {
           let expanded = mapConditionalShorthand(value, shorthand);
@@ -361,30 +380,36 @@ export function createTheme<T extends Theme>(
             setRules(prop, compileValue(prop, prop, value));
           }
         }
-      } else if (themeProperty in theme.properties) {
+      } else if (Object.prototype.hasOwnProperty.call(theme.properties, themeProperty)) {
         setRules(key, compileValue(key, themeProperty, value));
+      } else {
+        throw new Error('Unknown property ' + themeProperty);
       }
     }
 
     // For properties referenced by self(), rewrite the declarations to assign
     // to an intermediary custom property so we can access the value.
-    for (let dep of dependencies) {
-      let value = values.get(dep);
-      if (value != null) {
-        if (!(dep in theme.properties)) {
-          throw new Error(`Unknown dependency ${dep}`);
+    try {
+      for (let dep of dependencies) {
+        let value = values.get(dep);
+        if (value != null) {
+          if (!(dep in theme.properties)) {
+            throw new Error(`Unknown dependency ${dep}`);
+          }
+          let prop = properties.get(dep)!;
+          let name = `--${shortCSSPropertyName(prop.cssProperties[0])}`;
+          // Could potentially use @property to prevent the var from inheriting in children.
+          isCompilingDependencies = dep;
+          setRules(name, compileValue(name, dep, value));
+          isCompilingDependencies = null;
+          setRules(dep, compileValue(dep, dep, name));
+          isCompilingDependencies = false;
         }
-        let prop = properties.get(dep)!;
-        let name = `--${shortCSSPropertyName(prop.cssProperties[0])}`;
-        // Could potentially use @property to prevent the var from inheriting in children.
-        isCompilingDependencies = dep;
-        setRules(name, compileValue(name, dep, value));
-        isCompilingDependencies = null;
-        setRules(dep, compileValue(dep, dep, name));
-        isCompilingDependencies = false;
       }
+    } finally {
+      isCompilingDependencies = false;
+      dependencies.clear();
     }
-    dependencies.clear();
 
     let css = '';
 
@@ -500,7 +525,12 @@ export function createTheme<T extends Theme>(
     if (isStatic) {
       className += rootRule.getStaticClassName();
     } else {
-      js += rootRule.toJS(allowedOverridesSet) + '\n';
+      conditionStack.length = 0;
+      try {
+        js += rootRule.toJS(allowedOverridesSet) + '\n';
+      } finally {
+        conditionStack.length = 0;
+      }
     }
     rootRule.toCSS(rulesByLayer);
 
@@ -733,23 +763,23 @@ export function createTheme<T extends Theme>(
       // Conditions starting with : are CSS pseudo classes. Nest them inside the parent rule.
       let prelude = theme.conditions[condition] || condition;
       let preludes = Array.isArray(prelude) ? prelude : [prelude];
-      return preludes.map(prelude => {
+      let compiled = preludes.map((prelude, i) => {
+        let branchRules = i > 0 || prelude.startsWith(':') ? rules.map(rule => rule.copy()) : rules;
         if (prelude.startsWith(':')) {
-          let rulesWithPseudo = rules.map(rule => {
-            rule = rule.copy();
+          for (let rule of branchRules) {
             rule.addPseudo(prelude);
-            return rule;
-          });
+          }
 
-          return new GroupRule(rulesWithPseudo, generateName(priority, true));
+          return new GroupRule(branchRules, generateName(priority, true));
         }
 
         // Otherwise, wrap the rule in the condition (e.g. @media).
         // Top level layer is based on the priority of the rule, not the condition.
         // Also group in a sub-layer based on the condition so that lightningcss can more effectively deduplicate rules.
         let layer = `${generateName(priority, true)}.${propertyInfo.conditions[prelude] || generateArbitraryValueSelector(condition, true)}`;
-        return new AtRule(rules, prelude, layer, condition);
+        return new AtRule(branchRules, prelude, layer, condition);
       });
+      return compiled.length > 1 ? [new MultiConditionRule(compiled)] : compiled;
     }
 
     hasConditions = true;
@@ -1022,20 +1052,23 @@ class StyleRule implements Rule {
       if (this.pseudos) {
         conditionStack.push(this.pseudos);
       }
-      let propertyName = JSON.stringify(name);
-      let valueJson = JSON.stringify(this.themeValue);
-      if (conditionStack.length) {
-        // name += ` (${conditionStack.join(', ')})`;
-        let conditionKey = JSON.stringify(conditionStack.join(' && '));
-        // Ensure currentRules[name] is an object, converting from simple value if needed
-        res += ` currentRules[${propertyName}] = typeof currentRules[${propertyName}] === 'object' && currentRules[${propertyName}] !== null && !Array.isArray(currentRules[${propertyName}]) ? currentRules[${propertyName}] : {"default": currentRules[${propertyName}]};`;
-        // Set the value for this specific condition
-        res += ` currentRules[${propertyName}][${conditionKey}] = ${valueJson};`;
-      } else {
-        res += ` currentRules[${propertyName}] = ${valueJson};`;
-      }
-      if (this.pseudos) {
-        conditionStack.pop();
+      try {
+        let propertyName = JSON.stringify(name);
+        let valueJson = JSON.stringify(this.themeValue);
+        if (conditionStack.length) {
+          // name += ` (${conditionStack.join(', ')})`;
+          let conditionKey = JSON.stringify(conditionStack.join(' && '));
+          // Ensure currentRules[name] is an object, converting from simple value if needed
+          res += ` currentRules[${propertyName}] = typeof currentRules[${propertyName}] === 'object' && currentRules[${propertyName}] !== null && !Array.isArray(currentRules[${propertyName}]) ? currentRules[${propertyName}] : {"default": currentRules[${propertyName}]};`;
+          // Set the value for this specific condition
+          res += ` currentRules[${propertyName}][${conditionKey}] = ${valueJson};`;
+        } else {
+          res += ` currentRules[${propertyName}] = ${valueJson};`;
+        }
+      } finally {
+        if (this.pseudos) {
+          conditionStack.pop();
+        }
       }
     }
     if (hasOverride) {
@@ -1102,6 +1135,39 @@ class GroupRule implements Rule {
   }
 }
 
+/** A rule that emits multiple CSS representations (e.g. array conditions) for the same class names. */
+class MultiConditionRule implements Rule {
+  rules: Rule[];
+
+  constructor(rules: Rule[]) {
+    this.rules = rules;
+  }
+
+  copy(): Rule {
+    return new MultiConditionRule(this.rules.map(rule => rule.copy()));
+  }
+
+  addPseudo(prelude: string) {
+    for (let rule of this.rules) {
+      rule.addPseudo(prelude);
+    }
+  }
+
+  getStaticClassName(): string {
+    return this.rules[0]?.getStaticClassName() ?? '';
+  }
+
+  toCSS(rulesByLayer: Map<string, string[]>, preludes?: string[], layer?: string) {
+    for (let rule of this.rules) {
+      rule.toCSS(rulesByLayer, preludes, layer);
+    }
+  }
+
+  toJS(allowedOverridesSet: Set<string>, indent?: string): string {
+    return this.rules[0]?.toJS(allowedOverridesSet, indent) ?? '';
+  }
+}
+
 /** A rule that applies conditionally in CSS (e.g. @media). */
 class AtRule extends GroupRule {
   prelude: string;
@@ -1130,9 +1196,11 @@ class AtRule extends GroupRule {
 
   toJS(allowedOverridesSet: Set<string>, indent?: string): string {
     conditionStack.push(this.themeCondition || this.prelude);
-    let res = super.toJS(allowedOverridesSet, indent);
-    conditionStack.pop();
-    return res;
+    try {
+      return super.toJS(allowedOverridesSet, indent);
+    } finally {
+      conditionStack.pop();
+    }
   }
 }
 
@@ -1158,9 +1226,11 @@ class ConditionalRule extends GroupRule {
 
   toJS(allowedOverridesSet: Set<string>, indent = ''): string {
     conditionStack.push(this.condition);
-    let res = `${indent}if (props.${this.condition}) {\n${super.toJS(allowedOverridesSet, indent + '  ')}\n${indent}}`;
-    conditionStack.pop();
-    return res;
+    try {
+      return `${indent}if (props.${this.condition}) {\n${super.toJS(allowedOverridesSet, indent + '  ')}\n${indent}}`;
+    } finally {
+      conditionStack.pop();
+    }
   }
 }
 

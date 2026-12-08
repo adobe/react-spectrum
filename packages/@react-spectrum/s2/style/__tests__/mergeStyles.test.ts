@@ -91,4 +91,9 @@ describe('mergeStyles', () => {
     expect(merged).toContain(rawA);
     expect(merged).toContain(rawB);
   });
+
+  it('should ignore trailing whitespace without adding extra spaces', () => {
+    let merged = mergeStyles('a b  ' as any, ' c  ' as any);
+    expect(merged).toBe(' a b c');
+  });
 });

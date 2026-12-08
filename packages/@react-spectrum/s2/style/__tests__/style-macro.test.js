@@ -10,8 +10,16 @@
  * governing permissions and limitations under the License.
  */
 
-import {baseColor, style} from '../spectrum-theme';
-import {css, getVersionPostfix, scrollFade} from '../style-macro';
+import {
+  ArbitraryProperty,
+  ColorProperty,
+  createTheme,
+  css,
+  ExpandedProperty,
+  getVersionPostfix,
+  scrollFade
+} from '../style-macro';
+import {baseColor, color, colorTokenToString, style} from '../spectrum-theme';
 
 function testStyle(...args) {
   let css;
@@ -684,5 +692,229 @@ describe('style-macro', () => {
     expect(defaultLayer).toMatch(/^-css-[a-zA-Z0-9]+$/);
     expect(customLayer).toMatch(/^-css-[a-zA-Z0-9]+$/);
     expect(defaultLayer).not.toBe(customLayer);
+  });
+
+  it('should emit flat, non-oscillating :lang() layers for semantic fontWeight tokens', () => {
+    let heading = testStyle({fontWeight: 'heading'});
+    expect(heading.css).toContain('font-weight: 800;');
+    expect(heading.css).toMatch(/:lang\(ja, ko, zh\) \{\s+font-weight: 700;/);
+    expect(heading.css).not.toMatch(/:lang\([^)]*\):lang\(/);
+    expect(heading.css).not.toContain('@layer _.c');
+
+    let title = testStyle({fontWeight: 'title'});
+    expect(title.css).toContain('font-weight: 700;');
+    expect(title.css).toMatch(/:lang\(ja, ko, zh\) \{\s+font-weight: 500;/);
+    expect(title.css).not.toMatch(/:lang\([^)]*\):lang\(/);
+    expect(title.css).not.toContain('@layer _.c');
+
+    let detail = testStyle({fontWeight: 'detail'});
+    expect(detail.css).toContain('font-weight: 500;');
+    expect(detail.css).not.toContain(':lang(');
+    expect(detail.css).not.toContain('@layer _.b');
+  });
+
+  it('should support shorthand types on custom properties and throw on unknown properties', () => {
+    let {css: padCss} = testStyle({
+      '--my-pad': {type: 'padding', value: 8},
+      '--my-radius': {type: 'borderRadius', value: 'sm'}
+    });
+    expect(padCss).toContain('--my-pad: 8px;');
+    expect(padCss).toContain('--my-radius: 0.25rem;');
+
+    expect(() => testStyle({'--my-font': {type: 'font', value: 'body'}})).toThrow(
+      'Style properties that expand into multiple CSS properties cannot be set as CSS variables.'
+    );
+    expect(() => testStyle({'--my-translate': {type: 'translate', value: 8}})).toThrow(
+      'Style properties that expand into multiple CSS properties cannot be set as CSS variables.'
+    );
+    expect(() => testStyle({'--my-bogus': {type: 'bogus', value: 8}})).toThrow(
+      'Unknown property bogus'
+    );
+    expect(() => testStyle({bogus: 'x'})).toThrow('Unknown property bogus');
+    expect(() => testStyle({toString: 'x'})).toThrow('Unknown property toString');
+  });
+
+  it('should not attach condition keys directly onto array values in dev currentRules', () => {
+    let {js} = testStyle({
+      gridTemplateColumns: {
+        default: ['1fr'],
+        isExpanded: ['1fr', '1fr'],
+        sm: ['2fr']
+      }
+    });
+    expect(js.toString()).toContain('!Array.isArray(currentRules["gridTemplateColumns"])');
+    expect(() => js({isExpanded: false})).not.toThrow();
+    expect(() => js({isExpanded: true})).not.toThrow();
+  });
+
+  it('should not emit duplicate forcedColors classes under DOCS_ENV', () => {
+    let prevDocsEnv = process.env.DOCS_ENV;
+    process.env.DOCS_ENV = '1';
+    try {
+      jest.isolateModules(() => {
+        let {style: docsStyle} = require('../spectrum-theme');
+        let runDocsStyle = (...args) => {
+          let css;
+          let js = docsStyle.apply(
+            {
+              addAsset({content}) {
+                css = content;
+              }
+            },
+            args
+          );
+          return {css, js};
+        };
+
+        let staticRes = runDocsStyle({
+          color: {default: 'gray-800', forcedColors: 'ButtonText'}
+        });
+        let staticClasses = staticRes.js.trim().split(/\s+/);
+        expect(new Set(staticClasses).size).toBe(staticClasses.length);
+        expect(staticRes.css).toContain('@media (forced-colors: active)');
+        expect(staticRes.css).toContain(':is([data-hcm], [data-hcm] *)');
+
+        let dynamicRes = runDocsStyle({
+          color: {
+            forcedColors: {
+              default: 'ButtonText',
+              isSelected: 'HighlightText'
+            }
+          }
+        });
+        let selectedClasses = dynamicRes.js({isSelected: true}).trim().split(/\s+/);
+        let defaultClasses = dynamicRes.js({isSelected: false}).trim().split(/\s+/);
+        expect(new Set(selectedClasses).size).toBe(selectedClasses.length);
+        expect(new Set(defaultClasses).size).toBe(defaultClasses.length);
+        expect(dynamicRes.css).toContain('@media (forced-colors: active)');
+        expect(dynamicRes.css).toContain(':is([data-hcm], [data-hcm] *)');
+
+        let nestedPseudo = runDocsStyle({
+          color: {
+            ':hover': {
+              forcedColors: 'Highlight'
+            }
+          }
+        });
+        let pseudoClasses = nestedPseudo.js.trim().split(/\s+/);
+        expect(new Set(pseudoClasses).size).toBe(pseudoClasses.length);
+        expect(nestedPseudo.css).toMatch(
+          /@media \(forced-colors: active\) \{\s+\.[^\s]+:hover \{\s+color: var\(--hcm-highlight, Highlight\);/
+        );
+        expect(nestedPseudo.css).toMatch(
+          /:is\(\[data-hcm\], \[data-hcm\] \*\):hover \{\s+color: var\(--hcm-highlight, Highlight\);/
+        );
+      });
+    } finally {
+      if (prevDocsEnv === undefined) {
+        delete process.env.DOCS_ENV;
+      } else {
+        process.env.DOCS_ENV = prevDocsEnv;
+      }
+    }
+  });
+
+  it('should support numeric 0 opacity in colorTokenToString', () => {
+    expect(colorTokenToString({type: 'color', light: '#fff', dark: '#000'}, 0)).toBe(
+      'rgb(from light-dark(#fff, #000) r g b / 0%)'
+    );
+    expect(colorTokenToString({type: 'color', light: '#fff', dark: '#000'}, '')).toBe(
+      'light-dark(#fff, #000)'
+    );
+  });
+
+  it('should validate color names in ColorProperty and color()', () => {
+    let prop = new ColorProperty('color', {red: '#f00'});
+    expect(prop.toCSSValue('red/0')).toBe('rgb(from #f00 r g b / 0%)');
+    expect(() => prop.toCSSValue('unknown')).toThrow('Invalid style value: unknown');
+    expect(() => prop.toCSSValue('unknown/50')).toThrow('Invalid style value: unknown');
+
+    expect(() => color('not-a-color')).toThrow('Invalid color not-a-color');
+    expect(() => color('toString')).toThrow('Invalid color toString');
+  });
+
+  it('should accept any Property subclass as mapping in ExpandedProperty', () => {
+    let arbitrary = new ArbitraryProperty('gap', v => `${v}px`);
+    let expanded = new ExpandedProperty(
+      ['rowGap', 'columnGap'],
+      v => ({rowGap: v, columnGap: v}),
+      arbitrary
+    );
+    expect(expanded.toCSSValue(12)).toBe('12px');
+    expect(expanded.toCSSProperties(null, expanded.toCSSValue(12))).toEqual([
+      {rowGap: '12px', columnGap: '12px'}
+    ]);
+  });
+
+  it('should reset compiler state if an error is thrown mid-compilation', () => {
+    let widthCalls = 0;
+    let throwingThemeStyle = createTheme({
+      properties: {
+        width: new ArbitraryProperty('width', v => {
+          widthCalls++;
+          if (widthCalls === 2) {
+            throw new Error('dep boom');
+          }
+          return String(v);
+        }),
+        height: new ArbitraryProperty('height')
+      },
+      conditions: {},
+      shorthands: {}
+    });
+
+    // Trigger an error while isCompilingDependencies is active inside the self() dependency pass.
+    expect(() =>
+      throwingThemeStyle.call(
+        {addAsset() {}},
+        {
+          width: '10px',
+          height: 'calc(self(width) * 2)'
+        }
+      )
+    ).toThrow('dep boom');
+
+    // Trigger an error inside toJS() while conditionStack has pushed conditions.
+    expect(() =>
+      throwingThemeStyle.call(
+        {addAsset() {}},
+        {
+          height: {
+            isActive: {
+              ':hover': [
+                {
+                  toJSON() {
+                    throw new Error('toJS boom');
+                  }
+                }
+              ]
+            }
+          }
+        }
+      )
+    ).toThrow('toJS boom');
+
+    // Subsequent compilations must not inherit stale isCompilingDependencies, dependencies, or conditionStack state.
+    let nextCss = '';
+    let nextFn = throwingThemeStyle.call(
+      {
+        addAsset({content}) {
+          nextCss = content;
+        }
+      },
+      {
+        height: {default: '10px', isSelected: '20px'}
+      }
+    );
+    expect(nextCss).toContain('height: 10px;');
+    expect(nextCss).not.toContain('--');
+    expect(nextFn.toString()).toContain('currentRules["height"] = "10px"');
+    expect(nextFn.toString()).not.toContain('isActive');
+    expect(nextFn.toString()).not.toContain(':hover');
+  });
+
+  it('should allow top left as a transformOrigin value', () => {
+    let {css} = testStyle({transformOrigin: 'top left'});
+    expect(css).toContain('transform-origin: top left;');
   });
 });
