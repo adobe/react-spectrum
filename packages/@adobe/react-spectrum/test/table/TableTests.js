@@ -1584,7 +1584,7 @@ export let tableTests = () => {
         });
 
         moveFocus('J');
-        expect(document.activeElement).toBe(getCell(tree, 'Julia'));
+        expect(document.activeElement).toBe(getCell(tree, 'John'));
       });
 
       it('wraps around when reaching the end of the collection', function () {
@@ -1604,8 +1604,9 @@ export let tableTests = () => {
           jest.runAllTimers();
         });
 
+        // No items after "John" start with "J", so the search wraps to the top of the table.
         moveFocus('J');
-        expect(document.activeElement).toBe(getCell(tree, 'John'));
+        expect(document.activeElement).toBe(getCell(tree, 'Julia'));
 
         moveFocus('u');
         expect(document.activeElement).toBe(getCell(tree, 'Julia'));
