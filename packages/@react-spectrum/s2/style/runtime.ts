@@ -88,6 +88,9 @@ function parse(s: string) {
     while (i < s.length && s[i] === ' ') {
       i++;
     }
+    if (i >= s.length) {
+      break;
+    }
 
     let start = i;
     readValue(); // property index
@@ -99,7 +102,10 @@ function parse(s: string) {
     }
 
     let property = s.slice(start, condition);
-    if (process.env.NODE_ENV !== 'production' && property.startsWith('-macro-')) {
+    if (
+      property === '-css-' ||
+      (process.env.NODE_ENV !== 'production' && property.startsWith('-macro-'))
+    ) {
       let value = s.slice(start, i);
       properties.set(value, ' ' + value);
     } else {
@@ -118,7 +124,7 @@ function parse(s: string) {
         }
       }
     } else {
-      while (i < s.length) {
+      while (i < s.length && s[i] !== ' ') {
         if (s[i] === '_') {
           i++;
         } else {

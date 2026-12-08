@@ -146,7 +146,8 @@ export function resolveColorToken(token: string | ColorToken | ColorRef): ColorT
   return {
     type: 'color',
     light: light.light,
-    dark: dark.dark
+    dark: dark.dark,
+    forcedColors: token.forcedColors ?? light.forcedColors ?? dark.forcedColors
   };
 }
 
@@ -170,17 +171,17 @@ function nextColorStop(name: string, token: string | ColorToken | ColorRef): Col
       type: 'color',
       light: light.light,
       dark: dark.dark,
-      forcedColors: token.forcedColors
+      forcedColors: token.forcedColors ?? light.forcedColors ?? dark.forcedColors
     };
   }
 
   let index = colorList.indexOf(name);
-  if (index === -1) {
+  if (index === -1 || !/-\d+$/.test(name)) {
     throw new Error(`${name} does not support states`);
   }
 
   let key = colorList[index + 1];
-  if (key.split('-')[0] !== name.split('-')[0]) {
+  if (!key || key.replace(/-\d+$/, '') !== name.replace(/-\d+$/, '')) {
     throw new Error(`${name} does not support states`);
   }
 
