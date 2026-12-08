@@ -744,9 +744,9 @@ let listRowFocusRing = style<
   },
   outlineColor: {
     default: 'focus-ring',
-    selectionStyle: {
-      highlight: {
-        forcedColors: 'ButtonBorder'
+    forcedColors: {
+      selectionStyle: {
+        highlight: 'ButtonBorder'
       }
     }
   },
