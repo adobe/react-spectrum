@@ -141,7 +141,8 @@ export function useRadioGroup(props: AriaRadioGroupProps, state: RadioGroupState
     allowRepeats: true
   });
 
-  let groupName = useId(name);
+  let defaultGroupName = useId();
+  let groupName = name ?? defaultGroupName;
   radioGroupData.set(state, {
     name: groupName,
     form,

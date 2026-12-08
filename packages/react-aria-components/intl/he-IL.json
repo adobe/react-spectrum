@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "דוגמיות צבע",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Completed",
+  "progressListItemCurrent": "Current",
+  "progressListItemNotCompleted": "Not completed",
+  "progressListItemRoleDescription": "step",
   "selectPlaceholder": "בחר פריט",
   "tableResizer": "שינוי גודל"
 }
