@@ -331,7 +331,7 @@ pub(super) fn specifier_access(assets: &[Asset]) -> Vec<(Atom, Atom)> {
 }
 
 /// Follows `Type::Ref` links. `Err` when they loop.
-fn deref(api: &API, mut id: TypeId) -> Result<TypeId, ()> {
+pub(super) fn deref(api: &API, mut id: TypeId) -> Result<TypeId, ()> {
     for _ in 0..=api.types.len() {
         match api.types.get(id.0 as usize) {
             Some(Type::Ref(next)) => id = *next,

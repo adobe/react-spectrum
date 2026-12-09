@@ -372,6 +372,13 @@ The tags are read as ts-doc reads them, which isn't always as TypeScript does
 - A const typed by `typeof f` shares `f`'s JSDoc, so deprecating either one
   removes both (U27).
 
+An overloaded function has a block per signature, in order, and an
+overloaded method a line per signature. A deprecated or private signature is
+left out like any other deprecated item. Overloads of an
+`export default function`, of a member with a computed or numeric key, or
+split across merged declarations keep only their last signature (U14 in
+[docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)).
+
 With `--ci`, each diff is fenced as a `diff` code block and the
 `it changed` list is a collapsible `<details>` element, for posting as a PR
 comment.

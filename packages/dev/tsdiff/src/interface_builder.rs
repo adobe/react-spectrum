@@ -14,7 +14,9 @@ use crate::type_renderer::{link_name, render_type, LinkUses, RenderContext};
 pub struct PropertyData {
     pub optional: bool,
     pub default_val: Option<String>,
-    pub value: String,
+    /// The rendered type, or each visible signature's of an overloaded
+    /// method, in declaration order.
+    pub values: Vec<String>,
     pub modifiers: Modifiers,
 }
 
@@ -35,6 +37,9 @@ pub enum RebuiltExport {
         params: Vec<(String, PropertyData)>,
         return_type: String,
     },
+    /// An overloaded function or component: each visible signature, in
+    /// declaration order.
+    Overloads(Vec<RebuiltExport>),
     /// An untyped or unrecognized export.
     Untyped,
 }
@@ -156,11 +161,17 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
 /// exported: its access is private or protected. ts-doc gives `@private` and
 /// `@deprecated` exports private access, so deprecating an export reads as
 /// removing it. A link export that is the declaration it links to has that
-/// declaration's access.
+/// declaration's access, and an overloaded function is hidden when every
+/// signature is.
 fn is_hidden(json: &ApiJson, key: &str, node: &TypeNode) -> bool {
     let access = json.export_access.get(key).map(String::as_str);
     if is_access_private(access.or_else(|| node.access())) {
         return true;
+    }
+    if let Some(signatures) = node.overloads() {
+        return signatures
+            .iter()
+            .all(|signature| is_access_private(signature.access()));
     }
     match node {
         TypeNode::Link { id: Some(id) } => json.links.get(id).is_some_and(|target| {
@@ -186,12 +197,17 @@ fn export_name(key: &str, node: &TypeNode) -> String {
     declared_name(node).unwrap_or(key).to_string()
 }
 
-/// The link id other declarations use to refer to this export.
+/// The link id other declarations use to refer to this export. An
+/// overloaded function's is its last signature's, which is ts-doc's
+/// declaration.
 fn declaration_id<'a>(
     key: &str,
     node: &'a TypeNode,
     links: &IndexMap<String, TypeNode>,
 ) -> Option<&'a str> {
+    if let Some([.., last]) = node.overloads() {
+        return declaration_id(key, last, links);
+    }
     match node {
         TypeNode::Component { id, .. }
         | TypeNode::Function { id, .. }
@@ -346,6 +362,26 @@ fn rebuild_single(
     links: &IndexMap<String, TypeNode>,
     ctx: &mut RenderContext,
 ) -> RebuiltExport {
+    if let Some(signatures) = item.overloads() {
+        let visible: Vec<&TypeNode> = signatures
+            .iter()
+            .filter(|signature| !is_access_private(signature.access()))
+            .collect();
+        // A declaration that's only linked to renders whatever its access.
+        let signatures = if visible.is_empty() {
+            signatures.iter().collect()
+        } else {
+            visible
+        };
+        let mut rebuilt: Vec<RebuiltExport> = signatures
+            .into_iter()
+            .map(|signature| rebuild_single(key, signature, links, ctx))
+            .collect();
+        return match rebuilt.len() {
+            1 => rebuilt.pop().unwrap(),
+            _ => RebuiltExport::Overloads(rebuilt),
+        };
+    }
     match item {
         TypeNode::Component {
             name,
@@ -373,7 +409,7 @@ fn rebuild_single(
                             PropertyData {
                                 optional: false,
                                 default_val: None,
-                                value: val,
+                                values: vec![val],
                                 modifiers: Modifiers::default(),
                             },
                         );
@@ -415,7 +451,7 @@ fn rebuild_single(
                         PropertyData {
                             optional: *optional,
                             default_val: None,
-                            value: render_type(value, ctx),
+                            values: vec![render_type(value, ctx)],
                             modifiers: Modifiers::default(),
                         },
                     ));
@@ -490,7 +526,7 @@ fn rebuild_single(
                         PropertyData {
                             optional: false,
                             default_val: None,
-                            value: val,
+                            values: vec![val],
                             modifiers: Modifiers::default(),
                         },
                     );
@@ -527,9 +563,9 @@ fn rebuild_single(
             }
         }
 
-        // Anything else still carries a renderable type (unions of overloads, aliases
-        // to lib types, tuples, `unknown`, unsupported kinds, ...). Emitting it as a
-        // single entry keeps the value in the comparison instead of collapsing the
+        // Anything else still carries a renderable type (aliases to lib types,
+        // tuples, `unknown`, unsupported kinds, ...). Emitting it as a single
+        // entry keeps the value in the comparison instead of collapsing the
         // export to UNTYPED.
         other => {
             let rendered = render_type(other, ctx);
@@ -549,7 +585,7 @@ fn single_entry(key: &str, value: String) -> RebuiltExport {
         PropertyData {
             optional: false,
             default_val: None,
-            value,
+            values: vec![value],
             modifiers: Modifiers::default(),
         },
     );
@@ -611,7 +647,7 @@ fn add_property(
                 PropertyData {
                     optional: *optional,
                     default_val: format_json_default(default),
-                    value: rendered,
+                    values: vec![rendered],
                     modifiers: prop.modifiers(),
                 },
             );
@@ -627,16 +663,29 @@ fn add_property(
             if is_access_private(access.as_deref()) {
                 return;
             }
+            let signatures = match prop.method_overloads() {
+                Some(signatures) => signatures
+                    .iter()
+                    .filter(|signature| !is_access_private(signature.access()))
+                    .collect(),
+                None => vec![value.as_ref()],
+            };
+            if signatures.is_empty() {
+                return;
+            }
             let saved_depth = ctx.depth;
             ctx.depth = 2;
-            let rendered = render_type(value, ctx);
+            let values = signatures
+                .into_iter()
+                .map(|signature| render_type(signature, ctx))
+                .collect();
             ctx.depth = saved_depth;
             out.insert(
                 name.clone(),
                 PropertyData {
                     optional: *optional,
                     default_val: format_json_default(default),
-                    value: rendered,
+                    values,
                     modifiers: prop.modifiers(),
                 },
             );
@@ -697,7 +746,7 @@ fn format_header(name: &str, type_params: Option<&str>, extends: Option<&str>) -
     header
 }
 
-/// Format a single property as a display line.
+/// Format a single property as display lines, one per value.
 pub fn format_prop(name: &str, prop: &PropertyData) -> String {
     let opt = if prop.optional { "?" } else { "" };
     let def = match &prop.default_val {
@@ -705,7 +754,11 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
         None => String::new(),
     };
     let modifiers = prop.modifiers.prefix();
-    format!("  {modifiers}{name}{opt}: {}{def}", prop.value)
+    prop.values
+        .iter()
+        .map(|value| format!("  {modifiers}{name}{opt}: {value}{def}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Format an entire interface for diffing. The format is:
@@ -716,7 +769,8 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
 ///   propB: number = 42
 /// }
 /// ```
-/// A function export lists its parameters in order, then `returnVal`.
+/// A function export lists its parameters in order, then `returnVal`, and an
+/// overloaded one has a block per signature.
 pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
     match export {
         RebuiltExport::Interface {
@@ -745,6 +799,10 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
             lines.push(format!("  returnVal: {return_type}"));
             format!("{header}{}\n}}\n", lines.join("\n"))
         }
+        RebuiltExport::Overloads(signatures) => signatures
+            .iter()
+            .map(|signature| format_interface(name, signature))
+            .collect(),
         RebuiltExport::Untyped => {
             format!("{name} {{\n\n  UNTYPED\n}}\n")
         }
@@ -1243,7 +1301,7 @@ mod tests {
         if let RebuiltExport::Interface { properties, .. } = rebuilt {
             // key should be the alias name
             assert!(properties.contains_key("MyAlias"));
-            assert_eq!(properties["MyAlias"].value, "string");
+            assert_eq!(properties["MyAlias"].values, ["string"]);
         }
     }
 
@@ -1254,7 +1312,7 @@ mod tests {
         let prop = PropertyData {
             optional: false,
             default_val: None,
-            value: "string".into(),
+            values: vec!["string".into()],
             modifiers: Modifiers::default(),
         };
         assert_eq!(format_prop("name", &prop), "  name: string");
@@ -1265,7 +1323,7 @@ mod tests {
         let prop = PropertyData {
             optional: true,
             default_val: None,
-            value: "number".into(),
+            values: vec!["number".into()],
             modifiers: Modifiers::default(),
         };
         assert_eq!(format_prop("count", &prop), "  count?: number");
@@ -1276,7 +1334,7 @@ mod tests {
         let prop = PropertyData {
             optional: true,
             default_val: Some("42".into()),
-            value: "number".into(),
+            values: vec!["number".into()],
             modifiers: Modifiers::default(),
         };
         assert_eq!(format_prop("count", &prop), "  count?: number = 42");
@@ -1292,7 +1350,7 @@ mod tests {
             PropertyData {
                 optional: true,
                 default_val: None,
-                value: "string".into(),
+                values: vec!["string".into()],
                 modifiers: Modifiers::default(),
             },
         );
@@ -1334,7 +1392,7 @@ mod tests {
                 PropertyData {
                     optional: false,
                     default_val: None,
-                    value: "string".into(),
+                    values: vec!["string".into()],
                     modifiers: Modifiers::default(),
                 },
             );
@@ -1365,7 +1423,7 @@ mod tests {
                     PropertyData {
                         optional: false,
                         default_val: None,
-                        value: "number".into(),
+                        values: vec!["number".into()],
                         modifiers: Modifiers::default(),
                     },
                 );

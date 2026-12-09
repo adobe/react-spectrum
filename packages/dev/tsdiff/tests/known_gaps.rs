@@ -151,7 +151,9 @@ fn f18_enum_export_is_dropped() {
     assert_eq!(names, ["Ok"]);
 }
 
-/// U14: only the last overload of a function is kept.
+/// U14: ts-doc keeps only the last signature of an overloaded function
+/// (`define`, `parse.rs` ~75), so tsdiff renames the others and folds them
+/// back together (`graph::rewrite`).
 #[test]
 fn f28_earlier_overload_change_is_lost() {
     assert_same_raw(

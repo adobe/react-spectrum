@@ -109,7 +109,7 @@ mod tests {
              export declare const c: I[], d: string;\n\
              export declare let l: number;\n\
              export declare var v: number;\n\
-             export declare function f(a: string): void;\n\
+             export declare function __tsdiff_overload_0(a: string): void;\n\
              export declare function f(a: number): void;\n\
              export declare class C {}\n\
              export declare abstract class A {}\n\
@@ -117,7 +117,8 @@ mod tests {
              export declare const enum K { A }\n\
              export declare namespace N { const n: number; }\n\
              export declare module M { const m: number; }\n\
-             export interface X {}"
+             export interface X {}\n\
+             type __tsdiff_overload_s1 = [typeof __tsdiff_overload_0, typeof f];"
         );
     }
 

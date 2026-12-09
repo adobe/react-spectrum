@@ -546,7 +546,7 @@ fn f22_non_exported_referenced_alias_change_is_reported() {
     );
 }
 
-/// ts-doc keeps only the last overload, so only a change to it is visible.
+/// Each overload renders as its own block, in declaration order.
 #[test]
 fn f23_overload_change_is_reported() {
     assert_api_diff!(
@@ -558,10 +558,378 @@ fn f23_overload_change_is_reported() {
     #### @test/pkg:f
     ```diff
      f {
+       ...
+     }
+     f {
     -  a: number
     +  a: boolean
        returnVal: void
      }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// ts-doc keeps only the last signature of an overloaded function (U14).
+#[test]
+fn u14_first_overload_change_is_reported() {
+    assert_api_diff!(
+        base: "export declare function f(a: string): void;\nexport declare function f(a: number): void;",
+        branch: "export declare function f(a: boolean): void;\nexport declare function f(a: number): void;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:f
+    ```diff
+     f {
+    -  a: string
+    +  a: boolean
+       returnVal: void
+     }
+       ...
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+#[test]
+fn u14_added_overload_is_reported() {
+    assert_api_diff!(
+        base: "export declare function f(a: number): string;",
+        branch: "export declare function f(a: string): string;\nexport declare function f(a: number): string;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:f
+    ```diff
+     f {
+    +  a: string
+    +  returnVal: string
+    +}
+    +f {
+    +
+       a: number
+       returnVal: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// Overloads exported by `export { f }` and re-exported by another file
+/// under another name keep every signature, each named by the export.
+#[test]
+fn u14_reexported_overloads_keep_every_signature() {
+    let files = |last: &str| {
+        [
+            (ENTRY, "export { f as g } from './a';".to_string()),
+            (
+                "/a.d.ts",
+                format!("declare function f(a: string): void;\ndeclare function f(a: {last}): void;\nexport {{ f }};"),
+            ),
+        ]
+    };
+    let api_of = |last: &str| {
+        let files = files(last);
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, s)| (*p, s.as_str())).collect();
+        api(&files)
+    };
+    let base = api_of("number");
+    let Some(signatures) = base.exports["g"].overloads() else {
+        panic!("{:?}", base.exports["g"]);
+    };
+    let names: Vec<_> = signatures
+        .iter()
+        .map(|signature| match signature {
+            TypeNode::Function { name, .. } => name.as_deref(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(names, [Some("g"), Some("g")]);
+    let report = diff(&base, &api_of("boolean"));
+    insta::assert_snapshot!(report, @"
+    ### @test/pkg
+
+    #### @test/pkg:g
+    ```diff
+     g {
+       ...
+     }
+     g {
+    -  a: number
+    +  a: boolean
+       returnVal: void
+     }
+    ```
+    -----------------------------------
+    ");
+}
+
+/// A deprecated or `@private` signature is absent, as a deprecated export is
+/// (U26), and so is a function whose every signature is.
+#[test]
+fn u14_deprecated_overload_is_removed() {
+    assert_api_diff!(
+        base: "export declare function f(a: string): void;\nexport declare function f(a: number): void;\nexport declare function g(a: string): void;\nexport declare function g(a: number): void;",
+        branch: "export declare function f(a: string): void;\n/** @deprecated */\nexport declare function f(a: number): void;\n/** @private */\nexport declare function g(a: string): void;\n/** @deprecated */\nexport declare function g(a: number): void;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:f
+    ```diff
+     f {
+       ...
+       returnVal: void
+     }
+    -f {
+    -
+    -  a: number
+    -  returnVal: void
+    -}
+    ```
+
+    #### @test/pkg:g
+    ```diff
+    -g {
+    -
+    -  a: string
+    -  returnVal: void
+    -}
+    -g {
+    -
+    -  a: number
+    -  returnVal: void
+    -}
+    ```
+    -----------------------------------
+    "
+    );
+    assert_no_api_diff!(
+        base: "/** @private */\nexport declare function f(a: string): void;\n/** @deprecated */\nexport declare function f(a: number): void;",
+        branch: "/** @private */\nexport declare function f(a: string): void;\n/** @deprecated */\nexport declare function f(a: boolean): void;",
+    );
+}
+
+/// `export { f as g }` names ts-doc's last signature `g`, and every other
+/// signature follows it.
+#[test]
+fn u14_renamed_overloads_keep_the_export_name() {
+    let api = api(&[(
+        ENTRY,
+        "declare function f(a: string): void;\ndeclare function f(a: number): void;\nexport { f as g };",
+    )]);
+    let names: Vec<_> = api.exports.keys().collect();
+    assert_eq!(names, ["g"]);
+    let Some(signatures) = api.exports["g"].overloads() else {
+        panic!("{:?}", api.exports["g"]);
+    };
+    let names: Vec<_> = signatures
+        .iter()
+        .map(|signature| match signature {
+            TypeNode::Function { name, .. } => name.as_deref(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(names, [Some("g"), Some("g")]);
+}
+
+/// Each signature of an overloaded component is a component.
+#[test]
+fn u14_overloaded_component_keeps_every_signature() {
+    assert_api_diff!(
+        base: "import { JSX } from 'react';\nexport declare function C(props: { a: string }): JSX.Element;\nexport declare function C(props: { b: number }): JSX.Element;",
+        branch: "import { JSX } from 'react';\nexport declare function C(props: { a: boolean }): JSX.Element;\nexport declare function C(props: { b: boolean }): JSX.Element;",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  a: string
+    +  a: boolean
+     }
+     C {
+    -  b: number
+    +  b: boolean
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// `typeof f & typeof g` isn't an overloaded function.
+#[test]
+fn u14_intersection_of_functions_is_not_overloaded() {
+    let api = api(&[(
+        ENTRY,
+        "declare function f(a: string): void;\ndeclare function g(a: number): void;\nexport declare const h: typeof f & typeof g;",
+    )]);
+    assert!(matches!(api.exports["h"], TypeNode::Intersection { .. }));
+    assert!(api.exports["h"].overloads().is_none());
+}
+
+#[test]
+fn u14_interface_method_overload_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface I { m(a: string): void; m(a: number): void; p: string; }",
+        branch: "export interface I { m(a: boolean): void; m(a: number): void; p: string; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:I
+    ```diff
+     I {
+    -  m: (a: string) => void
+    +  m: (a: boolean) => void
+       m: (a: number) => void
+       p: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// Call and construct signatures overload too.
+#[test]
+fn u14_call_and_construct_signature_changes_are_reported() {
+    assert_api_diff!(
+        base: "export interface F { (a: string): string; (a: number): number; new (a: string): F; new (a: number): F; }",
+        branch: "export interface F { (a: string): boolean; (a: number): number; new (a: boolean): F; new (a: number): F; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:F
+    ```diff
+     F {
+    -  : (a: string) => string
+    +  : (a: string) => boolean
+       : (a: number) => number
+    -  constructor: (a: string) => F
+    +  constructor: (a: boolean) => F
+       constructor: (a: number) => F
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// An object type's members render inline, one line per signature.
+#[test]
+fn u14_type_literal_overload_change_is_reported() {
+    assert_api_diff!(
+        base: "export type S = { (a: string): string; (a: number): number; };\nexport interface P { s: { m(a: string): void; m(a: number): void; }; }",
+        branch: "export type S = { (a: boolean): string; (a: number): number; };\nexport interface P { s: { m(a: boolean): void; m(a: number): void; }; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+     P {
+       s: {
+    -    m: (a: string) => void
+    +    m: (a: boolean) => void
+         m: (a: number) => void
+       }
+     }
+    ```
+
+    #### @test/pkg:S
+    ```diff
+     S {
+       S: {
+    -  : (a: string) => string
+    +  : (a: boolean) => string
+       : (a: number) => number
+     }
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// Class methods and constructors overload too; a constructor returns
+/// nothing.
+#[test]
+fn u14_class_overload_changes_are_reported() {
+    assert_api_diff!(
+        base: "export declare class C { constructor(a: string); constructor(a: number); m(a: string): void; m(a: number): void; }",
+        branch: "export declare class C { constructor(a: boolean); constructor(a: number); m(a: boolean): void; m(a: number): void; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  constructor: (a: string) => void
+    +  constructor: (a: boolean) => void
+       constructor: (a: number) => void
+    -  m: (a: string) => void
+    +  m: (a: boolean) => void
+       m: (a: number) => void
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A deprecated, `@private` or `private` signature of a member is absent, and
+/// so is a member whose every signature is.
+#[test]
+fn u14_private_member_overload_is_removed() {
+    assert_api_diff!(
+        base: "export declare class C {\n  m(a: string): void;\n  m(a: number): void;\n  n(a: string): void;\n  n(a: number): void;\n}\nexport interface I {\n  m(a: string): void;\n  m(a: number): void;\n}",
+        branch: "export declare class C {\n  m(a: string): void;\n  private m(a: number): void;\n  /** @private */\n  n(a: string): void;\n  /** @deprecated */\n  n(a: number): void;\n}\nexport interface I {\n  /** @deprecated */\n  m(a: string): void;\n  m(a: number): void;\n}",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+       m: (a: string) => void
+    -  m: (a: number) => void
+    -  n: (a: string) => void
+    -  n: (a: number) => void
+     }
+    ```
+
+    #### @test/pkg:I
+    ```diff
+     I {
+    -  m: (a: string) => void
+       m: (a: number) => void
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// ts-doc keys a class's members by name alone, so of a static and an
+/// instance method with the same name only the last signature is left, as
+/// without overloads.
+#[test]
+fn u14_static_and_instance_overloads_keep_the_last_signature() {
+    assert_api_diff!(
+        base: "export interface I {}",
+        branch: "export interface I {}\nexport declare class C { static m(a: string): void; static m(a: number): void; m(a: boolean): void; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+    +C {
+    +
+    +  m: (a: boolean) => void
+    +}
     ```
     -----------------------------------
     "
@@ -799,8 +1167,8 @@ fn u25_export_default_interface_keeps_implicit_exports() {
     );
 }
 
-/// Every overload is exported, as TypeScript requires (TS2383), and ts-doc
-/// keeps the last (U14).
+/// Every overload is exported, as TypeScript requires (TS2383), as one
+/// export.
 #[test]
 fn u25_overloads_are_exported() {
     let names = export_names(&[(

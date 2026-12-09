@@ -453,6 +453,55 @@ impl TypeNode {
             _ => Modifiers::default(),
         }
     }
+
+    /// The signatures of an overloaded function export, in declaration
+    /// order: an intersection of two or more functions or components with
+    /// the same name, as tsdiff's graph encodes overloads (the
+    /// `graph::rewrite` module). An intersection of function types, or
+    /// `typeof f & typeof g`, isn't one.
+    pub fn overloads(&self) -> Option<&[TypeNode]> {
+        let signatures = signatures(self)?;
+        let name = signature_name(&signatures[0])?;
+        signatures
+            .iter()
+            .all(|signature| signature_name(signature) == Some(name))
+            .then_some(signatures)
+    }
+
+    /// The signatures of an overloaded method, in declaration order: the
+    /// intersection of two or more functions or components tsdiff's graph
+    /// gives it.
+    pub fn method_overloads(&self) -> Option<&[TypeNode]> {
+        match self {
+            TypeNode::Method { value, .. } => signatures(value),
+            _ => None,
+        }
+    }
+}
+
+/// The members of an intersection of two or more functions or components.
+fn signatures(node: &TypeNode) -> Option<&[TypeNode]> {
+    match node {
+        TypeNode::Intersection { types }
+            if types.len() > 1
+                && types.iter().all(|member| {
+                    matches!(
+                        member,
+                        TypeNode::Function { .. } | TypeNode::Component { .. }
+                    )
+                }) =>
+        {
+            Some(types)
+        }
+        _ => None,
+    }
+}
+
+fn signature_name(node: &TypeNode) -> Option<&str> {
+    match node {
+        TypeNode::Function { name, .. } | TypeNode::Component { name, .. } => name.as_deref(),
+        _ => None,
+    }
 }
 
 /// Parameters can come as either `[param, param, ...]` or `{ name: param, ... }`.

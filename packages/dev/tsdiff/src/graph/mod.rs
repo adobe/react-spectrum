@@ -74,6 +74,10 @@
 //! - Type syntax ts-doc reads as `any` or drops, such as a type predicate,
 //!   is wrapped in references to marker names, which [`decode_syntax`] turns
 //!   back into the syntax in serialized output (the `syntax` module).
+//! - Every signature of an overloaded function or member but the last is
+//!   renamed, because ts-doc keeps only the last. After parsing they're
+//!   folded back into the intersection of every signature, and
+//!   [`TsdiffGraph::package`] names each signature of an export by it.
 //!
 //! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
 //! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
@@ -235,7 +239,9 @@ impl TsdiffGraph {
     /// ts-doc's output for the graph, without the aliases the rewrite
     /// declared, and with the access of export specifiers' JSDoc.
     pub fn package(&self) -> Packaged {
-        let mut packaged = Packaged::new(ts_doc::package(self), &self.helpers);
+        let mut output = ts_doc::package(self);
+        rewrite::name_overloads(&mut output.exports);
+        let mut packaged = Packaged::new(output, &self.helpers);
         packaged.set_export_access(&self.export_access);
         packaged
     }
@@ -315,6 +321,7 @@ impl Loader {
         if let Some(prefix) = &prepared.syntax_prefix {
             syntax::canonicalize(&mut api, prefix);
         }
+        rewrite::fold_overloads(&mut api, &parse_path, &prepared.overloads);
         namespaces::add_dependencies(&mut api);
 
         let mut resolutions = HashMap::new();

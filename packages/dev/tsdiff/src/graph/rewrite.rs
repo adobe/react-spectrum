@@ -27,33 +27,49 @@
 //! wrapped in references to markers, names the file doesn't use, which
 //! carry the syntax through ts-doc (the `syntax` module).
 //!
+//! ts-doc keeps only the last signature of a name, so every other signature
+//! of an overloaded function, method, call signature, construct signature or
+//! class constructor gets a reserved name, and [`fold_overloads`] puts them
+//! back together after parsing. An overloaded function also gets an alias of
+//! a tuple of its signatures' `typeof`s, which finds them when they aren't
+//! exported. Overloads of an `export default function`, of a member with a
+//! computed or numeric key, or split across merged declarations keep only
+//! their last signature, as do a class's static and instance methods of the
+//! same name.
+//!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
 //!
 //! ts-doc doesn't read the JSDoc of an `export {…}` specifier, so [`prepare`]
 //! also reads the access it gives each export.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use anyhow::{anyhow, Result};
+use indexmap::IndexMap;
 use swc_core::common::comments::{Comment, CommentKind, Comments, SingleThreadedComments};
 use swc_core::common::{sync::Lrc, BytePos, FileName, SourceFile, SourceMap, Span, Spanned};
 use swc_core::ecma::ast::{
-    Decl, ExportSpecifier, Ident, Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport,
-    Pat, Stmt, Str, TsEntityName, TsImportType, TsType, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
+    Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Lit, MethodKind, Module, ModuleDecl,
+    ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat, PropName, Stmt, Str,
+    TsEntityName, TsFnParam, TsImportType, TsInterfaceBody, TsModuleDecl, TsType, TsTypeElement,
+    TsTypeLit, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
 use swc_core::ecma::visit::{Visit, VisitWith};
-use ts_doc::{Type, API};
+use ts_doc::{Node, NodeKind, Property, Type, TypeId, API};
 
 use super::export_assignments::{export_assignments, Assignment};
 use super::implicit_exports::implicit_exports;
 use super::namespace_exports::namespace_exports;
+use super::reexports::deref;
 use super::syntax;
 
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
 const REF_PREFIX: &str = "__tsdiff_ref_";
+const OVERLOAD_PREFIX: &str = "__tsdiff_overload_";
 
 /// A declaration file's text, ready for `ts_doc::parse`.
 #[derive(Debug)]
@@ -68,6 +84,8 @@ pub struct Prepared {
     pub export_access: Vec<(Atom, Atom)>,
     /// The prefix of the syntax markers in `code`, if it has any.
     pub syntax_prefix: Option<String>,
+    /// The overload signatures the rewrite renamed, for [`fold_overloads`].
+    pub overloads: Overloads,
     pub warnings: Vec<String>,
 }
 
@@ -78,6 +96,34 @@ pub struct Helper {
     /// Whether the const's export keeps the description ts-doc gives the
     /// alias.
     pub keeps_description: bool,
+}
+
+/// The overload signatures the rewrite renamed.
+#[derive(Debug, Default)]
+pub struct Overloads {
+    pub sets: Vec<OverloadSet>,
+    pub members: Vec<RenamedMember>,
+}
+
+/// An overloaded top-level function.
+#[derive(Debug)]
+pub struct OverloadSet {
+    pub name: Atom,
+    /// The new name of each signature but the last, which keeps `name`.
+    pub renamed: Vec<Atom>,
+    /// The alias of a tuple of each signature's `typeof`, in order.
+    pub alias: String,
+}
+
+/// A renamed signature of an overloaded member.
+#[derive(Debug)]
+pub struct RenamedMember {
+    pub name: Atom,
+    /// The member's name in ts-doc: `""` for a call signature, and
+    /// `"constructor"` for a construct signature or a class constructor.
+    pub target: Atom,
+    /// A class constructor, which ts-doc gives a `void` return type.
+    pub constructor: bool,
 }
 
 /// Validates a declaration file and rewrites it for ts-doc, as the module
@@ -114,7 +160,8 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     let mut edits = Edits::default();
     let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
     let helpers = ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
-    for lo in implicit_exports(&module) {
+    let implicit = implicit_exports(&module);
+    for &lo in &implicit {
         edits.insert(offset(&file, lo), Order::Export, "export ");
     }
     let mut assignment_access = Vec::new();
@@ -135,6 +182,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             edits.replace(lo..offset(&file, span.hi), text);
         }
     }
+    let overloads = overloads(&module, &implicit, code, &file, &mut edits);
     let mut export_access = specifier_access(&module, &comments, code, &file);
     export_access.extend(assignment_access);
     if edits.is_empty() {
@@ -144,6 +192,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             helpers,
             export_access,
             syntax_prefix,
+            overloads,
             warnings,
         });
     }
@@ -161,6 +210,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         helpers,
         export_access,
         syntax_prefix,
+        overloads,
         warnings,
     })
 }
@@ -428,6 +478,617 @@ fn named(ty: &TsType) -> Option<Named<'_>> {
             ..
         }) => Some(Named::Import(*span)),
         _ => None,
+    }
+}
+
+/// Names for renamed overload signatures, from a prefix nothing in the file
+/// contains.
+struct OverloadNames<'a> {
+    code: &'a str,
+    prefix: Option<String>,
+    count: usize,
+}
+
+impl<'a> OverloadNames<'a> {
+    fn new(code: &'a str) -> Self {
+        OverloadNames {
+            code,
+            prefix: None,
+            count: 0,
+        }
+    }
+
+    /// A new name, with `kind` between the prefix and the count.
+    fn next(&mut self, kind: &str) -> String {
+        let code = self.code;
+        let prefix = self.prefix.get_or_insert_with(|| {
+            let mut prefix = OVERLOAD_PREFIX.to_string();
+            while code.contains(prefix.as_str()) {
+                prefix.insert(0, '_');
+            }
+            prefix
+        });
+        let name = format!("{prefix}{kind}{}", self.count);
+        self.count += 1;
+        name
+    }
+}
+
+/// Renames each overload signature but the last, because ts-doc keeps only
+/// the last signature of a name, and returns what [`fold_overloads`] needs
+/// to put them back together.
+///
+/// A top-level function's signatures are renamed when they're all exported
+/// or all not, and an alias of a tuple of their `typeof`s is appended to the
+/// file. `implicit` is where the file implicitly exports declarations.
+fn overloads(
+    module: &Module,
+    implicit: &[BytePos],
+    code: &str,
+    file: &SourceFile,
+    edits: &mut Edits,
+) -> Overloads {
+    let mut names = OverloadNames::new(code);
+    let mut groups: IndexMap<&Atom, Vec<(&Ident, bool)>> = IndexMap::new();
+    for item in &module.body {
+        let (decl, exported) = match item {
+            ModuleItem::Stmt(Stmt::Decl(decl)) => {
+                (decl, implicit.binary_search(&decl.span().lo).is_ok())
+            }
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) => (&export.decl, true),
+            _ => continue,
+        };
+        if let Decl::Fn(function) = decl {
+            groups
+                .entry(&function.ident.sym)
+                .or_default()
+                .push((&function.ident, exported));
+        }
+    }
+    let mut sets = Vec::new();
+    for (name, signatures) in groups {
+        let Some(((_, exported), rest)) = signatures.split_last() else {
+            continue;
+        };
+        if rest.is_empty() || rest.iter().any(|(_, other)| other != exported) {
+            continue;
+        }
+        let renamed: Vec<Atom> = rest
+            .iter()
+            .map(|(ident, _)| {
+                let renamed = names.next("");
+                edits.replace(
+                    offset(file, ident.span.lo)..offset(file, ident.span.hi),
+                    &renamed,
+                );
+                Atom::from(renamed)
+            })
+            .collect();
+        let alias = names.next("s");
+        let elements: Vec<String> = renamed
+            .iter()
+            .chain([name])
+            .map(|signature| format!("typeof {signature}"))
+            .collect();
+        edits.insert(
+            code.len(),
+            Order::Alias,
+            format!("\ntype {alias} = [{}];", elements.join(", ")),
+        );
+        sets.push(OverloadSet {
+            name: name.clone(),
+            renamed,
+            alias,
+        });
+    }
+
+    let mut members = MemberOverloads {
+        code,
+        file,
+        names: &mut names,
+        edits,
+        renamed: Vec::new(),
+    };
+    module.visit_with(&mut members);
+    Overloads {
+        sets,
+        members: members.renamed,
+    }
+}
+
+/// Renames overloaded members. A member's signatures are renamed when
+/// they're all methods, call signatures, construct signatures or class
+/// constructors, with the same `static`, and no other member of the same
+/// body has their name in ts-doc. ts-doc never reads a namespace's body.
+struct MemberOverloads<'a, 'b> {
+    code: &'a str,
+    file: &'b SourceFile,
+    names: &'b mut OverloadNames<'a>,
+    edits: &'b mut Edits,
+    renamed: Vec<RenamedMember>,
+}
+
+/// A member of an interface, type literal or class, named as ts-doc names
+/// its property.
+struct Member {
+    name: Atom,
+    kind: MemberKind,
+    /// What renaming it replaces.
+    range: std::ops::Range<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MemberKind {
+    Method,
+    /// `(…)`, whose name is inserted before it.
+    Call,
+    /// `new (…)`, whose `new` is replaced.
+    Construct,
+    ClassMethod {
+        is_static: bool,
+    },
+    /// A class constructor without parameter properties.
+    Constructor,
+    /// Anything else, which is never renamed.
+    Other,
+}
+
+impl MemberOverloads<'_, '_> {
+    /// Renames every overloaded member of a body, unless `members` is `None`
+    /// because ts-doc's names for them aren't known.
+    fn rename(&mut self, members: Option<Vec<Member>>) {
+        let Some(members) = members else {
+            return;
+        };
+        let mut groups: IndexMap<Atom, Vec<Member>> = IndexMap::new();
+        for member in members {
+            groups.entry(member.name.clone()).or_default().push(member);
+        }
+        for (name, signatures) in groups {
+            let Some((last, rest)) = signatures.split_last() else {
+                continue;
+            };
+            if rest.is_empty()
+                || last.kind == MemberKind::Other
+                || rest.iter().any(|member| member.kind != last.kind)
+            {
+                continue;
+            }
+            for member in rest {
+                let renamed = self.names.next("");
+                self.edits.replace(member.range.clone(), &renamed);
+                self.renamed.push(RenamedMember {
+                    name: renamed.into(),
+                    target: name.clone(),
+                    constructor: member.kind == MemberKind::Constructor,
+                });
+            }
+        }
+    }
+
+    fn type_members(&self, elements: &[TsTypeElement]) -> Option<Vec<Member>> {
+        let mut members = Vec::with_capacity(elements.len());
+        for element in elements {
+            let lo = offset(self.file, element.span().lo);
+            let member = match element {
+                TsTypeElement::TsCallSignatureDecl(_) => Member {
+                    name: "".into(),
+                    kind: if matches!(self.code.as_bytes().get(lo), Some(b'(' | b'<')) {
+                        MemberKind::Call
+                    } else {
+                        MemberKind::Other
+                    },
+                    range: lo..lo,
+                },
+                TsTypeElement::TsConstructSignatureDecl(_) => Member {
+                    name: "constructor".into(),
+                    kind: if self.code.get(lo..lo + 3) == Some("new") {
+                        MemberKind::Construct
+                    } else {
+                        MemberKind::Other
+                    },
+                    range: lo..lo + 3,
+                },
+                TsTypeElement::TsMethodSignature(method) => {
+                    let plain = !method.computed
+                        && matches!(&*method.key, Expr::Ident(_) | Expr::Lit(Lit::Str(_)));
+                    self.keyed(&method.key, plain, MemberKind::Method)
+                }
+                TsTypeElement::TsPropertySignature(property) => {
+                    self.keyed(&property.key, false, MemberKind::Other)
+                }
+                TsTypeElement::TsGetterSignature(getter) => {
+                    self.keyed(&getter.key, false, MemberKind::Other)
+                }
+                TsTypeElement::TsSetterSignature(setter) => {
+                    self.keyed(&setter.key, false, MemberKind::Other)
+                }
+                TsTypeElement::TsIndexSignature(index) => {
+                    let Some(TsFnParam::Ident(param)) = index.params.first() else {
+                        return None;
+                    };
+                    Member {
+                        name: param.id.sym.clone(),
+                        kind: MemberKind::Other,
+                        range: lo..lo,
+                    }
+                }
+            };
+            members.push(member);
+        }
+        Some(members)
+    }
+
+    /// A type member named by `key`, as ts-doc's `expr_to_name` names it,
+    /// which ignores whether the key is computed.
+    fn keyed(&self, key: &Expr, plain: bool, kind: MemberKind) -> Member {
+        let name = match key {
+            Expr::Lit(Lit::Str(s)) => s.value.as_atom().cloned(),
+            Expr::Lit(Lit::Num(n)) => Some(n.value.to_string().into()),
+            Expr::Ident(ident) => Some(ident.sym.clone()),
+            _ => Some("unknown".into()),
+        };
+        let span = key.span();
+        Member {
+            kind: if plain && name.is_some() {
+                kind
+            } else {
+                MemberKind::Other
+            },
+            name: name.unwrap_or_else(|| "unknown".into()),
+            range: offset(self.file, span.lo)..offset(self.file, span.hi),
+        }
+    }
+
+    fn class_members(&self, body: &[ClassMember]) -> Option<Vec<Member>> {
+        let mut members = Vec::with_capacity(body.len());
+        for member in body {
+            let member = match member {
+                ClassMember::Constructor(constructor) => {
+                    let plain = constructor
+                        .params
+                        .iter()
+                        .all(|param| matches!(param, ParamOrTsParamProp::Param(_)));
+                    let name = match &constructor.key {
+                        PropName::Ident(ident) => ident.sym.clone(),
+                        _ => "constructor".into(),
+                    };
+                    self.class_keyed(
+                        &constructor.key,
+                        Some(name),
+                        if plain {
+                            MemberKind::Constructor
+                        } else {
+                            MemberKind::Other
+                        },
+                    )
+                }
+                ClassMember::Method(method) => {
+                    let plain = method.kind == MethodKind::Method
+                        && matches!(method.key, PropName::Ident(_) | PropName::Str(_));
+                    self.class_keyed(
+                        &method.key,
+                        prop_name(&method.key),
+                        if plain {
+                            MemberKind::ClassMethod {
+                                is_static: method.is_static,
+                            }
+                        } else {
+                            MemberKind::Other
+                        },
+                    )
+                }
+                ClassMember::ClassProp(property) => {
+                    self.class_keyed(&property.key, prop_name(&property.key), MemberKind::Other)
+                }
+                ClassMember::TsIndexSignature(index) => {
+                    let Some(TsFnParam::Ident(param)) = index.params.first() else {
+                        return None;
+                    };
+                    let lo = offset(self.file, index.span.lo);
+                    Member {
+                        name: param.id.sym.clone(),
+                        kind: MemberKind::Other,
+                        range: lo..lo,
+                    }
+                }
+                // ts-doc skips the rest.
+                _ => continue,
+            };
+            members.push(member);
+        }
+        Some(members)
+    }
+
+    fn class_keyed(&self, key: &PropName, name: Option<Atom>, kind: MemberKind) -> Member {
+        let span = key.span();
+        Member {
+            kind: if name.is_some() {
+                kind
+            } else {
+                MemberKind::Other
+            },
+            name: name.unwrap_or_else(|| "unknown".into()),
+            range: offset(self.file, span.lo)..offset(self.file, span.hi),
+        }
+    }
+}
+
+/// A class member's name, as ts-doc's `prop_name` names it.
+fn prop_name(key: &PropName) -> Option<Atom> {
+    match key {
+        PropName::Ident(ident) => Some(ident.sym.clone()),
+        PropName::Str(s) => s.value.as_atom().cloned(),
+        PropName::Num(n) => Some(n.value.to_string().into()),
+        PropName::BigInt(b) => Some(b.value.to_string().into()),
+        PropName::Computed(_) => Some("unknown".into()),
+    }
+}
+
+impl Visit for MemberOverloads<'_, '_> {
+    fn visit_ts_interface_body(&mut self, body: &TsInterfaceBody) {
+        let members = self.type_members(&body.body);
+        self.rename(members);
+        body.visit_children_with(self);
+    }
+
+    fn visit_ts_type_lit(&mut self, literal: &TsTypeLit) {
+        let members = self.type_members(&literal.members);
+        self.rename(members);
+        literal.visit_children_with(self);
+    }
+
+    fn visit_class(&mut self, class: &Class) {
+        let members = self.class_members(&class.body);
+        self.rename(members);
+        class.visit_children_with(self);
+    }
+
+    fn visit_ts_module_decl(&mut self, _: &TsModuleDecl) {}
+}
+
+/// Puts back together the overload signatures [`prepare`] renamed in the
+/// file ts-doc parsed at `parse_path`: an overloaded function's type, and
+/// each overloaded member's value, becomes the intersection of its
+/// signatures in order, which the rest of tsdiff reads as overloads.
+pub fn fold_overloads(api: &mut API, parse_path: &str, overloads: &Overloads) {
+    for set in &overloads.sets {
+        fold_set(api, parse_path, set);
+    }
+    fold_members(api, &overloads.members);
+}
+
+fn fold_set(api: &mut API, parse_path: &str, set: &OverloadSet) {
+    if let Some((&target, renamed)) = set_slots(api, parse_path, set)
+        .as_deref()
+        .and_then(<[TypeId]>::split_last)
+    {
+        let (id, name) = match &api.types[target.0 as usize] {
+            Type::Function { id, name, .. } | Type::Component { id, name, .. } => {
+                (id.clone(), name.clone())
+            }
+            _ => unreachable!("checked by set_slots"),
+        };
+        for slot in renamed {
+            if let Type::Function {
+                id: slot_id,
+                name: slot_name,
+                ..
+            }
+            | Type::Component {
+                id: slot_id,
+                name: slot_name,
+                ..
+            } = &mut api.types[slot.0 as usize]
+            {
+                *slot_id = id.clone();
+                *slot_name = name.clone();
+            }
+        }
+        let last = api.add_type(api.types[target.0 as usize].clone());
+        api.types[target.0 as usize] = Type::Intersection {
+            types: renamed.iter().copied().chain([last]).collect(),
+        };
+    }
+
+    // The export keeps the first signature's position.
+    let renamed: HashSet<&Atom> = set.renamed.iter().collect();
+    let Some(first) = api.exports.keys().position(|name| renamed.contains(name)) else {
+        return;
+    };
+    if let Some(index) = api.exports.get_index_of(&set.name) {
+        if index > first {
+            api.exports.move_index(index, first);
+        }
+    }
+    api.exports.retain(|name, _| !renamed.contains(name));
+}
+
+/// The types of `set`'s signatures in order, when they're distinct functions
+/// or components.
+fn set_slots(api: &API, parse_path: &str, set: &OverloadSet) -> Option<Vec<TypeId>> {
+    let alias = format!("{parse_path}:{}", set.alias);
+    let value = api.types.iter().find_map(|ty| match ty {
+        Type::Alias { id, value, .. } if **id == *alias => Some(*value),
+        _ => None,
+    })?;
+    let Type::Tuple { elements } = &api.types[deref(api, value).ok()?.0 as usize] else {
+        return None;
+    };
+    let slots = elements
+        .iter()
+        .map(|&element| deref(api, element).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let distinct: HashSet<TypeId> = slots.iter().copied().collect();
+    (slots.len() == set.renamed.len() + 1
+        && distinct.len() == slots.len()
+        && slots
+            .iter()
+            .all(|slot| is_signature(&api.types[slot.0 as usize])))
+    .then_some(slots)
+}
+
+fn is_signature(ty: &Type) -> bool {
+    matches!(ty, Type::Function { .. } | Type::Component { .. })
+}
+
+fn fold_members(api: &mut API, members: &[RenamedMember]) {
+    if members.is_empty() {
+        return;
+    }
+    let renamed: HashMap<&Atom, &RenamedMember> = members
+        .iter()
+        .map(|member| (&member.name, member))
+        .collect();
+    for index in 0..api.types.len() {
+        let (Type::Interface { properties, .. } | Type::Object { properties, .. }) =
+            &mut api.types[index]
+        else {
+            continue;
+        };
+        if !properties.keys().any(|key| renamed.contains_key(key)) {
+            continue;
+        }
+        let properties = std::mem::take(properties);
+        let folded = fold_properties(api, properties, &renamed);
+        if let Type::Interface { properties, .. } | Type::Object { properties, .. } =
+            &mut api.types[index]
+        {
+            *properties = folded;
+        }
+    }
+}
+
+/// `properties` with each overloaded member's renamed signatures folded into
+/// one member, at the first signature's position.
+fn fold_properties(
+    api: &mut API,
+    properties: IndexMap<Atom, Property>,
+    renamed: &HashMap<&Atom, &RenamedMember>,
+) -> IndexMap<Atom, Property> {
+    let mut groups: IndexMap<&Atom, Vec<&RenamedMember>> = IndexMap::new();
+    for key in properties.keys() {
+        if let Some(member) = renamed.get(key) {
+            groups.entry(&member.target).or_default().push(member);
+        }
+    }
+    let mut merged: HashMap<Atom, Property> = HashMap::new();
+    for (target, signatures) in groups {
+        if let Some(property) = merge_member(api, &properties, target, &signatures) {
+            merged.insert(target.clone(), property);
+        }
+    }
+    let folded: HashSet<Atom> = merged.keys().cloned().collect();
+    let mut out = IndexMap::with_capacity(properties.len());
+    for (key, property) in properties {
+        if let Some(member) = renamed.get(&key) {
+            if let Some(merged) = merged.remove(&member.target) {
+                out.insert(member.target.clone(), merged);
+            }
+        } else if !folded.contains(&key) {
+            out.insert(key, property);
+        }
+    }
+    out
+}
+
+/// The member `target` with its `signatures` before its own, or `None` when
+/// it isn't a method or a signature isn't a function.
+///
+/// Each signature's function gets its member's access and description, and
+/// the member is hidden only when every signature is.
+fn merge_member(
+    api: &mut API,
+    properties: &IndexMap<Atom, Property>,
+    target: &Atom,
+    signatures: &[&RenamedMember],
+) -> Option<Property> {
+    let last = properties
+        .get(target)
+        .filter(|property| property.is_method)?;
+    let members: Vec<(&Property, bool)> = signatures
+        .iter()
+        .map(|member| Some((properties.get(&member.name)?, member.constructor)))
+        .chain([Some((last, false))])
+        .collect::<Option<_>>()?;
+    let types = members
+        .iter()
+        .map(|(property, _)| deref(api, property.value).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let distinct: HashSet<TypeId> = types.iter().copied().collect();
+    if distinct.len() != types.len()
+        || !types
+            .iter()
+            .all(|ty| is_signature(&api.types[ty.0 as usize]))
+    {
+        return None;
+    }
+    for (&(property, constructor), ty) in members.iter().zip(&types) {
+        let void = constructor.then(|| api.add_type(Type::Void));
+        match &mut api.types[ty.0 as usize] {
+            Type::Function {
+                access,
+                description,
+                return_type,
+                ..
+            } => {
+                *access = property.access.clone();
+                *description = property.description.clone();
+                if let Some(void) = void {
+                    *return_type = void;
+                }
+            }
+            Type::Component {
+                access,
+                description,
+                ..
+            } => {
+                *access = property.access.clone();
+                *description = property.description.clone();
+            }
+            _ => {}
+        }
+    }
+    let visible =
+        |property: &Property| !matches!(property.access.as_deref(), Some("private" | "protected"));
+    let mut merged = last.clone();
+    merged.value = api.add_type(Type::Intersection { types });
+    if !visible(last) && members.iter().any(|(property, _)| visible(property)) {
+        merged.access = None;
+    }
+    Some(merged)
+}
+
+/// Names each signature of an overloaded export by the export, as ts-doc's
+/// packager names a function export.
+pub(super) fn name_overloads(exports: &mut IndexMap<Atom, Rc<Node>>) {
+    for (export, node) in exports.iter_mut() {
+        let NodeKind::Intersection { types } = &node.kind else {
+            continue;
+        };
+        let names: Option<Vec<&Atom>> = types
+            .iter()
+            .map(|signature| match &signature.kind {
+                NodeKind::Function { name, .. } | NodeKind::Component { name, .. } => name.as_ref(),
+                _ => None,
+            })
+            .collect();
+        let Some(names) = names else {
+            continue;
+        };
+        if names.len() < 2 || names.iter().any(|name| *name != names[0]) || names[0] == export {
+            continue;
+        }
+        let NodeKind::Intersection { types } = &mut Rc::make_mut(node).kind else {
+            continue;
+        };
+        for signature in types {
+            if let NodeKind::Function { name, .. } | NodeKind::Component { name, .. } =
+                &mut Rc::make_mut(signature).kind
+            {
+                *name = Some(export.clone());
+            }
+        }
     }
 }
 
@@ -1030,6 +1691,327 @@ mod tests {
                 ("d", "protected"),
                 ("e-f", "protected"),
                 ("default", "private"),
+            ]
+        );
+    }
+
+    #[test]
+    fn overloaded_functions_are_renamed_but_the_last() {
+        let prepared = rewrite(
+            "export declare function f(a: string): void;\n\
+             /** Docs. */\n\
+             export declare function f(a: number): void;\n\
+             declare function g(): void;\n\
+             declare function g(a: string): void;\n\
+             declare function g(a: number): void;\n\
+             export { g as h };",
+        );
+        assert_eq!(
+            prepared.code,
+            "export declare function __tsdiff_overload_0(a: string): void;\n\
+             /** Docs. */\n\
+             export declare function f(a: number): void;\n\
+             declare function __tsdiff_overload_2(): void;\n\
+             declare function __tsdiff_overload_3(a: string): void;\n\
+             declare function g(a: number): void;\n\
+             export { g as h };\n\
+             type __tsdiff_overload_s1 = [typeof __tsdiff_overload_0, typeof f];\n\
+             type __tsdiff_overload_s4 = [typeof __tsdiff_overload_2, typeof __tsdiff_overload_3, typeof g];"
+        );
+        let sets: Vec<(&str, Vec<&str>, &str)> = prepared
+            .overloads
+            .sets
+            .iter()
+            .map(|set| {
+                (
+                    set.name.as_str(),
+                    set.renamed.iter().map(Atom::as_str).collect(),
+                    set.alias.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            sets,
+            [
+                ("f", vec!["__tsdiff_overload_0"], "__tsdiff_overload_s1"),
+                (
+                    "g",
+                    vec!["__tsdiff_overload_2", "__tsdiff_overload_3"],
+                    "__tsdiff_overload_s4"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn implicitly_exported_overloads_are_renamed() {
+        let prepared = rewrite(
+            "import { A } from './a';\n\
+             declare function f(a: A): void;\n\
+             declare function f(a: number): void;",
+        );
+        assert_eq!(
+            prepared.code,
+            "import { A } from './a';\n\
+             export declare function __tsdiff_overload_0(a: A): void;\n\
+             export declare function f(a: number): void;\n\
+             type __tsdiff_overload_s1 = [typeof __tsdiff_overload_0, typeof f];"
+        );
+    }
+
+    #[test]
+    fn overloaded_members_are_renamed_but_the_last() {
+        let prepared = rewrite(
+            "export interface I {\n\
+             \x20 m(a: string): void;\n\
+             \x20 'm'(a: number): void;\n\
+             \x20 <T>(a: T): void;\n\
+             \x20 (a: string): void;\n\
+             \x20 new (a: string): I;\n\
+             \x20 new (a: number): I;\n\
+             \x20 o: { (a: string): void; (a: number): void };\n\
+             }\n\
+             export declare class C {\n\
+             \x20 constructor(a: string);\n\
+             \x20 constructor(a: number);\n\
+             \x20 static s(a: string): void;\n\
+             \x20 static s(a: number): void;\n\
+             \x20 'q'(a: string): void;\n\
+             \x20 q(a: number): void;\n\
+             }",
+        );
+        assert_eq!(
+            prepared.code,
+            "export interface I {\n\
+             \x20 __tsdiff_overload_0(a: string): void;\n\
+             \x20 'm'(a: number): void;\n\
+             \x20 __tsdiff_overload_1<T>(a: T): void;\n\
+             \x20 (a: string): void;\n\
+             \x20 __tsdiff_overload_2 (a: string): I;\n\
+             \x20 new (a: number): I;\n\
+             \x20 o: { __tsdiff_overload_3(a: string): void; (a: number): void };\n\
+             }\n\
+             export declare class C {\n\
+             \x20 __tsdiff_overload_4(a: string);\n\
+             \x20 constructor(a: number);\n\
+             \x20 static __tsdiff_overload_5(a: string): void;\n\
+             \x20 static s(a: number): void;\n\
+             \x20 __tsdiff_overload_6(a: string): void;\n\
+             \x20 q(a: number): void;\n\
+             }"
+        );
+        let members: Vec<(&str, &str, bool)> = prepared
+            .overloads
+            .members
+            .iter()
+            .map(|member| {
+                (
+                    member.name.as_str(),
+                    member.target.as_str(),
+                    member.constructor,
+                )
+            })
+            .collect();
+        assert_eq!(
+            members,
+            [
+                ("__tsdiff_overload_0", "m", false),
+                ("__tsdiff_overload_1", "", false),
+                ("__tsdiff_overload_2", "constructor", false),
+                ("__tsdiff_overload_3", "", false),
+                ("__tsdiff_overload_4", "constructor", true),
+                ("__tsdiff_overload_5", "s", false),
+                ("__tsdiff_overload_6", "q", false),
+            ]
+        );
+    }
+
+    /// Signatures are only renamed when they're all exported or all not, or
+    /// when ts-doc would give each the same name and kind of property, and
+    /// never in a namespace.
+    #[test]
+    fn other_same_named_declarations_are_left_alone() {
+        let code = "declare function f(a: string): void;\n\
+                    export declare function f(a: number): void;\n\
+                    export declare function g(): void;\n\
+                    export declare class C {\n\
+                    \x20 static m(a: string): void;\n\
+                    \x20 m(a: number): void;\n\
+                    \x20 [Symbol.iterator](): void;\n\
+                    \x20 [Symbol.iterator](a: string): void;\n\
+                    \x20 0(a: string): void;\n\
+                    \x20 0(a: number): void;\n\
+                    \x20 get p(): string;\n\
+                    \x20 set p(v: string);\n\
+                    }\n\
+                    export interface I {\n\
+                    \x20 n: () => void;\n\
+                    \x20 n(a: string): void;\n\
+                    \x20 [k: string]: unknown;\n\
+                    \x20 k(a: string): void;\n\
+                    }\n\
+                    export declare namespace N {\n\
+                    \x20 function h(a: string): void;\n\
+                    \x20 function h(a: number): void;\n\
+                    \x20 interface J {\n\
+                    \x20   m(a: string): void;\n\
+                    \x20   m(a: number): void;\n\
+                    \x20 }\n\
+                    }\n\
+                    export {};";
+        let prepared = rewrite(code);
+        assert_eq!(prepared.code, code);
+        assert!(prepared.overloads.sets.is_empty());
+        assert!(prepared.overloads.members.is_empty());
+    }
+
+    #[test]
+    fn overload_names_avoid_the_files_text() {
+        let prepared = rewrite(
+            "// __tsdiff_overload_\n\
+             export declare function f(a: string): void;\n\
+             export declare function f(a: number): void;",
+        );
+        assert_eq!(
+            prepared.code,
+            "// __tsdiff_overload_\n\
+             export declare function ___tsdiff_overload_0(a: string): void;\n\
+             export declare function f(a: number): void;\n\
+             type ___tsdiff_overload_s1 = [typeof ___tsdiff_overload_0, typeof f];"
+        );
+    }
+
+    fn folded(code: &str) -> API {
+        let prepared = rewrite(code);
+        let mut api = ts_doc::parse(std::path::Path::new("/f.d.ts"), prepared.code);
+        fold_overloads(&mut api, "/f.d.ts", &prepared.overloads);
+        api
+    }
+
+    /// `(id, name, access, return type)` of each signature in `ty`, an
+    /// intersection of functions.
+    fn signatures(api: &API, ty: TypeId) -> Vec<(String, String, String, String)> {
+        let Type::Intersection { types } = &api.types[ty.0 as usize] else {
+            panic!("{:?}", api.types[ty.0 as usize]);
+        };
+        let text = |value: &Option<Atom>| value.as_deref().unwrap_or("-").to_string();
+        types
+            .iter()
+            .map(|&signature| match &api.types[signature.0 as usize] {
+                Type::Function {
+                    id,
+                    name,
+                    access,
+                    return_type,
+                    ..
+                } => (
+                    text(id),
+                    text(name),
+                    text(access),
+                    format!("{:?}", api.types[return_type.0 as usize]),
+                ),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn overloaded_functions_fold_into_an_intersection() {
+        let api = folded(
+            "export declare function a(): void;\n\
+             export declare function f(a: string): void;\n\
+             export declare function b(): void;\n\
+             /** @deprecated */\n\
+             export declare function f(a: number): void;\n\
+             declare function g(): void;\n\
+             declare function g(a: string): void;\n\
+             export { g as h };",
+        );
+        let exports: Vec<&str> = api.exports.keys().map(Atom::as_str).collect();
+        assert_eq!(exports, ["a", "f", "b", "h"]);
+        let signature = |name: &str, access: &str| {
+            (
+                format!("/f.d.ts:{name}"),
+                name.to_string(),
+                access.to_string(),
+                "Void".to_string(),
+            )
+        };
+        assert_eq!(
+            signatures(&api, api.exports[&Atom::from("f")]),
+            [signature("f", "-"), signature("f", "private")]
+        );
+        // ts-doc names a function after its export.
+        let renamed = (
+            "/f.d.ts:g".to_string(),
+            "h".to_string(),
+            "-".to_string(),
+            "Void".to_string(),
+        );
+        assert_eq!(
+            signatures(&api, deref(&api, api.exports[&Atom::from("h")]).unwrap()),
+            [renamed.clone(), renamed]
+        );
+    }
+
+    #[test]
+    fn overloaded_members_fold_into_an_intersection() {
+        let api = folded(
+            "export interface I {\n\
+             \x20 /** First. */\n\
+             \x20 m(a: string): void;\n\
+             \x20 p: string;\n\
+             \x20 /** @private */\n\
+             \x20 m(a: number): void;\n\
+             }\n\
+             export declare class C {\n\
+             \x20 /** @deprecated */\n\
+             \x20 constructor(a: string);\n\
+             \x20 /** @deprecated */\n\
+             \x20 constructor(a: number);\n\
+             }",
+        );
+        let Type::Interface { properties, .. } =
+            &api.types[api.exports[&Atom::from("I")].0 as usize]
+        else {
+            panic!("{:?}", api.types[api.exports[&Atom::from("I")].0 as usize]);
+        };
+        let keys: Vec<&str> = properties.keys().map(Atom::as_str).collect();
+        assert_eq!(keys, ["m", "p"]);
+        assert_eq!(properties[&Atom::from("m")].access, None);
+        assert_eq!(
+            signatures(&api, properties[&Atom::from("m")].value),
+            [
+                ("-".into(), "-".into(), "-".into(), "Void".into()),
+                ("-".into(), "-".into(), "private".into(), "Void".into()),
+            ]
+        );
+        let Type::Function { description, .. } =
+            &api.types[match &api.types[properties[&Atom::from("m")].value.0 as usize] {
+                Type::Intersection { types } => types[0].0 as usize,
+                other => panic!("{other:?}"),
+            }]
+        else {
+            panic!("not a function");
+        };
+        assert_eq!(description.as_deref(), Some("First."));
+
+        let Type::Interface { properties, .. } =
+            &api.types[api.exports[&Atom::from("C")].0 as usize]
+        else {
+            panic!("{:?}", api.types[api.exports[&Atom::from("C")].0 as usize]);
+        };
+        let keys: Vec<&str> = properties.keys().map(Atom::as_str).collect();
+        assert_eq!(keys, ["constructor"]);
+        assert_eq!(
+            properties[&Atom::from("constructor")].access.as_deref(),
+            Some("private")
+        );
+        assert_eq!(
+            signatures(&api, properties[&Atom::from("constructor")].value),
+            [
+                ("-".into(), "-".into(), "private".into(), "Void".into()),
+                ("-".into(), "-".into(), "private".into(), "Void".into()),
             ]
         );
     }

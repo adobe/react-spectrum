@@ -23,13 +23,29 @@
 use crate::api_json::{ApiJson, TypeNode};
 
 /// Rewrite every export that is really a React component into a
-/// [`TypeNode::Component`], in place.
+/// [`TypeNode::Component`], in place. An overloaded function's signatures
+/// are rewritten one by one.
 pub fn normalize_components(json: &mut ApiJson) {
     let keys: Vec<String> = json.exports.keys().cloned().collect();
     for key in keys {
         let Some(node) = json.exports.get(&key) else {
             continue;
         };
+        if let Some(signatures) = node.overloads() {
+            let components: Vec<Option<TypeNode>> = signatures
+                .iter()
+                .map(|signature| as_component(&key, signature, None))
+                .collect();
+            if components.iter().any(Option::is_some) {
+                let types = signatures
+                    .iter()
+                    .zip(components)
+                    .map(|(signature, component)| component.unwrap_or_else(|| signature.clone()))
+                    .collect();
+                json.exports.insert(key, TypeNode::Intersection { types });
+            }
+            continue;
+        }
         if let Some(component) = as_component(&key, node, json.export_access.get(&key)) {
             json.exports.insert(key, component);
         }

@@ -142,8 +142,9 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             sorted.sort_by(|(a, _), (b, _)| a.cmp(b));
             for (_, prop) in sorted {
                 let indent = " ".repeat(ctx.depth);
-                let line = render_property(prop, ctx);
-                lines.push(format!("{indent}{line}"));
+                for line in render_property_lines(prop, ctx) {
+                    lines.push(format!("{indent}{line}"));
+                }
             }
             ctx.depth -= 2;
             let close_indent = " ".repeat(ctx.depth);
@@ -468,6 +469,29 @@ fn render_param(key: &str, node: &TypeNode, ctx: &mut RenderContext) -> String {
     let rest = if rest { "..." } else { "" };
     let optional = if optional { "?" } else { "" };
     format!("{rest}{name}{optional}: {ty}")
+}
+
+/// Render a property/method node as its lines: one, or one per signature of
+/// an overloaded method.
+fn render_property_lines(node: &TypeNode, ctx: &mut RenderContext) -> Vec<String> {
+    let (
+        Some(signatures),
+        TypeNode::Method {
+            name,
+            optional,
+            default,
+            ..
+        },
+    ) = (node.method_overloads(), node)
+    else {
+        return vec![render_property(node, ctx)];
+    };
+    let opt = if *optional { "?" } else { "" };
+    let def = format_default(default);
+    signatures
+        .iter()
+        .map(|signature| format!("{name}{opt}: {}{def}", render_type(signature, ctx)))
+        .collect()
 }
 
 /// Render a property/method node as a single line: `name?: Type = default`
