@@ -203,8 +203,8 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
             let version = local_installed_version(&opts.repo_root, peer).with_context(|| {
                 format!(
                     "could not resolve local version of `{peer}` — \
-                     this must be installed in the monorepo's node_modules/ \
-                     so the published run uses matching React types"
+                     `pinnedPeers` must be installed in the monorepo's \
+                     node_modules/ so the published run installs the same versions"
                 )
             })?;
             // If the local version is non-concrete (e.g. `workspace:*` got
