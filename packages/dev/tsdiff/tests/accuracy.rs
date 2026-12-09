@@ -3784,6 +3784,80 @@ fn u39_static_and_instance_members_of_the_same_name_are_compared_apart() {
     );
 }
 
+/// A static property or accessor without a type annotation, which ts-doc
+/// reads as `any`, keeps its modifiers, so it's compared apart from an
+/// instance member of its name too, whichever comes first (U39).
+#[test]
+fn u39_a_static_member_without_a_type_is_compared_apart() {
+    let members = |t: &str| {
+        [
+            ("static r;", format!("r: {t};")),
+            ("static o?;", format!("o: {t};")),
+            ("static readonly ro;", format!("ro: {t};")),
+            ("static get g();", format!("g: {t};")),
+            ("static set s(v);", format!("s: {t};")),
+        ]
+    };
+    let src = |t: &str| {
+        let (mut c, mut d) = (String::new(), String::new());
+        for (static_member, member) in members(t) {
+            c.push_str(&format!("  {static_member}\n  {member}\n"));
+            d.push_str(&format!("  {member}\n  {static_member}\n"));
+        }
+        format!("export declare class C {{\n{c}}}\nexport declare class D {{\n{d}}}")
+    };
+    assert_api_diff!(
+        base: &src("1"),
+        branch: &src("2"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+       static g: any
+    -  g: 1
+    +  g: 2
+       static o?: any
+    -  o: 1
+    +  o: 2
+       static r: any
+    -  r: 1
+    +  r: 2
+       static readonly ro: any
+    -  ro: 1
+    +  ro: 2
+       static s: any
+    -  s: 1
+    +  s: 2
+     }
+    ```
+
+    #### @test/pkg:D
+    ```diff
+     D {
+       static g: any
+    -  g: 1
+    +  g: 2
+       static o?: any
+    -  o: 1
+    +  o: 2
+       static r: any
+    -  r: 1
+    +  r: 2
+       static readonly ro: any
+    -  ro: 1
+    +  ro: 2
+       static s: any
+    -  s: 1
+    +  s: 2
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
 /// `api.json` keys a static member `static <name>`, as it keys a static index
 /// signature `static [string]`, and gives it its name (U39).
 #[test]

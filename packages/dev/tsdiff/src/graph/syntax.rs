@@ -43,12 +43,14 @@
 //!
 //! `M_modifiers` wraps the type of a `static` or `readonly` property or index
 //! signature, and of a `static` accessor, which ts-doc reads as a property of
-//! its type. A property with another initializer gets the type ts-doc reads
-//! it as, `any`, for the marker to wrap. Elsewhere, as in `P['a']`, the marker
-//! decodes to its type. ts-doc keeps a method's `static`. It parses a
-//! method's `?` too, but doesn't write it, so after parsing
-//! [`mark_optional_methods`] wraps the value of each optional method, with
-//! every signature of an overloaded one, in `M_modifiers<"optional", …>`.
+//! its type. A class property or accessor without a type annotation, other
+//! than a property whose literal initializer is its type, gets the type
+//! ts-doc reads it as, `any`, for the marker to wrap. Elsewhere, as in
+//! `P['a']`, the marker decodes to its type. ts-doc keeps a method's
+//! `static`. It parses a method's `?` too, but doesn't write it, so after
+//! parsing [`mark_optional_methods`] wraps the value of each optional method,
+//! with every signature of an overloaded one, in
+//! `M_modifiers<"optional", …>`.
 //!
 //! ts-doc replaces a type parameter's uses in an exported interface, class,
 //! type alias or component. With the constraint in a marker, each use becomes
@@ -89,9 +91,9 @@
 //! the `@returns` description of a function returning a predicate, which
 //! ts-doc only keeps on a type it doesn't rebuild, the `?` of a mapped type
 //! without a type annotation, the name of a type parameter that reaches
-//! `Omit` or `Pick`, at each of its uses, and the modifiers of a property
-//! with neither a type annotation nor an initializer. Generics of other files
-//! aren't followed, so a class whose base from another file passes its type
+//! `Omit` or `Pick`, at each of its uses, and the `readonly` of a property
+//! signature without a type annotation. Generics of other files aren't
+//! followed, so a class whose base from another file passes its type
 //! parameter on to `Omit` or `Pick` keeps a marker.
 
 use std::collections::{HashMap, HashSet};
@@ -310,12 +312,13 @@ impl Visit for Encoder<'_> {
 
     fn visit_class_prop(&mut self, prop: &ClassProp) {
         let modifiers = modifiers(prop.is_static, prop.readonly);
-        let (None, Some(value)) = (&prop.type_ann, &prop.value) else {
+        if prop.type_ann.is_some() {
             return self.member(prop, prop.type_ann.as_deref(), &modifiers);
-        };
-        // ts-doc reads any other initializer as `any`, so the modifiers wrap
-        // that.
-        let ty = match literal_type(self.prefix, value) {
+        }
+        // ts-doc reads no initializer, or any other, as `any`, so the
+        // modifiers wrap that.
+        let value = prop.value.as_deref();
+        let ty = match value.and_then(|value| literal_type(self.prefix, value)) {
             Some(ty) => ty,
             None if !modifiers.is_empty() => "any".to_string(),
             None => return prop.visit_children_with(self),
@@ -327,24 +330,49 @@ impl Visit for Encoder<'_> {
         };
         prop.key.visit_with(self);
         let optional = if prop.is_optional { "?" } else { "" };
-        let text = format!("{optional}: {ty}");
-        self.replace(prop.key.span_hi(), value.span_hi(), text);
+        // Without an initializer, the property ends after its `;`, if any.
+        let (hi, end) = match value {
+            Some(value) => (value.span_hi(), ""),
+            None => (prop.span_hi(), ";"),
+        };
+        self.replace(prop.key.span_hi(), hi, format!("{optional}: {ty}{end}"));
     }
 
     fn visit_class_method(&mut self, method: &ClassMethod) {
         // ts-doc keeps a method's `static`, and reads an accessor as a
         // property of its type.
+        let function = &method.function;
+        let param = function.params.first();
         let ty = match method.kind {
-            MethodKind::Method => None,
-            MethodKind::Getter => method.function.return_type.as_deref(),
-            MethodKind::Setter => method
-                .function
-                .params
-                .first()
+            MethodKind::Method => return method.visit_children_with(self),
+            MethodKind::Getter => function.return_type.as_deref(),
+            MethodKind::Setter => param
                 .and_then(|param| param.pat.as_ident())
                 .and_then(|ident| ident.type_ann.as_deref()),
         };
-        self.member(method, ty, &modifiers(method.is_static, false));
+        let modifiers = modifiers(method.is_static, false);
+        self.member(method, ty, &modifiers);
+        if ty.is_some() || modifiers.is_empty() {
+            return;
+        }
+        // Without a type, ts-doc reads it as `any`, so the modifiers wrap
+        // that.
+        let any = format!("{}any{CLOSE}", self.open(Kind::Modifiers, &modifiers));
+        match (method.kind, param) {
+            // A getter without parameters or a body ends after its `;`, if
+            // any.
+            (MethodKind::Getter, None) if function.body.is_none() => {
+                self.replace(
+                    method.key.span_hi(),
+                    method.span_hi(),
+                    format!("(): {any};"),
+                );
+            }
+            (MethodKind::Setter, Some(param)) if param.pat.is_ident() => {
+                self.insert(param.span_hi(), format!(": {any}"));
+            }
+            _ => {}
+        }
     }
 
     fn visit_ts_property_signature(&mut self, signature: &TsPropertySignature) {
@@ -1285,16 +1313,29 @@ mod tests {
                  get h(): string; static k = K.A; }",
                 r#"export declare class C { static get g(): __tsdiff_syntax_modifiers<"static", string> ; static set s(v: __tsdiff_syntax_modifiers<"static", number> ); get h(): string; static k: __tsdiff_syntax_modifiers<"static", any> ; }"#,
             ),
+            // So are a property and an accessor without a type, whether or
+            // not a `;` ends them.
+            (
+                "export declare class C { static r; readonly [k]; private static p; \
+                 static set s(v); static set t(v?); get h(); }",
+                r#"export declare class C { static r: __tsdiff_syntax_modifiers<"static", any> ; readonly [k]: __tsdiff_syntax_modifiers<"readonly", any> ; private static p: __tsdiff_syntax_modifiers<"static", any> ; static set s(v: __tsdiff_syntax_modifiers<"static", any> ); static set t(v?: __tsdiff_syntax_modifiers<"static", any> ); get h(); }"#,
+            ),
+            (
+                "export declare class C { static o?\n static get g()\n }",
+                "export declare class C { static o?: __tsdiff_syntax_modifiers<\"static\", any> ;\n \
+                 static get g(): __tsdiff_syntax_modifiers<\"static\", any> ;\n }",
+            ),
         ];
         for (code, expected) in cases {
             let prepared =
                 prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
             assert_eq!(prepared.code, expected);
         }
-        // ts-doc keeps a method's `static`, and a member without a type or an
-        // initializer has nothing to wrap.
-        let code = "export declare class C { static m(): void; private static p; }";
-        assert_eq!(prepare("f.d.ts", code, 0).unwrap().syntax_prefix, None);
+        // ts-doc keeps a method's `static`, and a getter with a `this`
+        // parameter is left as it is.
+        let code = "export declare class C { static m(): void; static get g(this: C); }";
+        let prepared = prepare("f.d.ts", code, 0).unwrap();
+        assert!(!prepared.code.contains("modifiers"), "{}", prepared.code);
     }
 
     #[test]
