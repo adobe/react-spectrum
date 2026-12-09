@@ -2615,7 +2615,7 @@ fn u27_a_const_exported_by_specifier_links_to_its_interface() {
 
 /// Consts of the types whose JSDoc ts-doc drops, for the U36 tests: the
 /// declaration, and the declaration changed. Each declares or exports `a`.
-const U36_CONSTS: [(&str, &str); 17] = [
+const U36_CONSTS: [(&str, &str); 18] = [
     (
         "export declare const a: string;",
         "export declare const a: number;",
@@ -2680,6 +2680,10 @@ const U36_CONSTS: [(&str, &str); 17] = [
     (
         "declare const a: string | null;\nexport { a };",
         "declare const a: number | null;\nexport { a };",
+    ),
+    (
+        "export declare const a = E.A;\ndeclare enum E { A = 0, B = 1 }",
+        "export declare const a = E.B;\ndeclare enum E { A = 0, B = 1 }",
     ),
 ];
 
@@ -5131,6 +5135,43 @@ fn u48_a_class_propertys_enum_member_initializer_is_its_type() {
     +  static readonly x: E.B
     +  readonly y: E.A
        static readonly z: N.F.X
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A const initialized by an enum member has the member as its type, which
+/// ts-doc reads as `any`, so a change to the initializer is reported (U48).
+#[test]
+fn u48_a_const_initialized_by_an_enum_member_has_its_type() {
+    let src = |x: &str| {
+        format!(
+            "export declare enum E {{ A = 0, B = 1, 'b-c' = 2 }}\n\
+             export declare const x = {x};\n\
+             export declare const y: typeof x;"
+        )
+    };
+    assert_api_diff!(
+        base: &src("E.A"),
+        branch: &src("E['b-c']"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:x
+    ```diff
+     x {
+    -  x: E.A
+    +  x: E['b-c']
+     }
+    ```
+
+    #### @test/pkg:y
+    ```diff
+     y {
+    -  y: E.A
+    +  y: E['b-c']
      }
     ```
     -----------------------------------

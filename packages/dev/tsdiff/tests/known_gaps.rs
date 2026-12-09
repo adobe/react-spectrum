@@ -771,8 +771,8 @@ fn u47_typeof_a_member_of_a_later_declaration_is_its_name() {
 /// U48: a class property or const initialized by an enum member is `any`:
 /// ts-doc reads a class property's type annotation only (`ToProperty for
 /// ClassProp`, `property.rs` ~214), and a member expression as `any` (`ToType
-/// for Expr`, `ty.rs` ~734). Worked around in tsdiff for a class property
-/// (`graph::syntax`); this pins ts-doc's own behavior.
+/// for Expr`, `ty.rs` ~734). Worked around in tsdiff (`graph::syntax`, and
+/// `graph::rewrite` for a const); this pins ts-doc's own behavior.
 #[test]
 fn u48_enum_member_initializer_is_lost() {
     let src = |member: &str| {

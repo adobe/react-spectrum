@@ -48,11 +48,11 @@
 //! member type a literal or enum member initializer instead. `encode` makes
 //! the initializer its type: `x = "a"` becomes `x: "a"`, `x = -12n` becomes
 //! `x: M_bigint<"-12n">`, and `x = E.A` becomes `x: E.A`. Other initializers
-//! stay `any`. A const initialized by a bigint is typed by an alias of its
-//! marker (the `rewrite` module). ts-doc reads a class setter whose parameter
-//! is destructured as `any` too, so `encode` names the parameter:
-//! `set s({ a }: T)` becomes `set s(M_value: T)`. ts-doc leaves out an
-//! auto-accessor, as in `static accessor x: T`, so `encode` drops its
+//! stay `any`. A const initialized by a bigint or an enum member is typed by
+//! an alias of that type (the `rewrite` module). ts-doc reads a class setter
+//! whose parameter is destructured as `any` too, so `encode` names the
+//! parameter: `set s({ a }: T)` becomes `set s(M_value: T)`. ts-doc leaves
+//! out an auto-accessor, as in `static accessor x: T`, so `encode` drops its
 //! `accessor`, which leaves the property TypeScript reads it as:
 //! `static x: T`.
 //!
@@ -417,7 +417,7 @@ pub(super) fn literal_type(prefix: &str, value: &Expr) -> Option<String> {
 /// The type that enum member reference `value` names: `E.A`, `N.E.A` or
 /// `E['b-c']`. A declaration file allows no other member expression as an
 /// initializer (TS1254).
-fn enum_member_type(value: &Expr) -> Option<String> {
+pub(super) fn enum_member_type(value: &Expr) -> Option<String> {
     let Expr::Member(MemberExpr { obj, prop, .. }) = value else {
         return None;
     };

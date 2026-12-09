@@ -15,15 +15,15 @@
 //! const's id and name, and the const's JSDoc. ts-doc also drops the JSDoc of
 //! a const typed by anything but a function, constructor or object type, and
 //! of one initialized by a literal, so such a const with JSDoc gets an alias
-//! too. So does a const initialized by a negative number or a bigint, which
-//! ts-doc reads as `any`; a bigint's alias is of its `syntax` marker. The
-//! alias takes the const's JSDoc, and the graph's `synthetic` module removes
-//! it from ts-doc's output. ts-doc doesn't declare a const typed by a type's
-//! name, as each of these consts now is, so each `typeof` that ts-doc reads as
-//! one of them becomes its alias: ts-doc scopes names by swc's resolver, and
-//! so does the rewrite. [`link_specifier_consts`] links each `export {…}`
-//! specifier of one to its alias after parsing. Only top-level consts are
-//! rewritten, and a const named like its type keeps it.
+//! too. So does a const initialized by a negative number, a bigint or an enum
+//! member, which ts-doc reads as `any`; a bigint's alias is of its `syntax`
+//! marker. The alias takes the const's JSDoc, and the graph's `synthetic`
+//! module removes it from ts-doc's output. ts-doc doesn't declare a const
+//! typed by a type's name, as each of these consts now is, so each `typeof`
+//! that ts-doc reads as one of them becomes its alias: ts-doc scopes names by
+//! swc's resolver, and so does the rewrite. [`link_specifier_consts`] links
+//! each `export {…}` specifier of one to its alias after parsing. Only
+//! top-level consts are rewritten, and a const named like its type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module), `export default x` and `export = x` become `export {…}`, with the
@@ -507,13 +507,13 @@ fn import_types(
 /// the alias. So does a const with JSDoc that ts-doc would drop, because the
 /// const is typed by anything but a function, constructor or object type, or
 /// initialized by a literal: its alias is of its type, with the edits within
-/// it. So does a const initialized by a negative number or a bigint, which
-/// ts-doc reads as `any`: a bigint's alias is of a syntax marker that starts
-/// with `syntax_prefix`, which sets `marked`. ts-doc doesn't declare a const
-/// typed by an alias, so each `typeof` that ts-doc reads as one of these
-/// consts becomes its alias (see [`const_queries`]). Returns the aliases, and
-/// `(const, alias)` for each const. Runs after the other edits: an
-/// `import("x").A` alias refers to [`import_types`]'s binding.
+/// it. So does a const initialized by a negative number, a bigint or an enum
+/// member, which ts-doc reads as `any`: a bigint's alias is of a syntax marker
+/// that starts with `syntax_prefix`, which sets `marked`. ts-doc doesn't
+/// declare a const typed by an alias, so each `typeof` that ts-doc reads as
+/// one of these consts becomes its alias (see [`const_queries`]). Returns the
+/// aliases, and `(const, alias)` for each const. Runs after the other edits:
+/// an `import("x").A` alias refers to [`import_types`]'s binding.
 #[allow(clippy::too_many_arguments)]
 fn ref_aliases(
     module: &Module,
@@ -593,7 +593,8 @@ fn ref_aliases(
                 (None, Some(init))
                     if (documented && is_literal_type(init))
                         || is_negative(init)
-                        || is_bigint(init) =>
+                        || is_bigint(init)
+                        || syntax::enum_member_type(init).is_some() =>
                 {
                     let span = init.span();
                     let value = match syntax::literal_type(syntax_prefix, init) {
@@ -2349,6 +2350,18 @@ mod tests {
                 ("k", 7)
             ]
             .map(|(name, n)| (name.into(), format!("__tsdiff_ref_{n}")))
+        );
+    }
+
+    #[test]
+    fn a_const_initialized_by_an_enum_member_is_typed_by_an_alias() {
+        let prepared =
+            rewrite("export declare const a = E.A, b = N.E[\"b-c\"], c = E[`A`], d = E.A.B();");
+        assert_eq!(
+            prepared.code,
+            "type __tsdiff_ref_0 = E.A;\n\
+             type __tsdiff_ref_1 = N.E[\"b-c\"];\n\
+             export declare const a: __tsdiff_ref_0, b: __tsdiff_ref_1, c = E[`A`], d = E.A.B();"
         );
     }
 

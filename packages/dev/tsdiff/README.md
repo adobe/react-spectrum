@@ -378,8 +378,6 @@ The tags are read as ts-doc reads them, which isn't always as TypeScript does
 - A tag counts only at the start of a JSDoc line, even inside a code fence,
   and a later `@public` cancels it.
 - A deprecated class member declared `public` stays.
-- The JSDoc of a const initialized by an enum member is dropped, so
-  deprecating that const isn't reported (U36).
 
 An overloaded function has a block per signature, in order, and an
 overloaded method a line per signature. A deprecated or private signature is
@@ -471,10 +469,10 @@ stack on a type parameter that its own constraint uses, as in
 `T extends Array<T>`. A class property with a literal initializer and no
 type, which ts-doc reads as `any`, gets the literal as its type:
 `static readonly type = "item"` shows as `static readonly type: 'item'`.
-One initialized by an enum member gets the member: `static readonly x = E.A`
-shows as `static readonly x: E.A`. An auto-accessor, which ts-doc leaves out,
-shows as the property it declares: `static accessor x: string` shows as
-`static x: string`.
+One initialized by an enum member gets the member, as does a const:
+`static readonly x = E.A` shows as `static readonly x: E.A`. An
+auto-accessor, which ts-doc leaves out, shows as the property it declares:
+`static accessor x: string` shows as `static x: string`.
 
 tsdiff also rewrites the exports that ts-doc drops or misnames.
 `export default x` and `export = x` of an identifier become
