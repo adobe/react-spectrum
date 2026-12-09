@@ -7,6 +7,8 @@ use indexmap::IndexMap;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tsdiff::commands::get_local::{self, GetLocalOpts};
+use tsdiff::commands::get_published;
+use tsdiff::config::RepoConfig;
 use tsdiff::differ::{diff_package, discover_pairs};
 use tsdiff::extract::{extract_packages, ExtractOpts, PackageEntry};
 use tsdiff::health::HealthChecks;
@@ -590,6 +592,168 @@ fn write_install(install: &Path, packages: &[(&str, &str)]) -> Vec<PackageEntry>
             }
         })
         .collect()
+}
+
+/// A package whose declarations import from `react` and `react-dom`, as most
+/// of react-spectrum's do.
+const USES_REACT: (&str, &str) = (
+    "@fix/ui",
+    "import React, {ReactNode} from 'react';\n\
+     import type {Root} from 'react-dom/client';\n\
+     export interface Props { children: ReactNode; node: React.ReactElement; }\n\
+     export declare function mount(): Root;\n",
+);
+
+/// Writes `(package, file, text)` files under `install/node_modules`.
+fn write_files(install: &Path, files: &[(&str, &str, &str)]) {
+    for (package, file, text) in files {
+        let path = install.join("node_modules").join(package).join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+/// Extracts `name` from `install` as `get-published-api` does after
+/// installing, returning its `api.json` or the run's error.
+async fn extract_from_install(install: &Path, name: &str) -> Result<String, String> {
+    let out = TempDir::new().unwrap();
+    get_published::extract_installed(
+        &RepoConfig::load(install, None).unwrap(),
+        &[name.to_string()],
+        &install.join("node_modules"),
+        out.path(),
+        false,
+        HealthChecks::default(),
+    )
+    .await
+    .map_err(|e| format!("{e:#}"))?;
+    Ok(std::fs::read_to_string(out.path().join(name).join("dist/api.json")).unwrap())
+}
+
+/// `get-published-api` installs the `pinnedPeers` (react-spectrum's are
+/// `react`, `react-dom` and their `@types`) beside the tarballs, but no
+/// declarations of theirs are read: `react` ships none, and `@types` packages
+/// aren't followed. Names imported from them stay plain identifiers, so the
+/// output is the same at any React version, or with only the `@types`
+/// packages installed, whatever their files hold.
+#[tokio::test]
+async fn react_peers_extract_the_same_at_any_version_or_from_types_alone() {
+    let react_19: &[(&str, &str, &str)] = &[
+        (
+            "react",
+            "package.json",
+            r#"{"name":"react","version":"19.1.0","exports":{".":{"react-server":"./react.react-server.js","default":"./index.js"}}}"#,
+        ),
+        ("react", "index.js", ""),
+        (
+            "react-dom",
+            "package.json",
+            r#"{"name":"react-dom","version":"19.1.0","exports":{".":"./index.js","./client":"./client.js"}}"#,
+        ),
+        ("react-dom", "client.js", ""),
+        (
+            "@types/react",
+            "package.json",
+            r#"{"name":"@types/react","types":"index.d.ts"}"#,
+        ),
+        (
+            "@types/react",
+            "index.d.ts",
+            "export type ReactNode = string;\n",
+        ),
+        (
+            "@types/react-dom",
+            "package.json",
+            r#"{"name":"@types/react-dom","types":"index.d.ts"}"#,
+        ),
+        (
+            "@types/react-dom",
+            "client.d.ts",
+            "export interface Root {}\n",
+        ),
+    ];
+    let react_17: &[(&str, &str, &str)] = &[
+        (
+            "react",
+            "package.json",
+            r#"{"name":"react","version":"17.0.2","main":"index.js"}"#,
+        ),
+        ("react", "index.js", ""),
+        (
+            "react-dom",
+            "package.json",
+            r#"{"name":"react-dom","version":"17.0.2","main":"index.js"}"#,
+        ),
+        ("react-dom", "index.js", ""),
+    ];
+    let unreadable_types_only: &[(&str, &str, &str)] = &[
+        ("@types/react", "package.json", "not json"),
+        ("@types/react", "index.d.ts", "export type {"),
+        ("@types/react-dom", "package.json", "not json"),
+        ("@types/react-dom", "client.d.ts", "export type {"),
+    ];
+    let mut outputs = Vec::new();
+    for peers in [react_19, react_17, unreadable_types_only] {
+        let install = TempDir::new().unwrap();
+        write_install(install.path(), &[USES_REACT]);
+        write_files(install.path(), peers);
+        outputs.push(
+            extract_from_install(install.path(), USES_REACT.0)
+                .await
+                .unwrap_or_else(|e| panic!("{e}")),
+        );
+    }
+
+    for output in &outputs[1..] {
+        assert_eq!(&outputs[0], output);
+    }
+    let v: Value = serde_json::from_str(&outputs[0]).unwrap();
+    assert_eq!(
+        v["exports"]["Props"]["properties"]["children"]["value"],
+        json!({"type": "identifier", "name": "ReactNode"})
+    );
+    assert_eq!(
+        v["exports"]["mount"]["return"],
+        json!({"type": "identifier", "name": "Root"})
+    );
+}
+
+/// What the peers' presence and versions can change: a package fails to
+/// extract when it imports a peer installed neither as itself nor as its
+/// `@types` package, or a subpath the installed version's `exports` doesn't
+/// list.
+#[tokio::test]
+async fn react_peer_imports_fail_when_not_installed_or_not_exported() {
+    let install = TempDir::new().unwrap();
+    write_install(install.path(), &[USES_REACT]);
+    let err = extract_from_install(install.path(), USES_REACT.0)
+        .await
+        .unwrap_err();
+    assert!(
+        err.contains("cannot resolve `react` from")
+            && err.contains("package `react` is not installed"),
+        "{err}"
+    );
+
+    write_files(
+        install.path(),
+        &[
+            ("react", "package.json", r#"{"name":"react"}"#),
+            (
+                "react-dom",
+                "package.json",
+                r#"{"name":"react-dom","exports":{".":"./index.js"}}"#,
+            ),
+        ],
+    );
+    let err = extract_from_install(install.path(), USES_REACT.0)
+        .await
+        .unwrap_err();
+    assert!(
+        err.contains("cannot resolve `react-dom/client` from")
+            && err.contains("`exports` does not export `./client`"),
+        "{err}"
+    );
 }
 
 /// ts-doc's ids embed each declaration's absolute file path, so base and

@@ -124,9 +124,11 @@ struct ConfigFile {
     types_from_source: Option<Vec<String>>,
     source_globs: Option<Vec<String>>,
     /// Extra packages installed alongside the published tarballs in
-    /// `get-published-api`, pinned to the versions in the local
-    /// `node_modules` so external type churn can't masquerade as an API
-    /// change (e.g. `react`, `@types/react`).
+    /// `get-published-api`, at the versions in the local `node_modules`, so
+    /// imports of them resolve. Apart from which subpaths its `exports`
+    /// lists, a peer's version can change the output only if the peer ships
+    /// its own declarations: `react` and `react-dom` ship none, and `@types`
+    /// packages are never read.
     pinned_peers: Option<Vec<String>>,
     /// Continue past a package that fails to extract instead of aborting the
     /// whole run. Repos with a package that reliably defeats the extractor set

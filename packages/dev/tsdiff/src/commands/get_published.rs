@@ -43,9 +43,9 @@ pub struct GetPublishedOpts {
 /// Read the installed version of a package from `node_modules/<pkg>/package.json`.
 ///
 /// Returns an error with full context if the file is missing or unreadable so
-/// the caller can bail instead of silently falling back to "latest" — a silent
-/// fallback would let React/ReactDOM type changes between the local and
-/// published runs produce spurious diffs that look like our API changed.
+/// the caller can bail instead of silently falling back to "latest", which
+/// could differ from the version the local run resolves; see the
+/// `pinnedPeers` loop in [`execute`] for when that changes the output.
 fn local_installed_version(repo_root: &Path, package_name: &str) -> Result<String> {
     let pkg_json = repo_root
         .join("node_modules")
@@ -190,12 +190,13 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         .map(|p| (p.name.clone(), tag.clone()))
         .collect();
 
-    // Pinned peers (for a React repo: react + @types/react) are needed so the
-    // TS checker can resolve JSX.Element, ReactNode, etc. Pin them to the SAME
-    // versions the local repo uses, to avoid false diffs from external type
-    // definition changes between versions. Failing loudly here beats silently
-    // installing "latest" — an external types change between runs would look
-    // like our API changed. Configure via `pinnedPeers` in tsdiff.json.
+    // Install the `pinnedPeers` from tsdiff.json at the versions the local
+    // repo has. A package that imports a peer fails to extract unless the
+    // peer or its `@types` package is installed, or if the peer's `exports`
+    // lacks the imported subpath. Beyond that, a peer's version can change
+    // the output only if the peer ships declarations, which extraction
+    // follows. `react` and `react-dom` ship none and `@types` packages are
+    // never read, so names imported from them stay plain identifiers.
     for peer in &cfg.pinned_peers {
         let peer = peer.as_str();
         if !deps.iter().any(|(n, _)| n == peer) {
@@ -208,7 +209,7 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
             })?;
             // If the local version is non-concrete (e.g. `workspace:*` got
             // copied in by mistake), fall through to npm latest. This should
-            // never happen for external React types, but we'd rather tell
+            // never happen for an external package, but we'd rather tell
             // the user what we're doing than silently install a wildcard.
             let resolved = if is_wildcard_version(&version) {
                 println!(

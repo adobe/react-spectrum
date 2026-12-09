@@ -111,8 +111,12 @@ optional:
   // Sources whose mtimes decide whether a local build is stale.
   "sourceGlobs": ["src/**/*.ts", "src/**/*.tsx"],
   // Extra packages installed alongside the published tarballs in
-  // `get-published-api`, pinned to the versions in the local node_modules so
-  // external type churn can't masquerade as an API change.
+  // `get-published-api`, at the versions in the local node_modules. A package
+  // that imports one fails to extract unless that peer, or its `@types`
+  // package, is installed, or if the peer's `exports` lacks the imported
+  // subpath. Beyond that, a peer's version can change the output only if the
+  // peer ships its own declarations. `react` and `react-dom` ship none, and
+  // `@types` packages are never read.
   "pinnedPeers": ["react", "react-dom", "@types/react", "@types/react-dom"],
   // Report packages that fail to extract and carry on, instead of aborting.
   // Off by default: in a repo whose packages all work, a failure is a real
