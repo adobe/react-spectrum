@@ -1489,6 +1489,126 @@ fn u27_other_consts_are_unchanged() {
     assert_eq!(sorted(&actual.links), sorted(&expected.links));
 }
 
+/// A class a const is typed by keeps its own id and description, and the
+/// const has its own (U27).
+#[test]
+fn u27_a_class_keeps_its_own_id_and_description() {
+    let json = api_value(&[(
+        ENTRY,
+        "/** K. */\nexport declare class K { k: string; }\n\
+         /** The k. */\nexport declare const kk: K;",
+    )]);
+    assert_eq!(
+        json["exports"]["kk"],
+        json!({ "type": "link", "id": "@test/pkg:K", "description": "The k." })
+    );
+    assert_eq!(json["exports"]["K"]["id"], "@test/pkg:K");
+    assert_eq!(json["exports"]["K"]["name"], "K");
+    assert_eq!(json["exports"]["K"]["description"], "K.");
+}
+
+/// The input's names stay even when they look like the names the rewrite
+/// declares, or are the very names another file's aliases get: aliases are
+/// told apart by file, not by prefix.
+#[test]
+fn helper_names_never_replace_the_inputs() {
+    let json = api_value(&[
+        (
+            ENTRY,
+            "export * from './a';\nexport * from './b';\n\
+             import type { __tsdiff_ref_0 } from './a';\n\
+             export interface U { u: __tsdiff_ref_0; }",
+        ),
+        (
+            "/a.d.ts",
+            "export type __tsdiff_ref_0 = string;\nexport type __tsdiff_import_0 = number;",
+        ),
+        (
+            "/b.d.ts",
+            "export interface I { i: string; }\n\
+             export declare const b: I, c: import('./a').__tsdiff_import_0;",
+        ),
+    ]);
+    let exports = &json["exports"];
+    assert_eq!(exports["b"], json!({ "type": "link", "id": "@test/pkg:I" }));
+    assert_eq!(
+        exports["c"],
+        json!({ "type": "link", "id": "@test/pkg:__tsdiff_import_0" })
+    );
+    for (name, primitive) in [
+        ("__tsdiff_ref_0", "string"),
+        ("__tsdiff_import_0", "number"),
+    ] {
+        let id = format!("@test/pkg:{name}");
+        assert_eq!(exports[name], json!({ "type": "link", "id": id }));
+        assert_eq!(json["links"][&id]["name"], name);
+        assert_eq!(
+            json["links"][&id]["value"],
+            json!({ "type": primitive }),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        exports["U"]["properties"]["u"]["value"],
+        json!({ "type": "link", "id": "@test/pkg:__tsdiff_ref_0" })
+    );
+}
+
+/// The rewrite's edits land at the right offsets in files with a BOM, CRLF
+/// line endings and non-ASCII text: U12's `import()` bindings, U27's aliases
+/// for each declarator, U25's implicit exports (never of an alias) and U29's
+/// specifier JSDoc, whose `@deprecated` makes the consts private (U26). The
+/// consts exported by specifier don't link to their types yet (U27).
+#[test]
+fn edits_compose_in_files_with_a_bom_crlf_and_non_ascii_text() {
+    let crlf = |text: &str| format!("\u{feff}{}", text.replace('\n', "\r\n"));
+    let implicit = crlf(
+        "/** Größe — ✓ */\nexport interface I { a: string; }\n\
+         /** 日本語の説明 */\ndeclare const x: I, y: import('./x').X, z: number;\n\
+         /** @deprecated Ça va. */\ndeclare const d: I, e: import('./x').X;\n",
+    );
+    let specifiers = crlf(
+        "// Ünïcödé ✓\nimport type { I } from './a';\n\
+         declare const p: I, q: import('./x').X;\n\
+         export { p, /** @deprecated */ p as oldP, q };\n",
+    );
+    let json = api_value(&[
+        (ENTRY, "export * from './a';\nexport * from './b';"),
+        ("/a.d.ts", &implicit),
+        ("/b.d.ts", &specifiers),
+        ("/x.d.ts", "export interface X { b: number; }"),
+    ]);
+    let exports = json["exports"].as_object().unwrap();
+    let access: BTreeMap<&str, Option<&str>> = exports
+        .iter()
+        .map(|(name, node)| (name.as_str(), node["access"].as_str()))
+        .collect();
+    let private = Some("private");
+    assert_eq!(
+        access,
+        BTreeMap::from([
+            ("I", None),
+            ("x", None),
+            ("y", None),
+            ("z", None),
+            ("d", private),
+            ("e", private),
+            ("p", None),
+            ("oldP", private),
+            ("q", None),
+        ])
+    );
+    assert_eq!(exports["I"]["description"], "Größe — ✓");
+    assert_eq!(
+        exports["x"],
+        json!({ "type": "link", "id": "@test/pkg:I", "description": "日本語の説明" })
+    );
+    for (name, target) in [("x", "I"), ("d", "I"), ("y", "X"), ("e", "X")] {
+        assert_eq!(exports[name]["id"], format!("@test/pkg:{target}"), "{name}");
+    }
+    assert_eq!(exports["z"]["type"], "number");
+}
+
 /// A const typed by `typeof` a class, function or component, as TypeScript
 /// declares `export const Old = New`, leaves the target alone, as one typed
 /// by an interface's name does (U27): making the const private doesn't change
