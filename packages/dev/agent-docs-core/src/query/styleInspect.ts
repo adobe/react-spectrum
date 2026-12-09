@@ -19,14 +19,16 @@ import {
   StyleInspectLayer,
   StyleInspectResult
 } from '../types.js';
-import {
-  AstNode,
-  parseSourceToAst,
-  ProgramNode,
-  transpileWorkspaceTypeScript
-} from '../check/astParser.js';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
+import {
+  getStaticPropertyName,
+  offsetToLineCol,
+  parseSource,
+  unwrapExpression,
+  walkAst
+} from '../check/astParser.js';
+import type {Node, Program} from 'oxc-parser';
 import path from 'node:path';
 import vm from 'node:vm';
 
@@ -136,6 +138,74 @@ function computeExpandedShorthands(
   return expanded;
 }
 
+function resolveFromDirs(pkgName: string, startDirs: string[]): any | null {
+  for (const start of startDirs) {
+    let dir = path.resolve(start);
+    while (true) {
+      try {
+        const anchor = path.join(dir, 'package.json');
+        const req = createRequire(fs.existsSync(anchor) ? anchor : path.join(dir, '_anchor.js'));
+        return req(pkgName);
+      } catch {
+        const parent = path.dirname(dir);
+        if (parent === dir) {
+          break;
+        }
+        dir = parent;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Transpiles an unbuilt monorepo TypeScript source file to CommonJS for `vm` evaluation.
+ * Only used when inspecting `@react-spectrum/s2/style/index.ts` directly in a source checkout
+ * (published `@react-spectrum/s2` ships compiled `style/dist/main.cjs`).
+ */
+function transpileMonorepoTypeScript(source: string, filePath: string, cwd: string): string {
+  const dirs = [cwd, process.cwd()];
+  const esbuild = resolveFromDirs('esbuild', dirs);
+  if (esbuild && typeof esbuild.transformSync === 'function') {
+    return esbuild.transformSync(source, {
+      loader: filePath.endsWith('.tsx') ? 'tsx' : 'ts',
+      format: 'cjs',
+      target: 'node22',
+      sourcefile: filePath
+    }).code;
+  }
+
+  const swc = resolveFromDirs('@swc/core', dirs);
+  if (swc && typeof swc.transformSync === 'function') {
+    return swc.transformSync(source, {
+      filename: filePath,
+      jsc: {
+        parser: {syntax: 'typescript', tsx: filePath.endsWith('.tsx')},
+        target: 'es2022'
+      },
+      module: {type: 'commonjs'}
+    }).code;
+  }
+
+  const ts = resolveFromDirs('typescript', dirs);
+  if (ts && typeof ts.transpileModule === 'function') {
+    return ts.transpileModule(source, {
+      fileName: filePath,
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        esModuleInterop: true
+      }
+    }).outputText;
+  }
+
+  throw new AgentDocsError(
+    'ERR_INTERNAL',
+    `Cannot transpile unbuilt S2 style source '${filePath}': no workspace transpiler (esbuild, @swc/core, or TypeScript transpileModule) was found. Build '@react-spectrum/s2' first so 'style/dist/main.cjs' exists.`,
+    EXIT_CODES.INTERNAL_ERROR
+  );
+}
+
 function loadTsStyleModuleFromSource(s2Root: string, cwd: string): Record<string, any> {
   const entryPath = path.join(s2Root, 'style', 'index.ts');
   const cache = new Map<string, {exports: any}>();
@@ -167,7 +237,7 @@ function loadTsStyleModuleFromSource(s2Root: string, cwd: string): Record<string
     const modObj = {exports: {} as any};
     cache.set(filePath, modObj);
     const raw = fs.readFileSync(filePath, 'utf8');
-    const transpiledCode = transpileWorkspaceTypeScript(raw, filePath, cwd);
+    const transpiledCode = transpileMonorepoTypeScript(raw, filePath, cwd);
 
     const fileDir = path.dirname(filePath);
     const nodeRequire = createRequire(filePath);
@@ -305,11 +375,12 @@ function loadInstalledS2Style(cwd: string): LoadedS2StylePackage {
 }
 
 function evaluateStaticAst(
-  node: AstNode,
+  rawNode: Node,
   scope: Map<string, unknown>,
   helpers: Record<string, (...args: any[]) => any>,
   macroCtx: {addAsset(asset: {type: string; content: string}): void}
 ): unknown {
+  const node = unwrapExpression(rawNode);
   if (node.type === 'Literal') {
     return node.value;
   }
@@ -341,10 +412,10 @@ function evaluateStaticAst(
     if (node.operator === '/') return left / right;
   }
   if (node.type === 'TemplateLiteral') {
-    let out = node.quasis[0] ?? '';
+    let out = node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? '';
     for (let i = 0; i < node.expressions.length; i++) {
       out += String(evaluateStaticAst(node.expressions[i], scope, helpers, macroCtx));
-      out += node.quasis[i + 1] ?? '';
+      out += node.quasis[i + 1]?.value.cooked ?? node.quasis[i + 1]?.value.raw ?? '';
     }
     return out;
   }
@@ -366,13 +437,13 @@ function evaluateStaticAst(
   if (node.type === 'ObjectExpression') {
     const obj: Record<string, unknown> = {};
     for (const prop of node.properties) {
-      if (prop.kind === 'spread') {
+      if (prop.type === 'SpreadElement') {
         const spreadVal = evaluateStaticAst(prop.argument, scope, helpers, macroCtx);
         if (spreadVal && typeof spreadVal === 'object') {
           Object.assign(obj, spreadVal);
         }
       } else if (prop.shorthand) {
-        const name = prop.keyName ?? '';
+        const name = prop.key.type === 'Identifier' ? prop.key.name : '';
         if (!scope.has(name)) {
           throw new AgentDocsError(
             'ERR_INVALID_ARGS',
@@ -383,10 +454,11 @@ function evaluateStaticAst(
         obj[name] = scope.get(name);
       } else {
         let key: string;
-        if (!prop.keyComputed && prop.keyName !== undefined) {
-          key = prop.keyName;
-        } else if (prop.keyComputed && prop.keyNode) {
-          key = String(evaluateStaticAst(prop.keyNode, scope, helpers, macroCtx));
+        const staticKey = getStaticPropertyName(prop.key, prop.computed);
+        if (staticKey !== undefined) {
+          key = staticKey;
+        } else if (prop.computed) {
+          key = String(evaluateStaticAst(prop.key, scope, helpers, macroCtx));
         } else {
           throw new AgentDocsError(
             'ERR_INVALID_ARGS',
@@ -400,9 +472,12 @@ function evaluateStaticAst(
     return obj;
   }
   if (node.type === 'CallExpression') {
-    const calleeName = node.callee.type === 'Identifier' ? node.callee.name : null;
+    const callee = unwrapExpression(node.callee);
+    const calleeName = callee.type === 'Identifier' ? callee.name : null;
     if (calleeName && helpers[calleeName]) {
-      const args = node.args.map(a => evaluateStaticAst(a, scope, helpers, macroCtx));
+      const args = node.arguments.map(a =>
+        evaluateStaticAst(a.type === 'SpreadElement' ? a.argument : a, scope, helpers, macroCtx)
+      );
       return helpers[calleeName].apply(macroCtx, args);
     }
     throw new AgentDocsError(
@@ -419,45 +494,50 @@ function evaluateStaticAst(
 }
 
 function collectTopLevelStaticScope(
-  program: ProgramNode,
+  program: Program,
   helpers: Record<string, (...args: any[]) => any>,
   macroCtx: {addAsset(asset: {type: string; content: string}): void}
 ): Map<string, unknown> {
   const scope = new Map<string, unknown>();
-  const visit = (node: AstNode) => {
-    if (node.type === 'VariableDeclarator' && node.isTopLevel && node.init) {
-      try {
-        const val = evaluateStaticAst(node.init, scope, helpers, macroCtx);
-        scope.set(node.name, val);
-      } catch {
-        // Skip non-static bindings
+  for (const stmt of program.body) {
+    const varDecl =
+      stmt.type === 'VariableDeclaration'
+        ? stmt
+        : stmt.type === 'ExportNamedDeclaration' && stmt.declaration?.type === 'VariableDeclaration'
+          ? stmt.declaration
+          : null;
+    if (!varDecl) {
+      continue;
+    }
+    for (const decl of varDecl.declarations) {
+      if (decl.id.type === 'Identifier' && decl.init) {
+        try {
+          const val = evaluateStaticAst(decl.init, scope, helpers, macroCtx);
+          scope.set(decl.id.name, val);
+        } catch {
+          // Skip non-static bindings
+        }
       }
     }
-    for (const child of node.children) {
-      visit(child);
-    }
-  };
-  visit(program);
+  }
   return scope;
 }
 
-function parseInlineStyleExpression(
-  exprText: string,
-  cwd: string
-): {macroName: 'style' | 'iconStyle'; argNode: AstNode} {
-  const {program} = parseSourceToAst('__inline__.tsx', `const __expr = (${exprText});`, cwd);
-  let initNode: AstNode | undefined;
-  const findInit = (node: AstNode) => {
-    if (initNode) return;
-    if (node.type === 'VariableDeclarator' && node.name === '__expr' && node.init) {
-      initNode = node.init;
-      return;
+function parseInlineStyleExpression(exprText: string): {
+  macroName: 'style' | 'iconStyle';
+  argNode: Node;
+} {
+  const {program} = parseSource('__inline__.tsx', `const __expr = (${exprText});`);
+  let initNode: Node | undefined;
+  const firstStmt = program.body[0];
+  if (firstStmt?.type === 'VariableDeclaration') {
+    const decl = firstStmt.declarations.find(
+      d => d.id.type === 'Identifier' && d.id.name === '__expr' && d.init
+    );
+    if (decl?.init) {
+      initNode = unwrapExpression(decl.init);
     }
-    for (const child of node.children) {
-      findInit(child);
-    }
-  };
-  findInit(program);
+  }
   if (!initNode) {
     throw new AgentDocsError(
       'ERR_INVALID_ARGS',
@@ -465,50 +545,48 @@ function parseInlineStyleExpression(
       EXIT_CODES.INVALID_ARGS
     );
   }
-  if (
-    initNode.type === 'CallExpression' &&
-    initNode.callee.type === 'Identifier' &&
-    (initNode.callee.name === 'style' || initNode.callee.name === 'iconStyle') &&
-    initNode.args.length >= 1
-  ) {
-    return {
-      macroName: initNode.callee.name,
-      argNode: initNode.args[0]
-    };
+  if (initNode.type === 'CallExpression' && initNode.arguments.length >= 1) {
+    const callee = unwrapExpression(initNode.callee);
+    if (callee.type === 'Identifier' && (callee.name === 'style' || callee.name === 'iconStyle')) {
+      const firstArg = initNode.arguments[0];
+      return {
+        macroName: callee.name,
+        argNode: firstArg.type === 'SpreadElement' ? firstArg.argument : firstArg
+      };
+    }
   }
   return {macroName: 'style', argNode: initNode};
 }
 
 function findMacroCallAtLine(
-  program: ProgramNode,
+  program: Program,
+  lineStarts: number[],
   targetLine: number
-): {macroName: 'style' | 'iconStyle'; argNode: AstNode; callLine: number} | null {
+): {macroName: 'style' | 'iconStyle'; argNode: Node; callLine: number} | null {
   const matches: Array<{
     macroName: 'style' | 'iconStyle';
-    argNode: AstNode;
+    argNode: Node;
     startLine: number;
     endLine: number;
   }> = [];
 
-  const visit = (node: AstNode) => {
-    if (
-      node.type === 'CallExpression' &&
-      node.callee.type === 'Identifier' &&
-      (node.callee.name === 'style' || node.callee.name === 'iconStyle') &&
-      node.args.length >= 1
-    ) {
-      matches.push({
-        macroName: node.callee.name,
-        argNode: node.args[0],
-        startLine: node.start.line,
-        endLine: node.end.line
-      });
+  walkAst(program, node => {
+    if (node.type === 'CallExpression' && node.arguments.length >= 1) {
+      const callee = unwrapExpression(node.callee);
+      if (
+        callee.type === 'Identifier' &&
+        (callee.name === 'style' || callee.name === 'iconStyle')
+      ) {
+        const firstArg = node.arguments[0];
+        matches.push({
+          macroName: callee.name,
+          argNode: firstArg.type === 'SpreadElement' ? firstArg.argument : firstArg,
+          startLine: offsetToLineCol(lineStarts, node.start).line,
+          endLine: offsetToLineCol(lineStarts, node.end).line
+        });
+      }
     }
-    for (const child of node.children) {
-      visit(child);
-    }
-  };
-  visit(program);
+  });
 
   // Prefer call whose span contains targetLine (innermost / smallest span)
   const containing = matches
@@ -694,8 +772,8 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
   ) {
     const lineNum = Number(fileLineMatch[2]);
     const fileText = fs.readFileSync(resolvedCandidateFile, 'utf8');
-    const {program} = parseSourceToAst(resolvedCandidateFile, fileText, cwd);
-    const found = findMacroCallAtLine(program, lineNum);
+    const {program, lineStarts} = parseSource(resolvedCandidateFile, fileText);
+    const found = findMacroCallAtLine(program, lineStarts, lineNum);
     if (!found) {
       throw new AgentDocsError(
         'ERR_NOT_FOUND',
@@ -713,7 +791,7 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
       macroName
     };
   } else {
-    const parsed = parseInlineStyleExpression(rawTarget, cwd);
+    const parsed = parseInlineStyleExpression(rawTarget);
     macroName = parsed.macroName;
     evaluatedStyle = evaluateStaticAst(parsed.argNode, new Map(), s2.helpers, macroCtx);
     source = {
@@ -755,7 +833,7 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
   let mergedClassName: string | undefined;
   let overridesApplied: Record<string, unknown> | undefined;
   if (options.overrides) {
-    const parsedOverride = parseInlineStyleExpression(options.overrides, cwd);
+    const parsedOverride = parseInlineStyleExpression(options.overrides);
     const overrideCssCtx = {addAsset() {}};
     const evaluatedOverrides = evaluateStaticAst(
       parsedOverride.argNode,

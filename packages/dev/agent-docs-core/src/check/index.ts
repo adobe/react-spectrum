@@ -25,7 +25,7 @@ import {ALL_CHECK_RULES, checkSourceFile} from './rules.js';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import {loadQueryContext} from '../query/shared.js';
-import {parseSourceToAst} from './astParser.js';
+import {parseSource} from './astParser.js';
 import path from 'node:path';
 import {readSliceS2Assets} from '../cache.js';
 
@@ -258,9 +258,9 @@ export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise
       continue;
     }
 
-    const {program} = parseSourceToAst(absFile, text, cwd);
+    const {program, lineStarts} = parseSource(absFile, text);
     const displayPath = path.relative(cwd, absFile) || absFile;
-    const fileDiags = checkSourceFile(program, text, displayPath, s2Assets);
+    const fileDiags = checkSourceFile(program, lineStarts, text, displayPath, s2Assets);
     allDiagnostics.push(...fileDiags);
   }
 

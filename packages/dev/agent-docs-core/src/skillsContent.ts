@@ -28,7 +28,7 @@ export const EVERGREEN_SKILL_METADATA: Record<BrandId, EvergreenSkillMetadata> =
     description:
       'Build interfaces with Adobe React Spectrum S2 (@react-spectrum/s2) using version-matched component APIs, usage examples, design tokens, and workflow icons.',
     license: 'Apache-2.0',
-    compatibility: 'Requires Node.js >= 18.3.0 for @react-spectrum/cli or @react-spectrum/mcp.',
+    compatibility: 'Requires Node.js >= 22.12.0 for @react-spectrum/cli or @react-spectrum/mcp.',
     author: 'Adobe',
     website: 'https://react-spectrum.adobe.com',
     resourceUri: 'skills://react-spectrum-s2/SKILL.md'
@@ -38,7 +38,7 @@ export const EVERGREEN_SKILL_METADATA: Record<BrandId, EvergreenSkillMetadata> =
     description:
       'Build accessible UI components and interactions with React Aria Components (react-aria-components), React Aria hooks, React Stately, and @internationalized/* using version-matched documentation and APIs.',
     license: 'Apache-2.0',
-    compatibility: 'Requires Node.js >= 18.3.0 for @react-aria/cli or @react-aria/mcp.',
+    compatibility: 'Requires Node.js >= 22.12.0 for @react-aria/cli or @react-aria/mcp.',
     author: 'Adobe',
     website: 'https://react-aria.adobe.com',
     resourceUri: 'skills://react-aria/SKILL.md'

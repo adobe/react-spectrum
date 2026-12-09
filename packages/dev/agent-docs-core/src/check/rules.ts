@@ -10,15 +10,15 @@
  * governing permissions and limitations under the License.
  */
 
-import {
-  AstNode,
-  AstPosition,
-  ImportDeclarationNode,
-  JSXOpeningElementNode,
-  ObjectPropertyItem,
-  ProgramNode
-} from './astParser.js';
 import {CheckDiagnostic, CheckSeverity, ColorRole, S2Assets, VisualScaleEntry} from '../types.js';
+import {
+  getStaticPropertyName,
+  hasMacroImportAttribute,
+  offsetToLineCol,
+  unwrapExpression,
+  walkAst
+} from './astParser.js';
+import type {ImportDeclaration, Node, Program} from 'oxc-parser';
 import {oklabDeltaE, parseColorString} from '../query/tokenMatch.js';
 
 export const ALL_CHECK_RULES: Array<{
@@ -184,32 +184,12 @@ interface ImportBindingInfo {
   moduleSpecifier: string;
   hasMacroAttribute: boolean;
   isTypeOnly: boolean;
-  declNode: ImportDeclarationNode;
+  declNode: ImportDeclaration;
 }
 
-function walkAst(node: AstNode, visitor: (node: AstNode) => boolean | void): void {
-  const descend = visitor(node);
-  if (descend === false) {
-    return;
-  }
-  for (const child of node.children) {
-    walkAst(child, visitor);
-  }
-}
-
-function getMemberName(node: AstNode): string | null {
-  if (node.type === 'Identifier') {
-    return node.name;
-  }
-  if (node.type === 'Literal' && node.literalKind === 'string') {
-    return String(node.value);
-  }
-  return null;
-}
-
-function sliceNodeText(source: string, node: AstNode): string {
-  const start = Math.max(0, node.start.offset);
-  const end = Math.min(source.length, Math.max(start, node.end.offset));
+function sliceNodeText(source: string, node: Node): string {
+  const start = Math.max(0, node.start);
+  const end = Math.min(source.length, Math.max(start, node.end));
   return source.slice(start, end).trim();
 }
 
@@ -389,7 +369,8 @@ function getExpectedFontColor(fontToken: string): string | null {
 }
 
 export function checkSourceFile(
-  program: ProgramNode,
+  program: Program,
+  lineStarts: number[],
   source: string,
   displayFilePath: string,
   s2Assets: S2Assets | null
@@ -403,13 +384,14 @@ export function checkSourceFile(
   const macroNamespaces = new Set<string>();
 
   const pushDiag = (
-    pos: AstPosition,
+    offset: number,
     severity: CheckSeverity,
     rule: string,
     message: string,
     suggestion?: string,
     docsId = 's2/styling'
   ) => {
+    const pos = offsetToLineCol(lineStarts, offset);
     diagnostics.push({
       file: displayFilePath,
       line: pos.line,
@@ -427,9 +409,9 @@ export function checkSourceFile(
     if (stmt.type !== 'ImportDeclaration') {
       continue;
     }
-    const modSpec = stmt.source;
-    const isMacroAttr = stmt.hasMacroAttribute;
-    const declTypeOnly = stmt.isTypeOnly;
+    const modSpec = stmt.source.value;
+    const isMacroAttr = hasMacroImportAttribute(stmt);
+    const declTypeOnly = stmt.importKind === 'type';
 
     const recordBinding = (localName: string, importedName: string, isTypeOnly: boolean) => {
       importsByLocal.set(localName, {
@@ -454,27 +436,28 @@ export function checkSourceFile(
 
     let hasNonTypeRuntimeImport = false;
 
-    if (stmt.defaultImport) {
-      recordBinding(stmt.defaultImport, 'default', declTypeOnly);
-      if (!declTypeOnly) {
-        hasNonTypeRuntimeImport = true;
-      }
-    }
-
-    if (stmt.namespaceImport) {
-      recordBinding(stmt.namespaceImport, '*', declTypeOnly);
-      if (!declTypeOnly) {
-        hasNonTypeRuntimeImport = true;
-        if (isMacroAttr) {
-          macroNamespaces.add(stmt.namespaceImport);
+    for (const spec of stmt.specifiers) {
+      if (spec.type === 'ImportDefaultSpecifier') {
+        recordBinding(spec.local.name, 'default', declTypeOnly);
+        if (!declTypeOnly) {
+          hasNonTypeRuntimeImport = true;
         }
-      }
-    }
-
-    for (const el of stmt.namedImports) {
-      recordBinding(el.local, el.imported, el.isTypeOnly);
-      if (!el.isTypeOnly) {
-        hasNonTypeRuntimeImport = true;
+      } else if (spec.type === 'ImportNamespaceSpecifier') {
+        recordBinding(spec.local.name, '*', declTypeOnly);
+        if (!declTypeOnly) {
+          hasNonTypeRuntimeImport = true;
+          if (isMacroAttr) {
+            macroNamespaces.add(spec.local.name);
+          }
+        }
+      } else if (spec.type === 'ImportSpecifier') {
+        const importedName =
+          spec.imported.type === 'Identifier' ? spec.imported.name : String(spec.imported.value);
+        const isTypeOnly = declTypeOnly || spec.importKind === 'type';
+        recordBinding(spec.local.name, importedName, isTypeOnly);
+        if (!isTypeOnly) {
+          hasNonTypeRuntimeImport = true;
+        }
       }
     }
 
@@ -493,39 +476,44 @@ export function checkSourceFile(
   // Track variables initialized directly from `style(...)` / `iconStyle(...)` / `mergeStyles(...)`
   const styleResultVars = new Set<string>();
 
-  const isMacroCallExpr = (expr: AstNode): boolean => {
+  const isMacroCallExpr = (rawExpr: Node): boolean => {
+    const expr = unwrapExpression(rawExpr);
     if (expr.type !== 'CallExpression') {
       return false;
     }
-    if (expr.callee.type === 'Identifier' && s2MacroFnLocals.has(expr.callee.name)) {
+    const callee = unwrapExpression(expr.callee);
+    if (callee.type === 'Identifier' && s2MacroFnLocals.has(callee.name)) {
       return true;
     }
-    if (
-      expr.callee.type === 'MemberExpression' &&
-      !expr.callee.computed &&
-      expr.callee.object.type === 'Identifier' &&
-      importsByLocal.get(expr.callee.object.name)?.moduleSpecifier === S2_STYLE_MODULE
-    ) {
-      const prop = getMemberName(expr.callee.property);
-      if (prop === 'style' || prop === 'iconStyle') {
-        return true;
+    if (callee.type === 'MemberExpression' && !callee.computed) {
+      const obj = unwrapExpression(callee.object);
+      if (
+        obj.type === 'Identifier' &&
+        importsByLocal.get(obj.name)?.moduleSpecifier === S2_STYLE_MODULE
+      ) {
+        const prop = getStaticPropertyName(callee.property, false);
+        if (prop === 'style' || prop === 'iconStyle') {
+          return true;
+        }
       }
     }
     return false;
   };
 
-  const isStyleOutputExpr = (expr: AstNode): boolean => {
+  const isStyleOutputExpr = (rawExpr: Node): boolean => {
+    const expr = unwrapExpression(rawExpr);
     if (isMacroCallExpr(expr)) {
       return true;
     }
     if (expr.type === 'CallExpression') {
-      if (isMacroCallExpr(expr.callee)) {
+      const callee = unwrapExpression(expr.callee);
+      if (isMacroCallExpr(callee)) {
         return true;
       }
-      if (expr.callee.type === 'Identifier' && styleResultVars.has(expr.callee.name)) {
+      if (callee.type === 'Identifier' && styleResultVars.has(callee.name)) {
         return true;
       }
-      if (expr.callee.type === 'Identifier' && expr.callee.name === 'mergeStyles') {
+      if (callee.type === 'Identifier' && callee.name === 'mergeStyles') {
         return true;
       }
     }
@@ -537,19 +525,25 @@ export function checkSourceFile(
 
   // Pre-pass: collect local variable names holding `style()` / `iconStyle()` outputs
   walkAst(program, node => {
-    if (node.type === 'VariableDeclarator' && node.init && isStyleOutputExpr(node.init)) {
-      styleResultVars.add(node.name);
+    if (
+      node.type === 'VariableDeclarator' &&
+      node.id.type === 'Identifier' &&
+      node.init &&
+      isStyleOutputExpr(node.init)
+    ) {
+      styleResultVars.add(node.id.name);
     }
   });
 
   // Helper to check static evaluability inside `style(...)` / `iconStyle(...)`
-  const checkStaticExpr = (node: AstNode, context: {inSpread?: boolean; propName?: string}) => {
+  const checkStaticExpr = (rawNode: Node, context: {inSpread?: boolean; propName?: string}) => {
+    const node = unwrapExpression(rawNode);
+
     // Primitives
     if (node.type === 'Literal') {
       // Rule 6: `macro/arbitrary-value-has-token`
       if (
         context.propName &&
-        node.literalKind === 'string' &&
         typeof node.value === 'string' &&
         node.value.startsWith('[') &&
         node.value.endsWith(']') &&
@@ -576,7 +570,7 @@ export function checkSourceFile(
       return;
     }
 
-    if (node.type === 'BinaryExpression') {
+    if (node.type === 'BinaryExpression' || node.type === 'LogicalExpression') {
       checkStaticExpr(node.left, {});
       checkStaticExpr(node.right, {});
       return;
@@ -605,12 +599,12 @@ export function checkSourceFile(
 
     if (node.type === 'ObjectExpression') {
       let fontLiteral: string | null = null;
-      let colorPropNode: ObjectPropertyItem | null = null;
+      let colorPropOffset: number | null = null;
       let colorLiteral: string | null = null;
 
       for (const prop of node.properties) {
-        if (prop.kind === 'spread') {
-          const spreadTarget = prop.argument;
+        if (prop.type === 'SpreadElement') {
+          const spreadTarget = unwrapExpression(prop.argument);
           // Rule 5: `macro/unattributed-helper`
           if (spreadTarget.type === 'Identifier') {
             const imp = importsByLocal.get(spreadTarget.name);
@@ -625,18 +619,19 @@ export function checkSourceFile(
               continue;
             }
           } else if (spreadTarget.type === 'CallExpression') {
-            if (spreadTarget.callee.type === 'Identifier') {
-              const imp = importsByLocal.get(spreadTarget.callee.name);
+            const spreadCallee = unwrapExpression(spreadTarget.callee);
+            if (spreadCallee.type === 'Identifier') {
+              const imp = importsByLocal.get(spreadCallee.name);
               if (imp && !imp.hasMacroAttribute) {
                 pushDiag(
                   prop.start,
                   'error',
                   'macro/unattributed-helper',
-                  `Spreading call to imported helper \`${spreadTarget.callee.name}()\` from '${imp.moduleSpecifier}' without \`with {type: 'macro'}\`.`,
-                  `Add \`with {type: 'macro'}\` to the import of \`${spreadTarget.callee.name}\` from '${imp.moduleSpecifier}'.`
+                  `Spreading call to imported helper \`${spreadCallee.name}()\` from '${imp.moduleSpecifier}' without \`with {type: 'macro'}\`.`,
+                  `Add \`with {type: 'macro'}\` to the import of \`${spreadCallee.name}\` from '${imp.moduleSpecifier}'.`
                 );
-                for (const arg of spreadTarget.args) {
-                  checkStaticExpr(arg, {});
+                for (const arg of spreadTarget.arguments) {
+                  checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
                 }
                 continue;
               }
@@ -644,7 +639,7 @@ export function checkSourceFile(
           }
           checkStaticExpr(prop.argument, {inSpread: true});
         } else if (prop.shorthand) {
-          const name = prop.keyName ?? '';
+          const name = prop.key.type === 'Identifier' ? prop.key.name : '';
           if (!macroImportedLocals.has(name)) {
             pushDiag(
               prop.start,
@@ -655,32 +650,33 @@ export function checkSourceFile(
             );
           }
         } else {
-          if (prop.keyComputed && prop.keyNode) {
-            checkStaticExpr(prop.keyNode, {});
+          if (prop.computed) {
+            checkStaticExpr(prop.key, {});
           }
-          const keyName = prop.keyComputed ? undefined : prop.keyName;
+          const keyName = getStaticPropertyName(prop.key, prop.computed);
           const nextPropName = context.propName || keyName;
           checkStaticExpr(prop.value, {propName: nextPropName});
 
+          const propVal = unwrapExpression(prop.value);
           if (!context.propName && keyName === 'font') {
-            if (prop.value.type === 'Literal' && prop.value.literalKind === 'string') {
-              fontLiteral = String(prop.value.value);
+            if (propVal.type === 'Literal' && typeof propVal.value === 'string') {
+              fontLiteral = propVal.value;
             }
           } else if (!context.propName && keyName === 'color') {
-            if (prop.value.type === 'Literal' && prop.value.literalKind === 'string') {
-              colorPropNode = prop;
-              colorLiteral = String(prop.value.value);
+            if (propVal.type === 'Literal' && typeof propVal.value === 'string') {
+              colorPropOffset = prop.start;
+              colorLiteral = propVal.value;
             }
           }
         }
       }
 
       // Rule 7: `macro/redundant-color-with-font`
-      if (fontLiteral && colorLiteral && colorPropNode) {
+      if (fontLiteral && colorLiteral && colorPropOffset !== null) {
         const expected = getExpectedFontColor(fontLiteral);
         if (expected && expected === colorLiteral) {
           pushDiag(
-            colorPropNode.start,
+            colorPropOffset,
             'warning',
             'macro/redundant-color-with-font',
             `Redundant \`color: '${colorLiteral}'\` alongside \`font: '${fontLiteral}'\`: the \`font\` shorthand already sets \`color: '${expected}'\`.`,
@@ -692,28 +688,26 @@ export function checkSourceFile(
     }
 
     if (node.type === 'CallExpression') {
-      const callee = node.callee;
+      const callee = unwrapExpression(node.callee);
       let isAllowedMacroCall = false;
       if (callee.type === 'Identifier') {
         const imp = importsByLocal.get(callee.name);
         if (imp && imp.hasMacroAttribute) {
           isAllowedMacroCall = true;
         }
-      } else if (
-        callee.type === 'MemberExpression' &&
-        !callee.computed &&
-        callee.object.type === 'Identifier' &&
-        macroNamespaces.has(callee.object.name)
-      ) {
-        isAllowedMacroCall = true;
+      } else if (callee.type === 'MemberExpression' && !callee.computed) {
+        const obj = unwrapExpression(callee.object);
+        if (obj.type === 'Identifier' && macroNamespaces.has(obj.name)) {
+          isAllowedMacroCall = true;
+        }
       }
 
       if (!isAllowedMacroCall) {
         const calleeText = sliceNodeText(source, callee);
         const imp = callee.type === 'Identifier' ? importsByLocal.get(callee.name) : undefined;
         if (imp && !imp.hasMacroAttribute && imp.moduleSpecifier === S2_STYLE_MODULE) {
-          for (const arg of node.args) {
-            checkStaticExpr(arg, {});
+          for (const arg of node.arguments) {
+            checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
           }
           return;
         }
@@ -727,8 +721,8 @@ export function checkSourceFile(
         return;
       }
 
-      for (const arg of node.args) {
-        checkStaticExpr(arg, {});
+      for (const arg of node.arguments) {
+        checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
       }
       return;
     }
@@ -752,11 +746,8 @@ export function checkSourceFile(
     }
 
     if (node.type === 'MemberExpression') {
-      if (
-        !node.computed &&
-        node.object.type === 'Identifier' &&
-        macroNamespaces.has(node.object.name)
-      ) {
+      const obj = unwrapExpression(node.object);
+      if (!node.computed && obj.type === 'Identifier' && macroNamespaces.has(obj.name)) {
         return;
       }
       pushDiag(
@@ -780,26 +771,29 @@ export function checkSourceFile(
   };
 
   // Helper: detect if an inline `style={{...}}` JSX attribute contains static (non-custom-property) CSS values
-  const hasStaticInlineCssProps = (expr: AstNode): string[] => {
+  const hasStaticInlineCssProps = (rawExpr: Node): string[] => {
+    const expr = unwrapExpression(rawExpr);
     if (expr.type !== 'ObjectExpression') {
       return [];
     }
     const staticProps: string[] = [];
     for (const prop of expr.properties) {
-      if (prop.kind !== 'property' || prop.keyComputed || !prop.keyName) {
+      if (prop.type !== 'Property' || prop.computed) {
         continue;
       }
-      if (prop.keyName.startsWith('--')) {
+      const keyName = getStaticPropertyName(prop.key, false);
+      if (!keyName || keyName.startsWith('--')) {
         continue;
       }
+      const val = unwrapExpression(prop.value);
       if (
-        (prop.value.type === 'Literal' &&
-          (prop.value.literalKind === 'string' || prop.value.literalKind === 'number')) ||
-        (prop.value.type === 'UnaryExpression' &&
-          prop.value.argument.type === 'Literal' &&
-          prop.value.argument.literalKind === 'number')
+        (val.type === 'Literal' &&
+          (typeof val.value === 'string' || typeof val.value === 'number')) ||
+        (val.type === 'UnaryExpression' &&
+          unwrapExpression(val.argument).type === 'Literal' &&
+          typeof (unwrapExpression(val.argument) as {value?: unknown}).value === 'number')
       ) {
-        staticProps.push(prop.keyName);
+        staticProps.push(keyName);
       }
     }
     return staticProps;
@@ -809,8 +803,8 @@ export function checkSourceFile(
   walkAst(program, node => {
     // Rules 2, 5, 6, 7: `style(...)` / `iconStyle(...)` call arguments
     if (node.type === 'CallExpression' && isMacroCallExpr(node)) {
-      for (const arg of node.args) {
-        checkStaticExpr(arg, {});
+      for (const arg of node.arguments) {
+        checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
       }
       return false;
     }
@@ -847,14 +841,15 @@ export function checkSourceFile(
 
     // 3c. `clsx(...)`, `classnames(...)`, `cn(...)`, `twMerge(...)`, or `[style(...), ...].join(' ')`
     if (node.type === 'CallExpression') {
-      const callee = node.callee;
+      const callee = unwrapExpression(node.callee);
       if (callee.type === 'Identifier' && CONCAT_HELPER_NAMES.has(callee.name)) {
-        const hasStyleArg = node.args.some(arg => {
+        const hasStyleArg = node.arguments.some(rawArg => {
+          const arg = unwrapExpression(rawArg.type === 'SpreadElement' ? rawArg.argument : rawArg);
           if (isStyleOutputExpr(arg)) {
             return true;
           }
           if (
-            arg.type === 'BinaryExpression' &&
+            (arg.type === 'BinaryExpression' || arg.type === 'LogicalExpression') &&
             (isStyleOutputExpr(arg.left) || isStyleOutputExpr(arg.right))
           ) {
             return true;
@@ -879,11 +874,12 @@ export function checkSourceFile(
       } else if (
         callee.type === 'MemberExpression' &&
         !callee.computed &&
-        getMemberName(callee.property) === 'join' &&
-        callee.object.type === 'ArrayExpression'
+        getStaticPropertyName(callee.property, false) === 'join'
       ) {
+        const obj = unwrapExpression(callee.object);
         if (
-          callee.object.elements.some(
+          obj.type === 'ArrayExpression' &&
+          obj.elements.some(
             el => el !== null && el.type !== 'SpreadElement' && isStyleOutputExpr(el)
           )
         ) {
@@ -900,42 +896,52 @@ export function checkSourceFile(
 
     // Rules 4 & 8: JSX attributes (`macro/inline-style-conflict` & `macro/unsafe-style`)
     if (node.type === 'JSXOpeningElement') {
-      const jsx = node as JSXOpeningElementNode;
       let hasMacroClassOrStyles = false;
-      let inlineStylePos: AstPosition | null = null;
+      let inlineStyleOffset: number | null = null;
       let staticInlineProps: string[] = [];
 
-      for (const attr of jsx.attributes) {
-        if (attr.name === 'UNSAFE_style' || attr.name === 'UNSAFE_className') {
+      for (const attr of node.attributes) {
+        if (attr.type !== 'JSXAttribute' || attr.name.type !== 'JSXIdentifier') {
+          continue;
+        }
+        const attrName = attr.name.name;
+        const attrValueExpr: Node | null =
+          attr.value?.type === 'JSXExpressionContainer'
+            ? attr.value.expression.type === 'JSXEmptyExpression'
+              ? null
+              : attr.value.expression
+            : attr.value;
+
+        if (attrName === 'UNSAFE_style' || attrName === 'UNSAFE_className') {
           pushDiag(
             attr.start,
             'warning',
             'macro/unsafe-style',
-            `Avoid \`${attr.name}\` escape hatch when Spectrum 2 \`styles={style({...})}\` can express the layout/styling.`,
+            `Avoid \`${attrName}\` escape hatch when Spectrum 2 \`styles={style({...})}\` can express the layout/styling.`,
             'Use the S2 `styles={style({...})}` prop instead of `UNSAFE_style` / `UNSAFE_className`.'
           );
         }
 
         if (
-          (attr.name === 'className' || attr.name === 'styles') &&
-          attr.value &&
-          isStyleOutputExpr(attr.value)
+          (attrName === 'className' || attrName === 'styles') &&
+          attrValueExpr &&
+          isStyleOutputExpr(attrValueExpr)
         ) {
           hasMacroClassOrStyles = true;
         }
 
-        if (attr.name === 'style' && attr.value) {
-          const props = hasStaticInlineCssProps(attr.value);
+        if (attrName === 'style' && attrValueExpr) {
+          const props = hasStaticInlineCssProps(attrValueExpr);
           if (props.length > 0) {
-            inlineStylePos = attr.start;
+            inlineStyleOffset = attr.start;
             staticInlineProps = props;
           }
         }
       }
 
-      if (hasMacroClassOrStyles && inlineStylePos) {
+      if (hasMacroClassOrStyles && inlineStyleOffset !== null) {
         pushDiag(
-          inlineStylePos,
+          inlineStyleOffset,
           'error',
           'macro/inline-style-conflict',
           `Static inline \`style={{ ${staticInlineProps.join(', ')} }}\` combined with S2 style macro on the same element overrides atomic layers.`,

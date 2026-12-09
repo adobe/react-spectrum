@@ -413,12 +413,11 @@ test('spectrum check detects all 8 static macro rules, respects filters/exit cod
   execFileSync('git', ['add', '.'], {cwd: gitRepo});
   execFileSync('git', ['commit', '-q', '-m', 'init'], {cwd: gitRepo});
   // Add an untracked clean file; CommittedBad.tsx is unchanged so --changed must skip it
+  // Also verifies check works without any workspace node_modules (uses bundled oxc-parser)
   fs.writeFileSync(
     path.join(gitRepo, 'NewClean.tsx'),
     "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};\nexport const y = style({padding: 8});\n"
   );
-  // Copy symlink to repo node_modules so parser resolves from gitRepo
-  fs.symlinkSync(path.join(REPO_ROOT, 'node_modules'), path.join(gitRepo, 'node_modules'));
   const changedClean = spawn('check', '--changed', '--cwd', gitRepo, '--json');
   assert.equal(changedClean.status, 0, changedClean.stderr);
   const changedCleanJson = JSON.parse(changedClean.stdout);

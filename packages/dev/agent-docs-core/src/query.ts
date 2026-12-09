@@ -53,6 +53,6 @@ export {
 } from './query/styleInspect.js';
 export {formatCheckMarkdown, runMacroCheck, type RunMacroCheckOptions} from './check/index.js';
 export {ALL_CHECK_RULES, checkSourceFile} from './check/rules.js';
-export {parseSourceToAst, transpileWorkspaceTypeScript} from './check/astParser.js';
+export {parseSource} from './check/astParser.js';
 export {diffDocs, type DiffDocsOptions} from './query/diff.js';
 export {getCapabilityManifest} from './cliCommands.js';
