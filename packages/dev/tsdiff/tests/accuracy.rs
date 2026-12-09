@@ -2065,3 +2065,150 @@ fn u3_syntax_names_avoid_the_files_names() {
     assert_eq!(json["exports"]["isA"]["return"], predicate);
     assert_eq!(json["exports"]["f"]["return"]["type"], "link");
 }
+
+/// A property that changes from a constrained type parameter to its
+/// constraint is reported (U9).
+#[test]
+fn f08_generic_to_concrete_property_change_is_reported() {
+    let report = diff_dts(
+        "export interface P<T extends object> { v: T; }",
+        "export interface P<T extends object> { v: object; }",
+    );
+    assert!(has_diff_line(&report, '-', &["v: T"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["v: {}"]), "{report}");
+}
+
+/// A type parameter with a default keeps its name, and so does a default
+/// that names another parameter (U9).
+#[test]
+fn u9_type_parameter_defaults_keep_their_names() {
+    let report = diff_dts(
+        "export interface D<T extends string = 'a'> { v: T; }",
+        "export interface D<T extends string = 'a'> { v: string; }",
+    );
+    assert!(has_diff_line(&report, '-', &["v: T"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["v: string"]), "{report}");
+    let report = diff_dts(
+        "export interface D<T extends {}, U extends {} = T> { u: U; }",
+        "export interface D<T extends {}, U extends {} = {}> { u: U; }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["U extends {} = T>"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["U extends {} = {}>"]),
+        "{report}"
+    );
+}
+
+/// An unconstrained type parameter stays unconstrained, and adding a
+/// constraint changes only the parameter (U9).
+#[test]
+fn u9_adding_a_constraint_changes_only_the_parameter() {
+    let json = api_value(&[(ENTRY, "export interface C<T> { v: T; }")]);
+    assert_eq!(
+        json["exports"]["C"]["typeParameters"][0]["constraint"],
+        serde_json::Value::Null
+    );
+    let report = diff_dts(
+        "export interface C<T> { v: T; }",
+        "export interface C<T extends string> { v: T; }",
+    );
+    assert!(has_diff_line(&report, '-', &["C <T> {"]), "{report}");
+    assert!(
+        has_diff_line(&report, '+', &["C <T extends string> {"]),
+        "{report}"
+    );
+    assert!(!has_diff_line(&report, '+', &["v:"]), "{report}");
+}
+
+/// A method's type parameter that shadows its interface's is the method's
+/// (U9).
+#[test]
+fn u9_a_methods_type_parameter_shadows_its_interfaces() {
+    let report = diff_dts(
+        "export interface I<T extends string> { m<T extends number>(v: T): T; }",
+        "export interface I<T extends string> { m<T extends number>(v: number): T; }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["m: <T extends number>(v: T) => T"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["m: <T extends number>(v: number) => T"]),
+        "{report}"
+    );
+}
+
+/// A type parameter named like an exported type is a name, not a link to the
+/// type, so a change to the type doesn't change the declaration (U9).
+#[test]
+fn u9_a_type_parameter_named_like_an_export_is_not_a_link() {
+    for constraint in ["", " extends object"] {
+        let src = |ty: &str| {
+            format!(
+                "export interface Item {{ a: {ty}; }}\n\
+                 export interface N<Item{constraint}> {{ v: Item; }}"
+            )
+        };
+        let json = api_value(&[(ENTRY, src("string").as_str())]);
+        assert_eq!(
+            json["exports"]["N"]["properties"]["v"]["value"],
+            json!({ "type": "identifier", "name": "Item" }),
+            "{constraint}"
+        );
+        let report = diff_dts(&src("string"), &src("number"));
+        assert!(report.contains("#### @test/pkg:Item\n"), "{report}");
+        assert!(!report.contains("#### @test/pkg:N\n"), "{report}");
+    }
+}
+
+/// A generic component's props keep its type parameter's name (U9).
+#[test]
+fn u9_a_generic_components_props_keep_the_parameters_name() {
+    let src = |ty: &str| {
+        format!(
+            "export interface BP<T extends object> {{ items: Iterable<{ty}>; }}\n\
+             export declare function Box<T extends object>(props: BP<T>): JSX.Element;"
+        )
+    };
+    let report = diff_dts(&src("T"), &src("object"));
+    assert!(
+        report.contains("#### @test/pkg:Box\nchanged by:\n - @test/pkg:BP\n"),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '-', &["items: Iterable<T>"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["items: Iterable<{}>"]),
+        "{report}"
+    );
+}
+
+/// A component's props that are a type parameter list its constraint's
+/// props, and so do props that `Omit` from one (U9).
+#[test]
+fn u9_props_that_are_a_type_parameter_list_its_constraints() {
+    let json = api_value(&[(
+        ENTRY,
+        "export interface BP { a: string; b: string; }\n\
+         export declare function Box<P extends BP>(props: P): JSX.Element;\n\
+         export declare function Box2<P extends BP>(props: P & { ref?: string }): JSX.Element;",
+    )]);
+    let link = json!({ "type": "link", "id": "@test/pkg:BP" });
+    assert_eq!(json["exports"]["Box"]["props"], link);
+    assert_eq!(json["exports"]["Box2"]["props"]["types"][0], link);
+
+    let base = "export interface BP { a: string; b: string; }";
+    let report = diff_dts(
+        base,
+        &format!(
+            "{base}\nexport declare function Box<P extends BP>(props: Omit<P, 'b'>): JSX.Element;"
+        ),
+    );
+    assert!(has_diff_line(&report, '+', &["a: string"]), "{report}");
+    assert!(!has_diff_line(&report, '+', &["b: string"]), "{report}");
+}

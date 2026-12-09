@@ -1,8 +1,9 @@
 //! Type syntax ts-doc drops, carried through it in generic type names.
 //!
 //! ts-doc reads a type predicate, a tuple's optional or rest element,
-//! `bigint`, a bigint literal type and `infer` as `any`, and drops a mapped
-//! type's `?` modifier. Before ts-doc parses a file, [`encode`] wraps each in
+//! `bigint`, a bigint literal type and `infer` as `any`, drops a mapped
+//! type's `?` modifier, and reads a type parameter that has a constraint as
+//! the constraint. Before ts-doc parses a file, [`encode`] wraps each in
 //! a reference to a *marker*, a generic type name the file doesn't use, with
 //! the syntax's parts as type arguments: names as string literal types, and
 //! types as they are. ts-doc reads a name it can't resolve as an identifier
@@ -22,9 +23,19 @@
 //! | `-12n` | `M_bigint<"-12n">` | identifier `-12n` |
 //! | `infer U` | `M_infer<"U", infer U>` | `typeOperator` `infer` of `U` |
 //! | `infer U extends C` | `M_infer<"U", infer U, C>` | `typeOperator` `infer` of type parameter `U extends C` |
+//! | `<T extends C>` | `<T extends M_param<"T", C>>` | type parameter `T extends C` |
 //!
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
 //! marker so that `U` stays declared.
+//!
+//! ts-doc replaces a type parameter's uses in an exported interface, class,
+//! type alias or component. With the constraint in a marker, each use becomes
+//! the marker, which decodes to identifier `T`. A component's props that are
+//! a type parameter, or a member of an intersection of them, decode to the
+//! constraint instead, so its props stay listed. A type parameter used as a
+//! type argument of `Omit` or `Pick` in the same declaration keeps its
+//! constraint unwrapped: ts-doc evaluates those arguments, and the marker
+//! wouldn't survive that.
 //!
 //! A file's prefix is [`PREFIX`], with as many more leading underscores as
 //! keep any name the file declares, uses or imports from starting with it,
@@ -36,14 +47,19 @@
 //!
 //! What's still lost: a tuple element's label, which ts-doc drops anyway,
 //! the `@returns` description of a function returning a predicate, which
-//! ts-doc only keeps on a type it doesn't rebuild, and the `?` of a mapped
-//! type without a type annotation.
+//! ts-doc only keeps on a type it doesn't rebuild, the `?` of a mapped type
+//! without a type annotation, and the name of a type parameter used in
+//! `Omit` or `Pick`.
+
+use std::collections::HashSet;
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    Module, Pat, TruePlusMinus, TsInferType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
-    TsMappedType, TsThisTypeOrIdent, TsTupleElement, TsType, TsTypePredicate,
+    Module, ModuleItem, Pat, TruePlusMinus, TsEntityName, TsInferType, TsKeywordType,
+    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsThisTypeOrIdent, TsTupleElement, TsType,
+    TsTypeParamDecl, TsTypePredicate, TsTypeRef,
 };
+use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
 use ts_doc::{Type, API};
 
@@ -66,10 +82,11 @@ enum Kind {
     Mapped,
     Bigint,
     Infer,
+    Param,
 }
 
 impl Kind {
-    const ALL: [Kind; 7] = [
+    const ALL: [Kind; 8] = [
         Kind::Is,
         Kind::Asserts,
         Kind::Optional,
@@ -77,6 +94,7 @@ impl Kind {
         Kind::Mapped,
         Kind::Bigint,
         Kind::Infer,
+        Kind::Param,
     ];
 
     fn name(self) -> &'static str {
@@ -88,6 +106,7 @@ impl Kind {
             Kind::Mapped => "mapped",
             Kind::Bigint => "bigint",
             Kind::Infer => "infer",
+            Kind::Param => "param",
         }
     }
 
@@ -103,6 +122,7 @@ pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
     let mut encoder = Encoder {
         prefix,
         edits: Vec::new(),
+        unwrapped: HashSet::new(),
     };
     module.visit_with(&mut encoder);
     encoder.edits
@@ -115,6 +135,9 @@ const CLOSE: &str = "> ";
 struct Encoder<'a> {
     prefix: &'a str,
     edits: Vec<(Span, String)>,
+    /// The type parameters of the current declaration whose constraints stay
+    /// as they are.
+    unwrapped: HashSet<Atom>,
 }
 
 impl Encoder<'_> {
@@ -146,6 +169,26 @@ impl Encoder<'_> {
 }
 
 impl Visit for Encoder<'_> {
+    fn visit_module_item(&mut self, item: &ModuleItem) {
+        let mut arguments = OmitPickArguments::default();
+        item.visit_with(&mut arguments);
+        let outer = std::mem::replace(&mut self.unwrapped, arguments.names);
+        item.visit_children_with(self);
+        self.unwrapped = outer;
+    }
+
+    fn visit_ts_type_param_decl(&mut self, decl: &TsTypeParamDecl) {
+        for param in &decl.params {
+            match &param.constraint {
+                Some(constraint) if !self.unwrapped.contains(&param.name.sym) => {
+                    self.wrap(constraint, self.open(Kind::Param, &[&param.name.sym]))
+                }
+                constraint => constraint.visit_with(self),
+            }
+            param.default.visit_with(self);
+        }
+    }
+
     fn visit_ts_type_predicate(&mut self, predicate: &TsTypePredicate) {
         let name = match &predicate.param_name {
             TsThisTypeOrIdent::TsThisType(_) => "this",
@@ -248,6 +291,38 @@ impl Visit for Encoder<'_> {
     }
 }
 
+/// The names that are type arguments of `Omit` or `Pick`.
+#[derive(Default)]
+struct OmitPickArguments {
+    names: HashSet<Atom>,
+}
+
+impl Visit for OmitPickArguments {
+    fn visit_ts_type_ref(&mut self, reference: &TsTypeRef) {
+        if let (TsEntityName::Ident(name), Some(args)) =
+            (&reference.type_name, &reference.type_params)
+        {
+            if name.sym == "Omit" || name.sym == "Pick" {
+                for arg in &args.params {
+                    let mut arg = &**arg;
+                    while let TsType::TsParenthesizedType(parenthesized) = arg {
+                        arg = &*parenthesized.type_ann;
+                    }
+                    if let TsType::TsTypeRef(TsTypeRef {
+                        type_name: TsEntityName::Ident(arg),
+                        type_params: None,
+                        ..
+                    }) = arg
+                    {
+                        self.names.insert(arg.sym.clone());
+                    }
+                }
+            }
+        }
+        reference.visit_children_with(self);
+    }
+}
+
 fn quote(name: &str) -> String {
     serde_json::to_string(name).expect("serializing a string")
 }
@@ -268,6 +343,13 @@ pub(super) fn canonicalize(api: &mut API, prefix: &str) {
 /// stands for, as the module docs describe. A marker's description moves to
 /// the node.
 pub(super) fn decode(json: &mut Json) {
+    // These unwrap a parameter marker before its children decode it to the
+    // parameter's name.
+    match json.get("type").and_then(Json::as_str) {
+        Some("typeParameter") => decode_own_constraint(json),
+        Some("component") => decode_props(json),
+        _ => {}
+    }
     match json {
         Json::Array(items) => items.iter_mut().for_each(decode),
         Json::Object(members) => {
@@ -338,6 +420,7 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         (Kind::Bigint, []) => identifier("bigint"),
         (Kind::Bigint, [raw]) => identifier(literal(raw)?),
         (Kind::Infer, [name, _]) => operator("infer", identifier(literal(name)?)),
+        (Kind::Param, [name, _]) => identifier(literal(name)?),
         (Kind::Infer, [name, _, constraint]) => {
             let parameter = Json::object([
                 ("type", Json::string("typeParameter")),
@@ -350,6 +433,45 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         _ => return None,
     };
     Some(node)
+}
+
+/// Unwraps the marker around a type parameter's own constraint.
+fn decode_own_constraint(parameter: &mut Json) {
+    let Some(name) = parameter.get("name").and_then(Json::as_str) else {
+        return;
+    };
+    let name = name.to_owned();
+    let Some(constraint) = parameter.get_mut("constraint") else {
+        return;
+    };
+    let Some((Kind::Param, [own, ty])) = marker(constraint) else {
+        return;
+    };
+    if literal(own) == Some(name.as_str()) {
+        let ty = ty.clone();
+        replace(constraint, ty);
+    }
+}
+
+/// Decodes a component's props that are a type parameter, or a member of an
+/// intersection of them, to the parameter's constraint.
+fn decode_props(component: &mut Json) {
+    let Some(props) = component.get_mut("props") else {
+        return;
+    };
+    let unwrap = |node: &mut Json| {
+        if let Some((Kind::Param, [_, ty])) = marker(node) {
+            let ty = ty.clone();
+            replace(node, ty);
+        }
+    };
+    if props.get("type").and_then(Json::as_str) == Some("intersection") {
+        if let Some(Json::Array(types)) = props.get_mut("types") {
+            types.iter_mut().for_each(unwrap);
+        }
+    } else {
+        unwrap(props);
+    }
 }
 
 /// Decodes an optional or rest element of a tuple.
@@ -514,6 +636,63 @@ mod tests {
     }
 
     #[test]
+    fn a_constrained_type_parameter_is_wrapped_in_a_marker() {
+        let cases = [
+            (
+                "export interface I<T extends object, U = T> { v: T; }",
+                r#"export interface I<T extends __tsdiff_syntax_param<"T", object> , U = T> { v: T; }"#,
+            ),
+            (
+                "export interface I<T extends {}, U extends {} = T> {}",
+                r#"export interface I<T extends __tsdiff_syntax_param<"T", {}> , U extends __tsdiff_syntax_param<"U", {}>  = T> {}"#,
+            ),
+            (
+                "export type A<T extends\n  | 'a'\n  | 'b'> = T;",
+                "export type A<T extends\n  __tsdiff_syntax_param<\"T\", | 'a'\n  | 'b'> > = T;",
+            ),
+            (
+                "export type F = <U extends string>(u: U) => U;",
+                r#"export type F = <U extends __tsdiff_syntax_param<"U", string> >(u: U) => U;"#,
+            ),
+            (
+                "export declare class C<T extends object> { m<U extends T>(u: U): U; }",
+                r#"export declare class C<T extends __tsdiff_syntax_param<"T", object> > { m<U extends __tsdiff_syntax_param<"U", T> >(u: U): U; }"#,
+            ),
+        ];
+        for (code, expected) in cases {
+            let prepared =
+                prepare("f.d.ts", code).unwrap_or_else(|error| panic!("{code}: {error}"));
+            assert_eq!(prepared.code, expected);
+        }
+    }
+
+    #[test]
+    fn some_type_parameters_stay_unwrapped() {
+        for code in [
+            "export type A<T> = { [K in keyof T]: T[K] };",
+            "export interface Q<P extends B> { o: Omit<P, 'x'>; }",
+            "export interface Q<K extends 'a'> { p: Pick<B, (K)>; }",
+        ] {
+            let prepared = prepare("f.d.ts", code).unwrap();
+            assert_eq!(prepared.syntax_prefix, None, "{code}");
+        }
+        // Each declaration has its own, also in a namespace.
+        let code = "export interface Q<P extends B> { o: Omit<P, 'x'>; }\n\
+                    export declare namespace N {\n\
+                    interface R<P extends B> { p: Pick<P, 'x'>; }\n\
+                    interface S<P extends B> { v: P; }\n\
+                    }";
+        let prepared = prepare("f.d.ts", code).unwrap();
+        assert_eq!(
+            prepared.code,
+            code.replace(
+                "S<P extends B>",
+                r#"S<P extends __tsdiff_syntax_param<"P", B> >"#
+            )
+        );
+    }
+
+    #[test]
     fn the_prefix_avoids_the_files_names() {
         let code = "import { __tsdiff_syntax_x } from 'x'; export type A = bigint;";
         let prepared = prepare("f.d.ts", code).unwrap();
@@ -543,6 +722,85 @@ mod tests {
                 r#"{"type":"mapped","typeParameter":{"type":"typeParameter","name":"K"},"typeAnnotation":{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#mapped"},"typeParameters":[{"type":"string","value":"+"},{"type":"string"}]},"description":"d"}"#
             ),
             r#"{"type":"mapped","typeParameter":{"type":"typeParameter","name":"K"},"typeAnnotation":{"type":"string"},"optional":"+","description":"d"}"#
+        );
+    }
+
+    /// The JSON of marker `param` for type parameter `name` with constraint
+    /// `ty`.
+    fn param(name: &str, ty: &str) -> String {
+        format!(
+            r#"{{"type":"application","base":{{"type":"identifier","name":"__tsdiff_syntax#param"}},"typeParameters":[{{"type":"string","value":"{name}"}},{ty}]}}"#
+        )
+    }
+
+    #[test]
+    fn a_parameter_marker_decodes_to_its_name_or_its_constraint() {
+        let object = r#"{"type":"object"}"#;
+        let t = param("T", object);
+        let name = r#"{"type":"identifier","name":"T"}"#;
+        // A use, and a parameter's own constraint.
+        assert_eq!(decoded(&t), name);
+        assert_eq!(
+            decoded(&format!(
+                r#"{{"type":"typeParameter","name":"T","constraint":{t},"default":null}}"#
+            )),
+            r#"{"type":"typeParameter","name":"T","constraint":{"type":"object"},"default":null}"#
+        );
+        // `<U extends T = T>`, with `U` wrapped or not.
+        for constraint in [param("U", &t), t.clone()] {
+            assert_eq!(
+                decoded(&format!(
+                    r#"{{"type":"typeParameter","name":"U","constraint":{constraint},"default":{t}}}"#
+                )),
+                format!(
+                    r#"{{"type":"typeParameter","name":"U","constraint":{name},"default":{name}}}"#
+                )
+            );
+        }
+        // `<T extends Cmp<T>>`.
+        let cmp = |arg: &str| {
+            format!(
+                r#"{{"type":"application","base":{{"type":"link","id":"Cmp"}},"typeParameters":[{arg}]}}"#
+            )
+        };
+        assert_eq!(
+            decoded(&format!(
+                r#"{{"type":"typeParameter","name":"T","constraint":{},"default":null}}"#,
+                param("T", &cmp(&t))
+            )),
+            format!(
+                r#"{{"type":"typeParameter","name":"T","constraint":{},"default":null}}"#,
+                cmp(name)
+            )
+        );
+    }
+
+    #[test]
+    fn a_components_props_decode_to_the_parameters_constraint() {
+        let link = r#"{"type":"link","id":"BP"}"#;
+        let p = param("P", link);
+        let object = r#"{"type":"object","properties":{}}"#;
+        assert_eq!(
+            decoded(&format!(r#"{{"type":"component","props":{p}}}"#)),
+            format!(r#"{{"type":"component","props":{link}}}"#)
+        );
+        assert_eq!(
+            decoded(&format!(
+                r#"{{"type":"component","props":{{"type":"intersection","types":[{p},{object}]}}}}"#
+            )),
+            format!(
+                r#"{{"type":"component","props":{{"type":"intersection","types":[{link},{object}]}}}}"#
+            )
+        );
+        // Deeper, a use is the parameter's name.
+        let props = |arg: &str| {
+            format!(
+                r#"{{"type":"component","props":{{"type":"application","base":{link},"typeParameters":[{arg}]}}}}"#
+            )
+        };
+        assert_eq!(
+            decoded(&props(&p)),
+            props(r#"{"type":"identifier","name":"P"}"#)
         );
     }
 
