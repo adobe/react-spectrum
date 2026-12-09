@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U39), and starts with its id in the tsdiff accuracy review,
+//! U25–U31, U33–U40), and starts with its id in the tsdiff accuracy review,
 //! or with the gap's id if the review has none. U32 has no tripwire, since it
 //! aborts the process: `accuracy.rs` runs its cases in a child process.
 //!
@@ -568,6 +568,21 @@ fn u39_static_and_instance_members_of_the_same_name_collide() {
         .expect("properties");
     assert_eq!(properties.keys().collect::<Vec<_>>(), ["type"]);
     assert_eq!(properties["type"]["value"], json!({ "type": "number" }));
+}
+
+/// U40: a JSDoc comment that follows a `{`, `;` or `}` on its line is dropped
+/// with its tags: swc stores it as that token's trailing comment, and ts-doc
+/// reads only a declaration's leading comments (`parse_jsdoc`, `jsdoc.rs`
+/// ~33). Not worked around, since tsc writes each JSDoc comment on its own
+/// line.
+#[test]
+fn u40_same_line_jsdoc_is_dropped() {
+    assert_same_raw(
+        "export interface I { /** @deprecated */ a: string; /** b */ b: string; }\n\
+         export interface J {} /** k */ export interface K {}",
+        "export interface I { a: string; b: string; }\n\
+         export interface J {} export interface K {}",
+    );
 }
 
 /// U34: a local `export { B as Alias }` names B's declaration `Alias`

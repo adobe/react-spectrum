@@ -609,7 +609,9 @@ until they're fixed.
 
 API tests use the harness in `tests/common`. It writes `.d.ts` sources into a
 temporary package, extracts it as `get-local-api` does, and runs the real
-differ.
+differ. Write each JSDoc comment in a test's sources on its own line, as
+tsc does: ts-doc drops one that follows a `{`, `;` or `}` on its line (U40 in
+[docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)).
 
 A regression test is one macro call in a `tests/*.rs` file that declares
 `#[macro_use] mod common;`. Leave the snapshot empty: `cargo test` fails with
