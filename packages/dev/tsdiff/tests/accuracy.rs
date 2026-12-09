@@ -11,10 +11,10 @@
 //! reason marks a case where tsdiff differs from TypeScript on purpose.
 //!
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, u27–u31,
-//! u33–u40, u42, u45, u46) are tripwires in `known_gaps.rs`; the tests here
-//! for f37–f39c check tsdiff's workarounds for U25–U27. f20 is the
-//! `f20-symmetry` fixture. f15's syntax errors fail extraction, and the u2
-//! tests check tsdiff's workaround for the enums dropped in f18.
+//! u33–u40, u42, u45–u47) are tripwires in `known_gaps.rs`; the tests here for
+//! f37–f39c check tsdiff's workarounds for U25–U27. f20 is the `f20-symmetry`
+//! fixture. f15's syntax errors fail extraction, and the u2 tests check
+//! tsdiff's workaround for the enums dropped in f18.
 
 #[macro_use]
 mod common;

@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U40, U42, U45, U46), and starts with its id in the tsdiff
+//! U25–U31, U33–U40, U42, U45–U47), and starts with its id in the tsdiff
 //! accuracy review, or with the gap's id if the review has none. U32 has no
 //! tripwire, since it aborts the process: `accuracy.rs` runs its cases in a
 //! child process.
@@ -745,4 +745,25 @@ fn u46_class_merged_with_an_interface_keeps_only_its_last_declaration() {
             .collect::<Vec<_>>();
         assert_eq!(properties, kept, "{code}");
     }
+}
+
+/// U47: `typeof a.b` is the name `a.b`, with no link, where `a` is the class
+/// whose body has it, or is declared later in the file: `ToType for
+/// TsEntityName` (`ty.rs` ~1203) looks `b` up in `a` as it reads the use, and
+/// `ToType for ClassDecl` (`ty.rs` ~420) reads a class's body before it
+/// declares the class. Tripwire only: RSP has none.
+#[test]
+fn u47_typeof_a_member_of_a_later_declaration_is_its_name() {
+    let api = raw(&[(
+        ENTRY,
+        "export declare class C { static x: number; y: typeof C.x; }\n\
+         export interface I { d: typeof D.x; o: typeof o.a; }\n\
+         export declare class D { static x: number; }\n\
+         export declare const o: { a: string };",
+    )]);
+    let name = |name: &str| json!({ "type": "identifier", "name": name });
+    assert_eq!(api["exports"]["C"]["properties"]["y"]["value"], name("C.x"));
+    let properties = &api["exports"]["I"]["properties"];
+    assert_eq!(properties["d"]["value"], name("D.x"));
+    assert_eq!(properties["o"]["value"], name("o.a"));
 }
