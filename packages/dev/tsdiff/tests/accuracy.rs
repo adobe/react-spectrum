@@ -8,7 +8,7 @@
 //! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
 //! a ts-doc fix that tsdiff's pin doesn't include yet. Run them with
 //! `cargo test --test accuracy -- --ignored`. A `documented divergence`
-//! reason marks a case where tsdiff follows ts-doc, not TypeScript, on purpose.
+//! reason marks a case where tsdiff differs from TypeScript on purpose.
 //!
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, u27–u31,
 //! u33–u38) are tripwires in `known_gaps.rs`; the tests here for f37–f39c
@@ -5036,4 +5036,26 @@ fn u14_u41_typeof_an_overloaded_method_has_every_signature() {
             && has_diff_line(&report, '+', &["  sm: ", "a: boolean"]),
         "{report}"
     );
+}
+
+/// In TypeScript, a member named like one of tsdiff's reserved keys,
+/// `static <name>` for a static member (U39) or `[<type>]` for an index
+/// signature (U38), is a member of its own. In tsdiff it takes that key's
+/// place, so only one of the two is kept. RSP names no member so.
+#[test]
+#[ignore = "documented divergence: U38, U39 (reserved keys)"]
+fn u38_u39_a_member_named_like_a_reserved_key_is_kept_apart() {
+    let json = api_value(&[(
+        ENTRY,
+        "export declare class C { static x: number; 'static x': string; }\n\
+         export interface I { [k: string]: unknown; '[string]': 1; }",
+    )]);
+    for name in ["C", "I"] {
+        let properties = &json["exports"][name]["properties"];
+        assert_eq!(
+            properties.as_object().map(|p| p.len()),
+            Some(2),
+            "{name}: {properties}"
+        );
+    }
 }
