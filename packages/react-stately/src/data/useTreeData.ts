@@ -193,13 +193,14 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
     items: TreeNode<T>[],
     key: Key | null,
     update: (node: TreeNode<T>) => TreeNode<T> | null,
-    originalMap: Map<Key, TreeNode<T>>
+    originalMap: Map<Key, TreeNode<T>>,
+    copyMap = true
   ) {
     let node = key == null ? null : originalMap.get(key);
     if (node == null) {
       return {items, nodeMap: originalMap};
     }
-    let map = new Map<Key, TreeNode<T>>(originalMap);
+    let map = copyMap ? new Map<Key, TreeNode<T>>(originalMap) : originalMap;
 
     // Create a new node. If null, then delete the node, otherwise replace.
     let newNode = update(node);
@@ -353,15 +354,7 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
         return;
       }
 
-      let newItems = items;
-      let prevMap = nodeMap;
-      let newTree;
-      for (let key of keys) {
-        newTree = updateTree(newItems, key, () => null, prevMap);
-        prevMap = newTree.nodeMap;
-        newItems = newTree.items;
-      }
-
+      let newTree = removeItems({items, nodeMap}, keys);
       setItems(newTree);
 
       let selection = new Set(selectedKeys);
@@ -438,7 +431,7 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
           parent = nodeMap.get(toParentKey) ?? null;
         }
         let toIndex = parent?.children ? parent.children.indexOf(node) : items.indexOf(node);
-        return moveItems(prevState, keys, parent, toIndex, updateTree, addNode);
+        return moveItems(prevState, keys, parent, toIndex, updateTree);
       });
     },
     moveAfter(key: Key, keys: Iterable<Key>) {
@@ -455,7 +448,7 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
         }
         let toIndex = parent?.children ? parent.children.indexOf(node) : items.indexOf(node);
         toIndex++;
-        return moveItems(prevState, keys, parent, toIndex, updateTree, addNode);
+        return moveItems(prevState, keys, parent, toIndex, updateTree);
       });
     },
     update(oldKey: Key, newValue: T) {
@@ -482,6 +475,49 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
   };
 }
 
+function removeItems<T extends object>(
+  state: TreeDataState<T>,
+  keys: Iterable<Key>
+): TreeDataState<T> {
+  let removeKeys = new Set(keys);
+  if (removeKeys.size === 0) {
+    return state;
+  }
+
+  let map = new Map(state.nodeMap);
+  let deleteFromMap = (node: TreeNode<T>) => {
+    map.delete(node.key);
+    for (let child of node.children ?? []) {
+      deleteFromMap(child);
+    }
+  };
+
+  let removeFrom = (nodes: TreeNode<T>[]): TreeNode<T>[] => {
+    let changed = false;
+    let result: TreeNode<T>[] = [];
+    for (let node of nodes) {
+      if (removeKeys.has(node.key)) {
+        deleteFromMap(node);
+        changed = true;
+        continue;
+      }
+
+      let children = node.children;
+      let nextChildren = children ? removeFrom(children) : children;
+      if (nextChildren !== children) {
+        node = {...node, children: nextChildren};
+        map.set(node.key, node);
+        changed = true;
+      }
+      result.push(node);
+    }
+    return changed ? result : nodes;
+  };
+
+  let items = removeFrom(state.items);
+  return items === state.items ? state : {items, nodeMap: map};
+}
+
 function moveItems<T extends object>(
   state: TreeDataState<T>,
   keys: Iterable<Key>,
@@ -491,104 +527,87 @@ function moveItems<T extends object>(
     items: TreeNode<T>[],
     key: Key | null,
     update: (node: TreeNode<T>) => TreeNode<T> | null,
-    originalMap: Map<Key, TreeNode<T>>
-  ) => TreeDataState<T>,
-  addNode: (node: TreeNode<T>, map: Map<Key, TreeNode<T>>) => void
+    originalMap: Map<Key, TreeNode<T>>,
+    copyMap?: boolean
+  ) => TreeDataState<T>
 ): TreeDataState<T> {
   let {items, nodeMap} = state;
+  let moveKeys = new Set(keys);
+  if (moveKeys.size === 0) {
+    return state;
+  }
 
   let parent = toParent;
-  let removeKeys = new Set(keys);
   while (parent != null) {
-    if (removeKeys.has(parent.key)) {
+    if (moveKeys.has(parent.key)) {
       throw new Error('Cannot move an item to be a child of itself.');
     }
     parent = parent.parentKey != null ? (nodeMap.get(parent.parentKey) ?? null) : null;
   }
 
-  let originalToIndex = toIndex;
-
-  let keyArray = Array.isArray(keys) ? keys : [...keys];
-  // depth first search to put keys in order
-  let inOrderKeys: Map<Key, number> = new Map();
-  let removedItems: Array<TreeNode<T>> = [];
-  let newItems = items;
-  let newMap = nodeMap;
-  let i = 0;
-
-  function traversal(node, {inorder, postorder}) {
-    inorder?.(node);
-    if (node != null) {
-      for (let child of node.children ?? []) {
-        traversal(child, {inorder, postorder});
-        postorder?.(child);
-      }
-    }
-  }
-
-  function inorder(child) {
-    // in-order so we add items as we encounter them in the tree, then we can insert them in expected order later
-    if (keyArray.includes(child.key)) {
-      inOrderKeys.set(child.key, i++);
-    }
-  }
-
-  function postorder(child) {
-    // remove items and update the tree from the leaves and work upwards toward the root, this way
-    // we don't copy child node references from parents inadvertently
-    if (keyArray.includes(child.key)) {
-      removedItems.push({...newMap.get(child.key)!, parentKey: toParent?.key ?? null});
-      let {items: nextItems, nodeMap: nextMap} = updateTree(
-        newItems,
-        child.key,
-        () => null,
-        newMap
-      );
-      newItems = nextItems;
-      newMap = nextMap;
-    }
-    // decrement the index if the child being removed is in the target parent and before the target index
-    // the root node is special, it is null, and will not have a key, however, a parentKey can still point to it
-    if (
-      (child.parentKey === toParent || child.parentKey === toParent?.key) &&
-      keyArray.includes(child.key) &&
-      (toParent?.children ? toParent.children.indexOf(child) : items.indexOf(child)) <
-        originalToIndex
-    ) {
+  let siblings = toParent?.children ?? items;
+  for (let i = 0; i < Math.min(toIndex, siblings.length); i++) {
+    if (moveKeys.has(siblings[i].key)) {
       toIndex--;
     }
   }
 
-  traversal({children: items}, {inorder, postorder});
+  let map = new Map(nodeMap);
+  let movedItems: Array<TreeNode<T> | null> = [];
+  let detach = (nodes: TreeNode<T>[]): TreeNode<T>[] => {
+    let changed = false;
+    let result: TreeNode<T>[] = [];
+    for (let node of nodes) {
+      let movedIndex = -1;
+      if (moveKeys.has(node.key)) {
+        movedIndex = movedItems.length;
+        movedItems.push(null);
+      }
 
-  let inOrderItems = removedItems.sort((a, b) =>
-    inOrderKeys.get(a.key)! > inOrderKeys.get(b.key)! ? 1 : -1
-  );
-  // If parentKey is null, insert into the root.
+      let children = node.children;
+      let nextChildren = children ? detach(children) : children;
+      let nextNode = nextChildren === children ? node : {...node, children: nextChildren};
+      if (movedIndex >= 0) {
+        nextNode = {...nextNode, parentKey: toParent?.key ?? null};
+        movedItems[movedIndex] = nextNode;
+        map.set(nextNode.key, nextNode);
+        changed = true;
+      } else {
+        if (nextNode !== node) {
+          map.set(nextNode.key, nextNode);
+          changed = true;
+        }
+        result.push(nextNode);
+      }
+    }
+    return changed ? result : nodes;
+  };
+
+  let newItems = detach(items);
+  let moved = movedItems.filter((node): node is TreeNode<T> => node != null);
+  if (moved.length === 0) {
+    return state;
+  }
+
   if (!toParent || toParent.key == null) {
-    inOrderItems.forEach(movedNode => {
-      addNode(movedNode, newMap);
-    });
     return {
-      items: [...newItems.slice(0, toIndex), ...inOrderItems, ...newItems.slice(toIndex)],
-      nodeMap: newMap
+      items: [...newItems.slice(0, toIndex), ...moved, ...newItems.slice(toIndex)],
+      nodeMap: map
     };
   }
 
-  // Otherwise, update the parent node and its ancestors.
   return updateTree(
     newItems,
     toParent.key,
     parentNode => ({
-      key: parentNode.key,
-      parentKey: parentNode.parentKey,
-      value: parentNode.value,
+      ...parentNode,
       children: [
         ...parentNode.children!.slice(0, toIndex),
-        ...inOrderItems,
+        ...moved,
         ...parentNode.children!.slice(toIndex)
       ]
     }),
-    newMap
+    map,
+    false
   );
 }

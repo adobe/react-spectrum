@@ -77,6 +77,11 @@ async function prepare(page, scenario, size) {
 async function perform({page, session, size}, scenario) {
   let {fixture, action} = driver(scenario);
   let spec = action.spec(size);
+  let heapBefore;
+  if (scenario.memory) {
+    await session.send('HeapProfiler.collectGarbage');
+    heapBefore = await session.send('Runtime.getHeapUsage');
+  }
   // Resolve pointer coordinates before arming, so input timestamps are the
   // measurement boundary and locator polling/layout reads cannot enter the score.
   let box = ['pointerover', 'wheel'].includes(spec.event)
@@ -110,6 +115,23 @@ async function perform({page, session, size}, scenario) {
   // Event Timing notifications may arrive after the semantic endpoint.
   await pause(100);
   let sample = await page.evaluate(() => window.__bench.read());
+  sample.counters = await page
+    .locator('[data-bench-counter]')
+    .evaluateAll(nodes =>
+      Object.fromEntries(
+        nodes.map(node => [node.getAttribute('data-bench-counter'), Number(node.textContent)])
+      )
+    );
+  if (heapBefore) {
+    await session.send('HeapProfiler.collectGarbage');
+    let heapAfter = await session.send('Runtime.getHeapUsage');
+    sample.heapUsedBefore = heapBefore.usedSize;
+    sample.heapUsedAfter = heapAfter.usedSize;
+    sample.retainedHeap = heapAfter.usedSize - heapBefore.usedSize;
+  }
+  if (Object.values(sample.counters).some(value => !Number.isFinite(value))) {
+    throw new Error('Finding counters must contain finite numbers.');
+  }
   if (
     sample.visibility !== 'visible' ||
     !(await page.evaluate(() => document.visibilityState === 'visible'))
@@ -162,7 +184,7 @@ async function openPage(browser, server, scenario, arm, options, expected, trace
   });
   let session = await context.newCDPSession(page);
   await session.send('Emulation.setCPUThrottlingRate', {rate: options.cpu});
-  let size = sizes[scenario.fixture] * options.scale;
+  let size = options.size ?? sizes[scenario.fixture] * options.scale;
   let params = new URLSearchParams({
     fixture: scenario.fixture,
     size: String(size),
@@ -469,7 +491,7 @@ export async function validate(options) {
   let lines = [
     '# A/A interval validation',
     '',
-    `${options.runs} A/A runs of ${options.base} · ${options.blocks} blocks × ${options.samples} trials · ${options.cpu}× CPU · ${options.scale}× workload`,
+    `${options.runs} A/A runs of ${options.base} · ${options.blocks} blocks × ${options.samples} trials · ${options.cpu}× CPU · ${options.size ? `${options.size} exact items` : `${options.scale}× workload`}`,
     '',
     `Intervals excluding zero: ${excluded.length} of ${intervals.length} (${percent(excluded.length / intervals.length)}); expected at most ${percent(expected)}.`,
     '',

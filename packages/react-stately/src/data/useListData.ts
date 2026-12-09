@@ -339,33 +339,10 @@ export function createListActions<T, C>(
       });
     },
     moveBefore(key: Key, keys: Iterable<Key>) {
-      dispatch(state => {
-        let toIndex = state.items.findIndex(item => getKey!(item) === key);
-        if (toIndex === -1) {
-          return state;
-        }
-
-        // Find indices of keys to move. Sort them so that the order in the list is retained.
-        let keyArray = Array.isArray(keys) ? keys : [...keys];
-        let indices = keyArray
-          .map(key => state.items.findIndex(item => getKey!(item) === key))
-          .sort((a, b) => a - b);
-        return move(state, indices, toIndex);
-      });
+      dispatch(state => move(state, keys, key, getKey!, false));
     },
     moveAfter(key: Key, keys: Iterable<Key>) {
-      dispatch(state => {
-        let toIndex = state.items.findIndex(item => getKey!(item) === key);
-        if (toIndex === -1) {
-          return state;
-        }
-
-        let keyArray = Array.isArray(keys) ? keys : [...keys];
-        let indices = keyArray
-          .map(key => state.items.findIndex(item => getKey!(item) === key))
-          .sort((a, b) => a - b);
-        return move(state, indices, toIndex + 1);
-      });
+      dispatch(state => move(state, keys, key, getKey!, true));
     },
     update(key: Key, newValue: T | ((prev: T) => T)) {
       dispatch(state => {
@@ -397,49 +374,42 @@ function insert<T>(state: ListState<T>, index: number, ...values: T[]): ListStat
   };
 }
 
-function move<T>(state: ListState<T>, indices: number[], toIndex: number): ListState<T> {
-  // Shift the target down by the number of items being moved from before the target
-  toIndex -= indices.filter(index => index < toIndex).length;
-
-  let moves = indices.map(from => ({
-    from,
-    to: toIndex++
-  }));
-
-  // Shift later from indices down if they have a larger index
-  for (let i = 0; i < moves.length; i++) {
-    let a = moves[i].from;
-    for (let j = i; j < moves.length; j++) {
-      let b = moves[j].from;
-
-      if (b > a) {
-        moves[j].from--;
+function move<T>(
+  state: ListState<T>,
+  keys: Iterable<Key>,
+  targetKey: Key,
+  getKey: (item: T) => Key,
+  after: boolean
+): ListState<T> {
+  let keySet = new Set(keys);
+  let moved: T[] = [];
+  let remaining: T[] = [];
+  let toIndex = -1;
+  for (let item of state.items) {
+    let key = getKey(item);
+    if (keySet.has(key)) {
+      if (key === targetKey) {
+        toIndex = remaining.length;
+      }
+      moved.push(item);
+    } else {
+      if (key === targetKey && !after) {
+        toIndex = remaining.length;
+      }
+      remaining.push(item);
+      if (key === targetKey && after) {
+        toIndex = remaining.length;
       }
     }
   }
 
-  // Interleave the moves so they can be applied one by one rather than all at once
-  for (let i = 0; i < moves.length; i++) {
-    let a = moves[i];
-    for (let j = moves.length - 1; j > i; j--) {
-      let b = moves[j];
-
-      if (b.from < a.to) {
-        a.to++;
-      } else {
-        b.from++;
-      }
-    }
+  if (toIndex < 0 || moved.length === 0) {
+    return state;
   }
 
-  let copy = state.items.slice();
-  for (let move of moves) {
-    let [item] = copy.splice(move.from, 1);
-    copy.splice(move.to, 0, item);
-  }
-
+  remaining.splice(toIndex, 0, ...moved);
   return {
     ...state,
-    items: copy
+    items: remaining
   };
 }

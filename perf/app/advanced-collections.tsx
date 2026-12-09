@@ -21,7 +21,7 @@ import {
   TreeItemContent,
   Virtualizer
 } from 'react-aria-components';
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 
 interface RecordItem {
   id: string;
@@ -142,7 +142,7 @@ function ProjectItem({node}: {node: ProjectNode}) {
                 {isExpanded ? '▾' : '▸'}
               </Button>
             )}
-            <Text slot="label">{node.name}</Text>
+            <span slot="label">{node.name}</span>
           </div>
         )}
       </TreeItemContent>
@@ -151,9 +151,17 @@ function ProjectItem({node}: {node: ProjectNode}) {
   );
 }
 
-export function TreeFixture({items}: {items: ProjectNode[]}) {
+export function TreeFixture({items, expanded = false}: {items: ProjectNode[]; expanded?: boolean}) {
+  let expandedKeys = useMemo(
+    () => (expanded ? new Set(items.map(item => item.id)) : undefined),
+    [expanded, items]
+  );
   return (
-    <Tree aria-label="Project files" className="project-tree" items={items}>
+    <Tree
+      aria-label="Project files"
+      className="project-tree"
+      items={items}
+      expandedKeys={expandedKeys}>
       {node => <ProjectItem node={node} />}
     </Tree>
   );
