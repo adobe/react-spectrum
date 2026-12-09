@@ -1,6 +1,8 @@
 //! Fixture cases: each `tests/fixtures/<case>.txtar` holds a tiny repo per
 //! side. The runner extracts both sides with the code `get-local-api` and
-//! `get-published-api` run, compares them, and snapshots the CI report.
+//! `get-published-api` run, compares them, and snapshots the CI report. It
+//! fails if a name tsdiff declares while parsing reaches an `api.json` or the
+//! report.
 //!
 //! A case is a txtar file: an optional leading comment, which becomes the
 //! snapshot's one-line description, then files, each introduced by a
@@ -23,6 +25,8 @@
 //!
 //! See the README's Testing section for adding a case.
 #![cfg(unix)]
+
+mod common;
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -229,13 +233,8 @@ async fn link_workspaces(cfg: &RepoConfig) -> Result<()> {
 
 /// The packages extracted under `out`, from `<out>/<name>/dist/api.json`.
 fn extracted(out: &Path) -> Result<String> {
-    let pattern = format!(
-        "{}/**/dist/api.json",
-        glob::Pattern::escape(&out.to_string_lossy())
-    );
     let mut names = Vec::new();
-    for api_json in glob::glob(&pattern)? {
-        let api_json = api_json?;
+    for api_json in api_jsons(out)? {
         let pkg = api_json
             .parent()
             .and_then(Path::parent)
@@ -248,6 +247,25 @@ fn extracted(out: &Path) -> Result<String> {
     } else {
         names.join(", ")
     })
+}
+
+/// The `api.json` files extracted into `out`.
+fn api_jsons(out: &Path) -> Result<Vec<PathBuf>> {
+    let pattern = format!(
+        "{}/**/dist/api.json",
+        glob::Pattern::escape(&out.to_string_lossy())
+    );
+    Ok(glob::glob(&pattern)?.collect::<Result<_, _>>()?)
+}
+
+/// The `(path, contents)` of the files of `sides`, as the leak check takes
+/// them.
+fn sources<'a>(sides: &[&'a Side]) -> Vec<(&'a str, &'a str)> {
+    sides
+        .iter()
+        .flat_map(|side| &side.files)
+        .map(|(path, data)| (path.to_str().unwrap_or_default(), data.as_str()))
+        .collect()
 }
 
 /// Materializes, extracts and compares `case`, returning the snapshot text.
@@ -307,6 +325,9 @@ async fn run(case: &Case) -> Result<String> {
             side.layout.label(),
             extracted(&out_dir)?
         ));
+        for api_json in api_jsons(&out_dir)? {
+            common::assert_no_helper_names(&fs::read_to_string(api_json)?, &sources(&[side]));
+        }
     }
 
     colored::control::set_override(false);
@@ -322,6 +343,7 @@ async fn run(case: &Case) -> Result<String> {
         allow_extractor_mismatch: false,
     })?;
     let snapshot = format!("{}\n\n{report}", extracted_lines.join("\n"));
+    common::assert_no_helper_names(&snapshot, &sources(&[&case.base, &case.branch]));
 
     for dir in roots.iter().chain([&out]) {
         for path in [dir.path().to_path_buf(), dir.path().canonicalize()?] {

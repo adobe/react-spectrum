@@ -105,8 +105,9 @@ pub fn diff_dts(base: &str, branch: &str) -> String {
 /// Panics if `output` names something tsdiff declared while parsing: an
 /// identifier containing `__tsdiff_` that none of `files` has. [`api_json`]
 /// checks every `api.json`, `fullIds` included, and [`diff_dts`] its report;
-/// [`diff`] renders only what `api.json` has.
-fn assert_no_helper_names(output: &str, files: &[(&str, &str)]) {
+/// [`diff`] renders only what `api.json` has. The fixture runner checks each
+/// case's `api.json` files and report.
+pub fn assert_no_helper_names(output: &str, files: &[(&str, &str)]) {
     let declared: BTreeSet<&str> = files
         .iter()
         .flat_map(|(_, source)| helper_like_names(source))
