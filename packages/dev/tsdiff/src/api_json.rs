@@ -534,6 +534,12 @@ impl TypeNode {
     }
 }
 
+/// Whether `access` leaves a declaration or member out of the API: it's
+/// private or protected, as ts-doc makes `@private` and `@deprecated` ones.
+pub fn is_access_private(access: Option<&str>) -> bool {
+    matches!(access, Some("private") | Some("protected"))
+}
+
 /// The members of an intersection of two or more functions or components.
 fn signatures(node: &TypeNode) -> Option<&[TypeNode]> {
     match node {

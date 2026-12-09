@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use indexmap::IndexMap;
 use serde_json::Value as JsonValue;
 
-use crate::api_json::{ApiJson, Modifiers, TypeNode};
+use crate::api_json::{is_access_private, ApiJson, Modifiers, TypeNode};
 use crate::type_renderer::{link_name, render_type, LinkUses, RenderContext};
 
 /// A single property in a rebuilt interface.
@@ -726,10 +726,6 @@ fn add_property(
         }
         _ => {}
     }
-}
-
-fn is_access_private(access: Option<&str>) -> bool {
-    matches!(access, Some("private") | Some("protected"))
 }
 
 fn format_json_default(val: &Option<JsonValue>) -> Option<String> {

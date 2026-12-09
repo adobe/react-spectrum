@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use crate::api_json::{MappedModifier, TypeNode};
+use crate::api_json::{is_access_private, MappedModifier, TypeNode};
 
 /// The link ids a declaration uses, deduplicated, in first-use order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -131,9 +131,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             exact,
         } => {
             let open = if *exact { "{\\" } else { "{" };
-            if props.is_empty() {
-                return "{}".into();
-            }
             let mut lines = Vec::new();
             ctx.depth += 2;
             // Sort by key so inline object literals render deterministically —
@@ -148,6 +145,9 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
                 }
             }
             ctx.depth -= 2;
+            if lines.is_empty() {
+                return "{}".into();
+            }
             let close_indent = " ".repeat(ctx.depth);
             let close = if *exact {
                 format!("{close_indent}\\}}")
@@ -473,8 +473,12 @@ fn render_param(key: &str, node: &TypeNode, ctx: &mut RenderContext) -> String {
 }
 
 /// Render a property/method node as its lines: one, or one per signature of
-/// an overloaded method.
+/// an overloaded method. A private or protected member or signature, which
+/// includes a deprecated one, has none, as an interface's has.
 fn render_property_lines(node: &TypeNode, ctx: &mut RenderContext) -> Vec<String> {
+    if is_access_private(node.access()) {
+        return Vec::new();
+    }
     let (
         Some(signatures),
         TypeNode::Method {
@@ -491,6 +495,7 @@ fn render_property_lines(node: &TypeNode, ctx: &mut RenderContext) -> Vec<String
     let def = format_default(default);
     signatures
         .iter()
+        .filter(|signature| !is_access_private(signature.access()))
         .map(|signature| format!("{name}{opt}: {}{def}", render_type(signature, ctx)))
         .collect()
 }

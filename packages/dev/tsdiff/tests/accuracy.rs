@@ -1992,6 +1992,117 @@ fn u26_a_value_of_a_deprecated_type_stays() {
     );
 }
 
+/// A member of an object type literal is absent when deprecated or
+/// `@private`, as an interface's is, whether the literal is an alias's value,
+/// a property's type or a parameter's (U26).
+#[test]
+fn u26_deprecating_a_member_of_a_type_literal_reports_it_as_removed() {
+    let src = |doc: &str, private: &str| {
+        format!(
+            "export type A = {{\n  {doc}x: string;\n  y: number;\n}};\n\
+             export type E = {{\n  {doc}x: string;\n}};\n\
+             export interface P {{\n  o: {{\n    {private}x: string;\n    y: number;\n  }};\n}}\n\
+             export declare function f(o: {{\n  {doc}x: string;\n  y: number;\n}}): void;"
+        )
+    };
+    assert_api_diff!(
+        base: &src("", ""),
+        branch: &src("/** @deprecated */\n  ", "/** @private */\n    "),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:A
+    ```diff
+     A {
+       A: {
+    -  x: string
+       y: number
+     }
+     }
+    ```
+
+    #### @test/pkg:E
+    ```diff
+     E {
+    -  E: {
+    -  x: string
+    -}
+    +  E: {}
+     }
+    ```
+
+    #### @test/pkg:P
+    ```diff
+     P {
+       o: {
+    -    x: string
+         y: number
+       }
+     }
+    ```
+
+    #### @test/pkg:f
+    ```diff
+     f {
+       o: {
+    -  x: string
+       y: number
+     }
+       ...
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A change to a deprecated member of a type literal isn't reported, and its
+/// type isn't a dependency of the declaration (U26).
+#[test]
+fn u26_changing_a_deprecated_member_of_a_type_literal_is_not_reported() {
+    let src = |ty: &str| {
+        format!(
+            "export type A = {{\n  /** @deprecated */\n  x: {ty};\n  y: number;\n}};\n\
+             export declare function f(o: {{\n  /** @private */\n  x: {ty};\n}}): void;"
+        )
+    };
+    assert_no_api_diff!(base: &src("string"), branch: &src("number"));
+    let src = |ty: &str| {
+        format!(
+            "export interface Q {{ q: {ty}; }}\n\
+             export type A = {{\n  /** @deprecated */\n  x: Q;\n  y: number;\n}};"
+        )
+    };
+    let report = diff_dts(&src("string"), &src("number"));
+    assert_eq!(headings(&report), ["Q"], "{report}");
+    assert!(!report.contains("it changed"), "{report}");
+}
+
+/// A deprecated signature of a type literal's method is absent, and so is a
+/// method whose every signature is (U14, U26).
+#[test]
+fn u26_a_deprecated_signature_of_a_type_literal_method_is_removed() {
+    assert_api_diff!(
+        base: "export type M = {\n  m(a: string): void;\n  m(a: number): void;\n  n(): void;\n};",
+        branch: "export type M = {\n  m(a: string): void;\n  /** @deprecated */\n  m(a: number): void;\n  /** @deprecated */\n  n(): void;\n};",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:M
+    ```diff
+     M {
+       M: {
+       m: (a: string) => void
+    -  m: (a: number) => void
+    -  n: () => void
+     }
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
 /// The `#### ` headings of `report`, without the package.
 fn headings(report: &str) -> Vec<&str> {
     report

@@ -360,17 +360,17 @@ it changed (3 exports in 2 packages):
   of having its own entry.
 
 Deprecated and private declarations aren't part of the API. tsdiff leaves out
-every export and member whose JSDoc has `@deprecated`, `@private`,
-`@protected` or `@access private` (or `protected`), and every `private` or
-`protected` class member. JSDoc on one name of an `export {…}` applies to
-that export alone, and to the exports that re-export it. So deprecating an
-export or a member reports it as removed, un-deprecating it reports it as
-added, and a change to something already deprecated isn't reported. An
-interface also loses the members it inherits from a deprecated base. A
-deprecated type that an export still uses stays as a referenced type: a change
-to a deprecated alias is listed under `### Referenced types`, while a
-deprecated interface's own members are all left out, so it shows as
-`Name {}`.
+every export, and every member of an interface, class or object type, whose
+JSDoc has `@deprecated`, `@private`, `@protected` or `@access private` (or
+`protected`), and every `private` or `protected` class member. JSDoc on one
+name of an `export {…}` applies to that export alone, and to the exports that
+re-export it. So deprecating an export or a member reports it as removed,
+un-deprecating it reports it as added, and a change to something already
+deprecated isn't reported. An interface also loses the members it inherits
+from a deprecated base. A deprecated type that an export still uses stays as
+a referenced type: a change to a deprecated alias is listed under
+`### Referenced types`, while a deprecated interface's own members are all
+left out, so it shows as `Name {}`.
 
 The tags are read as ts-doc reads them, which isn't always as TypeScript does
 (U26 in [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)):
