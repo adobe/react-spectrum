@@ -24,6 +24,7 @@
 //! | `infer U` | `M_infer<"U", infer U>` | `typeOperator` `infer` of `U` |
 //! | `infer U extends C` | `M_infer<"U", infer U, C>` | `typeOperator` `infer` of type parameter `U extends C` |
 //! | `<T extends C>` | `<T extends M_param<"T", C>>` | type parameter `T extends C` |
+//! | `T` on a cycle, as in `<T extends Array<T>>` | `M_param<"T">` | identifier `T` |
 //! | `static readonly x: T` | `static readonly x: M_modifiers<"static", "readonly", T>` | the property's `static` and `readonly` |
 //!
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
@@ -51,6 +52,13 @@
 //! constraint unwrapped: ts-doc evaluates those arguments, and the marker
 //! wouldn't survive that.
 //!
+//! ts-doc also reads a type parameter's constraint and default at each of
+//! its uses, so a parameter that its own constraint uses, directly or through
+//! the constraints and defaults of other parameters in its list, ran it out
+//! of stack. Each use on such a cycle becomes `M_param<"T">`, which names no
+//! parameter, so ts-doc reads it as it is. ts-doc reads `Omit<T, "a">` of
+//! such a use as it reads `Omit` of any name it can't read, `T<T, "a">`.
+//!
 //! A file's prefix is [`PREFIX`], with as many more leading underscores as
 //! keep any name the file declares, uses or imports from starting with it,
 //! so none of its names is read as a marker. [`canonicalize`] then renames
@@ -73,8 +81,8 @@ use swc_core::ecma::ast::{
     BigInt, Bool, ClassMethod, ClassProp, Expr, Lit, MethodKind, Module, ModuleItem, Number, Pat,
     Str, TruePlusMinus, TsEntityName, TsIndexSignature, TsInferType, TsKeywordType,
     TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsThisTypeOrIdent,
-    TsTupleElement, TsType, TsTypeAnn, TsTypeParamDecl, TsTypePredicate, TsTypeRef, UnaryExpr,
-    UnaryOp,
+    TsTupleElement, TsType, TsTypeAnn, TsTypeParam, TsTypeParamDecl, TsTypePredicate, TsTypeRef,
+    UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -143,6 +151,7 @@ pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
         prefix,
         edits: Vec::new(),
         unwrapped: HashSet::new(),
+        cyclic: HashSet::new(),
     };
     module.visit_with(&mut encoder);
     encoder.edits
@@ -158,6 +167,10 @@ struct Encoder<'a> {
     /// The type parameters of the current declaration whose constraints stay
     /// as they are.
     unwrapped: HashSet<Atom>,
+    /// The type parameters whose uses in the constraint or default being
+    /// visited are on a cycle, and become a parameter marker with just the
+    /// name.
+    cyclic: HashSet<Atom>,
 }
 
 impl Encoder<'_> {
@@ -308,7 +321,11 @@ impl Visit for Encoder<'_> {
     }
 
     fn visit_ts_type_param_decl(&mut self, decl: &TsTypeParamDecl) {
-        for param in &decl.params {
+        for (param, cyclic) in decl.params.iter().zip(cyclic_uses(decl)) {
+            // A use of an enclosing list's parameter on its cycle can be in a
+            // list nested in its constraint.
+            let outer = self.cyclic.clone();
+            self.cyclic.extend(cyclic);
             match &param.constraint {
                 Some(constraint) if !self.unwrapped.contains(&param.name.sym) => {
                     self.wrap(constraint, self.open(Kind::Param, &[&param.name.sym]))
@@ -316,6 +333,22 @@ impl Visit for Encoder<'_> {
                 constraint => constraint.visit_with(self),
             }
             param.default.visit_with(self);
+            self.cyclic = outer;
+        }
+    }
+
+    fn visit_ts_type_ref(&mut self, reference: &TsTypeRef) {
+        match (&reference.type_name, &reference.type_params) {
+            (TsEntityName::Ident(name), None) if self.cyclic.contains(&name.sym) => {
+                let text = format!(
+                    "{}{}<{}>",
+                    self.prefix,
+                    Kind::Param.name(),
+                    quote(&name.sym)
+                );
+                self.replace(reference.span.lo, reference.span.hi, text);
+            }
+            _ => reference.visit_children_with(self),
         }
     }
 
@@ -457,6 +490,66 @@ fn quote(name: &str) -> String {
     serde_json::to_string(name).expect("serializing a string")
 }
 
+/// For each parameter in `decl`, the parameters in `decl` that its
+/// constraint and default use on a cycle of such uses, as in
+/// `<T extends Array<T>>` or `<T extends Array<U>, U = T>`. ts-doc reads a
+/// parameter's constraint and default at each of its uses, so it never
+/// finishes reading a cycle.
+fn cyclic_uses(decl: &TsTypeParamDecl) -> Vec<HashSet<Atom>> {
+    let uses: Vec<Vec<usize>> = decl
+        .params
+        .iter()
+        .map(|param| {
+            let mut names = NamesUsed::default();
+            param.constraint.visit_with(&mut names);
+            param.default.visit_with(&mut names);
+            let used = |(_, other): &(usize, &TsTypeParam)| names.0.contains(&other.name.sym);
+            decl.params
+                .iter()
+                .enumerate()
+                .filter(used)
+                .map(|(i, _)| i)
+                .collect()
+        })
+        .collect();
+    // Whether parameter `to` is `from` or used by it, directly or not.
+    let reaches = |from: usize, to: usize| {
+        let mut seen = vec![false; uses.len()];
+        let mut next = vec![from];
+        while let Some(at) = next.pop() {
+            if at == to {
+                return true;
+            }
+            if !std::mem::replace(&mut seen[at], true) {
+                next.extend(&uses[at]);
+            }
+        }
+        false
+    };
+    uses.iter()
+        .enumerate()
+        .map(|(user, used)| {
+            used.iter()
+                .filter(|&&used| reaches(used, user))
+                .map(|&used| decl.params[used].name.sym.clone())
+                .collect()
+        })
+        .collect()
+}
+
+/// The names used as a type without type arguments.
+#[derive(Default)]
+struct NamesUsed(HashSet<Atom>);
+
+impl Visit for NamesUsed {
+    fn visit_ts_type_ref(&mut self, reference: &TsTypeRef) {
+        if let (TsEntityName::Ident(name), None) = (&reference.type_name, &reference.type_params) {
+            self.0.insert(name.sym.clone());
+        }
+        reference.visit_children_with(self);
+    }
+}
+
 /// Renames the markers named with `prefix` in ts-doc's parse of a file to
 /// [`SYNTAX_MARKER`] and their kind.
 pub(super) fn canonicalize(api: &mut API, prefix: &str) {
@@ -551,7 +644,19 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         (Kind::Bigint, []) => identifier("bigint"),
         (Kind::Bigint, [raw]) => identifier(literal(raw)?),
         (Kind::Infer, [name, _]) => operator("infer", identifier(literal(name)?)),
-        (Kind::Param, [name, _]) => identifier(literal(name)?),
+        // ts-doc's `Omit` or `Pick` of a parameter marker puts the marker's
+        // name where `Omit` or `Pick` was, as it puts there any name it can't
+        // read, and the marker's arguments are then `Omit`'s or `Pick`'s.
+        (Kind::Param, [first, ..])
+            if first.get("type").and_then(Json::as_str) == Some("identifier") =>
+        {
+            Json::object([
+                ("type", Json::string("application")),
+                ("base", first.clone()),
+                ("typeParameters", Json::Array(args.to_vec())),
+            ])
+        }
+        (Kind::Param, [name]) | (Kind::Param, [name, _]) => identifier(literal(name)?),
         (Kind::Modifiers, args) => modifiers_of(args)?.1.clone(),
         (Kind::Infer, [name, _, constraint]) => {
             let parameter = Json::object([
@@ -838,6 +943,45 @@ mod tests {
     }
 
     #[test]
+    fn a_use_on_a_cycle_of_type_parameters_is_a_marker_with_its_name() {
+        let cases = [
+            (
+                "export interface I<T extends Array<T>> { v: T; }",
+                r#"export interface I<T extends __tsdiff_syntax_param<"T", Array<__tsdiff_syntax_param<"T">>> > { v: T; }"#,
+            ),
+            // Through another parameter's constraint or default.
+            (
+                "export declare function f<T extends Array<U>, U extends Array<T>>(t: T): U;",
+                r#"export declare function f<T extends __tsdiff_syntax_param<"T", Array<__tsdiff_syntax_param<"U">>> , U extends __tsdiff_syntax_param<"U", Array<__tsdiff_syntax_param<"T">>> >(t: T): U;"#,
+            ),
+            (
+                "export interface I<T extends Array<U>, U = T> {}",
+                r#"export interface I<T extends __tsdiff_syntax_param<"T", Array<__tsdiff_syntax_param<"U">>> , U = __tsdiff_syntax_param<"T">> {}"#,
+            ),
+            // In a list in the constraint.
+            (
+                "export type F<T extends <U extends T>(u: U) => T> = T;",
+                r#"export type F<T extends __tsdiff_syntax_param<"T", <U extends __tsdiff_syntax_param<"U", __tsdiff_syntax_param<"T">> >(u: U) => __tsdiff_syntax_param<"T">> > = T;"#,
+            ),
+            // A parameter in `Omit` keeps its constraint unwrapped.
+            (
+                "export interface Q<P extends Omit<P, 'x'>> { o: Omit<P, 'x'>; }",
+                r#"export interface Q<P extends Omit<__tsdiff_syntax_param<"P">, 'x'>> { o: Omit<P, 'x'>; }"#,
+            ),
+            // Off a cycle, a use stays.
+            (
+                "export interface I<T extends Array<string>, U extends Array<T>> {}",
+                r#"export interface I<T extends __tsdiff_syntax_param<"T", Array<string>> , U extends __tsdiff_syntax_param<"U", Array<T>> > {}"#,
+            ),
+        ];
+        for (code, expected) in cases {
+            let prepared =
+                prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
+            assert_eq!(prepared.code, expected);
+        }
+    }
+
+    #[test]
     fn a_class_propertys_literal_initializer_becomes_its_type() {
         let prepared = prepare(
             "f.d.ts",
@@ -999,13 +1143,22 @@ mod tests {
         )
     }
 
+    /// The JSON of marker `param` for a use of type parameter `name` on a
+    /// cycle.
+    fn param_use(name: &str) -> String {
+        format!(
+            r#"{{"type":"application","base":{{"type":"identifier","name":"__tsdiff_syntax#param"}},"typeParameters":[{{"type":"string","value":"{name}"}}]}}"#
+        )
+    }
+
     #[test]
     fn a_parameter_marker_decodes_to_its_name_or_its_constraint() {
         let object = r#"{"type":"object"}"#;
         let t = param("T", object);
         let name = r#"{"type":"identifier","name":"T"}"#;
-        // A use, and a parameter's own constraint.
+        // A use, on a cycle or not, and a parameter's own constraint.
         assert_eq!(decoded(&t), name);
+        assert_eq!(decoded(&param_use("T")), name);
         assert_eq!(
             decoded(&format!(
                 r#"{{"type":"typeParameter","name":"T","constraint":{t},"default":null}}"#
@@ -1032,13 +1185,22 @@ mod tests {
         assert_eq!(
             decoded(&format!(
                 r#"{{"type":"typeParameter","name":"T","constraint":{},"default":null}}"#,
-                param("T", &cmp(&t))
+                param("T", &cmp(&param_use("T")))
             )),
             format!(
                 r#"{{"type":"typeParameter","name":"T","constraint":{},"default":null}}"#,
                 cmp(name)
             )
         );
+        // ts-doc's `Omit<T, "x">` of a use on a cycle, which it reads as it
+        // reads `Omit` of a name it can't read.
+        let omit = |base: &str, arg: &str| {
+            format!(
+                r#"{{"type":"application","base":{base},"typeParameters":[{arg},{{"type":"string","value":"x"}}]}}"#
+            )
+        };
+        let marker = r#"{"type":"identifier","name":"__tsdiff_syntax#param"}"#;
+        assert_eq!(decoded(&omit(marker, &param_use("T"))), omit(name, name));
     }
 
     #[test]
@@ -1079,6 +1241,7 @@ mod tests {
             r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#is"},"typeParameters":[{"type":"string","value":"x"}]}"#,
             // A name that isn't a string literal type.
             r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#asserts"},"typeParameters":[{"type":"string"}]}"#,
+            r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#param"},"typeParameters":[{"type":"object"},{"type":"string"}]}"#,
             r#"{"type":"identifier","name":"__tsdiff_syntax#unknown"}"#,
         ] {
             assert_eq!(decoded(json), json);

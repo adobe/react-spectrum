@@ -3735,3 +3735,76 @@ fn u18_inlined_component_props_alias_change_is_annotated() {
         );
     }
 }
+
+/// ts-doc reads a type parameter's constraint and default at each of its
+/// uses, so a parameter its own constraint uses, directly or through another
+/// parameter's constraint or default, overflowed its stack, which aborts the
+/// process (U32). The cases run in a child process, so a crash fails only
+/// this test.
+#[test]
+fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
+    const TEST: &str = "u32_type_parameter_on_a_cycle_keeps_its_constraint";
+    const CHILD: &str = "TSDIFF_U32_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([TEST, "--exact", "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && stdout.contains("1 passed"),
+            "{TEST} failed ({}):\n{stdout}\n{}",
+            child.status,
+            String::from_utf8_lossy(&child.stderr)
+        );
+        return;
+    }
+    let declarations = [
+        "export declare function f<{}>(x: T): void;",
+        "export interface I<{}> { v: T; }",
+        "export type A<{}> = { v: T };",
+        "export declare class K<{}> { v: T; }",
+        "export interface M { m<{}>(x: T): void; }",
+    ];
+    let constraints = [
+        ("T extends Array<T>", "T extends ReadonlyArray<T>"),
+        (
+            "T extends Array<U>, U extends Array<T>",
+            "T extends ReadonlyArray<U>, U extends Array<T>",
+        ),
+        (
+            "T extends Array<U>, U = T",
+            "T extends ReadonlyArray<U>, U = T",
+        ),
+    ];
+    for declaration in declarations {
+        for (base, branch) in constraints {
+            let label = declaration.replace("{}", base);
+            eprintln!("{label}");
+            let report = diff_dts(&label, &declaration.replace("{}", branch));
+            assert!(
+                has_diff_line(&report, '-', &[&format!("<{base}>")]),
+                "{label}:\n{report}"
+            );
+            assert!(
+                has_diff_line(&report, '+', &[&format!("<{branch}>")]),
+                "{label}:\n{report}"
+            );
+        }
+    }
+    // How ts-doc renders `Omit` of a use on a cycle depends on U35. With the
+    // fix it's `Omit<P, 'x'>`. At the pinned rev ts-doc reads it as it reads
+    // `Omit` of any name it can't read, `P<P, 'x'>`; that second form goes
+    // away when the pin includes the U35 fix.
+    let omit = |key: &str| format!("export interface Q<P extends Omit<P, '{key}'>> {{ v: P; }}");
+    eprintln!("{}", omit("x"));
+    let report = diff_dts(&omit("x"), &omit("y"));
+    for (sign, key) in [('-', "x"), ('+', "y")] {
+        assert!(
+            has_diff_line(&report, sign, &[&format!("<P extends Omit<P, '{key}'>>")])
+                || has_diff_line(&report, sign, &[&format!("<P extends P<P, '{key}'>>")]),
+            "{report}"
+        );
+    }
+}
