@@ -397,6 +397,70 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
     expect(onChange).toHaveBeenLastCalledWith('c');
   });
 
+  it('should notify an ancestor form onChange when a radio is clicked', async () => {
+    let onChange = jest.fn();
+    let onFormChange = jest.fn();
+    let {getAllByRole} = render(
+      <form onChange={onFormChange}>
+        <TestRadioGroup groupProps={{onChange}} />
+      </form>
+    );
+    let radios = getAllByRole('radio');
+
+    await user.click(radios[1]);
+    expect(radios[1]).toBeChecked();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('b');
+    expect(onFormChange).toHaveBeenCalledTimes(1);
+    expect(onFormChange.mock.calls[0][0].target).toBe(radios[1]);
+  });
+
+  it('should notify an ancestor form onChange when the selection moves with arrow keys', async () => {
+    let onChange = jest.fn();
+    let onFormChange = jest.fn();
+    let {getAllByRole} = render(
+      <form onChange={onFormChange}>
+        <TestRadioGroup groupProps={{onChange}} />
+      </form>
+    );
+    let radios = getAllByRole('radio');
+
+    await user.tab();
+    expect(radios[0]).toHaveFocus();
+
+    // user-event implements its own radio-group arrow navigation, which bypasses our own code
+    fireEvent.keyDown(document.activeElement, {key: 'ArrowDown'});
+    fireEvent.keyUp(document.activeElement, {key: 'ArrowDown'});
+
+    expect(radios[1]).toBeChecked();
+    expect(radios[1]).toHaveFocus();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('b');
+    expect(onFormChange).toHaveBeenCalledTimes(1);
+    expect(onFormChange.mock.calls[0][0].target).toBe(radios[1]);
+  });
+
+  it('should not change the selection with arrow keys when read only', async () => {
+    let onChange = jest.fn();
+    let onFormChange = jest.fn();
+    let {getAllByRole} = render(
+      <form onChange={onFormChange}>
+        <TestRadioGroup groupProps={{onChange, isReadOnly: true, defaultValue: 'a'}} />
+      </form>
+    );
+    let radios = getAllByRole('radio');
+
+    await user.tab();
+    expect(radios[0]).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement, {key: 'ArrowDown'});
+    fireEvent.keyUp(document.activeElement, {key: 'ArrowDown'});
+
+    expect(radios[0]).toBeChecked();
+    expect(radios[1]).not.toBeChecked();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('should support read only state', () => {
     let className = ({isReadOnly}) => (isReadOnly ? 'readonly' : '');
     let {getByRole, getAllByRole} = renderGroup({isReadOnly: true, className}, {className});
