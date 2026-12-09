@@ -2338,3 +2338,33 @@ fn u6_u31_a_propertys_modifiers_are_keys() {
         );
     }
 }
+
+/// ts-doc replaces the props alias of a component it recognizes itself (a
+/// `JSX.Element` return) by the alias's value, which drops its id (U18). The
+/// component must still be "changed by" an alias, as it is by an interface.
+#[test]
+#[ignore = "ts-doc bump: U18"]
+fn u18_inlined_component_props_alias_change_is_annotated() {
+    for ret in ["ReactElement", "JSX.Element"] {
+        let src = |ty: &str| {
+            format!(
+                "import {{ReactElement}} from 'react';\n\
+                 export type ButtonProps = {{ a: {ty}; }};\n\
+                 export declare function Button(props: ButtonProps): {ret};"
+            )
+        };
+        let (base, branch) = (src("string"), src("number"));
+        let report = diff(
+            &api(&[(ENTRY, base.as_str())]),
+            &api(&[(ENTRY, branch.as_str())]),
+        );
+        assert!(
+            report.contains("#### @test/pkg:Button\nchanged by:\n - @test/pkg:ButtonProps\n"),
+            "{ret}:\n{report}"
+        );
+        assert!(
+            report.contains("<li>@test/pkg: Button</li>"),
+            "{ret}:\n{report}"
+        );
+    }
+}
