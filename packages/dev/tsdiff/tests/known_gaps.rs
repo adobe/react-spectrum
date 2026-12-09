@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U40, U42), and starts with its id in the tsdiff accuracy
+//! U25–U31, U33–U40, U42, U45), and starts with its id in the tsdiff accuracy
 //! review, or with the gap's id if the review has none. U32 has no
 //! tripwire, since it aborts the process: `accuracy.rs` runs its cases in a
 //! child process.
@@ -710,5 +710,17 @@ fn u33_optional_method_change_is_lost() {
     assert_same_raw(
         "export interface I { m?(): void; }",
         "export interface I { m(): void; }",
+    );
+}
+
+/// U45: an auto-accessor, as in `accessor a: string`, is dropped: `ToType for
+/// Class` (`ty.rs` ~484–488) maps only properties, methods, index signatures
+/// and constructors. Worked around in tsdiff (`graph::syntax`); this pins
+/// ts-doc's own behavior.
+#[test]
+fn u45_auto_accessor_is_dropped() {
+    assert_same_raw(
+        "export declare class C { accessor a: string; static accessor s: number; }",
+        "export declare class C {}",
     );
 }

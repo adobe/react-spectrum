@@ -51,7 +51,9 @@
 //! by a bigint is typed by an alias of its marker (the `rewrite` module).
 //! ts-doc reads a class setter whose parameter is destructured as `any` too,
 //! so `encode` names the parameter: `set s({ a }: T)` becomes
-//! `set s(M_value: T)`.
+//! `set s(M_value: T)`. ts-doc leaves out an auto-accessor, as in
+//! `static accessor x: T`, so `encode` drops its `accessor`, which leaves the
+//! property TypeScript reads it as: `static x: T`.
 //!
 //! `M_modifiers` wraps the type of a `static` or `readonly` property or index
 //! signature, and of a `static` accessor, which ts-doc reads as a property of
@@ -117,13 +119,14 @@ use std::collections::{HashMap, HashSet};
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    BigInt, Bool, Class, ClassDecl, ClassExpr, ClassMethod, ClassProp, Expr, Ident,
-    ImportSpecifier, Lit, MethodKind, Module, ModuleItem, Number, Pat, Str, TruePlusMinus,
-    TsEntityName, TsEnumDecl, TsExprWithTypeArgs, TsFnParam, TsGetterSignature, TsImportEqualsDecl,
-    TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType, TsKeywordTypeKind, TsLit,
-    TsLitType, TsMappedType, TsPropertySignature, TsSetterSignature, TsThisTypeOrIdent,
-    TsTupleElement, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypePredicate, TsTypeQueryExpr, TsTypeRef, UnaryExpr, UnaryOp,
+    Accessibility, AutoAccessor, BigInt, Bool, Class, ClassDecl, ClassExpr, ClassMethod, ClassProp,
+    Expr, Ident, ImportSpecifier, Key, Lit, MethodKind, Module, ModuleItem, Number, Pat, PropName,
+    Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsExprWithTypeArgs, TsFnParam, TsGetterSignature,
+    TsImportEqualsDecl, TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType,
+    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsSetterSignature,
+    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam,
+    TsTypeParamDecl, TsTypeParamInstantiation, TsTypePredicate, TsTypeQueryExpr, TsTypeRef,
+    UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -340,6 +343,41 @@ impl Encoder<'_> {
         }
         ann
     }
+
+    /// Visits a class property or auto-accessor, giving it a type if it has
+    /// none: its literal initializer's, or else, if it has `modifiers` for a
+    /// marker to wrap, the `any` that ts-doc reads it as.
+    fn class_property<N: VisitWith<Self> + Spanned>(
+        &mut self,
+        property: &N,
+        key: &PropName,
+        value: Option<&Expr>,
+        ty: Option<&TsTypeAnn>,
+        modifiers: &[&str],
+        optional: bool,
+    ) {
+        if ty.is_some() {
+            return self.member(property, ty, modifiers);
+        }
+        let ty = match value.and_then(|value| literal_type(self.prefix, value)) {
+            Some(ty) => ty,
+            None if !modifiers.is_empty() => "any".to_string(),
+            None => return property.visit_children_with(self),
+        };
+        let ty = if modifiers.is_empty() {
+            ty
+        } else {
+            format!("{}{ty}{CLOSE}", self.open(Kind::Modifiers, modifiers))
+        };
+        key.visit_with(self);
+        let optional = if optional { "?" } else { "" };
+        // Without an initializer, the property ends after its `;`, if any.
+        let (hi, end) = match value {
+            Some(value) => (value.span_hi(), ""),
+            None => (property.span_hi(), ";"),
+        };
+        self.replace(key.span_hi(), hi, format!("{optional}: {ty}{end}"));
+    }
 }
 
 /// The literal type of literal `value`: a string, number, boolean or
@@ -413,30 +451,39 @@ impl Visit for Encoder<'_> {
 
     fn visit_class_prop(&mut self, prop: &ClassProp) {
         let modifiers = modifiers(prop.is_static, prop.readonly);
-        if prop.type_ann.is_some() {
-            return self.member(prop, prop.type_ann.as_deref(), &modifiers);
-        }
-        // ts-doc reads no initializer, or any other, as `any`, so the
-        // modifiers wrap that.
         let value = prop.value.as_deref();
-        let ty = match value.and_then(|value| literal_type(self.prefix, value)) {
-            Some(ty) => ty,
-            None if !modifiers.is_empty() => "any".to_string(),
-            None => return prop.visit_children_with(self),
+        let ty = prop.type_ann.as_deref();
+        self.class_property(prop, &prop.key, value, ty, &modifiers, prop.is_optional);
+    }
+
+    // ts-doc leaves an auto-accessor out, so it becomes the property it
+    // declares, its modifiers rewritten without `accessor`.
+    fn visit_auto_accessor(&mut self, accessor: &AutoAccessor) {
+        let Key::Public(key) = &accessor.key else {
+            return;
         };
-        let ty = if modifiers.is_empty() {
-            ty
-        } else {
-            format!("{}{ty}{CLOSE}", self.open(Kind::Modifiers, &modifiers))
-        };
-        prop.key.visit_with(self);
-        let optional = if prop.is_optional { "?" } else { "" };
-        // Without an initializer, the property ends after its `;`, if any.
-        let (hi, end) = match value {
-            Some(value) => (value.span_hi(), ""),
-            None => (prop.span_hi(), ";"),
-        };
-        self.replace(prop.key.span_hi(), hi, format!("{optional}: {ty}{end}"));
+        let mut text = String::new();
+        if let Some(accessibility) = accessor.accessibility {
+            text.push_str(match accessibility {
+                Accessibility::Public => "public ",
+                Accessibility::Protected => "protected ",
+                Accessibility::Private => "private ",
+            });
+        }
+        for (set, modifier) in [
+            (accessor.is_static, "static "),
+            (accessor.is_abstract, "abstract "),
+            (accessor.is_override, "override "),
+        ] {
+            if set {
+                text.push_str(modifier);
+            }
+        }
+        self.replace(accessor.span_lo(), key.span_lo(), text);
+        let value = accessor.value.as_deref();
+        let ty = accessor.type_ann.as_deref();
+        let modifiers = modifiers(accessor.is_static, false);
+        self.class_property(accessor, key, value, ty, &modifiers, false);
     }
 
     fn visit_class_method(&mut self, method: &ClassMethod) {
@@ -1886,5 +1933,24 @@ mod tests {
         assert_eq!(decoded(&marker), marker);
         let property = format!(r#"{{"type":"property","name":"a","value":{marker}}}"#);
         assert_eq!(decoded(&property), property);
+    }
+
+    #[test]
+    fn an_auto_accessor_becomes_the_property_it_declares() {
+        let prepared = prepare(
+            "f.d.ts",
+            "export declare abstract class C { accessor a: string; static accessor s: number; \
+             protected abstract accessor p: T; private static accessor q; static\n accessor r: 1; \
+             accessor: string; }\nexport declare class D { accessor(): void; }",
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            prepared.code,
+            "export declare abstract class C { a: string; static s: __tsdiff_syntax_modifiers<\"static\", number> ; \
+             protected abstract p: T; private static q: __tsdiff_syntax_modifiers<\"static\", any> ; \
+             static r: __tsdiff_syntax_modifiers<\"static\", 1> ; accessor: string; }\n\
+             export declare class D { accessor(): void; }"
+        );
     }
 }

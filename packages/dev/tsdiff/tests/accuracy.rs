@@ -1,6 +1,6 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u43, u44) for a case the
+//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u43–u45) for a case the
 //! review doesn't have; tests without an id come from the review's
 //! code-reading items.
 //!
@@ -11,10 +11,10 @@
 //! reason marks a case where tsdiff differs from TypeScript on purpose.
 //!
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, u27–u31,
-//! u33–u38) are tripwires in `known_gaps.rs`; the tests here for f37–f39c
-//! check tsdiff's workarounds for U25–U27. f20 is the `f20-symmetry` fixture.
-//! f15's syntax errors fail extraction, and the u2 tests check tsdiff's
-//! workaround for the enums dropped in f18.
+//! u33–u40, u42, u45) are tripwires in `known_gaps.rs`; the tests here for
+//! f37–f39c check tsdiff's workarounds for U25–U27. f20 is the `f20-symmetry`
+//! fixture. f15's syntax errors fail extraction, and the u2 tests check
+//! tsdiff's workaround for the enums dropped in f18.
 
 #[macro_use]
 mod common;
@@ -5058,4 +5058,49 @@ fn u38_u39_a_member_named_like_a_reserved_key_is_kept_apart() {
             "{name}: {properties}"
         );
     }
+}
+
+/// An auto-accessor, which ts-doc leaves out, reads as the property it
+/// declares, with its modifiers, so a change to one is reported, a static one
+/// is compared apart from an instance member of its name (U39), and a
+/// protected or private one stays hidden. A member named `accessor` is a
+/// member like any other (U45).
+#[test]
+fn u45_an_auto_accessor_change_is_reported() {
+    let src = |t: &str| {
+        format!(
+            "export declare abstract class C {{\n\
+             \x20 accessor a: {t};\n\
+             \x20 static accessor s: {t};\n\
+             \x20 s: string;\n\
+             \x20 abstract accessor b: {t};\n\
+             \x20 protected accessor p: {t};\n\
+             \x20 private accessor q;\n\
+             \x20 accessor: {t};\n\
+             }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("'a'"),
+        branch: &src("'b'"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  a: 'a'
+    -  accessor: 'a'
+    -  b: 'a'
+    -  static s: 'a'
+    +  a: 'b'
+    +  accessor: 'b'
+    +  b: 'b'
+    +  static s: 'b'
+       s: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
 }

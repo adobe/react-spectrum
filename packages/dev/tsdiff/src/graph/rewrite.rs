@@ -89,11 +89,11 @@ use swc_core::common::{
     SyntaxContext, GLOBALS,
 };
 use swc_core::ecma::ast::{
-    Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Lit, MethodKind, Module, ModuleDecl,
-    ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat, PropName, Stmt, Str,
-    TsEntityName, TsFnParam, TsImportType, TsIndexSignature, TsInterfaceBody, TsInterfaceDecl,
-    TsModuleDecl, TsType, TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery, TsTypeQueryExpr,
-    TsTypeRef, UnaryExpr, UnaryOp,
+    AutoAccessor, Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Key, Lit, MethodKind,
+    Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat,
+    PropName, Stmt, Str, TsEntityName, TsFnParam, TsImportType, TsIndexSignature, TsInterfaceBody,
+    TsInterfaceDecl, TsModuleDecl, TsType, TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
@@ -1153,6 +1153,12 @@ impl MemberOverloads<'_, '_> {
                     MemberKind::Other,
                     Some(property.is_static),
                 ),
+                // The `syntax` module makes an auto-accessor a property.
+                ClassMember::AutoAccessor(AutoAccessor {
+                    key: Key::Public(key),
+                    is_static,
+                    ..
+                }) => self.class_keyed(key, prop_name(key), MemberKind::Other, Some(*is_static)),
                 ClassMember::TsIndexSignature(index) => {
                     if renamed_param(index, self.code, self.file).is_some() {
                         continue;
