@@ -427,3 +427,13 @@ fn u29_export_specifier_jsdoc_is_dropped() {
     };
     assert_same_raw(&src(""), &src("/** @deprecated */ "));
 }
+
+/// U30: a class property's initializer becomes `any`: ts-doc reads only its
+/// type annotation (`ToProperty for ClassProp`, `property.rs` ~214).
+#[test]
+fn u30_class_property_initializer_is_lost() {
+    assert_same_raw(
+        "export declare class C { static readonly t = 'a'; }",
+        "export declare class C { static readonly t = 'b'; }",
+    );
+}

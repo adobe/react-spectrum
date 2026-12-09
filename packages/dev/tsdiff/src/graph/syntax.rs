@@ -28,6 +28,12 @@
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
 //! marker so that `U` stays declared.
 //!
+//! ts-doc also reads a class property without a type annotation as `any`,
+//! and a declaration file gives a `readonly` property of a literal type a
+//! literal initializer instead. `encode` makes the literal its type:
+//! `x = "a"` becomes `x: "a"`, and `x = -12n` becomes
+//! `x: M_bigint<"-12n">`. Other initializers stay `any`.
+//!
 //! ts-doc replaces a type parameter's uses in an exported interface, class,
 //! type alias or component. With the constraint in a marker, each use becomes
 //! the marker, which decodes to identifier `T`. A component's props that are
@@ -55,9 +61,10 @@ use std::collections::HashSet;
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    Module, ModuleItem, Pat, TruePlusMinus, TsEntityName, TsInferType, TsKeywordType,
-    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsThisTypeOrIdent, TsTupleElement, TsType,
-    TsTypeParamDecl, TsTypePredicate, TsTypeRef,
+    BigInt, Bool, ClassProp, Expr, Lit, Module, ModuleItem, Number, Pat, Str, TruePlusMinus,
+    TsEntityName, TsInferType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsMappedType,
+    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeParamDecl, TsTypePredicate, TsTypeRef,
+    UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -160,6 +167,36 @@ impl Encoder<'_> {
         self.edits.push((Span::new(lo, hi), text.into()));
     }
 
+    /// The literal type of literal `value`: a string, number, boolean or
+    /// bigint, or a negative number or bigint.
+    fn literal_type(&self, value: &Expr) -> Option<String> {
+        let (sign, lit) = match value {
+            Expr::Lit(lit) => ("", lit),
+            Expr::Unary(UnaryExpr {
+                op: UnaryOp::Minus,
+                arg,
+                ..
+            }) => match &**arg {
+                Expr::Lit(lit @ (Lit::Num(_) | Lit::BigInt(_))) => ("-", lit),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        match lit {
+            Lit::Str(Str { raw: Some(raw), .. }) | Lit::Num(Number { raw: Some(raw), .. }) => {
+                Some(format!("{sign}{raw}"))
+            }
+            Lit::Bool(Bool { value, .. }) => Some(value.to_string()),
+            Lit::BigInt(BigInt { raw: Some(raw), .. }) => Some(format!(
+                "{}{}<{}>",
+                self.prefix,
+                Kind::Bigint.name(),
+                quote(&format!("{sign}{raw}"))
+            )),
+            _ => None,
+        }
+    }
+
     /// Makes `ty` the last type argument of a marker that `open` starts.
     fn wrap(&mut self, ty: &TsType, open: String) {
         self.insert(ty.span_lo(), open);
@@ -175,6 +212,18 @@ impl Visit for Encoder<'_> {
         let outer = std::mem::replace(&mut self.unwrapped, arguments.names);
         item.visit_children_with(self);
         self.unwrapped = outer;
+    }
+
+    fn visit_class_prop(&mut self, prop: &ClassProp) {
+        prop.visit_children_with(self);
+        let (None, Some(value)) = (&prop.type_ann, &prop.value) else {
+            return;
+        };
+        if let Some(ty) = self.literal_type(value) {
+            let optional = if prop.is_optional { "?" } else { "" };
+            let text = format!("{optional}: {ty}");
+            self.replace(prop.key.span_hi(), value.span_hi(), text);
+        }
     }
 
     fn visit_ts_type_param_decl(&mut self, decl: &TsTypeParamDecl) {
@@ -664,6 +713,22 @@ mod tests {
                 prepare("f.d.ts", code).unwrap_or_else(|error| panic!("{code}: {error}"));
             assert_eq!(prepared.code, expected);
         }
+    }
+
+    #[test]
+    fn a_class_propertys_literal_initializer_becomes_its_type() {
+        let prepared = prepare(
+            "f.d.ts",
+            "export declare class C { static readonly t = \"a\"; readonly n = -1; b = true; \
+             x = 12n; y = -12n; o? = 'o'; k = K.A; u: 1; }",
+        )
+        .unwrap();
+        assert_eq!(
+            prepared.code,
+            r#"export declare class C { static readonly t: "a"; readonly n: -1; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = K.A; u: 1; }"#
+        );
+        let code = "export declare enum E { A = \"a\", B = -1 }\nexport declare const c = \"a\";";
+        assert_eq!(prepare("f.d.ts", code).unwrap().syntax_prefix, None);
     }
 
     #[test]

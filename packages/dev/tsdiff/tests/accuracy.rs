@@ -2212,3 +2212,36 @@ fn u9_props_that_are_a_type_parameter_list_its_constraints() {
     assert!(has_diff_line(&report, '+', &["a: string"]), "{report}");
     assert!(!has_diff_line(&report, '+', &["b: string"]), "{report}");
 }
+
+/// A class property's literal initializer is its type, so a change to it is
+/// reported (U30).
+#[test]
+fn u30_a_class_propertys_literal_initializer_change_is_reported() {
+    let cases = [
+        ("\"a\"", "'b'", "t: 'a'", "t: 'b'"),
+        ("1", "-2", "t: 1", "t: -2"),
+        ("true", "false", "t: true", "t: false"),
+        ("12n", "-12n", "t: 12n", "t: -12n"),
+    ];
+    for (base, branch, old, new) in cases {
+        let src = |init: &str| format!("export declare class C {{ static readonly t = {init}; }}");
+        let report = diff_dts(&src(base), &src(branch));
+        assert!(has_diff_line(&report, '-', &[old]), "{report}");
+        assert!(has_diff_line(&report, '+', &[new]), "{report}");
+    }
+}
+
+/// A class property's other initializers stay as ts-doc reads them, as `any`
+/// (U30). Tripwire: if this fails, update U30 in `docs/ts-doc-gaps.md`.
+#[test]
+fn u30_a_class_propertys_other_initializer_reads_as_any() {
+    let json = api_value(&[(
+        ENTRY,
+        "declare enum K { A = 'a' }\n\
+         export declare class C { static readonly k = K.A; }",
+    )]);
+    assert_eq!(
+        json["exports"]["C"]["properties"]["k"]["value"],
+        json!({ "type": "any" })
+    );
+}
