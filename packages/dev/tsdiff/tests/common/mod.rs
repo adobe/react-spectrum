@@ -4,7 +4,8 @@
 //! extracts it as `get-local-api` extracts a package, then the real differ
 //! compares the results. Tests need no `node_modules` or build output.
 //! [`api_json`] returns the extracted text instead, for tests that write
-//! `api.json` files.
+//! `api.json` files. Each extraction also checks that no name tsdiff declares
+//! while parsing reaches the output.
 //!
 //! Paths are absolute (`/index.d.ts`), rooted at the package directory, and
 //! relative imports resolve between the given files. Each package imported
@@ -74,6 +75,7 @@ pub fn api_json(name: &str, files: &[(&str, &str)], overrides: &[(&str, &str)]) 
     for warning in &warnings {
         eprintln!("warn: {warning}");
     }
+    assert_no_helper_names(&json, files);
     json
 }
 
@@ -95,7 +97,33 @@ pub fn diff(base: &ApiJson, branch: &ApiJson) -> String {
 
 /// [`diff`] for two versions of a single-file package.
 pub fn diff_dts(base: &str, branch: &str) -> String {
-    diff(&api(&[(ENTRY, base)]), &api(&[(ENTRY, branch)]))
+    let report = diff(&api(&[(ENTRY, base)]), &api(&[(ENTRY, branch)]));
+    assert_no_helper_names(&report, &[(ENTRY, base), (ENTRY, branch)]);
+    report
+}
+
+/// Panics if `output` names something tsdiff declared while parsing: an
+/// identifier containing `__tsdiff_` that none of `files` has. [`api_json`]
+/// checks every `api.json`, `fullIds` included, and [`diff_dts`] its report;
+/// [`diff`] renders only what `api.json` has.
+fn assert_no_helper_names(output: &str, files: &[(&str, &str)]) {
+    let declared: BTreeSet<&str> = files
+        .iter()
+        .flat_map(|(_, source)| helper_like_names(source))
+        .collect();
+    let leaked: BTreeSet<&str> = helper_like_names(output)
+        .filter(|name| !declared.contains(name))
+        .collect();
+    assert!(
+        leaked.is_empty(),
+        "tsdiff's own names {leaked:?} leaked into:\n{output}"
+    );
+}
+
+/// The identifiers in `text` that contain `__tsdiff_`.
+fn helper_like_names(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        .filter(|word| word.contains("__tsdiff_"))
 }
 
 /// Writes `files` into a package named `name` at `root`, with a
