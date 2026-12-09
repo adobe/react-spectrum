@@ -1,6 +1,6 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u43–u45) for a case the
+//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u43–u45, u48) for a case the
 //! review doesn't have; tests without an id come from the review's
 //! code-reading items.
 //!
@@ -11,7 +11,7 @@
 //! reason marks a case where tsdiff differs from TypeScript on purpose.
 //!
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, u27–u31,
-//! u33–u40, u42, u45–u47) are tripwires in `known_gaps.rs`; the tests here for
+//! u33–u40, u42, u45–u48) are tripwires in `known_gaps.rs`; the tests here for
 //! f37–f39c check tsdiff's workarounds for U25–U27. f20 is the `f20-symmetry`
 //! fixture. f15's syntax errors fail extraction, and the u2 tests check
 //! tsdiff's workaround for the enums dropped in f18.
@@ -3475,11 +3475,7 @@ fn u30_a_class_propertys_literal_initializer_change_is_reported() {
 /// (U30). Tripwire: if this fails, update U30 in `docs/ts-doc-gaps.md`.
 #[test]
 fn u30_a_class_propertys_other_initializer_reads_as_any() {
-    let json = api_value(&[(
-        ENTRY,
-        "declare enum K { A = 'a' }\n\
-         export declare class C { static readonly k = K.A; }",
-    )]);
+    let json = api_value(&[(ENTRY, "export declare class C { static readonly k = `a`; }")]);
     assert_eq!(
         json["exports"]["C"]["properties"]["static k"]["value"],
         json!({ "type": "any" })
@@ -5098,6 +5094,43 @@ fn u45_an_auto_accessor_change_is_reported() {
     +  b: 'b'
     +  static s: 'b'
        s: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A class property initialized by an enum member has the member as its
+/// type, which ts-doc reads as `any`, so a change to the initializer is
+/// reported (U48).
+#[test]
+fn u48_a_class_propertys_enum_member_initializer_is_its_type() {
+    let src = |x: &str, y: &str| {
+        format!(
+            "export declare enum E {{ A = 0, B = 1, 'b-c' = 2 }}\n\
+             export declare namespace N {{ enum F {{ X = \"x\" }} }}\n\
+             export declare class C {{\n\
+             \x20 static readonly x = {x};\n\
+             \x20 readonly y = {y};\n\
+             \x20 static readonly z = N.F.X;\n\
+             }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("E.A", "E['b-c']"),
+        branch: &src("E.B", "E.A"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  static readonly x: E.A
+    -  readonly y: E['b-c']
+    +  static readonly x: E.B
+    +  readonly y: E.A
+       static readonly z: N.F.X
      }
     ```
     -----------------------------------

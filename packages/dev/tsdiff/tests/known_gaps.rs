@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U40, U42, U45–U47), and starts with its id in the tsdiff
+//! U25–U31, U33–U40, U42, U45–U48), and starts with its id in the tsdiff
 //! accuracy review, or with the gap's id if the review has none. U32 has no
 //! tripwire, since it aborts the process: `accuracy.rs` runs its cases in a
 //! child process.
@@ -766,4 +766,21 @@ fn u47_typeof_a_member_of_a_later_declaration_is_its_name() {
     let properties = &api["exports"]["I"]["properties"];
     assert_eq!(properties["d"]["value"], name("D.x"));
     assert_eq!(properties["o"]["value"], name("o.a"));
+}
+
+/// U48: a class property or const initialized by an enum member is `any`:
+/// ts-doc reads a class property's type annotation only (`ToProperty for
+/// ClassProp`, `property.rs` ~214), and a member expression as `any` (`ToType
+/// for Expr`, `ty.rs` ~734). Worked around in tsdiff for a class property
+/// (`graph::syntax`); this pins ts-doc's own behavior.
+#[test]
+fn u48_enum_member_initializer_is_lost() {
+    let src = |member: &str| {
+        format!(
+            "export declare enum E {{ A = 0, B = 1 }}\n\
+             export declare class C {{ static readonly x = E.{member}; }}\n\
+             export declare const k = E.{member};"
+        )
+    };
+    assert_same_raw(&src("A"), &src("B"));
 }

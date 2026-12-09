@@ -470,9 +470,11 @@ report shows the syntax as declared, as in `x is string` or
 stack on a type parameter that its own constraint uses, as in
 `T extends Array<T>`. A class property with a literal initializer and no
 type, which ts-doc reads as `any`, gets the literal as its type:
-`static readonly type = "item"` shows as `static readonly type: 'item'`. An
-auto-accessor, which ts-doc leaves out, shows as the property it declares:
-`static accessor x: string` shows as `static x: string`.
+`static readonly type = "item"` shows as `static readonly type: 'item'`.
+One initialized by an enum member gets the member: `static readonly x = E.A`
+shows as `static readonly x: E.A`. An auto-accessor, which ts-doc leaves out,
+shows as the property it declares: `static accessor x: string` shows as
+`static x: string`.
 
 tsdiff also rewrites the exports that ts-doc drops or misnames.
 `export default x` and `export = x` of an identifier become

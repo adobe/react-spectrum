@@ -44,21 +44,22 @@
 //! reference to its own as any other generic.
 //!
 //! ts-doc also reads a class property without a type annotation as `any`,
-//! and a declaration file gives a `readonly` property of a literal type a
-//! literal initializer instead. `encode` makes the literal its type:
-//! `x = "a"` becomes `x: "a"`, and `x = -12n` becomes
-//! `x: M_bigint<"-12n">`. Other initializers stay `any`. A const initialized
-//! by a bigint is typed by an alias of its marker (the `rewrite` module).
-//! ts-doc reads a class setter whose parameter is destructured as `any` too,
-//! so `encode` names the parameter: `set s({ a }: T)` becomes
-//! `set s(M_value: T)`. ts-doc leaves out an auto-accessor, as in
-//! `static accessor x: T`, so `encode` drops its `accessor`, which leaves the
-//! property TypeScript reads it as: `static x: T`.
+//! and a declaration file gives a `readonly` property of a literal or enum
+//! member type a literal or enum member initializer instead. `encode` makes
+//! the initializer its type: `x = "a"` becomes `x: "a"`, `x = -12n` becomes
+//! `x: M_bigint<"-12n">`, and `x = E.A` becomes `x: E.A`. Other initializers
+//! stay `any`. A const initialized by a bigint is typed by an alias of its
+//! marker (the `rewrite` module). ts-doc reads a class setter whose parameter
+//! is destructured as `any` too, so `encode` names the parameter:
+//! `set s({ a }: T)` becomes `set s(M_value: T)`. ts-doc leaves out an
+//! auto-accessor, as in `static accessor x: T`, so `encode` drops its
+//! `accessor`, which leaves the property TypeScript reads it as:
+//! `static x: T`.
 //!
 //! `M_modifiers` wraps the type of a `static` or `readonly` property or index
 //! signature, and of a `static` accessor, which ts-doc reads as a property of
 //! its type. A class property or accessor without a type annotation, other
-//! than a property whose literal initializer is its type, gets the type
+//! than a property whose initializer is its type, gets the type
 //! ts-doc reads it as, `any`, for the marker to wrap. Elsewhere, as in
 //! `P['a']`, the marker decodes to its type. ts-doc reads `typeof a.b` as the
 //! node of `b`'s type, marker included, so a member of that type without
@@ -120,13 +121,13 @@ use std::collections::{HashMap, HashSet};
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
     Accessibility, AutoAccessor, BigInt, Bool, Class, ClassDecl, ClassExpr, ClassMethod, ClassProp,
-    Expr, Ident, ImportSpecifier, Key, Lit, MethodKind, Module, ModuleItem, Number, Pat, PropName,
-    Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsExprWithTypeArgs, TsFnParam, TsGetterSignature,
-    TsImportEqualsDecl, TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType,
-    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsSetterSignature,
-    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam,
-    TsTypeParamDecl, TsTypeParamInstantiation, TsTypePredicate, TsTypeQueryExpr, TsTypeRef,
-    UnaryExpr, UnaryOp,
+    ComputedPropName, Expr, Ident, ImportSpecifier, Key, Lit, MemberExpr, MemberProp, MethodKind,
+    Module, ModuleItem, Number, Pat, PropName, Str, TruePlusMinus, TsEntityName, TsEnumDecl,
+    TsExprWithTypeArgs, TsFnParam, TsGetterSignature, TsImportEqualsDecl, TsIndexSignature,
+    TsInferType, TsInterfaceDecl, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsMappedType,
+    TsPropertySignature, TsSetterSignature, TsThisTypeOrIdent, TsTupleElement, TsType,
+    TsTypeAliasDecl, TsTypeAnn, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation,
+    TsTypePredicate, TsTypeQueryExpr, TsTypeRef, UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -345,8 +346,9 @@ impl Encoder<'_> {
     }
 
     /// Visits a class property or auto-accessor, giving it a type if it has
-    /// none: its literal initializer's, or else, if it has `modifiers` for a
-    /// marker to wrap, the `any` that ts-doc reads it as.
+    /// none: its initializer's, if that's a literal or an enum member, or
+    /// else, if it has `modifiers` for a marker to wrap, the `any` that
+    /// ts-doc reads it as.
     fn class_property<N: VisitWith<Self> + Spanned>(
         &mut self,
         property: &N,
@@ -359,7 +361,9 @@ impl Encoder<'_> {
         if ty.is_some() {
             return self.member(property, ty, modifiers);
         }
-        let ty = match value.and_then(|value| literal_type(self.prefix, value)) {
+        let ty = match value
+            .and_then(|value| literal_type(self.prefix, value).or_else(|| enum_member_type(value)))
+        {
             Some(ty) => ty,
             None if !modifiers.is_empty() => "any".to_string(),
             None => return property.visit_children_with(self),
@@ -406,6 +410,37 @@ pub(super) fn literal_type(prefix: &str, value: &Expr) -> Option<String> {
             Kind::Bigint.name(),
             quote(&format!("{sign}{raw}"))
         )),
+        _ => None,
+    }
+}
+
+/// The type that enum member reference `value` names: `E.A`, `N.E.A` or
+/// `E['b-c']`. A declaration file allows no other member expression as an
+/// initializer (TS1254).
+fn enum_member_type(value: &Expr) -> Option<String> {
+    let Expr::Member(MemberExpr { obj, prop, .. }) = value else {
+        return None;
+    };
+    let obj = entity_name(obj)?;
+    match prop {
+        MemberProp::Ident(name) => Some(format!("{obj}.{}", name.sym)),
+        MemberProp::Computed(ComputedPropName { expr, .. }) => match &**expr {
+            Expr::Lit(Lit::Str(Str { raw: Some(raw), .. })) => Some(format!("{obj}[{raw}]")),
+            _ => None,
+        },
+        MemberProp::PrivateName(_) => None,
+    }
+}
+
+/// `expr` as an entity name, as in `a` or `a.b.c`.
+fn entity_name(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Ident(ident) => Some(ident.sym.to_string()),
+        Expr::Member(MemberExpr {
+            obj,
+            prop: MemberProp::Ident(name),
+            ..
+        }) => Some(format!("{}.{}", entity_name(obj)?, name.sym)),
         _ => None,
     }
 }
@@ -1478,13 +1513,13 @@ mod tests {
         let prepared = prepare(
             "f.d.ts",
             "export declare class C { static readonly t = \"a\"; readonly n = -1; b = true; \
-             x = 12n; y = -12n; o? = 'o'; k = K.A; u: 1; }",
+             x = 12n; y = -12n; o? = 'o'; k = `k`; u: 1; }",
             0,
         )
         .unwrap();
         assert_eq!(
             prepared.code,
-            r#"export declare class C { static readonly t: __tsdiff_syntax_modifiers<"static", "readonly", "a"> ; readonly n: __tsdiff_syntax_modifiers<"readonly", -1> ; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = K.A; u: 1; }"#
+            r#"export declare class C { static readonly t: __tsdiff_syntax_modifiers<"static", "readonly", "a"> ; readonly n: __tsdiff_syntax_modifiers<"readonly", -1> ; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = `k`; u: 1; }"#
         );
         let code = "export declare const c = \"a\";";
         assert_eq!(prepare("f.d.ts", code, 0).unwrap().syntax_prefix, None);
@@ -1510,7 +1545,7 @@ mod tests {
             // ts-doc reads as `any` are `any`.
             (
                 "export declare class C { static get g(): string; static set s(v: number); \
-                 get h(): string; static k = K.A; }",
+                 get h(): string; static k = `k`; }",
                 r#"export declare class C { static get g(): __tsdiff_syntax_modifiers<"static", string> ; static set s(v: __tsdiff_syntax_modifiers<"static", number> ); get h(): string; static k: __tsdiff_syntax_modifiers<"static", any> ; }"#,
             ),
             // So are a property and an accessor without a type, whether or
@@ -1951,6 +1986,23 @@ mod tests {
              protected abstract p: T; private static q: __tsdiff_syntax_modifiers<\"static\", any> ; \
              static r: __tsdiff_syntax_modifiers<\"static\", 1> ; accessor: string; }\n\
              export declare class D { accessor(): void; }"
+        );
+    }
+
+    #[test]
+    fn a_class_propertys_enum_member_initializer_becomes_its_type() {
+        let prepared = prepare(
+            "f.d.ts",
+            "export declare class C { static readonly a = E.A; readonly b = N.E['b-c']; \
+             c = E[\"c\"]; d = E[`d`]; e = (E.A); f = E[0]; g = f().a; h = this.h; }",
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            prepared.code,
+            "export declare class C { static readonly a: __tsdiff_syntax_modifiers<\"static\", \"readonly\", E.A> ; \
+             readonly b: __tsdiff_syntax_modifiers<\"readonly\", N.E['b-c']> ; \
+             c: E[\"c\"]; d = E[`d`]; e = (E.A); f = E[0]; g = f().a; h = this.h; }"
         );
     }
 }
