@@ -21,11 +21,14 @@
 //!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
+//!
+//! ts-doc doesn't read the JSDoc of an `export {…}` specifier, so [`prepare`]
+//! also reads the access it gives each export.
 
 use std::collections::HashSet;
 
 use anyhow::{anyhow, Result};
-use swc_core::common::comments::{Comments, SingleThreadedComments};
+use swc_core::common::comments::{Comment, CommentKind, Comments, SingleThreadedComments};
 use swc_core::common::{sync::Lrc, BytePos, FileName, SourceFile, SourceMap, Span, Spanned};
 use swc_core::ecma::ast::{
     Decl, ExportSpecifier, Ident, Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport,
@@ -49,6 +52,9 @@ pub struct Prepared {
     pub aliases: Vec<(String, String)>,
     /// The aliases the rewrite declared, which ts-doc's output must not show.
     pub helpers: Vec<Helper>,
+    /// `(export, access)` for each `export {…}` specifier whose JSDoc makes
+    /// its export private or protected.
+    pub export_access: Vec<(Atom, Atom)>,
     pub warnings: Vec<String>,
 }
 
@@ -92,11 +98,13 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     for lo in implicit_exports(&module) {
         edits.insert(offset(&file, lo), Order::Export, "export ");
     }
+    let export_access = specifier_access(&module, &comments, code, &file);
     if edits.is_empty() {
         return Ok(Prepared {
             code: code.to_string(),
             aliases,
             helpers,
+            export_access,
             warnings,
         });
     }
@@ -112,8 +120,108 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         code,
         aliases,
         helpers,
+        export_access,
         warnings,
     })
+}
+
+/// The private or protected access that each top-level `export {…}`
+/// specifier's JSDoc gives its export. As in TypeScript, the JSDoc is every
+/// comment between the `{` or `,` before the specifier and the specifier, and
+/// a comment before the whole statement doesn't count. The tags are read as
+/// ts-doc reads a declaration's.
+fn specifier_access(
+    module: &Module,
+    comments: &SingleThreadedComments,
+    code: &str,
+    file: &SourceFile,
+) -> Vec<(Atom, Atom)> {
+    let mut access = Vec::new();
+    for item in &module.body {
+        let ModuleItem::ModuleDecl(ModuleDecl::ExportNamed(export)) = item else {
+            continue;
+        };
+        for (i, specifier) in export.specifiers.iter().enumerate() {
+            let ExportSpecifier::Named(specifier) = specifier else {
+                continue;
+            };
+            let mut jsdoc = Vec::new();
+            if i == 0 {
+                // swc keeps the comments on the `{`'s line as its trailing
+                // comments.
+                let brace = (export.span.lo.0..specifier.span.lo.0)
+                    .rev()
+                    .map(BytePos)
+                    .find(|&pos| comments.has_trailing(pos));
+                let after_brace = |pos: &BytePos| {
+                    code.get(..offset(file, *pos))
+                        .is_some_and(|before| before.ends_with('{'))
+                };
+                if let Some(pos) = brace.filter(after_brace) {
+                    jsdoc.extend(comments.get_trailing(pos).unwrap_or_default());
+                }
+            }
+            jsdoc.extend(comments.get_leading(specifier.span.lo).unwrap_or_default());
+            let Some(value) = jsdoc_access(&jsdoc) else {
+                continue;
+            };
+            if value != "private" && value != "protected" {
+                continue;
+            }
+            let name = match specifier.exported.as_ref().unwrap_or(&specifier.orig) {
+                ModuleExportName::Ident(ident) => Some(ident.sym.clone()),
+                ModuleExportName::Str(name) => name.value.as_atom().cloned(),
+            };
+            if let Some(name) = name {
+                access.push((name, value));
+            }
+        }
+    }
+    access
+}
+
+/// The access that ts-doc reads from JSDoc `comments` (`jsdoc.rs`): the last
+/// `@access <value>`, `@private`, `@deprecated`, `@public` or `@protected`
+/// tag that starts a line.
+fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
+    let mut access = None;
+    for comment in comments {
+        if comment.kind != CommentKind::Block || !comment.text.starts_with('*') {
+            continue;
+        }
+        let lines: Vec<&str> = comment.text.lines().map(strip_comment_prefix).collect();
+        for (i, line) in lines.iter().enumerate() {
+            if !is_tag_line(line) {
+                continue;
+            }
+            // A tag's value can continue on the lines up to the next tag.
+            let end = lines[i + 1..]
+                .iter()
+                .position(|line| is_tag_line(line))
+                .map_or(lines.len(), |n| i + 1 + n);
+            let mut tokens = lines[i..end]
+                .iter()
+                .flat_map(|line| line.split_whitespace());
+            access = match tokens.next() {
+                Some("@access") => tokens.next().map(Atom::from).or(access),
+                Some("@private" | "@deprecated") => Some("private".into()),
+                Some("@public") => Some("public".into()),
+                Some("@protected") => Some("protected".into()),
+                _ => access,
+            };
+        }
+    }
+    access
+}
+
+fn strip_comment_prefix(line: &str) -> &str {
+    let line = line.trim_start();
+    let line = line.strip_prefix('*').unwrap_or(line);
+    line.strip_prefix(' ').unwrap_or(line)
+}
+
+fn is_tag_line(line: &str) -> bool {
+    line.trim_start().starts_with('@')
 }
 
 /// Replaces each `import("x").A…` site with its binding. Returns the line of
@@ -848,6 +956,42 @@ mod tests {
         assert!(
             !names.iter().any(|name| name.contains(IMPORT_PREFIX)),
             "{names:?}"
+        );
+    }
+
+    /// A specifier's JSDoc is the comments between the `{` or `,` before it
+    /// and it, with ts-doc's tags.
+    #[test]
+    fn export_specifiers_jsdoc_gives_their_access() {
+        let prepared = rewrite(
+            "declare function f(): void;\ntype T = string;\n\
+             export { /** @deprecated */ f as a, f as b /** @deprecated */, /** @private */ f as c };\n\
+             export {\n\
+             /**\n * @access\n * protected\n */\nf as d,\n\
+             /** @protected */ f as \"e-f\",\n\
+             /** @deprecated\n * @public */ f as g,\n\
+             /* @deprecated */ f as h,\n\
+             // @deprecated\nf as i,\n\
+             /**/ f as j,\n\
+             };\n\
+             /** @deprecated */\nexport { f as k };\n\
+             export type /** @deprecated */ { T as l };\n\
+             export { /** @deprecated */ type T as default } from './x';",
+        );
+        let access: Vec<(&str, &str)> = prepared
+            .export_access
+            .iter()
+            .map(|(name, access)| (name.as_str(), access.as_str()))
+            .collect();
+        assert_eq!(
+            access,
+            [
+                ("a", "private"),
+                ("c", "private"),
+                ("d", "protected"),
+                ("e-f", "protected"),
+                ("default", "private"),
+            ]
         );
     }
 }

@@ -418,7 +418,8 @@ fn u27_typeof_const_gives_its_function_its_docs() {
 }
 
 /// U29: ts-doc never reads an export specifier's JSDoc (`visit_named_export`,
-/// `parse.rs` ~252), so `@deprecated` on one export of `X` is lost.
+/// `parse.rs` ~252), so tsdiff reads the access it gives the export itself
+/// (`graph::rewrite`).
 #[test]
 fn u29_export_specifier_jsdoc_is_dropped() {
     let src = |doc: &str| {

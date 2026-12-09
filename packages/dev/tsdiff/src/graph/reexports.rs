@@ -295,6 +295,41 @@ fn follow(
     result.map_err(|cycle| anyhow::anyhow!("circular re-export: {cycle}"))
 }
 
+/// The access that `export {…}` specifiers' JSDoc gives each of the entry's
+/// exports, for those it hides: the first private or protected specifier on
+/// the export's re-export chain. Runs after [`flatten`], so the chain also
+/// passes through `export *`.
+pub(super) fn specifier_access(assets: &[Asset]) -> Vec<(Atom, Atom)> {
+    let chain_access = |name: &Atom| {
+        let mut seen = HashSet::new();
+        let (mut module, mut name) = (0, name.clone());
+        while seen.insert((module, name.clone())) {
+            let asset = &assets[module];
+            if let Some(access) = asset.specifier_access.get(&name) {
+                return Some(access.clone());
+            }
+            let id = deref(&asset.api, *asset.api.exports.get(&name)?).ok()?;
+            let Type::Reference {
+                specifier,
+                imported: Some(imported),
+                ..
+            } = &asset.api.types[id.0 as usize]
+            else {
+                return None;
+            };
+            module = *asset.resolutions.get(specifier.as_str())?;
+            name = imported.clone();
+        }
+        None
+    };
+    assets[0]
+        .api
+        .exports
+        .keys()
+        .filter_map(|name| Some((name.clone(), chain_access(name)?)))
+        .collect()
+}
+
 /// Follows `Type::Ref` links. `Err` when they loop.
 fn deref(api: &API, mut id: TypeId) -> Result<TypeId, ()> {
     for _ in 0..=api.types.len() {

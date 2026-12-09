@@ -137,8 +137,9 @@ pub(super) struct Helper {
     pub keeps_description: bool,
 }
 
-/// ts-doc's output for a graph, without the aliases the rewrite declared.
-/// It serializes as ts-doc's `PackageOutput` does.
+/// ts-doc's output for a graph, without the aliases the rewrite declared,
+/// and with the access of export specifiers' JSDoc. It serializes as ts-doc's
+/// `PackageOutput` does.
 pub struct Packaged {
     exports: IndexMap<Atom, Rc<Node>>,
     links: IndexMap<Atom, Rc<Node>>,
@@ -200,18 +201,39 @@ impl Packaged {
                 Rc::make_mut(node).description = alias.description.clone();
             }
             if let Some(access) = &alias.access {
-                match access_mut(&mut Rc::make_mut(node).kind) {
-                    Some(field) => *field = Some(access.clone()),
-                    None => {
-                        packaged.access.insert(name.clone(), access.clone());
-                    }
-                }
+                set_access(&mut packaged.access, name, node, access);
             }
         }
         for node in packaged.links.values_mut() {
             inline(node, &aliases);
         }
         packaged
+    }
+
+    /// Gives each named export its access, as `export {…}` specifiers' JSDoc
+    /// gives it.
+    pub(super) fn set_export_access(&mut self, export_access: &[(Atom, Atom)]) {
+        for (name, access) in export_access {
+            if let Some(node) = self.exports.get_mut(name) {
+                set_access(&mut self.access, name, node, access);
+            }
+        }
+    }
+}
+
+/// Sets the access of the export `name` on its node, copying the node if it's
+/// shared, or in `entry_access` when the node can't hold one.
+fn set_access(
+    entry_access: &mut HashMap<Atom, Atom>,
+    name: &Atom,
+    node: &mut Rc<Node>,
+    access: &Atom,
+) {
+    match access_mut(&mut Rc::make_mut(node).kind) {
+        Some(field) => *field = Some(access.clone()),
+        None => {
+            entry_access.insert(name.clone(), access.clone());
+        }
     }
 }
 

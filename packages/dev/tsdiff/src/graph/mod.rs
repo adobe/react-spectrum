@@ -69,6 +69,12 @@
 //! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
 //! [`restore_parse_paths`] undoes.
 //!
+//! ts-doc ignores the JSDoc of an `export {…}` specifier, so the `rewrite`
+//! module reads the access it gives the export. [`TsdiffGraph::package`]
+//! makes an entry export private or protected when a specifier on its
+//! re-export chain is, as TypeScript deprecates a name imported through any
+//! deprecated alias.
+//!
 //! # Errors and warnings
 //!
 //! Loading fails on a file it can't read, a non-UTF-8 path, a file named
@@ -100,6 +106,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use swc_core::ecma::atoms::Atom;
 use ts_doc::{AssetId, BundleGraph, API};
 
 pub use resolve::Resolution;
@@ -134,6 +141,9 @@ struct Asset {
     api: API,
     /// Each followed specifier in `api`, and the asset it resolves to.
     resolutions: HashMap<String, AssetId>,
+    /// The access each `export {…}` specifier's JSDoc gives its export, for
+    /// those it hides.
+    specifier_access: HashMap<Atom, Atom>,
     /// The file's name in messages.
     display: String,
 }
@@ -144,6 +154,9 @@ pub struct TsdiffGraph {
     assets: Vec<Asset>,
     warnings: Vec<String>,
     helpers: Vec<synthetic::Helper>,
+    /// The entry's exports that an `export {…}` specifier's JSDoc hides, and
+    /// the access it gives them.
+    export_access: Vec<(Atom, Atom)>,
 }
 
 impl TsdiffGraph {
@@ -177,10 +190,12 @@ impl TsdiffGraph {
         let mut warnings = loader.warnings;
         reexports::flatten(&mut assets, &mut warnings);
         reexports::check_references(&assets, &mut warnings)?;
+        let export_access = reexports::specifier_access(&assets);
         Ok(TsdiffGraph {
             assets,
             warnings,
             helpers: loader.helpers,
+            export_access,
         })
     }
 
@@ -190,9 +205,11 @@ impl TsdiffGraph {
     }
 
     /// ts-doc's output for the graph, without the aliases the rewrite
-    /// declared.
+    /// declared, and with the access of export specifiers' JSDoc.
     pub fn package(&self) -> Packaged {
-        Packaged::new(ts_doc::package(self), &self.helpers)
+        let mut packaged = Packaged::new(ts_doc::package(self), &self.helpers);
+        packaged.set_export_access(&self.export_access);
+        packaged
     }
 }
 
@@ -297,6 +314,7 @@ impl Loader {
         Ok(Asset {
             api,
             resolutions,
+            specifier_access: prepared.export_access.into_iter().collect(),
             display,
         })
     }

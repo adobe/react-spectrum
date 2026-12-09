@@ -1346,13 +1346,34 @@ fn u26_deprecating_a_const_exported_by_a_specifier_removes_only_it() {
 
 /// An export specifier's JSDoc applies to that export only (U29).
 #[test]
-#[ignore = "known gap: ts-doc doesn't read an export specifier's JSDoc (U29)"]
 fn u29_deprecating_an_export_specifier_removes_only_it() {
     let src = |doc: &str| {
         format!("declare function X(a: string): void;\nexport {{ {doc}X as Old, X as New }};")
     };
     let report = diff_dts(&src(""), &src("/** @deprecated */ "));
     assert_eq!(headings(&report), ["Old"], "{report}");
+}
+
+/// A deprecated specifier also hides the exports that re-export it, and a
+/// re-exporting specifier's JSDoc applies to that re-export only (U29).
+#[test]
+fn u29_a_deprecated_specifier_hides_its_re_exports() {
+    let a = |doc: &str| {
+        format!("declare function X(a: string): void;\nexport {{ {doc}X as Old, X as New }};")
+    };
+    let named = |doc: &str| format!("export {{ Old, {doc}New as Newer, New }} from './a';");
+    let star = || "export * from './a';".to_string();
+    let deprecated = "/** @deprecated */ ";
+    let cases = [
+        ((named(""), a("")), (named(""), a(deprecated)), "Old"),
+        ((star(), a("")), (star(), a(deprecated)), "Old"),
+        ((named(""), a("")), (named(deprecated), a("")), "Newer"),
+    ];
+    for (base, branch, removed) in cases {
+        let load = |(entry, a): &(String, String)| api(&[(ENTRY, entry), ("/a.d.ts", a)]);
+        let report = diff(&load(&base), &load(&branch));
+        assert_eq!(headings(&report), [removed], "{report}");
+    }
 }
 
 /// A const typed by an interface links to it, with the const's description,
