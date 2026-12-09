@@ -1,8 +1,9 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U40), and starts with its id in the tsdiff accuracy review,
-//! or with the gap's id if the review has none. U32 has no tripwire, since it
-//! aborts the process: `accuracy.rs` runs its cases in a child process.
+//! U25–U31, U33–U40, U42), and starts with its id in the tsdiff accuracy
+//! review, or with the gap's id if the review has none. U32 has no
+//! tripwire, since it aborts the process: `accuracy.rs` runs its cases in a
+//! child process.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
 //! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one,
@@ -583,6 +584,39 @@ fn u40_same_line_jsdoc_is_dropped() {
         "export interface I { a: string; b: string; }\n\
          export interface J {} export interface K {}",
     );
+}
+
+/// U42: `typeof a.b`, where `a` is imported, is the name `a.b`, with no link:
+/// ts-doc resolves an import only when packaging, so while parsing,
+/// `ToType for TsEntityName` (`ty.rs` ~1203) finds no member `b` of it. A
+/// change to `b`'s type is lost unless the package exports `a`.
+#[test]
+fn u42_typeof_a_member_of_an_import_is_its_name() {
+    let package = |t: &str| {
+        let c = format!(
+            "export declare class C {{ static x: {t}; }}\n\
+             export declare const o: {{ a: {t} }};"
+        );
+        raw(&[
+            (
+                ENTRY,
+                "import { C, o } from './c';\n\
+                 export interface P { t: typeof C.x; u: typeof o.a; }",
+            ),
+            ("/c.d.ts", c.as_str()),
+        ])
+    };
+    let base = package("'c'");
+    let properties = &base["exports"]["P"]["properties"];
+    assert_eq!(
+        properties["t"]["value"],
+        json!({ "type": "identifier", "name": "C.x" })
+    );
+    assert_eq!(
+        properties["u"]["value"],
+        json!({ "type": "identifier", "name": "o.a" })
+    );
+    assert_eq!(base, package("'d'"));
 }
 
 /// U34: a local `export { B as Alias }` names B's declaration `Alias`
