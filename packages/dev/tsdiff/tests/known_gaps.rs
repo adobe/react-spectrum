@@ -13,7 +13,7 @@
 
 mod common;
 
-use common::{raw, ENTRY};
+use common::{api_value, raw, ENTRY};
 use serde_json::json;
 
 /// Asserts that ts-doc's output doesn't tell `base` and `branch` apart.
@@ -206,6 +206,26 @@ fn f29c_namespace_declaration_is_dropped() {
          export interface Ok { a: string; }",
     )]);
     assert_eq!(names, ["Ok"]);
+}
+
+/// U16: in a type, `C.A`, where a class `C` merges with a namespace that
+/// declares a type `A`, reads as the class's static member `A`, not as the
+/// namespace's type: ts-doc reads no namespace declaration, and finds `A`
+/// among the class's members (`ToType for TsEntityName`, `ty.rs` ~1203). It
+/// also keeps the member's modifiers, since that member's type is tsdiff's
+/// modifiers marker (U31). This pins tsdiff's output; RSP has no such name.
+#[test]
+fn u16_qualified_name_into_a_class_merged_with_a_namespace_is_its_static_member() {
+    let api = api_value(&[(
+        ENTRY,
+        "declare class C { static readonly A: 1; }\n\
+         declare namespace C { type A = string; }\n\
+         export interface Q { a: C.A; }",
+    )]);
+    let a = &api["exports"]["Q"]["properties"]["a"];
+    assert_eq!(a["value"], json!({ "type": "number", "value": 1 }));
+    assert_eq!(a["static"], true);
+    assert_eq!(a["readonly"], true);
 }
 
 /// U17: an `extends` base that isn't merged as an interface loses its type
