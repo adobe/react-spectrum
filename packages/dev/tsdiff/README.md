@@ -430,7 +430,10 @@ Imports resolve as TypeScript's `bundler` resolution does, with the `types`,
 declaration file is followed, inside the package or out of it. A package with
 no declarations, or typed only by `@types`, is external: references into it
 stay plain names, like `HTMLAttributes` in [Output format](#output-format).
-Each file is parsed with swc first, and a syntax error fails the package.
+Declarations in `declare global` and `declare module '…'` blocks aren't
+compared, since they add nothing to the package's exports, so neither is a
+member such a block adds to an interface declared elsewhere. Each file is
+parsed with swc first, and a syntax error fails the package.
 `import("x").Y` types are rewritten into imports so ts-doc follows them, and
 each `export *` is expanded into the names it re-exports. The module doc of
 `src/graph/mod.rs` has the details, including where resolution deviates from
