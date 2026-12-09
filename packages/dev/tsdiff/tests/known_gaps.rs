@@ -553,7 +553,9 @@ fn u38_index_signatures_are_keyed_by_their_parameter() {
 
 /// U34: a local `export { B as Alias }` names B's declaration `Alias`
 /// (`visit_named_export`, `parse.rs` ~298), even when B is exported under its
-/// own name too, so the last of the two exports names it.
+/// own name too, so the last of the two exports names it. Worked around in
+/// tsdiff, which exports such a type alias under its own name again, last
+/// (`graph::own_name_exports`); this pins ts-doc's own behavior.
 #[test]
 fn u34_renamed_export_renames_a_declaration_exported_under_its_own_name() {
     let api = raw(&[(

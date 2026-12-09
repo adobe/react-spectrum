@@ -132,6 +132,7 @@ mod implicit_exports;
 mod json;
 mod namespace_exports;
 mod namespaces;
+mod own_name_exports;
 mod reexports;
 mod resolve;
 mod rewrite;

@@ -27,9 +27,11 @@
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module), `export default x` and `export = x` become `export {…}`, with the
-//! access their JSDoc gives the export (the `export_assignments` module), and
+//! access their JSDoc gives the export (the `export_assignments` module),
 //! `export * as ns from "x"` becomes an exported namespace import (the
-//! `namespace_exports` module).
+//! `namespace_exports` module), and a type alias exported both under its own
+//! name and renamed is exported under its own name again, at the end (the
+//! `own_name_exports` module).
 //!
 //! The type syntax ts-doc reads as `any`, such as a type predicate or a
 //! tuple's optional element, and a mapped type's `?`, which it drops, are
@@ -93,6 +95,7 @@ use ts_doc::{Node, NodeKind, Property, Type, TypeId, API};
 use super::export_assignments::{export_assignments, Assignment};
 use super::implicit_exports::implicit_exports;
 use super::namespace_exports::namespace_exports;
+use super::own_name_exports::own_name_exports;
 use super::reexports::deref;
 use super::syntax;
 
@@ -221,6 +224,11 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     }
     for (span, text) in namespace_exports(&module) {
         edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
+    }
+    // A replacement rather than an insert, so it sorts after a syntax
+    // marker's closing `>` at the end of the file.
+    if let Some(text) = own_name_exports(&module, code) {
+        edits.replace(code.len()..code.len(), text);
     }
     let markers = syntax::encode(&module, &syntax_prefix);
     let mut marked = !markers.is_empty();

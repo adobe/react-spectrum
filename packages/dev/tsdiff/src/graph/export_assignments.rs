@@ -17,7 +17,7 @@
 
 use swc_core::common::comments::{Comments, SingleThreadedComments};
 use swc_core::common::Span;
-use swc_core::ecma::ast::{Expr, Module, ModuleDecl, ModuleItem};
+use swc_core::ecma::ast::{Expr, Ident, Module, ModuleDecl, ModuleItem};
 use swc_core::ecma::atoms::Atom;
 
 use super::rewrite::jsdoc_access;
@@ -42,18 +42,11 @@ pub(super) fn export_assignments(
         .body
         .iter()
         .filter_map(|item| {
-            // The export's name, and how the specifier spells it.
-            let (span, expr, export, exported) = match item {
-                ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(default)) => {
-                    (default.span, &default.expr, "default", "default")
-                }
-                ModuleItem::ModuleDecl(ModuleDecl::TsExportAssignment(assignment)) => {
-                    (assignment.span, &assignment.expr, "export=", "\"export=\"")
-                }
-                _ => return None,
-            };
-            let Expr::Ident(ident) = &**expr else {
-                return None;
+            let (span, ident, export) = assigned_ident(item)?;
+            // How the specifier spells the export's name.
+            let exported = match export {
+                "export=" => "\"export=\"",
+                export => export,
             };
             let jsdoc = comments.get_leading(span.lo).unwrap_or_default();
             let access = jsdoc_access(&jsdoc)
@@ -66,6 +59,24 @@ pub(super) fn export_assignments(
             })
         })
         .collect()
+}
+
+/// The span, identifier and export name, `default` or `export=`, of a
+/// top-level export assignment that [`export_assignments`] rewrites.
+pub(super) fn assigned_ident(item: &ModuleItem) -> Option<(Span, &Ident, &'static str)> {
+    let (span, expr, export) = match item {
+        ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(default)) => {
+            (default.span, &default.expr, "default")
+        }
+        ModuleItem::ModuleDecl(ModuleDecl::TsExportAssignment(assignment)) => {
+            (assignment.span, &assignment.expr, "export=")
+        }
+        _ => return None,
+    };
+    match &**expr {
+        Expr::Ident(ident) => Some((span, ident, export)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

@@ -3809,14 +3809,14 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
     }
 }
 
-/// A declaration exported under its own name keeps it when it's also exported
+/// A type alias exported under its own name keeps it when it's also exported
 /// renamed, as by `export type { B as Alias }` or by `export default B`, which
 /// tsdiff rewrites as `export { B as default }`, whatever the order of the
-/// exports (U34). So adding the renamed export reports only that export,
+/// exports (U34, which tsdiff works around by exporting B under its own name
+/// again, last). So adding the renamed export reports only that export,
 /// reordering the exports reports nothing, and a change to B is reported
-/// under B.
+/// under B. `api.json` has the same exports, in the same order.
 #[test]
-#[ignore = "ts-doc bump: U34"]
 fn u34_declaration_exported_renamed_keeps_its_own_name() {
     let p = "export interface P { b: B; }\n";
     let with_export = |export: &str| format!("export type B = {{ x: string }};\n{export}{p}");
@@ -3847,4 +3847,16 @@ fn u34_declaration_exported_renamed_keeps_its_own_name() {
     assert!(report.contains("#### @test/pkg:B\n"), "{report}");
     assert!(has_diff_line(&report, '+', &["x: number"]), "{report}");
     assert!(report.contains("<li>@test/pkg: Alias, P</li>"), "{report}");
+
+    let exports =
+        |source: &str| -> Vec<String> { api(&[(ENTRY, source)]).exports.keys().cloned().collect() };
+    assert_eq!(
+        exports(&with_export("export type { B as Alias };\n")),
+        ["B", "Alias", "P"]
+    );
+    assert_eq!(
+        exports(&with_export("export default B;\n")),
+        ["B", "default", "P"]
+    );
+    assert_eq!(exports(&order("B as Alias, B")), ["Alias", "B", "P"]);
 }
