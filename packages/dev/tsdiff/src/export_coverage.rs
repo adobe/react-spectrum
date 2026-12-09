@@ -2,7 +2,8 @@
 //! its `api.json` lacks, with the form of each one's declaration, since
 //! ts-doc drops some forms without a trace. An enum, a namespace declaration
 //! or a namespace import that `api.json` has only as a plain name is lacking
-//! too.
+//! too, and so is an enum merged with a namespace declaration, as its node
+//! lacks the namespace's members.
 //!
 //! It's a second opinion on [`TsdiffGraph`](crate::graph::TsdiffGraph): it
 //! parses the declaration files itself and computes the exports as
@@ -85,9 +86,10 @@ impl fmt::Display for DropReason {
 }
 
 /// The exports of the declarations entry `entry` that an `api.json` with
-/// `exports` lacks, sorted by name: those missing from `exports`, and the
-/// enums, namespace declarations and namespace imports it has only as a
-/// name. `types_from_source` holds `RepoConfig::types_from_source`
+/// `exports` lacks, sorted by name: those missing from `exports`, the enums,
+/// namespace declarations and namespace imports it has only as a name, and
+/// the enums merged with a namespace declaration, whose members it lacks,
+/// as `namespace`. `types_from_source` holds `RepoConfig::types_from_source`
 /// templates.
 pub fn dropped_exports(
     entry: &Path,
@@ -105,18 +107,23 @@ pub fn dropped_exports(
         let Slot::Entry(module) = *slot else {
             continue;
         };
-        let named = match exports.get(name.as_str()) {
-            None => false,
-            Some(TypeNode::Identifier { .. }) => true,
+        let node = exports.get(name.as_str());
+        if node.is_some_and(|node| {
+            !matches!(node, TypeNode::Identifier { .. } | TypeNode::Enum { .. })
+        }) {
+            continue;
+        }
+        let trace = scan.trace_own(module, name);
+        let reason = match node {
+            None => trace.reason(),
+            Some(TypeNode::Identifier { .. }) if trace.is_opaque() => trace.reason(),
+            Some(TypeNode::Enum { .. }) if trace.kinds.namespace => DropReason::Namespace,
             Some(_) => continue,
         };
-        let trace = scan.trace_own(module, name);
-        if !named || trace.is_opaque() {
-            dropped.push(DroppedExport {
-                name: name.to_string(),
-                reason: trace.reason(),
-            });
-        }
+        dropped.push(DroppedExport {
+            name: name.to_string(),
+            reason,
+        });
     }
     dropped.sort();
     dropped
@@ -504,15 +511,16 @@ impl Trace {
         self
     }
 
-    /// Whether ts-doc can only name the export: an enum, a namespace
-    /// declaration or a module's namespace object.
+    /// Whether `api.json` can have the export only as a name: an enum the
+    /// graph doesn't rewrite, a namespace declaration or a module's namespace
+    /// object.
     fn is_opaque(&self) -> bool {
         matches!(self.reason(), DropReason::Enum | DropReason::Namespace)
             || matches!(self.identity, Identity::Namespace(_))
     }
 
-    /// An enum or namespace declaration, which ts-doc drops in any form,
-    /// before the form.
+    /// An enum or namespace declaration, which ts-doc drops in any form, and
+    /// the graph rewrites only an enum, before the form.
     fn reason(&self) -> DropReason {
         let Kinds {
             enum_,
@@ -1001,6 +1009,38 @@ mod tests {
                 ("ns".to_string(), DropReason::NamespaceImport),
                 ("star".to_string(), DropReason::ExportStarAs),
             ]
+        );
+    }
+
+    /// An enum in `api.json` isn't dropped, unless a namespace declaration
+    /// merges with it, whose members the enum node lacks.
+    #[test]
+    fn an_enum_merged_with_a_namespace_is_dropped_as_a_namespace() {
+        let root = temp_root();
+        write(
+            root.path(),
+            "index.d.ts",
+            "export declare enum E {}\nexport declare enum M {}\n\
+             export declare namespace M { const m: number; }",
+        );
+        let enumeration = || TypeNode::Enum {
+            id: None,
+            name: None,
+            is_const: false,
+            members: Vec::new(),
+            description: None,
+            access: None,
+        };
+        let exports = IndexMap::from([
+            ("E".to_string(), enumeration()),
+            ("M".to_string(), enumeration()),
+        ]);
+        assert_eq!(
+            dropped_exports(&root.path().join("index.d.ts"), &[], &exports),
+            [DroppedExport {
+                name: "M".to_string(),
+                reason: DropReason::Namespace
+            }]
         );
     }
 

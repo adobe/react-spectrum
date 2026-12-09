@@ -12,8 +12,8 @@
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, U28) are
 //! tripwires in `known_gaps.rs`; the tests here for f37–f39c check tsdiff's
 //! workarounds for U25–U27. f20 is the `f20-symmetry` fixture. f15's syntax
-//! errors fail extraction, and `export-coverage` reports the enum exports
-//! dropped in f18.
+//! errors fail extraction, and the u2 tests check tsdiff's workaround for
+//! the enums dropped in f18.
 
 #[macro_use]
 mod common;
@@ -3984,4 +3984,204 @@ fn u33_a_merged_interfaces_optional_method_keeps_its_question_mark() {
     for member in ["m?: () => void", "n?: () => void"] {
         assert!(has_diff_line(&report, '+', &[member]), "{report}");
     }
+}
+
+/// An enum is an export like any other, with its members and their values
+/// sorted by name (U2). A computed value shows as its source text, and a
+/// member without an initializer shows no value.
+#[test]
+fn u2_an_added_enum_is_reported_with_its_members() {
+    assert_api_diff!(
+        base: "export interface Ok { a: string; }",
+        branch: "export interface Ok { a: string; }\n\
+                 export declare enum E { D = 'd', A, B = -1, C = 0x10, H = 1 << 2 }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:E
+    ```diff
+    +enum E {
+    +
+    +  A
+    +  B = -1
+    +  C = 16
+    +  D = 'd'
+    +  H = 1 << 2
+    +}
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A change to a member's value is reported, and reordering the members
+/// isn't (U2).
+#[test]
+fn u2_a_changed_member_value_is_reported() {
+    assert_api_diff!(
+        base: "export declare enum E { A = 0, B = 'b' }",
+        branch: "export declare enum E { B = 'c', A = 0 }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:E
+    ```diff
+     enum E {
+       A = 0
+    -  B = 'b'
+    +  B = 'c'
+     }
+    ```
+    -----------------------------------
+    "
+    );
+    assert_no_api_diff!(
+        base: "export declare enum E { A = 0, B = 1 }",
+        branch: "export declare enum E { B = 1, A = 0 }",
+    );
+}
+
+/// An added or removed member is reported (U2).
+#[test]
+fn u2_an_added_or_removed_member_is_reported() {
+    let report = diff_dts(
+        "export declare enum E { A = 0, B = 1 }",
+        "export declare enum E { A = 0, C = 2 }",
+    );
+    assert!(has_diff_line(&report, '-', &["B = 1"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["C = 2"]), "{report}");
+    assert!(!has_diff_line(&report, '-', &["A = 0"]), "{report}");
+}
+
+/// Making an enum `const` is reported: consumers that compile each file on
+/// its own can't use an ambient const enum (U2).
+#[test]
+fn u2_making_an_enum_const_is_reported() {
+    let report = diff_dts(
+        "export declare enum E { A = 0 }",
+        "export declare const enum E { A = 0 }",
+    );
+    assert!(has_diff_line(&report, '-', &["enum E {"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["const enum E {"]), "{report}");
+    assert!(!has_diff_line(&report, '-', &["A = 0"]), "{report}");
+}
+
+/// A deprecated member is left out, as a deprecated property is, so
+/// deprecating it reads as removing it (U2, D13).
+#[test]
+fn u2_deprecating_a_member_reads_as_removing_it() {
+    let report = diff_dts(
+        "export declare enum E { A = 0, B = 1 }",
+        "export declare enum E { A = 0, /** @deprecated */ B = 1 }",
+    );
+    assert!(has_diff_line(&report, '-', &["B = 1"]), "{report}");
+    assert!(!has_sign(&report, '+'), "{report}");
+}
+
+/// A deprecated enum is left out, as a deprecated interface is (U2, D13).
+#[test]
+fn u2_deprecating_an_enum_reads_as_removing_it() {
+    let report = diff_dts(
+        "export declare enum E { A = 0 }\nexport interface Ok { a: string; }",
+        "/** @deprecated */\nexport declare enum E { A = 0 }\nexport interface Ok { a: string; }",
+    );
+    assert_eq!(headings(&report), ["E"], "{report}");
+    assert!(has_diff_line(&report, '-', &["enum E {"]), "{report}");
+    assert!(!has_sign(&report, '+'), "{report}");
+}
+
+/// An enum that an export uses, and doesn't export, is a referenced type, so
+/// a change to it is reported with the exports that use it (U2).
+#[test]
+fn u2_a_change_to_an_enum_an_export_uses_is_reported() {
+    assert_api_diff!(
+        base: "declare enum E { A = 0 }\nexport interface P { e: E; }\nexport {};",
+        branch: "declare enum E { A = 1 }\nexport interface P { e: E; }\nexport {};",
+        @"
+    ### Referenced types
+
+    #### @test/pkg:E
+    ```diff
+     enum E {
+    -  A = 0
+    +  A = 1
+     }
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
+    );
+}
+
+/// A type that names a member reads as that member, and one that names the
+/// enum links to it (U2). `typeof` is dropped, as it is for any value.
+#[test]
+fn u2_a_type_naming_a_member_reads_as_the_member() {
+    let report = diff_dts(
+        "export declare enum E { A = 0, 'c-d' = 1 }\nexport interface P { a: E; }",
+        "export declare enum E { A = 0, 'c-d' = 1 }\n\
+         export interface P { a: E.A; b: typeof E['c-d']; }",
+    );
+    assert!(has_diff_line(&report, '-', &["a: E"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["a: E.A"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["b: E['c-d']"]), "{report}");
+}
+
+/// An enum's api.json node lists its members in declaration order, with
+/// their values and JSDoc (U2).
+#[test]
+fn u2_an_enums_api_json_node_lists_its_members() {
+    let json = api_value(&[(
+        ENTRY,
+        "/** Colors. */\n\
+         export declare const enum E {\n  /** First. */\n  A = 0,\n  'b-c' = 'b',\n  C,\n  D = 1 + 1\n}",
+    )]);
+    assert_eq!(
+        json["exports"]["E"],
+        json!({
+            "type": "enum",
+            "id": "@test/pkg:E",
+            "name": "E",
+            "const": true,
+            "members": [
+                { "name": "A", "value": { "type": "number", "value": 0 }, "description": "First." },
+                { "name": "b-c", "value": { "type": "string", "value": "b" } },
+                { "name": "C" },
+                { "name": "D", "value": { "type": "identifier", "name": "1 + 1" } },
+            ],
+            "description": "Colors.",
+        }),
+        "{json}"
+    );
+}
+
+/// An enum exported under another name is reported under that name (U2).
+#[test]
+fn u2_an_enum_exported_renamed_is_reported_under_its_export_name() {
+    let report = diff_dts(
+        "declare enum E { A = 0 }\nexport { E as F };",
+        "declare enum E { A = 1 }\nexport { E as F };",
+    );
+    assert_eq!(headings(&report), ["F"], "{report}");
+    assert!(has_diff_line(&report, '-', &["A = 0"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["A = 1"]), "{report}");
+}
+
+/// Two declarations of an enum merge, as interfaces do (U2, U28).
+#[test]
+#[ignore = "ts-doc bump: U28"]
+fn u2_an_enum_declared_twice_keeps_every_member() {
+    let report = diff_dts(
+        "export declare enum E { A = 0 }\nexport declare enum E { B = 1 }",
+        "export declare enum E { A = 2 }\nexport declare enum E { B = 1 }",
+    );
+    assert_eq!(headings(&report), ["E"], "{report}");
+    assert!(has_diff_line(&report, '-', &["A = 0"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["A = 2"]), "{report}");
 }

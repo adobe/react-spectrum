@@ -27,6 +27,9 @@
 //! | `T` on a cycle, as in `<T extends Array<T>>` | `M_param<"T">` | identifier `T` |
 //! | `static readonly x: T` | `static readonly x: M_modifiers<"static", "readonly", T>` | the property's `static` and `readonly` |
 //! | `m?(): T` | after parsing, the method's value in `M_modifiers<"optional", …>` | the method's `optional` |
+//! | `enum E { A = 1 }` | `interface E { M_enum: M_enum<"enum">; A: M_member<"E", "A", 1> }` | an `enum` node with its members |
+//! | `E.A`, `E['b-c']` | the member's marker, which ts-doc resolves it to | identifier `E.A`, or `E['b-c']` |
+//! | an enum member's `1 << 2` | `M_expression<"1 << 2">` | identifier `1 << 2` |
 //!
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
 //! marker so that `U` stays declared.
@@ -56,6 +59,11 @@
 //! constraint unwrapped: ts-doc evaluates those arguments, and the marker
 //! wouldn't survive that.
 //!
+//! The `enums` module rewrites an enum as an interface of markers, which
+//! ts-doc otherwise leaves out, and `decode` turns the interface back into an
+//! `enum` node, with `const` from `M_enum`'s argument. The `encode` here
+//! leaves an enum to that module.
+//!
 //! ts-doc also reads a type parameter's constraint and default at each of
 //! its uses, so a parameter that its own constraint uses, directly or through
 //! the constraints and defaults of other parameters in its list, ran it out
@@ -64,8 +72,8 @@
 //! such a use as it reads `Omit` of any name it can't read, `T<T, "a">`.
 //!
 //! A file's prefix is [`PREFIX`], with as many more leading underscores as
-//! keep any name the file declares, uses or imports from starting with it,
-//! so none of its names is read as a marker. [`canonicalize`] then renames
+//! keep any name the file declares, uses or imports, or gives an enum
+//! member, from starting with it, so none of its names is read as a marker. [`canonicalize`] then renames
 //! the markers in ts-doc's parse of the file to [`SYNTAX_MARKER`] and their
 //! kind, which no TypeScript name can be, so [`decode`] needs no prefix. A
 //! marker that `decode` can't place stays in the output, and extraction
@@ -82,11 +90,11 @@ use std::collections::HashSet;
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    BigInt, Bool, ClassMethod, ClassProp, Expr, Lit, MethodKind, Module, ModuleItem, Number, Pat,
-    Str, TruePlusMinus, TsEntityName, TsIndexSignature, TsInferType, TsKeywordType,
-    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsThisTypeOrIdent,
-    TsTupleElement, TsType, TsTypeAnn, TsTypeParam, TsTypeParamDecl, TsTypePredicate, TsTypeRef,
-    UnaryExpr, UnaryOp,
+    BigInt, Bool, ClassMethod, ClassProp, Expr, Ident, Lit, MethodKind, Module, ModuleItem, Number,
+    Pat, Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsIndexSignature, TsInferType,
+    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature,
+    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeAnn, TsTypeParam, TsTypeParamDecl,
+    TsTypePredicate, TsTypeRef, UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -103,7 +111,7 @@ pub(super) const PREFIX: &str = "__tsdiff_syntax_";
 
 /// What a marker stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Is,
     Asserts,
     Optional,
@@ -113,10 +121,13 @@ enum Kind {
     Infer,
     Param,
     Modifiers,
+    Enum,
+    Member,
+    Expression,
 }
 
 impl Kind {
-    const ALL: [Kind; 9] = [
+    const ALL: [Kind; 12] = [
         Kind::Is,
         Kind::Asserts,
         Kind::Optional,
@@ -126,9 +137,12 @@ impl Kind {
         Kind::Infer,
         Kind::Param,
         Kind::Modifiers,
+        Kind::Enum,
+        Kind::Member,
+        Kind::Expression,
     ];
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Kind::Is => "is",
             Kind::Asserts => "asserts",
@@ -139,6 +153,9 @@ impl Kind {
             Kind::Infer => "infer",
             Kind::Param => "param",
             Kind::Modifiers => "modifiers",
+            Kind::Enum => "enum",
+            Kind::Member => "member",
+            Kind::Expression => "expression",
         }
     }
 
@@ -274,6 +291,10 @@ impl Visit for Encoder<'_> {
         item.visit_children_with(self);
         self.unwrapped = outer;
     }
+
+    // The `enums` module rewrites an enum. One it leaves as it is, ts-doc
+    // leaves out.
+    fn visit_ts_enum_decl(&mut self, _: &TsEnumDecl) {}
 
     fn visit_class_prop(&mut self, prop: &ClassProp) {
         let modifiers = modifiers(prop.is_static, prop.readonly);
@@ -490,7 +511,8 @@ impl Visit for OmitPickArguments {
     }
 }
 
-fn quote(name: &str) -> String {
+/// `name` as a string literal.
+pub(super) fn quote(name: &str) -> String {
     serde_json::to_string(name).expect("serializing a string")
 }
 
@@ -613,6 +635,7 @@ pub(super) fn decode(json: &mut Json) {
         Some("typeParameter") => decode_own_constraint(json),
         Some("component") => decode_props(json),
         Some("property" | "method") => decode_modifiers(json),
+        Some("interface") => decode_enum(json),
         _ => {}
     }
     match json {
@@ -699,6 +722,25 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         }
         (Kind::Param, [name]) | (Kind::Param, [name, _]) => identifier(literal(name)?),
         (Kind::Modifiers, args) => modifiers_of(args)?.1.clone(),
+        (Kind::Member, [enumeration, member, ..]) => {
+            let (enumeration, member) = (literal(enumeration)?, literal(member)?);
+            if is_identifier_name(member) {
+                identifier(&format!("{enumeration}.{member}"))
+            } else {
+                Json::object([
+                    ("type", Json::string("indexedAccess")),
+                    ("objectType", identifier(enumeration)),
+                    (
+                        "indexType",
+                        Json::object([
+                            ("type", Json::string("string")),
+                            ("value", Json::string(member)),
+                        ]),
+                    ),
+                ])
+            }
+        }
+        (Kind::Expression, [source]) => identifier(literal(source)?),
         (Kind::Infer, [name, _, constraint]) => {
             let parameter = Json::object([
                 ("type", Json::string("typeParameter")),
@@ -749,6 +791,55 @@ fn decode_modifiers(property: &mut Json) {
     if let Some(description) = description {
         property.set("description", description);
     }
+}
+
+/// Turns an interface that the `enums` module rewrote from an enum back into
+/// an `enum` node. One property's type is an enum marker, which it drops,
+/// and every other's a member marker. The members' values are decoded after.
+fn decode_enum(interface: &mut Json) {
+    let Some(Json::Object(properties)) = interface.get("properties") else {
+        return;
+    };
+    let mut flavor = None;
+    let mut members = Vec::new();
+    for (_, property) in properties {
+        match property.get("value").and_then(marker) {
+            Some((Kind::Enum, [value])) if flavor.is_none() => flavor = literal(value),
+            Some((Kind::Member, [_, name, value @ ..])) if value.len() <= 1 => {
+                let Some(name) = literal(name) else {
+                    return;
+                };
+                let mut member = vec![("name", Json::string(name))];
+                member.extend(value.first().map(|value| ("value", value.clone())));
+                for field in ["access", "description"] {
+                    member.extend(property.get(field).map(|value| (field, value.clone())));
+                }
+                members.push(Json::object(member));
+            }
+            _ => return,
+        }
+    }
+    let is_const = match flavor {
+        Some("const") => true,
+        Some("enum") => false,
+        _ => return,
+    };
+    let mut node = vec![("type", Json::string("enum"))];
+    for field in ["id", "name"] {
+        node.extend(interface.get(field).map(|value| (field, value.clone())));
+    }
+    node.push(("const", Json::Bool(is_const)));
+    node.push(("members", Json::Array(members)));
+    for field in ["access", "description"] {
+        node.extend(interface.get(field).map(|value| (field, value.clone())));
+    }
+    *interface = Json::object(node);
+}
+
+/// Whether `name` can follow a `.`, as an enum member's name.
+fn is_identifier_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(Ident::is_valid_start) && chars.all(Ident::is_valid_continue)
 }
 
 /// Unwraps the marker around a type parameter's own constraint.
@@ -1036,7 +1127,7 @@ mod tests {
             prepared.code,
             r#"export declare class C { static readonly t: __tsdiff_syntax_modifiers<"static", "readonly", "a"> ; readonly n: __tsdiff_syntax_modifiers<"readonly", -1> ; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = K.A; u: 1; }"#
         );
-        let code = "export declare enum E { A = \"a\", B = -1 }\nexport declare const c = \"a\";";
+        let code = "export declare const c = \"a\";";
         assert_eq!(prepare("f.d.ts", code, 0).unwrap().syntax_prefix, None);
     }
 

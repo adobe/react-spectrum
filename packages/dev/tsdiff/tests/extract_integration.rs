@@ -183,14 +183,30 @@ async fn dropped_exports(files: &[(&str, &str)]) -> Value {
     api["meta"]["droppedExports"].clone()
 }
 
-/// U2 (`known_gaps.rs` f18).
+/// U2 (`known_gaps.rs` f18): extraction keeps an enum, whether it's
+/// exported where it's declared or by name.
 #[tokio::test]
-async fn an_enum_missing_from_api_json_is_listed() {
+async fn an_enum_is_not_listed() {
     let dropped = dropped_exports(&[(
         "index.d.ts",
-        "export declare enum E { A = 'a', B = 'b' }\nexport interface Ok { a: string; }",
+        "export declare enum E { A = 'a', B = 'b' }\ndeclare const enum K { A = 0 }\n\
+         export { K };\nexport interface Ok { a: string; }",
     )]);
-    assert_eq!(dropped.await, json!([{"name": "E", "reason": "enum"}]));
+    assert_eq!(dropped.await, json!([]));
+}
+
+/// U2: an enum merged with a namespace declaration loses the namespace's
+/// members, so it's listed as a namespace.
+#[tokio::test]
+async fn an_enum_merged_with_a_namespace_is_listed() {
+    let dropped = dropped_exports(&[(
+        "index.d.ts",
+        "export declare enum E { A = 'a' }
+export declare namespace E { const b: number; }
+\
+         export interface Ok { a: string; }",
+    )]);
+    assert_eq!(dropped.await, json!([{"name": "E", "reason": "namespace"}]));
 }
 
 /// U16 (f29c).
@@ -218,16 +234,15 @@ async fn an_export_assignment_missing_from_api_json_is_listed() {
     );
 }
 
-/// U2, U16: extraction keeps an enum or namespace declaration exported by
-/// name, and the namespace of a module that imports the entry, only as a
-/// name.
+/// U16: extraction keeps a namespace declaration exported by name, and the
+/// namespace of a module that imports the entry, only as a name.
 #[tokio::test]
 async fn exports_extracted_only_as_a_name_are_listed() {
     let dropped = dropped_exports(&[
         (
             "index.d.ts",
-            "declare enum E { A = 'a' }\ndeclare namespace N { const n: number; }\n\
-             import * as cyclic from './b';\nexport { E, N, cyclic };\n\
+            "declare namespace N { const n: number; }\n\
+             import * as cyclic from './b';\nexport { N, cyclic };\n\
              export * as star from './b';\nexport interface Ok { a: string; }",
         ),
         (
@@ -238,7 +253,6 @@ async fn exports_extracted_only_as_a_name_are_listed() {
     assert_eq!(
         dropped.await,
         json!([
-            {"name": "E", "reason": "enum"},
             {"name": "N", "reason": "namespace"},
             {"name": "cyclic", "reason": "namespaceImport"},
             {"name": "star", "reason": "exportStarAs"},
@@ -319,7 +333,8 @@ fn deny_dropped_exports_fails_a_run_with_exports_missing_from_api_json() {
     let repo = write_repo(
         dir.path(),
         "foo",
-        "export declare enum E { A = 'a' }\nexport declare const ok: number;\n",
+        "export declare namespace N { interface I { a: string; } }\n\
+         export declare const ok: number;\n",
     );
     let out = dir.path().join("out");
     let run = |args: &[&str]| {
@@ -340,7 +355,7 @@ fn deny_dropped_exports_fails_a_run_with_exports_missing_from_api_json() {
     let (status, stderr) = run(&[]);
     assert!(status.success(), "{stderr}");
     assert!(
-        stderr.contains("  warn foo: 1 export missing from api.json: `E` (enum)\n"),
+        stderr.contains("  warn foo: 1 export missing from api.json: `N` (namespace)\n"),
         "{stderr}"
     );
     assert!(stderr.ends_with(summary), "{stderr}");
@@ -349,7 +364,7 @@ fn deny_dropped_exports_fails_a_run_with_exports_missing_from_api_json() {
     let (status, stderr) = run(&["--deny-dropped-exports"]);
     assert!(!status.success(), "{stderr}");
     assert!(
-        stderr.contains("  error foo: 1 export missing from api.json: `E` (enum)\n"),
+        stderr.contains("  error foo: 1 export missing from api.json: `N` (namespace)\n"),
         "{stderr}"
     );
     assert!(stderr.contains(summary), "{stderr}");

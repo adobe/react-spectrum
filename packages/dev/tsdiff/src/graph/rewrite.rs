@@ -36,7 +36,9 @@
 //! The type syntax ts-doc reads as `any`, such as a type predicate or a
 //! tuple's optional element, and a mapped type's `?`, which it drops, are
 //! wrapped in references to markers, names the file doesn't use, which
-//! carry the syntax through ts-doc (the `syntax` module).
+//! carry the syntax through ts-doc (the `syntax` module). An enum, which
+//! ts-doc leaves out, becomes an interface whose members' types are markers,
+//! and decodes back to an enum (the `enums` module).
 //!
 //! ts-doc keeps only the last signature of a name, so every other signature
 //! of an overloaded function, method, call signature, construct signature or
@@ -92,6 +94,7 @@ use swc_core::ecma::transforms::base::resolver;
 use swc_core::ecma::visit::{Visit, VisitMutWith, VisitWith};
 use ts_doc::{Node, NodeKind, Property, Type, TypeId, API};
 
+use super::enums;
 use super::export_assignments::{export_assignments, Assignment};
 use super::implicit_exports::implicit_exports;
 use super::namespace_exports::namespace_exports;
@@ -207,9 +210,12 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
 
     // An imported name is only in `sites` when `import("x")` imports it.
     let names = collector.idents.iter();
+    let enum_members = enums::member_names(&module);
     let syntax_prefix = reserved_prefix(
         syntax::PREFIX,
-        names.chain(collector.sites.iter().map(|site| &site.imported)),
+        names
+            .chain(collector.sites.iter().map(|site| &site.imported))
+            .chain(&enum_members),
     );
     let mut edits = Edits::default();
     let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
@@ -230,7 +236,8 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     if let Some(text) = own_name_exports(&module, code) {
         edits.replace(code.len()..code.len(), text);
     }
-    let markers = syntax::encode(&module, &syntax_prefix);
+    let mut markers = syntax::encode(&module, &syntax_prefix);
+    markers.extend(enums::encode(&module, code, &file, &syntax_prefix));
     let mut marked = !markers.is_empty();
     for (span, text) in markers {
         let lo = offset(&file, span.lo);
@@ -1809,7 +1816,7 @@ fn position(code: &str, file: &SourceFile, lo: BytePos) -> String {
     format!(":{line}:{column}")
 }
 
-fn offset(file: &SourceFile, pos: BytePos) -> usize {
+pub(super) fn offset(file: &SourceFile, pos: BytePos) -> usize {
     (pos.0 - file.start_pos.0) as usize
 }
 

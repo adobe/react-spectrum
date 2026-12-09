@@ -16,9 +16,10 @@
 //!
 //! Only a type alias that no other top-level statement declares or imports
 //! is exported again. ts-doc's renaming doesn't change how the report shows
-//! an interface, class or function, while exporting an enum again, which
-//! ts-doc otherwise leaves out, adds it, and exporting a const, or a name
-//! with more than one declaration, again can change what ts-doc exports
+//! an interface, class or function, or an enum, which the `enums` module
+//! rewrites as an interface. Exporting an enum that module leaves alone
+//! again would add it, as ts-doc leaves it out, and exporting a const, or a
+//! name with more than one declaration, again can change what ts-doc exports
 //! under the name. An alias exported only under other names keeps the last
 //! of them.
 //!
@@ -210,7 +211,6 @@ mod tests {
             "export interface B {}\nexport { B as A };\n",
             "export declare class B {}\nexport { B as A };\n",
             "export declare function B(): void;\nexport { B as A };\n",
-            "export declare enum B { A }\nexport { B as A };\n",
             "export declare const B: number;\nexport { B as A };\n",
             "import { B } from './b';\nexport { B, B as A };\n",
             // Declared more than once.
@@ -225,5 +225,8 @@ mod tests {
         ] {
             assert_eq!(rewrite(code), code);
         }
+        // An enum, which the `enums` module rewrites as an interface.
+        let code = rewrite("export declare enum B { A }\nexport { B as A };\n");
+        assert!(code.ends_with("> }\nexport { B as A };\n"), "{code}");
     }
 }

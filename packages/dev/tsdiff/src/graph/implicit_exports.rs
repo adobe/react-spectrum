@@ -113,8 +113,10 @@ mod tests {
              export declare function f(a: number): void;\n\
              export declare class C {}\n\
              export declare abstract class A {}\n\
-             export declare enum E { A }\n\
-             export declare const enum K { A }\n\
+             export declare interface E { __tsdiff_syntax_enum: __tsdiff_syntax_enum<\"enum\">; \
+             A: __tsdiff_syntax_member<\"E\", \"A\"> }\n\
+             export declare interface K { __tsdiff_syntax_enum: __tsdiff_syntax_enum<\"const\">; \
+             A: __tsdiff_syntax_member<\"K\", \"A\"> }\n\
              export declare namespace N { const n: number; }\n\
              export declare module M { const m: number; }\n\
              export interface X {}\n\

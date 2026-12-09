@@ -141,7 +141,8 @@ fn f15_module_with_a_syntax_error_loses_its_exports() {
     assert_eq!(names, ["Ok"]);
 }
 
-/// U2: enums are left out of the exports.
+/// U2: enums are left out of the exports. Worked around in tsdiff
+/// (`graph::enums`); this pins ts-doc's own behavior.
 #[test]
 fn f18_enum_export_is_dropped() {
     let names = export_names(&[(

@@ -336,7 +336,10 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             render_property(node, ctx)
         }
 
-        TypeNode::Interface { .. } | TypeNode::Component { .. } | TypeNode::Alias { .. } => {
+        TypeNode::Interface { .. }
+        | TypeNode::Component { .. }
+        | TypeNode::Alias { .. }
+        | TypeNode::Enum { .. } => {
             // These are handled at the interface_builder level
             "UNTYPED".into()
         }

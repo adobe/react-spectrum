@@ -392,6 +392,12 @@ An index signature shows its parameter and key type, as
 `[key: string]: Value`. A change to its key type is reported, and so is
 renaming its parameter, which TypeScript ignores.
 
+An enum shows its members sorted by name, each with its value, as
+`enum E { A = 0 }`. A type that names a member reads as `E.A`, so a change to
+the enum isn't reported on that type. A computed value shows as its source
+text, and a member without a value shows none (U2 in
+[docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)).
+
 With `--ci`, each diff is fenced as a `diff` code block and the
 `it changed` list is a collapsible `<details>` element, for posting as a PR
 comment.

@@ -40,6 +40,12 @@ pub enum RebuiltExport {
     /// An overloaded function or component: each visible signature, in
     /// declaration order.
     Overloads(Vec<RebuiltExport>),
+    /// An enum's visible members, each with its rendered value if it has
+    /// one.
+    Enum {
+        is_const: bool,
+        members: Vec<(String, Option<String>)>,
+    },
     /// An untyped or unrecognized export.
     Untyped,
 }
@@ -221,7 +227,8 @@ fn declared_name(node: &TypeNode) -> Option<&str> {
         TypeNode::Component { name, .. }
         | TypeNode::Function { name, .. }
         | TypeNode::Interface { name, .. }
-        | TypeNode::Alias { name, .. } => name.as_deref(),
+        | TypeNode::Alias { name, .. }
+        | TypeNode::Enum { name, .. } => name.as_deref(),
         _ => None,
     }
 }
@@ -246,7 +253,8 @@ fn declaration_id<'a>(
         TypeNode::Component { id, .. }
         | TypeNode::Function { id, .. }
         | TypeNode::Interface { id, .. }
-        | TypeNode::Alias { id, .. } => id.as_deref(),
+        | TypeNode::Alias { id, .. }
+        | TypeNode::Enum { id, .. } => id.as_deref(),
         TypeNode::Link { id: Some(id) } => links
             .get(id)
             .filter(|target| is_linked_declaration(key, id, target))
@@ -520,6 +528,20 @@ fn rebuild_single(
                 properties,
             }
         }
+
+        TypeNode::Enum {
+            is_const, members, ..
+        } => RebuiltExport::Enum {
+            is_const: *is_const,
+            members: members
+                .iter()
+                .filter(|member| !is_access_private(member.access.as_deref()))
+                .map(|member| {
+                    let value = member.value.as_ref().map(|value| render_type(value, ctx));
+                    (member.name.clone(), value)
+                })
+                .collect(),
+        },
 
         TypeNode::Alias {
             value,
@@ -805,7 +827,9 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
 /// }
 /// ```
 /// A function export lists its parameters in order, then `returnVal`, and an
-/// overloaded one has a block per signature.
+/// overloaded one has a block per signature. An enum's header is `enum Name {`
+/// or `const enum Name {`, and each member's line is `A = value`, or `A`
+/// without an initializer.
 pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
     match export {
         RebuiltExport::Interface {
@@ -838,6 +862,20 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
             .iter()
             .map(|signature| format_interface(name, signature))
             .collect(),
+        RebuiltExport::Enum { is_const, members } => {
+            let keyword = if *is_const { "const enum" } else { "enum" };
+            // Sorted, as an interface's members are.
+            let mut members: Vec<&(String, Option<String>)> = members.iter().collect();
+            members.sort_by(|a, b| a.0.cmp(&b.0));
+            let lines: Vec<String> = members
+                .into_iter()
+                .map(|(member, value)| match value {
+                    Some(value) => format!("  {member} = {value}"),
+                    None => format!("  {member}"),
+                })
+                .collect();
+            format!("{keyword} {name} {{\n\n{}\n}}\n", lines.join("\n"))
+        }
         RebuiltExport::Untyped => {
             format!("{name} {{\n\n  UNTYPED\n}}\n")
         }

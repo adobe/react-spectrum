@@ -310,6 +310,22 @@ pub enum TypeNode {
         #[serde(default)]
         access: Option<String>,
     },
+    /// An enum, which ts-doc leaves out and extraction carries through it
+    /// (U2; see `graph::enums`).
+    Enum {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(rename = "const", default)]
+        is_const: bool,
+        #[serde(default)]
+        members: Vec<EnumMember>,
+        #[serde(default)]
+        description: Option<String>,
+        #[serde(default)]
+        access: Option<String>,
+    },
     Property {
         name: String,
         #[serde(rename = "indexType", default)]
@@ -401,10 +417,25 @@ pub const KINDS: &[&str] = &[
     "component",
     "function",
     "alias",
+    "enum",
     "property",
     "method",
     "parameter",
 ];
+
+/// A member of an [`TypeNode::Enum`], in declaration order.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EnumMember {
+    pub name: String,
+    /// Its initializer: a string or number literal, or an `identifier`
+    /// with the source text of any other expression. `None` without one.
+    #[serde(default)]
+    pub value: Option<TypeNode>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub access: Option<String>,
+}
 
 /// A property's `static` and `readonly`. ts-doc drops them, and extraction
 /// carries them through it (see `graph::syntax`), so a property node has
@@ -496,7 +527,8 @@ impl TypeNode {
             | TypeNode::Interface { access, .. }
             | TypeNode::Component { access, .. }
             | TypeNode::Function { access, .. }
-            | TypeNode::Alias { access, .. } => access.as_deref(),
+            | TypeNode::Alias { access, .. }
+            | TypeNode::Enum { access, .. } => access.as_deref(),
             _ => None,
         }
     }

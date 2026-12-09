@@ -127,6 +127,7 @@
 //! that only an interface's `extends` uses is read too, though ts-doc doesn't
 //! list it as a dependency.
 
+mod enums;
 mod export_assignments;
 mod implicit_exports;
 mod json;

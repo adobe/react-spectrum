@@ -2,10 +2,10 @@
 //!
 //! The kind table has an arm for each `ts_doc::NodeKind` variant and no `_`
 //! arm, so a ts-doc bump that adds a kind doesn't compile until the table
-//! names it. Its tags must equal `api_json::KINDS`, each tag must be ts-doc's
-//! own, and a declaration in `SNIPPETS` must emit it through extraction, so a
-//! bump that renames a kind, stops emitting one, or changes its fields so
-//! tsdiff can't read them fails here.
+//! names it. Its tags and `TSDIFF_KINDS` must equal `api_json::KINDS`, each
+//! tag must be ts-doc's own, and a declaration in `SNIPPETS` must emit it
+//! through extraction, so a bump that renames a kind, stops emitting one, or
+//! changes its fields so tsdiff can't read them fails here.
 
 mod common;
 
@@ -69,6 +69,10 @@ kind_table! {
     Link => "link",
     Reference => "reference",
 }
+
+/// Kinds that ts-doc doesn't have, which extraction decodes from the syntax
+/// markers it adds (`graph::syntax`). `enum`: U2.
+const TSDIFF_KINDS: &[&str] = &["enum"];
 
 /// A node of each kind, for checking the table against ts-doc's serializer.
 fn samples() -> Vec<NodeKind> {
@@ -190,7 +194,8 @@ fn samples() -> Vec<NodeKind> {
     ]
 }
 
-/// A declaration that emits each kind ts-doc emits.
+/// A declaration that emits each kind ts-doc emits, and each of
+/// `TSDIFF_KINDS`.
 const SNIPPETS: &[(&str, &str)] = &[
     ("any", "export declare const a: any;"),
     ("null", "export declare const a: null;"),
@@ -236,6 +241,7 @@ const SNIPPETS: &[(&str, &str)] = &[
     ("property", "export interface I { a: string }"),
     ("method", "export interface I { m(): void }"),
     ("parameter", "export declare function f(a: string): void;"),
+    ("enum", "export declare enum E { A = 0 }"),
 ];
 
 /// Kinds that no declaration makes ts-doc emit at the pinned rev.
@@ -296,15 +302,15 @@ fn the_table_has_ts_docs_tags_and_matches_kinds() {
         "samples() needs one node of each kind"
     );
     assert_eq!(
-        sorted(TAGS.iter().copied()),
+        sorted(TAGS.iter().chain(TSDIFF_KINDS).copied()),
         sorted(KINDS.iter().copied()),
-        "api_json::KINDS must list ts-doc's node kinds"
+        "api_json::KINDS must list ts-doc's node kinds and TSDIFF_KINDS"
     );
 }
 
 /// Extracts each snippet as `get-local-api` does. Tags are read from the
 /// extracted text, before `ApiJson::load` builds `component` nodes from
-/// functions, so each one is ts-doc's.
+/// functions, so each one is ts-doc's or one of `TSDIFF_KINDS`.
 #[test]
 fn each_kind_is_extracted_and_read() {
     for (tag, source) in SNIPPETS {

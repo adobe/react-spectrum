@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::api_json::{ApiJson, ParameterMap, TypeNode};
+use crate::api_json::{ApiJson, EnumMember, ParameterMap, TypeNode};
 use crate::graph::SYNTAX_MARKER;
 
 /// The default for `--max-any-ratio`.
@@ -366,6 +366,25 @@ pub fn for_each_node<'a>(node: &'a TypeNode, visit: &mut dyn FnMut(&'a TypeNode)
             walk(value);
             type_parameters.iter().for_each(walk);
         }
+        TypeNode::Enum {
+            id: _,
+            name: _,
+            is_const: _,
+            members,
+            description: _,
+            access: _,
+        } => members
+            .iter()
+            .filter_map(|member| {
+                let EnumMember {
+                    name: _,
+                    value,
+                    description: _,
+                    access: _,
+                } = member;
+                value.as_ref()
+            })
+            .for_each(walk),
         TypeNode::Property {
             name: _,
             index_type,
