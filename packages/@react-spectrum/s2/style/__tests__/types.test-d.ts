@@ -1,0 +1,255 @@
+/*
+ * Copyright 2026 Adobe. All rights reserved.
+ * This file is licensed to you under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License. You may obtain a copy
+ * of the License at http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+ * OF ANY KIND, either express or implied. See the License for the specific language
+ * governing permissions and limitations under the License.
+ */
+
+import {control, getAllowedOverrides, staticColor} from '../../src/style-utils';
+import {focusRing, style, type StyleString} from '../index';
+
+export function validUntypedStyles() {
+  let staticStr: StyleString<'display' | 'backgroundColor'> = style({
+    display: 'flex',
+    backgroundColor: 'gray-100'
+  });
+
+  let dynamicFn = style({
+    backgroundColor: {
+      default: 'gray-100',
+      isHovered: 'gray-200',
+      allowsDragging: 'blue-100',
+      forcedColors: 'Background',
+      ':first-child': {
+        default: 'gray-50',
+        lg: 'gray-200'
+      },
+      '@media (hover: hover)': 'gray-100',
+      variant: {
+        accent: {
+          default: 'accent',
+          isHovered: 'accent-subtle'
+        },
+        neutral: 'neutral'
+      }
+    },
+    gridTemplateColumns: {
+      default: ['1fr', 'auto'],
+      isCompact: ['auto']
+    },
+    '--my-bg': {
+      type: 'backgroundColor',
+      value: {
+        default: 'gray-100',
+        isHovered: 'gray-200',
+        variant: {
+          primary: 'accent'
+        }
+      }
+    }
+  });
+  let dynamicStr: StyleString<'backgroundColor' | 'gridTemplateColumns' | '--my-bg'> = dynamicFn({
+    isHovered: true,
+    allowsDragging: false,
+    isCompact: true,
+    variant: 'accent'
+  });
+
+  let withSpreads = style({
+    ...focusRing(),
+    ...control({shape: 'default', icon: true}),
+    color: {
+      default: 'neutral',
+      isHovered: 'accent'
+    }
+  });
+  let spreadStr: string = withSpreads({isHovered: true, isFocusVisible: true, size: 'M'});
+
+  let withStaticColor = style({
+    ...staticColor(),
+    color: {
+      default: 'neutral',
+      isHovered: 'accent'
+    }
+  });
+  let staticColorStr: string = withStaticColor({isHovered: true, staticColor: 'white'});
+
+  let optionalCustomProp: {'--opt'?: {type: 'color'; value: 'neutral'}} = {};
+  let withOptionalCustom = style({
+    ...optionalCustomProp,
+    display: 'flex'
+  });
+
+  let withOverrides = style(
+    {
+      padding: {
+        default: 8,
+        isCompact: 4
+      }
+    },
+    getAllowedOverrides()
+  );
+  let overrideStr: StyleString<'padding'> = withOverrides({isCompact: true}, null);
+
+  return [staticStr, dynamicStr, spreadStr, staticColorStr, withOptionalCustom, overrideStr];
+}
+
+export function invalidUntypedStyles() {
+  // Invalid value under boolean runtime condition
+  style({
+    backgroundColor: {
+      default: 'gray-100',
+      // @ts-expect-error invalid color token under is* condition
+      isHovered: 'blue-999'
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error wrong type under is* condition
+      isHovered: 12345
+    }
+  });
+
+  // Invalid value under variant map
+  style({
+    backgroundColor: {
+      variant: {
+        // @ts-expect-error invalid color token inside variant map
+        accent: 'blue-999'
+      }
+    }
+  });
+
+  // Invalid value under arbitrary CSS condition
+  style({
+    marginTop: {
+      // @ts-expect-error invalid spacing token under pseudo-selector
+      ':first-child': '16px'
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error invalid color token under @media condition
+      '@media (hover: hover)': 'blue-999'
+    }
+  });
+
+  // Bare values on keys that are neither theme/arbitrary conditions nor is*/allows* booleans
+  style({
+    backgroundColor: {
+      // @ts-expect-error bare value on non-boolean key (must be a variant map)
+      hovered: 'gray-200'
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error typo of forcedColors treated as variant map key
+      forcedColor: 'Highlight'
+    }
+  });
+  style({
+    gridTemplateColumns: {
+      // @ts-expect-error array value cannot be treated as a variant map
+      hovered: ['1fr', 'auto']
+    }
+  });
+
+  // Unknown top-level style properties
+  style({
+    display: 'flex',
+    // @ts-expect-error unknown top-level property
+    paddingLeft: 16
+  });
+
+  // Custom properties: invalid type, invalid nested value, excess keys
+  style({
+    '--my-bg': {
+      // @ts-expect-error unknown theme property in custom property type
+      type: 'bgColor',
+      value: 'gray-100'
+    }
+  });
+  style({
+    '--my-bg': {
+      type: 'backgroundColor',
+      value: {
+        // @ts-expect-error invalid color token under custom property condition
+        isHovered: 'blue-999'
+      }
+    }
+  });
+  style({
+    '--my-bg': {
+      type: 'backgroundColor',
+      value: {
+        // @ts-expect-error bare value on non-boolean key inside custom property
+        hasCheckbox: 'gray-200'
+      }
+    }
+  });
+  style({
+    '--my-bg': {
+      type: 'backgroundColor',
+      value: 'gray-100',
+      // @ts-expect-error excess property on custom property definition
+      extra: 123
+    }
+  });
+
+  // Validation still works alongside Record<string, any> spreads like staticColor()
+  style({
+    ...staticColor(),
+    backgroundColor: {
+      // @ts-expect-error invalid token still caught with staticColor() spread
+      isHovered: 'blue-999'
+    }
+  });
+  style({
+    ...staticColor(),
+    // @ts-expect-error unknown top-level property still caught with staticColor() spread
+    paddingLeft: 16
+  });
+}
+
+export function explicitRenderPropStyles() {
+  interface RenderProps {
+    isHovered: boolean;
+    variant: 'accent' | 'neutral';
+  }
+
+  let valid = style<RenderProps>({
+    backgroundColor: {
+      default: 'gray-100',
+      isHovered: 'gray-200',
+      ':hover': 'gray-300',
+      variant: {
+        accent: 'accent',
+        neutral: 'neutral'
+      }
+    }
+  });
+
+  style<RenderProps>({
+    backgroundColor: {
+      // @ts-expect-error unknown render prop rejected in explicit style<RenderProps>
+      hovered: 'gray-200'
+    }
+  });
+  style<RenderProps>({
+    backgroundColor: {
+      // @ts-expect-error invalid token rejected in explicit style<RenderProps>
+      isHovered: 'blue-999'
+    }
+  });
+  style<RenderProps>({
+    // @ts-expect-error unknown top-level property rejected in explicit style<RenderProps>
+    paddingLeft: 16
+  });
+
+  return valid;
+}

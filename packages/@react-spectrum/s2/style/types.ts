@@ -177,29 +177,105 @@ type Values<T, K extends keyof T = keyof T> = {
 export type VariantMap<
   K extends CSSValue,
   V extends Value,
-  C extends string,
-  R extends RenderProps<string>
+  C extends string = string,
+  R extends RenderProps<string> = never
 > = {
   [k in K]?: StyleValue<V, C, R>;
+};
+
+// Key-directed validation for untyped style({...}) calls without an index signature,
+// so unknown top-level properties, invalid condition/variant values, and bare values on
+// non-boolean keys are checked directly against their target property type.
+// The `0 extends 1 & Actual` checks short-circuit `any` (e.g. from Record<string, any> spreads)
+// to avoid exponential recursion across theme conditions.
+type ValidateStyleValue<Actual, V extends Value, C extends string> = 0 extends 1 & Actual
+  ? any
+  : Actual extends undefined
+    ? undefined
+    : Actual extends readonly any[]
+      ? V
+      : Actual extends Record<string, any>
+        ? ValidateUnknownConditions<Actual, V, C>
+        : V;
+
+type ValidateVariantMap<Actual, V extends Value, C extends string> = 0 extends 1 & Actual
+  ? any
+  : Actual extends undefined
+    ? undefined
+    : Actual extends readonly any[]
+      ? VariantMap<string, V, C, never>
+      : Actual extends Record<string, any>
+        ? {
+            [VK in keyof Actual]: string extends VK
+              ? any
+              : number extends VK
+                ? any
+                : ValidateStyleValue<Actual[VK], V, C>;
+          }
+        : VariantMap<string, V, C, never>;
+
+type ValidateUnknownConditions<Actual, V extends Value, C extends string> = {
+  [K in C | keyof Actual]?: K extends keyof Actual
+    ? string extends K
+      ? any
+      : number extends K
+        ? any
+        : K extends C | ArbitraryCondition | BooleanConditionName
+          ? ValidateStyleValue<Actual[K], V, C>
+          : ValidateVariantMap<Actual[K], V, C>
+    : V;
+};
+
+type ValidateCustomProp<Actual, T extends ThemeProperties<Theme>, C extends string> = 0 extends 1 &
+  Actual
+  ? any
+  : Actual extends undefined
+    ? undefined
+    : Actual extends {type: infer P; value: infer V}
+      ? P extends keyof T
+        ? {type: P; value: ValidateStyleValue<V, T[P], C>} & {
+            [K in Exclude<keyof Actual, 'type' | 'value'>]: string extends K
+              ? any
+              : number extends K
+                ? any
+                : never;
+          }
+        : {type: keyof T; value: any}
+      : {type: keyof T; value: any};
+
+type ValidateStyle<S, T extends ThemeProperties<Theme>, C extends string> = {
+  [K in keyof T]?: K extends keyof S ? ValidateStyleValue<S[K], T[K], C> : T[K];
+} & {
+  [K in Extract<Exclude<keyof S, keyof T>, CustomProperty>]?: ValidateCustomProp<S[K], T, C>;
+} & {
+  [K in Exclude<keyof S, keyof T | CustomProperty>]: string extends K
+    ? any
+    : number extends K
+      ? any
+      : never;
 };
 
 // These types are used to recursively extract all runtime conditions/variants in case an
 // explicit render prop generic type is not provided/inferred. This allows the returned function
 // to automatically accept the correct arguments based on the style definition.
-type ExtractConditionalValue<C extends keyof any, V> = V extends Value
-  ? never
-  :
-      // Add the keys from this level for boolean conditions not in the theme.
-      | RuntimeConditionObject<Extract<keyof V, BooleanConditionName>, boolean>
-      // Add variant values for non-boolean named keys.
-      | Variants<V, Exclude<keyof V, C | BooleanConditionName>>
-      // Recursively include conditions from the next level.
-      | ExtractConditionalValue<
-          C,
-          | Values<V, Extract<keyof V, C | BooleanConditionName>>
-          // And skip over variants to get to the values.
-          | Values<Values<V, Exclude<keyof V, C | BooleanConditionName>>>
-        >;
+type ExtractConditionalValue<C extends keyof any, V> = 0 extends 1 & V
+  ? {[x: string]: any}
+  : V extends Value | undefined
+    ? never
+    : string extends keyof V
+      ? never
+      :
+          // Add the keys from this level for boolean conditions not in the theme.
+          | RuntimeConditionObject<Extract<keyof V, BooleanConditionName>, boolean>
+          // Add variant values for non-boolean named keys.
+          | Variants<V, Exclude<keyof V, C | BooleanConditionName>>
+          // Recursively include conditions from the next level.
+          | ExtractConditionalValue<
+              C,
+              | Values<V, Extract<keyof V, C | BooleanConditionName>>
+              // And skip over variants to get to the values.
+              | Values<Values<V, Exclude<keyof V, C | BooleanConditionName>>>
+            >;
 
 type RuntimeConditionObject<K, V> = K extends keyof any ? {[P in K]?: V} : never;
 
@@ -216,7 +292,7 @@ type KeysOfUnion<T> = T extends T ? keyof T : never;
 type KeyValue<T, K extends KeysOfUnion<T>> = T extends {[k in K]?: any} ? T[K] : never;
 type MergeUnion<T> = {[K in KeysOfUnion<T>]: KeyValue<T, K>};
 
-type RuntimeConditionsObject<C extends keyof any, S extends Style<any, any, any>> = MergeUnion<
+type RuntimeConditionsObject<C extends keyof any, S> = MergeUnion<
   ExtractConditionalValue<
     C,
     | Values<S, Exclude<keyof S, CustomProperty>>
@@ -233,7 +309,7 @@ export type RuntimeStyleFunction<S extends string, R> =
 
 // If a render prop type was provided, use that so that we get autocomplete for conditions.
 // Otherwise, fall back to inferring the render props from the style definition itself.
-type InferProps<R, C extends keyof any, S extends Style<any, any, any>> = [R] extends [never]
+type InferProps<R, C extends keyof any, S> = [R] extends [never]
   ? AllowOthers<RuntimeConditionsObject<C, S>>
   : R;
 type AllowOthers<R> = Keys<R> extends never ? never : R | {[x: string]: any};
@@ -243,16 +319,27 @@ type StyleFunctionResultWithOverrides<S, R> = (
   props: Keys<R> extends never ? null : R,
   overrides?: StyleString<string> | null
 ) => StyleString<S>;
+type StyleConstraint<
+  S,
+  T extends ThemeProperties<Theme>,
+  C extends string,
+  R extends RenderProps<string>
+> = [R] extends [never] ? ValidateStyle<S, T, C> : Style<T, C, R>;
+type DefaultStyle<
+  T extends ThemeProperties<Theme>,
+  C extends string,
+  R extends RenderProps<string>
+> = [R] extends [never] ? never : Style<T, C | ArbitraryCondition, R>;
 export type StyleFunction<T extends ThemeProperties<Theme>, C extends string> = {
   <
     R extends RenderProps<string> = never,
-    S extends Style<T, C, R> = Style<T, C | ArbitraryCondition, R>
+    S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
   >(
     style: S
   ): StyleFunctionResult<keyof S, InferProps<R, C | ArbitraryCondition, S>>;
   <
     R extends RenderProps<string> = never,
-    S extends Style<T, C, R> = Style<T, C | ArbitraryCondition, R>
+    S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
   >(
     style: S,
     allowedProperties: readonly string[]

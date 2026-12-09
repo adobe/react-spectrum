@@ -1018,8 +1018,8 @@ export function ListViewItem(props: ListViewItemProps): ReactNode {
                     className={style({
                       scale: {
                         direction: {
-                          ltr: '1',
-                          rtl: '-1'
+                          ltr: 1,
+                          rtl: -1
                         }
                       },
                       '--iconPrimary': {
