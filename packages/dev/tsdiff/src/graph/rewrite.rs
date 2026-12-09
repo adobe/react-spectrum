@@ -851,7 +851,9 @@ fn overloads(
             .collect();
         edits.insert(
             code.len(),
-            Order::Alias,
+            // After the other edits at the end, such as a marker's close
+            // after the last signature's type.
+            Order::Replace,
             format!("\ntype {alias} = [{}];", elements.join(", ")),
         );
         sets.push(OverloadSet {

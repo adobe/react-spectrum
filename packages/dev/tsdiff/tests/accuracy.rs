@@ -641,6 +641,23 @@ fn u14_added_overload_is_reported() {
     );
 }
 
+/// Overloads that end the file keep every signature when the last one ends
+/// in a type a syntax marker wraps and has no final `;`.
+#[test]
+fn u14_overloads_at_the_end_of_a_file_keep_every_signature() {
+    let json = api_value(&[(
+        ENTRY,
+        "export declare function f(x: unknown): x is string;\n\
+         export declare function f(x: number): x is number",
+    )]);
+    assert_eq!(json["exports"]["f"]["type"], "intersection", "{json}");
+    assert_eq!(
+        json["exports"]["f"]["types"].as_array().map(Vec::len),
+        Some(2),
+        "{json}"
+    );
+}
+
 /// Overloads exported by `export { f }` and re-exported by another file
 /// under another name keep every signature, each named by the export.
 #[test]
