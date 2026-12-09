@@ -2892,6 +2892,29 @@ fn f35c_deprecating_an_export_assignment_reports_it_as_removed() {
     }
 }
 
+/// `export default x` of a const exports the const's type, as `export { x as
+/// default }` does, with the const's JSDoc, and of a function the function
+/// (U22, U27).
+#[test]
+fn u22_a_default_export_of_a_const_has_the_consts_type() {
+    let default = |decl: &str| {
+        let source = format!("export interface P {{ x: number }}\n{decl}\nexport default a;");
+        api_value(&[(ENTRY, &source)])["exports"]["default"].clone()
+    };
+    let link = json!({ "type": "link", "id": "@test/pkg:P" });
+    assert_eq!(default("declare const a: P;"), link);
+    assert_eq!(
+        default("declare const a: number;"),
+        json!({ "type": "number" })
+    );
+    let documented = default("/** The a. */\ndeclare const a: P;");
+    assert_eq!(documented["id"], link["id"]);
+    assert_eq!(documented["description"], "The a.");
+    let function = default("declare function a(): P;");
+    assert_eq!(function["type"], "function");
+    assert_eq!(function["return"], link);
+}
+
 /// A package whose entry is `entry`, with `b.d.ts` declaring `B` and `f` with
 /// the type `ty`, for U16's namespace tests.
 fn u16_package(entry: &str, ty: &str) -> ApiJson {
