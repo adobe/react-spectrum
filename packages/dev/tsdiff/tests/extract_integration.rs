@@ -204,12 +204,13 @@ async fn a_namespace_missing_from_api_json_is_listed() {
     assert_eq!(dropped.await, json!([{"name": "N", "reason": "namespace"}]));
 }
 
-/// U22 (f35b). TypeScript names the export `export=`.
+/// U22 (f35b): extraction exports an assignment of an identifier, but not of
+/// a qualified name. TypeScript names the export `export=`.
 #[tokio::test]
 async fn an_export_assignment_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
         "index.d.ts",
-        "declare function f(a: string): void;\nexport = f;",
+        "declare namespace N { function f(a: string): void; }\nexport = N.f;",
     )]);
     assert_eq!(
         dropped.await,
@@ -233,17 +234,31 @@ async fn a_namespace_reexport_missing_from_api_json_is_listed() {
     );
 }
 
-/// U22 (f35a).
+/// U22 (f35a): extraction exports a default export of an identifier, but
+/// not of a qualified name.
 #[tokio::test]
 async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
         "index.d.ts",
-        "declare const x: number;\nexport default x;\nexport interface K { k: string; }",
+        "declare namespace N { const x: number; }\nexport default N.x;\n\
+         export interface K { k: string; }",
     )]);
     assert_eq!(
         dropped.await,
         json!([{"name": "default", "reason": "exportDefaultName"}])
     );
+}
+
+/// U22 (f35a, f35b).
+#[tokio::test]
+async fn export_assignments_of_an_identifier_are_not_listed() {
+    for source in [
+        "declare function f(a: string): void;\nexport = f;",
+        "declare const x: number;\nexport default x;\nexport interface K { k: string; }",
+    ] {
+        let dropped = dropped_exports(&[("index.d.ts", source)]).await;
+        assert_eq!(dropped, json!([]), "{source}");
+    }
 }
 
 /// U25 (f37): extraction exports what TypeScript exports implicitly, so

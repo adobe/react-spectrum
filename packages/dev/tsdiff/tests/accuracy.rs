@@ -1682,3 +1682,37 @@ fn u28_change_to_an_earlier_declaration_of_a_merged_interface_is_reported() {
         assert!(has_diff_line(&report, '+', &[member]), "{report}");
     }
 }
+
+/// `export default x` exports what `x` declares, as `export { x as default }`
+/// does, so a change to it is reported (U22).
+#[test]
+fn f35a_change_to_a_default_export_of_a_name_is_reported() {
+    let source = |ty: &str| format!("declare function f(a: {ty}): void;\nexport default f;");
+    let report = diff_dts(&source("string"), &source("number"));
+    assert!(report.contains("#### @test/pkg:default\n"), "{report}");
+    assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+}
+
+/// `export = x` exports what `x` declares under TypeScript's name for the
+/// export, `export=`, so a change to it is reported, and `x`'s own name isn't
+/// exported (U22).
+#[test]
+fn f35b_change_to_an_export_assignment_is_reported() {
+    let source = |ty: &str| {
+        format!(
+            "declare function plugin(options?: {{ prefix: {ty} }}): {{ handler: () => void }};\n\
+             declare namespace plugin {{ const __isOptionsFunction: true; }}\n\
+             export = plugin;"
+        )
+    };
+    let json = api_value(&[(ENTRY, &source("string"))]);
+    let names: Vec<&String> = json["exports"].as_object().unwrap().keys().collect();
+    assert_eq!(names, ["export="]);
+    assert_eq!(json["exports"]["export="]["name"], "export=");
+    let report = diff_dts(&source("string"), &source("number"));
+    assert!(report.contains("#### @test/pkg:export=\n"), "{report}");
+    assert!(
+        has_diff_line(&report, '+', &["prefix", "number"]),
+        "{report}"
+    );
+}

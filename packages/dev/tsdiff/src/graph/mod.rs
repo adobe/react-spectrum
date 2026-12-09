@@ -64,6 +64,9 @@
 //! - In a module without export declarations or assignments, every top-level
 //!   declaration is exported, as in TypeScript, so it gets `export` (the
 //!   `implicit_exports` module).
+//! - `export default x` becomes `export { x as default }`, and `export = x`
+//!   becomes `export { x as "export=" }`, so ts-doc exports `x` (the
+//!   `export_assignments` module).
 //!
 //! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
 //! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
@@ -94,6 +97,7 @@
 //! packaging, computed as TypeScript does (the `reexports` module). Named
 //! re-export cycles are errors.
 
+mod export_assignments;
 mod implicit_exports;
 mod reexports;
 mod resolve;

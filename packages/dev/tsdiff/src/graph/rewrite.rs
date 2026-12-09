@@ -17,7 +17,8 @@
 //! type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
-//! module).
+//! module), and `export default x` and `export = x` become `export {…}` (the
+//! `export_assignments` module).
 //!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
@@ -39,6 +40,7 @@ use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
 use swc_core::ecma::visit::{Visit, VisitWith};
 use ts_doc::{Type, API};
 
+use super::export_assignments::export_assignments;
 use super::implicit_exports::implicit_exports;
 
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
@@ -97,6 +99,9 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     let helpers = ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
     for lo in implicit_exports(&module) {
         edits.insert(offset(&file, lo), Order::Export, "export ");
+    }
+    for (span, text) in export_assignments(&module) {
+        edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
     }
     let export_access = specifier_access(&module, &comments, code, &file);
     if edits.is_empty() {

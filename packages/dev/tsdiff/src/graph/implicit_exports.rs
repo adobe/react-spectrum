@@ -144,8 +144,11 @@ mod tests {
             "export = R;",
             "export default R;",
         ] {
-            let code = format!("import {{ X }} from './x';\ninterface R {{}}\n{export}");
-            assert_eq!(rewrite(&code), code);
+            let head = "import { X } from './x';\ninterface R {}\n";
+            assert!(
+                rewrite(&format!("{head}{export}")).starts_with(head),
+                "{export}"
+            );
         }
     }
 
