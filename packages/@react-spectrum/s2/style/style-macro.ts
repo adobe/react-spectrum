@@ -32,7 +32,8 @@ import {
   formatLocation,
   type MacroLocation,
   suggestProperty,
-  suggestValue
+  suggestValue,
+  validateColorOpacity
 } from './diagnostics';
 import fs from 'fs';
 import propertyInfo from './properties.json';
@@ -125,14 +126,14 @@ export class ColorProperty<C extends string>
   implements Property<Color<C>>
 {
   toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
-    let [color, opacity] = value.split('/');
-    if (opacity != null && opacity !== '' && !/^\d+(?:\.\d+)?$/.test(opacity)) {
-      throw new Error(
-        `Invalid opacity "${opacity}" in color "${value}" for property "${this.property}". Expected a numeric percentage (e.g. "${color}/50").`
-      );
+    if (typeof value !== 'string') {
+      return super.toCSSValue(value);
     }
-    return mapConditionalValue(super.toCSSValue(color as C), value => {
-      return opacity != null && opacity !== '' ? `rgb(from ${value} r g b / ${opacity}%)` : value;
+    let [color, ...opacityParts] = value.split('/');
+    let resolved = super.toCSSValue(color as C);
+    let opacity = validateColorOpacity(color, opacityParts, value, this.property);
+    return mapConditionalValue(resolved, value => {
+      return opacity !== undefined ? `rgb(from ${value} r g b / ${opacity}%)` : value;
     });
   }
 }
@@ -664,6 +665,10 @@ export function createTheme<T extends Theme>(
     );
   }
 
+  function hasThemeCondition(condition: string): boolean {
+    return Object.prototype.hasOwnProperty.call(theme.conditions, condition);
+  }
+
   function conditionalToRules<P extends CustomValue | any[]>(
     value: PropertyValueDefinition<P>,
     parentPriority: number,
@@ -687,25 +692,36 @@ export function createTheme<T extends Theme>(
           continue;
         }
         let val = value[condition];
-        let isCSSCondition = condition in theme.conditions || /^[@:]/.test(condition);
+        if (val === undefined) {
+          continue;
+        }
+        let isCSSCondition = hasThemeCondition(condition) || /^[@:]/.test(condition);
         if (isCSSCondition) {
           // Only skip this CSS condition in earlier branches if the later override is unconditional
           // (either a non-object value or an object with a default branch).
-          if (!(val && typeof val === 'object' && !Array.isArray(val)) || 'default' in val) {
+          if (
+            !(val && typeof val === 'object' && !Array.isArray(val)) ||
+            val.default !== undefined
+          ) {
             subSkipConditions.add(condition);
           }
         } else if (/^is[A-Z]/.test(condition) || /^allows[A-Z]/.test(condition)) {
           subSkipConditions.add(condition);
         } else if (val && typeof val === 'object' && !Array.isArray(val)) {
           for (let key in val) {
-            subSkipConditions.add(`${condition} === ${JSON.stringify(key)}`);
+            // oxlint-disable-next-line max-depth
+            if (val[key] !== undefined) {
+              subSkipConditions.add(`${condition} === ${JSON.stringify(key)}`);
+            }
           }
         }
       }
 
       // Skip the default condition if we're already filtering by one of the other possible conditions.
       // For example, if someone specifies `dark: 'gray-400'`, only include the dark version of `gray-400` from the theme.
-      let skipDefault = Object.keys(value).some(k => currentConditions.has(k));
+      let skipDefault = Object.keys(value).some(
+        k => value[k] !== undefined && currentConditions.has(k)
+      );
       let wasCSSCondition = false;
       let priority = parentPriority;
 
@@ -715,11 +731,14 @@ export function createTheme<T extends Theme>(
         }
 
         let val = value[condition];
+        if (val === undefined) {
+          continue;
+        }
 
         // If a theme condition comes after runtime conditions, create a new grouping.
         // This makes the CSS class unconditional so it appears outside the `else` block in the JS.
         // The @layer order in the generated CSS will ensure that it overrides classes applied by runtime conditions.
-        let isCSSCondition = condition in theme.conditions || /^[@:]/.test(condition);
+        let isCSSCondition = hasThemeCondition(condition) || /^[@:]/.test(condition);
         let isBooleanCondition = /^is[A-Z]/.test(condition) || /^allows[A-Z]/.test(condition);
         if (isCSSCondition || isBooleanCondition) {
           subSkipConditions.delete(condition);
@@ -753,9 +772,11 @@ export function createTheme<T extends Theme>(
             branchValue &&
             typeof branchValue === 'object' &&
             !Array.isArray(branchValue) &&
-            !('default' in branchValue)
+            branchValue.default === undefined
           ) {
-            branchValue = {default: value.default, ...branchValue};
+            let merged = {default: value.default, ...branchValue};
+            merged.default = value.default;
+            branchValue = merged;
           }
           let [subPriority, subRules] = conditionalToRules(
             branchValue,
@@ -771,7 +792,7 @@ export function createTheme<T extends Theme>(
           for (let key in val) {
             let variantCondition = `${condition} === ${JSON.stringify(key)}`;
             // oxlint-disable-next-line max-depth
-            if (skipConditions.has(variantCondition)) {
+            if (skipConditions.has(variantCondition) || val[key] === undefined) {
               continue;
             }
             subSkipConditions.delete(variantCondition);
@@ -784,9 +805,11 @@ export function createTheme<T extends Theme>(
               branchValue &&
               typeof branchValue === 'object' &&
               !Array.isArray(branchValue) &&
-              !('default' in branchValue)
+              branchValue.default === undefined
             ) {
-              branchValue = {default: value.default, ...branchValue};
+              let merged = {default: value.default, ...branchValue};
+              merged.default = value.default;
+              branchValue = merged;
             }
             let [subPriority, subRules] = conditionalToRules(
               branchValue,
@@ -801,7 +824,7 @@ export function createTheme<T extends Theme>(
             );
             priority = Math.max(priority, subPriority);
           }
-        } else if (val !== undefined) {
+        } else {
           throw new Error(
             formatInvalidCondition(condition, property, Object.keys(theme.conditions))
           );
@@ -824,9 +847,10 @@ export function createTheme<T extends Theme>(
       return [new GroupRule(rules)];
     }
 
-    if (condition in theme.conditions || /^[@:]/.test(condition)) {
+    if (hasThemeCondition(condition) || /^[@:]/.test(condition)) {
       // Conditions starting with : are CSS pseudo classes. Nest them inside the parent rule.
-      let prelude = theme.conditions[condition] || condition;
+      let prelude =
+        (hasThemeCondition(condition) ? theme.conditions[condition] : undefined) || condition;
       let preludes = Array.isArray(prelude) ? prelude : [prelude];
       let compiled = preludes.map((prelude, i) => {
         let branchRules = i > 0 || prelude.startsWith(':') ? rules.map(rule => rule.copy()) : rules;
@@ -915,7 +939,9 @@ export function createTheme<T extends Theme>(
             let className = classNamePrefix(key, cssProperty);
             if (conditions.size > 0) {
               for (let condition of conditions) {
-                let prelude = theme.conditions[condition] || condition;
+                let prelude =
+                  (hasThemeCondition(condition) ? theme.conditions[condition] : undefined) ||
+                  condition;
                 let preludes = Array.isArray(prelude) ? prelude : [prelude];
                 for (let prelude of preludes) {
                   className +=

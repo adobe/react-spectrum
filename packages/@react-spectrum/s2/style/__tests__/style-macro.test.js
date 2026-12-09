@@ -974,6 +974,11 @@ describe('style-macro', () => {
     expect(() => testStyle({marginRight: 8})).toThrow(
       'Unknown property marginRight. Did you mean "marginEnd"?'
     );
+    expect(() => testStyle({start: 0})).toThrow(
+      'Unknown property start. Did you mean "insetStart"?'
+    );
+    expect(() => testStyle({end: 0})).toThrow('Unknown property end. Did you mean "insetEnd"?');
+    expect(() => testStyle({gridGap: 8})).toThrow('Unknown property gridGap. Did you mean "gap"?');
     expect(() => testStyle({backgrundColor: 'gray-100'})).toThrow(
       'Unknown property backgrundColor. Did you mean "backgroundColor"?'
     );
@@ -1032,8 +1037,38 @@ describe('style-macro', () => {
     expect(() => testStyle({backgroundColor: 'gray-800/abc'})).toThrow(
       'Invalid opacity "abc" in color "gray-800/abc" for property "backgroundColor".'
     );
+    expect(() => testStyle({backgroundColor: 'gray-800/'})).toThrow(
+      'Invalid opacity "" in color "gray-800/" for property "backgroundColor".'
+    );
+    expect(() => testStyle({backgroundColor: 'gray-800/50/20'})).toThrow(
+      'Invalid opacity "50/20" in color "gray-800/50/20" for property "backgroundColor".'
+    );
+    expect(() => testStyle({backgroundColor: 123})).toThrow(
+      'Invalid color 123 for property "backgroundColor". Use "[...]" for an arbitrary CSS color.'
+    );
     expect(() => color('blu-900')).toThrow(
       'Invalid color blu-900. Did you mean "blue-900"? Use "[...]" for an arbitrary CSS color.'
+    );
+    expect(() => color('gray-800/abc')).toThrow(
+      'Invalid opacity "abc" in color "gray-800/abc". Expected a numeric percentage (e.g. "gray-800/50").'
+    );
+    expect(() => color('gray-800/')).toThrow(
+      'Invalid opacity "" in color "gray-800/". Expected a numeric percentage (e.g. "gray-800/50").'
+    );
+    expect(() => color('gray-800/50/20')).toThrow(
+      'Invalid opacity "50/20" in color "gray-800/50/20". Expected a numeric percentage (e.g. "gray-800/50").'
+    );
+    expect(() => color(123)).toThrow('Invalid color 123. Use "[...]" for an arbitrary CSS color.');
+
+    let customColorProp = new ColorProperty('color', {primary: '#000'});
+    expect(() => customColorProp.toCSSValue('primary/')).toThrow(
+      'Invalid opacity "" in color "primary/" for property "color".'
+    );
+    expect(() => customColorProp.toCSSValue('primary/50/20')).toThrow(
+      'Invalid opacity "50/20" in color "primary/50/20" for property "color".'
+    );
+    expect(() => customColorProp.toCSSValue(123)).toThrow(
+      'Invalid style value: 123 for property "color".'
     );
   });
 
@@ -1070,10 +1105,48 @@ describe('style-macro', () => {
       testStyle({
         backgroundColor: {
           default: 'gray-100',
-          variant: undefined
+          toString: 'gray-200'
+        }
+      })
+    ).toThrow('Invalid condition "toString" for property "backgroundColor".');
+
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          variant: undefined,
+          isHovered: undefined,
+          forcedColors: undefined
         }
       })
     ).not.toThrow();
+
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          variant: {
+            primary: undefined,
+            secondary: 'accent'
+          }
+        }
+      })
+    ).not.toThrow();
+
+    // Undefined forcedColors override should not strip forcedColors from earlier branches.
+    let withoutUndefined = testStyle({
+      outlineColor: {
+        default: 'focus-ring'
+      }
+    });
+    let withUndefinedForcedColors = testStyle({
+      outlineColor: {
+        default: 'focus-ring',
+        forcedColors: undefined
+      }
+    });
+    expect(withUndefinedForcedColors.css).toContain('forced-colors: active');
+    expect(withUndefinedForcedColors.css).toBe(withoutUndefined.css);
 
     expect(() =>
       testStyle({

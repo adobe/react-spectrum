@@ -42,7 +42,7 @@ import {
   weirdColorToken
 } from './tokens' with {type: 'macro'};
 import type * as CSS from 'csstype';
-import {formatInvalidColorState, suggestValue} from './diagnostics';
+import {formatInvalidColorState, suggestValue, validateColorOpacity} from './diagnostics';
 
 interface MacroContext {
   addAsset(asset: {type: string; content: string}): void;
@@ -198,8 +198,15 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
   }
 
   toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
+    if (typeof value !== 'string') {
+      let hint = suggestValue(value, Object.keys(this.mapping), {
+        allowArbitrary: true,
+        arbitraryLabel: 'CSS color'
+      });
+      throw new Error(`Invalid color ${value} for property "${this.property}".${hint}`);
+    }
     let [colorWithOpacity, state, ...extra] = value.split(':');
-    let [color, opacity] = colorWithOpacity.split('/');
+    let [color, ...opacityParts] = colorWithOpacity.split('/');
     let token: string | ColorToken | ColorRef | undefined = Object.prototype.hasOwnProperty.call(
       this.mapping,
       color
@@ -214,11 +221,7 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
       throw new Error(`Invalid color ${value} for property "${this.property}".${hint}`);
     }
 
-    if (opacity != null && opacity !== '' && !/^\d+(?:\.\d+)?$/.test(opacity)) {
-      throw new Error(
-        `Invalid opacity "${opacity}" in color "${value}" for property "${this.property}". Expected a numeric percentage (e.g. "${color}/50").`
-      );
-    }
+    let opacity = validateColorOpacity(color, opacityParts, value, this.property);
 
     if (
       extra.length > 0 ||
@@ -293,11 +296,18 @@ type SpectrumColor = Color<BaseColor> | ArbitraryValue;
  * @returns A CSS color string.
  */
 export function color(value: SpectrumColor): string {
+  if (typeof value !== 'string') {
+    let hint = suggestValue(value, Object.keys(baseColors), {
+      allowArbitrary: true,
+      arbitraryLabel: 'CSS color'
+    });
+    throw new Error(`Invalid color ${value}.${hint}`);
+  }
   let arbitrary = parseArbitraryValue(value);
   if (arbitrary) {
     return arbitrary;
   }
-  let [colorValue, opacity] = value.split('/');
+  let [colorValue, ...opacityParts] = value.split('/');
   let token = Object.prototype.hasOwnProperty.call(baseColors, colorValue)
     ? baseColors[colorValue]
     : undefined;
@@ -308,6 +318,7 @@ export function color(value: SpectrumColor): string {
     });
     throw new Error(`Invalid color ${value}.${hint}`);
   }
+  let opacity = validateColorOpacity(colorValue, opacityParts, value);
   return colorTokenToString(resolveColorToken(token), opacity);
 }
 

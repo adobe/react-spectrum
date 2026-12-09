@@ -37,6 +37,9 @@ const PROPERTY_ALIASES: Record<string, readonly string[]> = {
   marginRight: ['marginEnd'],
   left: ['insetStart'],
   right: ['insetEnd'],
+  start: ['insetStart'],
+  end: ['insetEnd'],
+  gridGap: ['gap'],
   borderLeftColor: ['borderStartColor', 'borderColor'],
   borderRightColor: ['borderEndColor', 'borderColor'],
   borderLeftWidth: ['borderStartWidth'],
@@ -270,6 +273,25 @@ export function suggestValue(
     return ` Did you mean ${formatQuotedList(closest)}?${arbitrarySuffix}`;
   }
   return arbitrarySuffix;
+}
+
+export function validateColorOpacity(
+  color: string,
+  opacityParts: string[],
+  value: string,
+  property?: string
+): string | undefined {
+  if (opacityParts.length === 0) {
+    return undefined;
+  }
+  let opacity = opacityParts.join('/');
+  if (opacityParts.length > 1 || !/^\d+(?:\.\d+)?$/.test(opacity)) {
+    let propSuffix = property ? ` for property "${property}"` : '';
+    throw new Error(
+      `Invalid opacity "${opacity}" in color "${value}"${propSuffix}. Expected a numeric percentage (e.g. "${color}/50").`
+    );
+  }
+  return opacity;
 }
 
 export function formatInvalidColorState(
