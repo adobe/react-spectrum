@@ -17,8 +17,10 @@
 //! type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
-//! module), and `export default x` and `export = x` become `export {…}`, with
-//! the access their JSDoc gives the export (the `export_assignments` module).
+//! module), `export default x` and `export = x` become `export {…}`, with the
+//! access their JSDoc gives the export (the `export_assignments` module), and
+//! `export * as ns from "x"` becomes an exported namespace import (the
+//! `namespace_exports` module).
 //!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
@@ -42,6 +44,7 @@ use ts_doc::{Type, API};
 
 use super::export_assignments::{export_assignments, Assignment};
 use super::implicit_exports::implicit_exports;
+use super::namespace_exports::namespace_exports;
 
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
 const REF_PREFIX: &str = "__tsdiff_ref_";
@@ -104,6 +107,9 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     for Assignment { span, text, access } in export_assignments(&module, &comments) {
         edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
         assignment_access.extend(access);
+    }
+    for (span, text) in namespace_exports(&module) {
+        edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
     }
     let mut export_access = specifier_access(&module, &comments, code, &file);
     export_access.extend(assignment_access);

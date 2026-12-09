@@ -432,9 +432,7 @@ fn extract_package(
         }
     }
     Extracted::new(&entry.name, json, warnings, |api| {
-        export_coverage::dropped_exports(&types_abs, &opts.types_from_source, |name| {
-            api.exports.contains_key(name)
-        })
+        export_coverage::dropped_exports(&types_abs, &opts.types_from_source, &api.exports)
     })
     .map(Outcome::Extracted)
 }

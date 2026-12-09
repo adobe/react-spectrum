@@ -68,6 +68,9 @@
 //!   becomes `export { x as "export=" }`, so ts-doc exports `x`. The
 //!   assignment's JSDoc gives the export its access, as a specifier's does
 //!   (the `export_assignments` module).
+//! - `export * as ns from "x"` becomes `import * as ns from "x"` and
+//!   `export { ns }`, an exported namespace import (the `namespace_exports`
+//!   module).
 //!
 //! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
 //! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
@@ -97,9 +100,22 @@
 //! `export *` is replaced by the named re-exports it stands for before
 //! packaging, computed as TypeScript does (the `reexports` module). Named
 //! re-export cycles are errors.
+//!
+//! # Namespaces
+//!
+//! ts-doc reads a namespace import, `import * as ns`, as a plain name. Before
+//! packaging, each one of a declaration file becomes an object with a
+//! property for each of the file's exports, and a qualified name through it,
+//! `ns.T`, becomes a reference to the export `T` (the `namespaces` module).
+//! One whose file reaches the importing file stays a name, since ts-doc's
+//! packager doesn't end a cycle through an object. The file of a namespace
+//! that only an interface's `extends` uses is read too, though ts-doc doesn't
+//! list it as a dependency.
 
 mod export_assignments;
 mod implicit_exports;
+mod namespace_exports;
+mod namespaces;
 mod reexports;
 mod resolve;
 mod rewrite;
@@ -194,6 +210,7 @@ impl TsdiffGraph {
         }
         let mut warnings = loader.warnings;
         reexports::flatten(&mut assets, &mut warnings);
+        namespaces::expand(&mut assets);
         reexports::check_references(&assets, &mut warnings)?;
         let export_access = reexports::specifier_access(&assets);
         Ok(TsdiffGraph {
@@ -289,6 +306,7 @@ impl Loader {
         );
         let mut api = ts_doc::parse(Path::new(&parse_path), prepared.code);
         rewrite::restore_aliases(&mut api, &prepared.aliases);
+        namespaces::add_dependencies(&mut api);
 
         let mut resolutions = HashMap::new();
         for specifier in &api.dependencies {

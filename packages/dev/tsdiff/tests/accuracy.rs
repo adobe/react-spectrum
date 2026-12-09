@@ -1734,3 +1734,90 @@ fn f35c_deprecating_an_export_assignment_reports_it_as_removed() {
         }
     }
 }
+
+/// A package whose entry is `entry`, with `b.d.ts` declaring `B` and `f` with
+/// the type `ty`, for U16's namespace tests.
+fn u16_package(entry: &str, ty: &str) -> ApiJson {
+    let b = format!("export interface B {{ b: {ty}; }}\nexport declare function f(a: {ty}): void;");
+    api(&[(ENTRY, entry), ("/b.d.ts", &b)])
+}
+
+/// `export * as ns` exports the module's exports as the members of `ns`, so
+/// a change inside the namespace is reported (U16).
+#[test]
+fn f29a_change_inside_a_namespace_reexport_is_reported() {
+    let entry = "export * as ns from './b';";
+    let report = diff(&u16_package(entry, "string"), &u16_package(entry, "number"));
+    assert!(report.contains("#### @test/pkg:ns\n"), "{report}");
+    assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
+}
+
+/// An exported namespace import is the same namespace as `export * as`
+/// (U16).
+#[test]
+fn f29b_change_inside_an_exported_namespace_import_is_reported() {
+    let entry = "import * as ns from './b';\nexport { ns };";
+    let report = diff(&u16_package(entry, "string"), &u16_package(entry, "number"));
+    assert!(report.contains("#### @test/pkg:ns\n"), "{report}");
+    assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
+}
+
+/// A qualified name through a namespace import, `ns.B` or `typeof ns.f`,
+/// names what the module exports, as a named import does (U16).
+#[test]
+fn u16_qualified_names_through_a_namespace_import_are_followed() {
+    let entry = "import * as ns from './b';\nexport interface P { b: ns.B; f: typeof ns.f; }";
+    let report = diff(&u16_package(entry, "string"), &u16_package(entry, "number"));
+    assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
+}
+
+/// A namespace whose module imports the namespace's own module stays an
+/// opaque name, which export coverage reports, instead of recursing (U16).
+#[test]
+fn u16_a_namespace_of_a_module_that_imports_it_stays_a_name() {
+    let json = api_value(&[
+        (
+            ENTRY,
+            "export * as ns from './b';\nexport interface Ok { a: string; }",
+        ),
+        (
+            "/b.d.ts",
+            "import type { ns } from './index';\nexport declare function g(): typeof ns;",
+        ),
+    ]);
+    assert_eq!(
+        json["exports"]["ns"],
+        json!({ "type": "identifier", "name": "ns" })
+    );
+    assert_eq!(json["exports"]["Ok"]["type"], "interface");
+}
+
+/// An interface extending a type through a namespace import gets the type's
+/// members, as through a named import (U16).
+#[test]
+fn u16_an_interface_extending_through_a_namespace_import_gets_its_members() {
+    let entry = "import * as ns from './b';\nexport interface P extends ns.B { p: string; }";
+    let report = diff(&u16_package(entry, "string"), &u16_package(entry, "number"));
+    assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
+}
+
+/// An export whose type is a qualified name stays that name, since ts-doc
+/// gives the export that very type, which a reference would turn into the
+/// type it names, with its id and name (U16).
+#[test]
+fn u16_an_export_typed_through_a_namespace_import_stays_a_name() {
+    let json = api_value(&[
+        (
+            ENTRY,
+            "import * as ns from './b';\nexport declare const x: ns.B;",
+        ),
+        ("/b.d.ts", "export interface B { b: string; }"),
+    ]);
+    assert_eq!(
+        json["exports"]["x"],
+        json!({ "type": "identifier", "name": "ns.B" })
+    );
+}

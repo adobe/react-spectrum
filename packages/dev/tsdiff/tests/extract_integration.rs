@@ -218,19 +218,31 @@ async fn an_export_assignment_missing_from_api_json_is_listed() {
     );
 }
 
-/// U16 (f29a).
+/// U2, U16: extraction keeps an enum or namespace declaration exported by
+/// name, and the namespace of a module that imports the entry, only as a
+/// name.
 #[tokio::test]
-async fn a_namespace_reexport_missing_from_api_json_is_listed() {
+async fn exports_extracted_only_as_a_name_are_listed() {
     let dropped = dropped_exports(&[
         (
             "index.d.ts",
-            "export * as ns from './b';\nexport interface Ok { a: string; }",
+            "declare enum E { A = 'a' }\ndeclare namespace N { const n: number; }\n\
+             import * as cyclic from './b';\nexport { E, N, cyclic };\n\
+             export * as star from './b';\nexport interface Ok { a: string; }",
         ),
-        ("b.d.ts", "export interface B { b: string; }"),
+        (
+            "b.d.ts",
+            "import type { Ok } from './index';\nexport type B = Ok;",
+        ),
     ]);
     assert_eq!(
         dropped.await,
-        json!([{"name": "ns", "reason": "exportStarAs"}])
+        json!([
+            {"name": "E", "reason": "enum"},
+            {"name": "N", "reason": "namespace"},
+            {"name": "cyclic", "reason": "namespaceImport"},
+            {"name": "star", "reason": "exportStarAs"},
+        ])
     );
 }
 
@@ -272,8 +284,8 @@ async fn implicit_exports_are_not_listed() {
     assert_eq!(dropped.await, json!([]));
 }
 
-/// Forms ts-doc extracts, including an exported namespace import, which it
-/// keeps as an opaque identifier (f29b).
+/// Forms extraction handles, including namespaces (f29a, f29b). A namespace
+/// import of an external module stays a name, like its other imports.
 #[tokio::test]
 async fn exports_in_api_json_are_not_listed() {
     let dropped = dropped_exports(&[
@@ -283,6 +295,9 @@ async fn exports_in_api_json_are_not_listed() {
              export { ReactNode } from 'react';\n\
              import * as ns from './b';\n\
              export { ns };\n\
+             export * as star from './b';\n\
+             import * as React from 'react';\n\
+             export { React };\n\
              export default interface D { d: string; }\n\
              export declare const x: number;\n\
              export { x as y };",
