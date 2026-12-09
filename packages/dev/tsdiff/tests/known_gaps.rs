@@ -1,7 +1,7 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U40, U42, U45), and starts with its id in the tsdiff accuracy
-//! review, or with the gap's id if the review has none. U32 has no
+//! U25–U31, U33–U40, U42, U45, U46), and starts with its id in the tsdiff
+//! accuracy review, or with the gap's id if the review has none. U32 has no
 //! tripwire, since it aborts the process: `accuracy.rs` runs its cases in a
 //! child process.
 //!
@@ -723,4 +723,26 @@ fn u45_auto_accessor_is_dropped() {
         "export declare class C { accessor a: string; static accessor s: number; }",
         "export declare class C {}",
     );
+}
+
+/// U46: of a class and an interface of the same name, which TypeScript merges,
+/// only the last declaration is kept: `Context::define` (`parse.rs` ~75)
+/// replaces the earlier one, as for U28, whose fix merges only interfaces.
+/// Tripwire only: RSP has none.
+#[test]
+fn u46_class_merged_with_an_interface_keeps_only_its_last_declaration() {
+    let class = "export declare class C { a: string; static s: number; }";
+    let interface = "export interface C { b: number; }";
+    for (code, kept) in [
+        (format!("{class}\n{interface}"), vec!["b"]),
+        (format!("{interface}\n{class}"), vec!["a", "s"]),
+    ] {
+        let api = raw(&[(ENTRY, code.as_str())]);
+        let properties = api["exports"]["C"]["properties"]
+            .as_object()
+            .expect("properties")
+            .keys()
+            .collect::<Vec<_>>();
+        assert_eq!(properties, kept, "{code}");
+    }
 }
