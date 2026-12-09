@@ -79,6 +79,20 @@ export function validUntypedStyles() {
   });
   let staticColorStr: string = withStaticColor({isHovered: true, staticColor: 'white'});
 
+  // Direct Record<string, any> and index-signed property values remain callable
+  let directStaticColor = style(staticColor());
+  let directStaticColorStr: string = directStaticColor({staticColor: 'white'});
+  let spreadOnlyStaticColor = style({...staticColor()});
+  let spreadOnlyStaticColorStr: string = spreadOnlyStaticColor({staticColor: 'white'});
+
+  let recordValue: Record<string, any> = {};
+  let withRecordProp = style({backgroundColor: recordValue});
+  let recordPropStr: StyleString<'backgroundColor'> = withRecordProp({isHovered: true});
+
+  let indexSignedValue: {[k: string]: any; isHovered: 'gray-200'} = {isHovered: 'gray-200'};
+  let withIndexSignedProp = style({backgroundColor: indexSignedValue});
+  let indexSignedPropStr: StyleString<'backgroundColor'> = withIndexSignedProp({isHovered: true});
+
   let optionalCustomProp: {'--opt'?: {type: 'color'; value: 'neutral'}} = {};
   let withOptionalCustom = style({
     ...optionalCustomProp,
@@ -96,7 +110,18 @@ export function validUntypedStyles() {
   );
   let overrideStr: StyleString<'padding'> = withOverrides({isCompact: true}, null);
 
-  return [staticStr, dynamicStr, spreadStr, staticColorStr, withOptionalCustom, overrideStr];
+  return [
+    staticStr,
+    dynamicStr,
+    spreadStr,
+    staticColorStr,
+    directStaticColorStr,
+    spreadOnlyStaticColorStr,
+    recordPropStr,
+    indexSignedPropStr,
+    withOptionalCustom,
+    overrideStr
+  ];
 }
 
 export function invalidUntypedStyles() {
@@ -156,6 +181,51 @@ export function invalidUntypedStyles() {
     gridTemplateColumns: {
       // @ts-expect-error array value cannot be treated as a variant map
       hovered: ['1fr', 'auto']
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error bare "is" does not match /^is[A-Z]/
+      is: 'gray-200'
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error bare "allows" does not match /^allows[A-Z]/
+      allows: 'gray-200'
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error "is1" does not match /^is[A-Z]/
+      is1: 'gray-200'
+    }
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error "is_hovered" does not match /^is[A-Z]/
+      is_hovered: 'gray-200'
+    }
+  });
+
+  // Functions rejected in property values, variant maps, and custom property values
+  style({
+    // @ts-expect-error function is not a valid style value
+    backgroundColor: () => 'gray-100'
+  });
+  style({
+    backgroundColor: {
+      // @ts-expect-error function is not a valid variant map
+      variant: () => 'gray-100'
+    }
+  });
+  style({
+    '--my-bg': {
+      type: 'backgroundColor',
+      value: {
+        // @ts-expect-error function is not a valid custom property variant map
+        variant: () => 'gray-100'
+      }
     }
   });
 

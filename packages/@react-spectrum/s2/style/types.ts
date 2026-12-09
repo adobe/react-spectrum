@@ -165,7 +165,34 @@ type UnknownConditions<V extends Value, C extends string> = {
   [name: string]: StyleValue<V, C, never> | VariantMap<string, V, C, never>;
 };
 
-type BooleanConditionName = `is${Capitalize<string>}` | `allows${Capitalize<string>}`;
+type UppercaseLetter =
+  | 'A'
+  | 'B'
+  | 'C'
+  | 'D'
+  | 'E'
+  | 'F'
+  | 'G'
+  | 'H'
+  | 'I'
+  | 'J'
+  | 'K'
+  | 'L'
+  | 'M'
+  | 'N'
+  | 'O'
+  | 'P'
+  | 'Q'
+  | 'R'
+  | 'S'
+  | 'T'
+  | 'U'
+  | 'V'
+  | 'W'
+  | 'X'
+  | 'Y'
+  | 'Z';
+type BooleanConditionName = `is${UppercaseLetter}${string}` | `allows${UppercaseLetter}${string}`;
 type RenderPropConditions<V extends Value, C extends string, R extends RenderProps<string>> = {
   [K in keyof R]?: K extends BooleanConditionName ? StyleValue<V, C, R> : VariantMap<R[K], V, C, R>;
 };
@@ -177,8 +204,8 @@ type Values<T, K extends keyof T = keyof T> = {
 export type VariantMap<
   K extends CSSValue,
   V extends Value,
-  C extends string = string,
-  R extends RenderProps<string> = never
+  C extends string,
+  R extends RenderProps<string>
 > = {
   [k in K]?: StyleValue<V, C, R>;
 };
@@ -192,7 +219,7 @@ type ValidateStyleValue<Actual, V extends Value, C extends string> = 0 extends 1
   ? any
   : Actual extends undefined
     ? undefined
-    : Actual extends readonly any[]
+    : Actual extends readonly any[] | ((...args: any[]) => any)
       ? V
       : Actual extends Record<string, any>
         ? ValidateUnknownConditions<Actual, V, C>
@@ -202,7 +229,7 @@ type ValidateVariantMap<Actual, V extends Value, C extends string> = 0 extends 1
   ? any
   : Actual extends undefined
     ? undefined
-    : Actual extends readonly any[]
+    : Actual extends readonly any[] | ((...args: any[]) => any)
       ? VariantMap<string, V, C, never>
       : Actual extends Record<string, any>
         ? {
@@ -263,7 +290,7 @@ type ExtractConditionalValue<C extends keyof any, V> = 0 extends 1 & V
   : V extends Value | undefined
     ? never
     : string extends keyof V
-      ? never
+      ? {[x: string]: any}
       :
           // Add the keys from this level for boolean conditions not in the theme.
           | RuntimeConditionObject<Extract<keyof V, BooleanConditionName>, boolean>
