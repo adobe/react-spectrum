@@ -495,10 +495,7 @@ export const Calendar = /*#__PURE__*/ (forwardRef as forwardRefType)(function Ca
       {({isInvalid, isDisabled}) => {
         return (
           <>
-            <Provider
-              values={[
-                [HeadingContext, null]
-              ]}>
+            <Provider values={[[HeadingContext, null]]}>
               <CalendarHeader visibleMonths={visibleMonths} />
             </Provider>
             <div
