@@ -224,7 +224,9 @@ it('scrolls focused drop indicators into view during keyboard reordering', async
     .poll(() => (dragButton = tester.getRows()[0]?.querySelector('[slot=drag]') ?? null))
     .not.toBeNull();
 
-  (dragButton as unknown as HTMLElement).focus();
+  await userEvent.tab();
+  await userEvent.keyboard('{ArrowRight}');
+  await expect(document.activeElement).toBe(dragButton);
 
   await userEvent.keyboard('{Enter}');
 
