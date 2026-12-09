@@ -44,6 +44,7 @@ import {getChildNodes} from 'react-stately/private/collections/getChildNodes';
 import {getItemCount} from 'react-stately/private/collections/getItemCount';
 import {getItemId, listData} from '../listbox/utils';
 import {getOwnerDocument} from '../utils/domHelpers';
+import gridIntlMessages from '../../intl/grid/*.json';
 import intlMessages from '../../intl/combobox/*.json';
 import {isAppleDevice} from '../utils/platform';
 import {ListKeyboardDelegate} from '../selection/ListKeyboardDelegate';
@@ -141,6 +142,7 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
   buttonRef = buttonRef ?? backupBtnRef;
 
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-aria/combobox');
+  let gridStringFormatter = useLocalizedStringFormatter(gridIntlMessages, '@react-aria/grid');
   let {menuTriggerProps, menuProps} = useMenuTrigger<T>(
     {
       type: 'listbox',
@@ -458,7 +460,6 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
   });
 
   // Announce when a selection occurs for VoiceOver. Other screen readers typically do this automatically.
-  // TODO: do we need to do this for multi-select?
   let lastSelectedKey = useRef(state.selectedKey);
   useEffect(() => {
     if (
@@ -473,6 +474,42 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
     }
 
     lastSelectedKey.current = state.selectedKey;
+  });
+
+  // In multiple selection mode the popover stays open and VoiceOver does not reliably announce
+  // aria-selected changing on the active descendant. Announce the toggled option and the
+  // selected count instead, using the same messages as grid selection.
+  let selectedKeys = state.selectionManager.selectedKeys;
+  let lastSelectedKeys = useRef(selectedKeys);
+  useEffect(() => {
+    let previousKeys = lastSelectedKeys.current;
+    lastSelectedKeys.current = selectedKeys;
+    if (
+      !isAppleDevice() ||
+      !state.isFocused ||
+      state.selectionManager.selectionMode !== 'multiple' ||
+      selectedKeys === previousKeys
+    ) {
+      return;
+    }
+
+    let addedKeys = [...selectedKeys].filter(key => !previousKeys.has(key));
+    let removedKeys = [...previousKeys].filter(key => !selectedKeys.has(key));
+    let messages: string[] = [];
+    if (addedKeys.length + removedKeys.length === 1) {
+      let item = state.collection.getItem(addedKeys[0] ?? removedKeys[0]);
+      let itemText = item?.['aria-label'] || item?.textValue;
+      if (itemText) {
+        messages.push(
+          gridStringFormatter.format(addedKeys.length ? 'selectedItem' : 'deselectedItem', {
+            item: itemText
+          })
+        );
+      }
+    }
+
+    messages.push(gridStringFormatter.format('selectedCount', {count: selectedKeys.size}));
+    announce(messages.join(' '));
   });
 
   useEffect(() => {

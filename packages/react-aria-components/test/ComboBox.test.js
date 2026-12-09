@@ -10,7 +10,9 @@
  * governing permissions and limitations under the License.
  */
 
+jest.mock('react-aria/src/live-announcer/LiveAnnouncer');
 import {act} from '@testing-library/react';
+import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {Button} from '../src/Button';
 import {ComboBox, ComboBoxContext, ComboBoxValue} from '../src/ComboBox';
 import {Dialog} from '../src/Dialog';
@@ -863,6 +865,41 @@ describe('ComboBox', () => {
     expect(onChange).toHaveBeenLastCalledWith([]);
 
     await comboboxTester.close();
+  });
+
+  it('should announce each toggled option and the selected count to VoiceOver in multiple selection mode', async () => {
+    // eslint-disable-next-line no-unused-vars
+    using _spy = jest.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    let {container} = render(<TestComboBox selectionMode="multiple" defaultInputValue="" />);
+    let comboboxTester = testUtilUser.createTester('ComboBox', {root: container});
+
+    await comboboxTester.toggleOptionSelection({option: 'Cat'});
+    expect(announce).toHaveBeenLastCalledWith('Cat selected. 1 item selected.');
+
+    await comboboxTester.toggleOptionSelection({option: 'Dog'});
+    expect(announce).toHaveBeenLastCalledWith('Dog selected. 2 items selected.');
+
+    await comboboxTester.toggleOptionSelection({option: 'Cat'});
+    expect(announce).toHaveBeenLastCalledWith('Cat not selected. 1 item selected.');
+
+    await comboboxTester.toggleOptionSelection({option: 'Dog'});
+    expect(announce).toHaveBeenLastCalledWith('Dog not selected. No items selected.');
+
+    announce.mockClear();
+    await user.keyboard('ka');
+    expect(comboboxTester.getOptions()).toHaveLength(1);
+    expect(announce).not.toHaveBeenCalledWith(expect.stringContaining('selected'));
+  });
+
+  it('should leave multiple selection announcements to the screen reader on other platforms', async () => {
+    // eslint-disable-next-line no-unused-vars
+    using _spy = jest.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    let {container} = render(<TestComboBox selectionMode="multiple" defaultInputValue="" />);
+    let comboboxTester = testUtilUser.createTester('ComboBox', {root: container});
+
+    await comboboxTester.toggleOptionSelection({option: 'Cat'});
+    expect(comboboxTester.getOptions()[0]).toHaveAttribute('aria-selected', 'true');
+    expect(announce).not.toHaveBeenCalledWith(expect.stringContaining('selected'));
   });
 
   it('should support controlled multi-selection', async () => {
