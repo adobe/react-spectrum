@@ -395,12 +395,19 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
         );
     }
     let (entries, opts) = (entries.to_vec(), opts.clone());
-    tokio::task::spawn_blocking(move || {
-        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-        extract_in_process(&entries, &opts, workers, extract_package)
-    })
-    .await
-    .context("the extraction thread panicked")?
+    let (done, result) = tokio::sync::oneshot::channel();
+    // Not `spawn_blocking`: if the OS refuses tokio a thread, it leaves the
+    // task queued for the runtime's workers, which never take it, so
+    // extraction would hang instead of failing.
+    std::thread::Builder::new()
+        .name("extract".to_string())
+        .spawn(move || {
+            let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let outcome = extract_in_process(&entries, &opts, workers, extract_package);
+            let _ = done.send(outcome);
+        })
+        .context("spawning the extraction thread")?;
+    result.await.context("the extraction thread panicked")?
 }
 
 /// Extracts one package in-process.
@@ -665,5 +672,31 @@ mod tests {
             extracted.warnings,
             ["`x` uses `typesVersions`, which tsdiff ignores; resolving its declarations without it"]
         );
+    }
+
+    /// Extraction finishes while tokio's blocking pool is busy, as it must
+    /// when the OS refuses the pool a thread (see `extract_packages`).
+    #[test]
+    fn extraction_doesnt_wait_for_tokios_blocking_pool() {
+        let (_dir, entry) = package(r#"{"name": "x", "types": "index.d.ts"}"#, &["index.d.ts"]);
+        let out = tempfile::TempDir::new().unwrap();
+        let opts = ExtractOpts::new(out.path().into());
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let (release, held) = mpsc::channel::<()>();
+        runtime.block_on(async {
+            let holder = tokio::task::spawn_blocking(move || held.recv());
+            let extraction = extract_packages(std::slice::from_ref(&entry), &opts);
+            tokio::time::timeout(std::time::Duration::from_secs(30), extraction)
+                .await
+                .expect("extraction waited for the blocking pool")
+                .unwrap();
+            release.send(()).unwrap();
+            holder.await.unwrap().unwrap();
+        });
+        assert!(out.path().join("x/dist/api.json").is_file());
     }
 }
