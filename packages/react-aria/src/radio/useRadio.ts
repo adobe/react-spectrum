@@ -26,6 +26,7 @@ import {RadioGroupState} from 'react-stately/useRadioGroupState';
 import {useFocusable} from '../interactions/useFocusable';
 import {useFormReset} from '../utils/useFormReset';
 import {useFormValidation} from '../form/useFormValidation';
+import {useLayoutEffect} from '../utils/useLayoutEffect';
 import {usePress} from '../interactions/usePress';
 import {useSlotId2} from '../utils/useSlot';
 
@@ -140,19 +141,34 @@ export function useRadio(
   );
   let interactions = mergeProps(pressProps, focusableProps);
   let domProps = filterDOMProps(props, {labelable: true});
+  let {
+    name,
+    form,
+    descriptionId,
+    errorMessageId,
+    validationBehavior,
+    selectedFocusValue,
+    lastFocusedValue,
+    registerRadio
+  } = radioGroupData.get(state)!;
+  useLayoutEffect(() => {
+    if (!isDisabled) {
+      return registerRadio(value);
+    }
+  }, [isDisabled, registerRadio, value]);
+
   let tabIndex: number | undefined = -1;
-  if (state.selectedValue != null) {
-    if (state.selectedValue === value) {
+  if (selectedFocusValue != null) {
+    if (selectedFocusValue === value) {
       tabIndex = 0;
     }
-  } else if (state.lastFocusedValue === value || state.lastFocusedValue == null) {
+  } else if (lastFocusedValue === value || lastFocusedValue == null) {
     tabIndex = 0;
   }
   if (isDisabled) {
     tabIndex = undefined;
   }
 
-  let {name, form, descriptionId, errorMessageId, validationBehavior} = radioGroupData.get(state)!;
   useFormReset(ref, state.defaultSelectedValue, state.setSelectedValue);
   useFormValidation({validationBehavior}, state, ref);
 

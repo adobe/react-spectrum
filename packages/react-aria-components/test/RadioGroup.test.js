@@ -528,6 +528,67 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
     expectNotFocused(labelA, labelB);
   });
 
+  it.each(['disabled', 'missing'])(
+    'allows tabbing into the group when the selected radio is %s',
+    async selected => {
+      let onChange = jest.fn();
+      let {getByRole} = render(
+        <>
+          <Button>Before</Button>
+          <RadioGroup value="b" onChange={onChange}>
+            <Label>Plan</Label>
+            <Radio value="a">A</Radio>
+            {selected === 'disabled' && (
+              <Radio value="b" isDisabled>
+                B
+              </Radio>
+            )}
+            <Radio value="c">C</Radio>
+          </RadioGroup>
+          <Button>After</Button>
+        </>
+      );
+      let first = getByRole('radio', {name: 'A'});
+      let last = getByRole('radio', {name: 'C'});
+      expect(first).toHaveAttribute('tabindex', '0');
+      expect(last).toHaveAttribute('tabindex', '0');
+      if (selected === 'disabled') {
+        let unavailable = getByRole('radio', {name: 'B'});
+        expect(unavailable).toBeDisabled();
+        expect(unavailable).toBeChecked();
+      }
+
+      await user.tab();
+      expect(getByRole('button', {name: 'Before'})).toHaveFocus();
+      await user.tab();
+      expect(first).toHaveFocus();
+      expect(onChange).not.toHaveBeenCalled();
+      await user.tab();
+      expect(getByRole('button', {name: 'After'})).toHaveFocus();
+    }
+  );
+
+  it('restores the tab stop when the selected radio becomes available', () => {
+    let example = isDisabled => (
+      <RadioGroup value="b">
+        <Label>Plan</Label>
+        <Radio value="a">A</Radio>
+        <Radio value="b" isDisabled={isDisabled}>
+          B
+        </Radio>
+        <Radio value="c">C</Radio>
+      </RadioGroup>
+    );
+    let {getByRole, rerender} = render(example(true));
+    let first = getByRole('radio', {name: 'A'});
+    let selected = getByRole('radio', {name: 'B'});
+    expect(first).toHaveAttribute('tabindex', '0');
+    rerender(example(false));
+    expect(first).toHaveAttribute('tabindex', '-1');
+    expect(selected).toHaveAttribute('tabindex', '0');
+    expect(selected).toBeChecked();
+  });
+
   it('should not navigate within the group using Tab in Dialog', async () => {
     let {getByRole} = render(
       <DialogTrigger>
