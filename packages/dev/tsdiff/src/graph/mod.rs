@@ -78,6 +78,11 @@
 //!   renamed, because ts-doc keeps only the last. After parsing they're
 //!   folded back into the intersection of every signature, and
 //!   [`TsdiffGraph::package`] names each signature of an export by it.
+//! - An interface that extends another gets a member that names its bases,
+//!   because ts-doc merges a base's members into the interface without its
+//!   name. [`TsdiffGraph::package`] removes the members and lists what they
+//!   link to as the `bases` of each export and link that had one, even
+//!   through another interface or an `Omit`.
 //!
 //! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
 //! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
@@ -130,7 +135,7 @@ mod rewrite;
 mod syntax;
 mod synthetic;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -185,6 +190,8 @@ pub struct TsdiffGraph {
     assets: Vec<Asset>,
     warnings: Vec<String>,
     helpers: Vec<synthetic::Helper>,
+    /// The names of the members the rewrite gave interfaces for their bases.
+    bases: HashSet<Atom>,
     /// The entry's exports that an `export {…}` specifier's JSDoc hides, and
     /// the access it gives them.
     export_access: Vec<(Atom, Atom)>,
@@ -211,6 +218,7 @@ impl TsdiffGraph {
             paths: Vec::new(),
             warnings: Vec::new(),
             helpers: Vec::new(),
+            bases: HashSet::new(),
         };
         loader.intern(entry);
         let mut assets = Vec::new();
@@ -227,6 +235,7 @@ impl TsdiffGraph {
             assets,
             warnings,
             helpers: loader.helpers,
+            bases: loader.bases,
             export_access,
         })
     }
@@ -236,12 +245,12 @@ impl TsdiffGraph {
         &self.warnings
     }
 
-    /// ts-doc's output for the graph, without the aliases the rewrite
-    /// declared, and with the access of export specifiers' JSDoc.
+    /// ts-doc's output for the graph, without the aliases and members the
+    /// rewrite declared, and with the access of export specifiers' JSDoc.
     pub fn package(&self) -> Packaged {
         let mut output = ts_doc::package(self);
         rewrite::name_overloads(&mut output.exports);
-        let mut packaged = Packaged::new(output, &self.helpers);
+        let mut packaged = Packaged::new(output, &self.helpers, &self.bases);
         packaged.set_export_access(&self.export_access);
         packaged
     }
@@ -269,6 +278,7 @@ struct Loader {
     paths: Vec<PathBuf>,
     warnings: Vec<String>,
     helpers: Vec<synthetic::Helper>,
+    bases: HashSet<Atom>,
 }
 
 impl Loader {
@@ -300,8 +310,10 @@ impl Loader {
             bail!("{display}: tsdiff reserves the file name {VIRTUAL_NAME}");
         }
         let code = fs::read_to_string(&path).with_context(|| format!("cannot read {display}"))?;
-        let prepared = rewrite::prepare(&display, &code)?;
+        let prepared = rewrite::prepare(&display, &code, id)?;
         self.warnings.extend(prepared.warnings);
+        self.bases
+            .extend(prepared.bases.iter().map(|name| Atom::from(name.as_str())));
         let parse_path = if path_str.ends_with(".d.ts") {
             path_str.to_string()
         } else {

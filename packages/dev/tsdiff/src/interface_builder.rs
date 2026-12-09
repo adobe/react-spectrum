@@ -110,12 +110,19 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
         }
         let export = rebuild_single(key, node, &json.links, &mut ctx);
         let name = export_name(key, node);
-        if let Some(id) = declaration_id(key, node, &json.links) {
+        let id = declaration_id(key, node, &json.links);
+        if let Some(id) = id {
             api.exported_ids
                 .entry(id.to_string())
                 .or_insert_with(|| name.clone());
         }
-        let links = ctx.take_links();
+        let mut links = ctx.take_links();
+        let own = json.export_bases.get(key).into_iter().flatten();
+        let linked = id
+            .and_then(|id| json.link_bases.get(id))
+            .into_iter()
+            .flatten();
+        add_bases(json, &mut links, own.chain(linked));
         api.exports.insert(
             name.clone(),
             RebuiltItem {
@@ -141,7 +148,12 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
             continue;
         };
         let export = rebuild_single(link_name(&id), node, &json.links, &mut ctx);
-        let links = ctx.take_links();
+        let mut links = ctx.take_links();
+        add_bases(
+            json,
+            &mut links,
+            json.link_bases.get(&id).into_iter().flatten(),
+        );
         queue.extend(links.named.iter().cloned());
         let name = export_name(link_name(&id), node);
         api.referenced.insert(
@@ -155,6 +167,28 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
     }
 
     api
+}
+
+/// Adds `bases` and the bases of each declaration a declaration inlined to
+/// its named links, because ts-doc merges a base's members into an interface
+/// without naming the base (see [`ApiJson::export_bases`]). A private or
+/// protected base, such as a deprecated one, is left out, as its export is.
+fn add_bases<'a>(json: &'a ApiJson, links: &mut LinkUses, bases: impl Iterator<Item = &'a String>) {
+    let inlined = links
+        .inlined
+        .iter()
+        .filter_map(|id| json.link_bases.get(id))
+        .flatten();
+    let bases: Vec<&String> = bases.chain(inlined).collect();
+    for id in bases {
+        let private = json
+            .links
+            .get(id)
+            .is_some_and(|node| is_access_private(node.access()));
+        if !private && !links.named.contains(id) {
+            links.named.push(id.clone());
+        }
+    }
 }
 
 /// Whether the export `key` is left out of the API, as if it weren't

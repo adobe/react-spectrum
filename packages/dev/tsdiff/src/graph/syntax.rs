@@ -794,12 +794,12 @@ mod tests {
             ),
         ];
         for (ty, expected) in cases {
-            let prepared = prepare("f.d.ts", &format!("export type A<T> = {ty};"))
+            let prepared = prepare("f.d.ts", &format!("export type A<T> = {ty};"), 0)
                 .unwrap_or_else(|error| panic!("{ty}: {error}"));
             assert_eq!(prepared.syntax_prefix.as_deref(), Some(PREFIX), "{ty}");
             assert_eq!(prepared.code, format!("export type A<T> = {expected};"));
         }
-        let prepared = prepare("f.d.ts", "export type A = [string];").unwrap();
+        let prepared = prepare("f.d.ts", "export type A = [string];", 0).unwrap();
         assert_eq!(prepared.syntax_prefix, None);
     }
 
@@ -829,7 +829,7 @@ mod tests {
         ];
         for (code, expected) in cases {
             let prepared =
-                prepare("f.d.ts", code).unwrap_or_else(|error| panic!("{code}: {error}"));
+                prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
             assert_eq!(prepared.code, expected);
         }
     }
@@ -840,6 +840,7 @@ mod tests {
             "f.d.ts",
             "export declare class C { static readonly t = \"a\"; readonly n = -1; b = true; \
              x = 12n; y = -12n; o? = 'o'; k = K.A; u: 1; }",
+            0,
         )
         .unwrap();
         assert_eq!(
@@ -847,7 +848,7 @@ mod tests {
             r#"export declare class C { static readonly t: __tsdiff_syntax_modifiers<"static", "readonly", "a"> ; readonly n: __tsdiff_syntax_modifiers<"readonly", -1> ; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = K.A; u: 1; }"#
         );
         let code = "export declare enum E { A = \"a\", B = -1 }\nexport declare const c = \"a\";";
-        assert_eq!(prepare("f.d.ts", code).unwrap().syntax_prefix, None);
+        assert_eq!(prepare("f.d.ts", code, 0).unwrap().syntax_prefix, None);
     }
 
     #[test]
@@ -876,13 +877,13 @@ mod tests {
         ];
         for (code, expected) in cases {
             let prepared =
-                prepare("f.d.ts", code).unwrap_or_else(|error| panic!("{code}: {error}"));
+                prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
             assert_eq!(prepared.code, expected);
         }
         // ts-doc keeps a method's `static`, and a member without a type or an
         // initializer has nothing to wrap.
         let code = "export declare class C { static m(): void; private static p; }";
-        assert_eq!(prepare("f.d.ts", code).unwrap().syntax_prefix, None);
+        assert_eq!(prepare("f.d.ts", code, 0).unwrap().syntax_prefix, None);
     }
 
     #[test]
@@ -892,7 +893,7 @@ mod tests {
             "export interface Q<P extends B> { o: Omit<P, 'x'>; }",
             "export interface Q<K extends 'a'> { p: Pick<B, (K)>; }",
         ] {
-            let prepared = prepare("f.d.ts", code).unwrap();
+            let prepared = prepare("f.d.ts", code, 0).unwrap();
             assert_eq!(prepared.syntax_prefix, None, "{code}");
         }
         // Each declaration has its own, also in a namespace.
@@ -901,7 +902,7 @@ mod tests {
                     interface R<P extends B> { p: Pick<P, 'x'>; }\n\
                     interface S<P extends B> { v: P; }\n\
                     }";
-        let prepared = prepare("f.d.ts", code).unwrap();
+        let prepared = prepare("f.d.ts", code, 0).unwrap();
         assert_eq!(
             prepared.code,
             code.replace(
@@ -914,10 +915,10 @@ mod tests {
     #[test]
     fn the_prefix_avoids_the_files_names() {
         let code = "import { __tsdiff_syntax_x } from 'x'; export type A = bigint;";
-        let prepared = prepare("f.d.ts", code).unwrap();
+        let prepared = prepare("f.d.ts", code, 0).unwrap();
         assert_eq!(prepared.syntax_prefix.as_deref(), Some("___tsdiff_syntax_"));
         let code = "export type A = [import('x').__tsdiff_syntax_x, bigint];";
-        let prepared = prepare("f.d.ts", code).unwrap();
+        let prepared = prepare("f.d.ts", code, 0).unwrap();
         assert_eq!(prepared.syntax_prefix.as_deref(), Some("___tsdiff_syntax_"));
     }
 

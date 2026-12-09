@@ -1074,10 +1074,9 @@ fn u17_external_base_type_argument_change_is_reported() {
     );
 }
 
-/// U17: a declaration in a base's type arguments is a dependency of the
-/// interface.
+/// U17 and U19: a declaration in a base's type arguments is a dependency of
+/// the interface, though ts-doc drops the base's type arguments (U17).
 #[test]
-#[ignore = "ts-doc bump: U17"]
 fn u17_change_to_a_base_type_argument_is_annotated() {
     assert_api_diff!(
         base: "export interface A { a: string; }\nexport interface P extends Partial<A> { x: string; }",
@@ -1146,6 +1145,273 @@ fn u17_generic_base_type_argument_change_is_reported() {
     -----------------------------------
     "
     );
+}
+
+/// The report's heading for `export`, changed by exactly `bases`.
+fn changed_by(export: &str, bases: &[&str]) -> String {
+    let list: String = bases.iter().map(|base| format!(" - {base}\n")).collect();
+    format!("#### {export}\nchanged by:\n{list}\n")
+}
+
+/// U19: an interface is "changed by" a change to its base, which ts-doc
+/// flattens into it.
+#[test]
+fn u19_a_base_change_is_annotated() {
+    let src = |ty: &str| {
+        format!(
+            "export interface Base {{ a: {ty}; }}\n\
+             export interface P extends Base {{ x: string; }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("string"),
+        branch: &src("number"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Base
+    ```diff
+     Base {
+    -  a: string
+    +  a: number
+     }
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
+
+    #### @test/pkg:P
+    changed by:
+     - @test/pkg:Base
+
+    ```diff
+     P {
+    -  a: string
+    +  a: number
+       x: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// U19: a base the package doesn't export is a referenced type.
+#[test]
+fn u19_a_change_to_a_base_that_isnt_exported_is_annotated() {
+    let src = |ty: &str| {
+        format!(
+            "interface Base {{ a: {ty}; }}\n\
+             export interface P extends Base {{ x: string; }}\n\
+             export {{}};"
+        )
+    };
+    assert_api_diff!(
+        base: &src("string"),
+        branch: &src("number"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    changed by:
+     - @test/pkg:Base
+
+    ```diff
+     P {
+    -  a: string
+    +  a: number
+       x: string
+     }
+    ```
+    -----------------------------------
+
+
+    ### Referenced types
+
+    #### @test/pkg:Base
+    ```diff
+     Base {
+    -  a: string
+    +  a: number
+     }
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
+    );
+}
+
+/// U19: a base from another package.
+#[test]
+fn u19_a_change_to_a_base_from_another_package_is_annotated() {
+    let api = |ty: &str| {
+        let base = format!("export interface Base {{ a: {ty}; }}");
+        common::api_with(
+            &[
+                (
+                    ENTRY,
+                    "import { Base } from 'base-pkg';\n\
+                     export interface P extends Base { x: string; }",
+                ),
+                ("/base-pkg/index.d.ts", &base),
+                ("/base-pkg/package.json", r#"{"name": "base-pkg"}"#),
+            ],
+            &[("base-pkg", "/base-pkg/index.d.ts")],
+        )
+    };
+    insta::assert_snapshot!(diff(&api("string"), &api("number")), @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    changed by:
+     - base-pkg:Base
+
+    ```diff
+     P {
+    -  a: string
+    +  a: number
+       x: string
+     }
+    ```
+    -----------------------------------
+
+
+    ### Referenced types
+
+    #### base-pkg:Base
+    ```diff
+     Base {
+    -  a: string
+    +  a: number
+     }
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    ");
+}
+
+/// U19: each base of a generic interface, of a base with type arguments, of
+/// `Omit` and of a base's base is a dependency.
+#[test]
+fn u19_a_change_to_any_base_is_annotated() {
+    let cases = [
+        (
+            "generic",
+            "export interface Base<T> { a: T; b: string; }\n\
+             export interface P<T> extends Base<T> { x: string; }",
+            vec!["@test/pkg:Base"],
+        ),
+        (
+            "argument",
+            "export interface Base<T> { a: T; b: string; }\n\
+             export interface P extends Base<number> { x: string; }",
+            vec!["@test/pkg:Base"],
+        ),
+        (
+            "omit",
+            "export interface Base { a: string; b: string; }\n\
+             export interface P extends Omit<Base, 'a'> { x: string; }",
+            vec!["@test/pkg:Base"],
+        ),
+        (
+            "chain",
+            "export interface Base { b: string; }\n\
+             export interface Mid extends Base { m: string; }\n\
+             export interface P extends Mid { x: string; }",
+            vec!["@test/pkg:Base", "@test/pkg:Mid"],
+        ),
+    ];
+    for (case, base, bases) in cases {
+        let report = diff_dts(base, &base.replace("b: string", "b: number"));
+        let expected = changed_by("@test/pkg:P", &bases);
+        assert!(
+            report.contains(&expected),
+            "{case}: {expected:?} in\n{report}"
+        );
+    }
+}
+
+/// U19: an interface extending a deprecated interface isn't changed by it,
+/// as the deprecated interface's members aren't in the API (U26), but it's
+/// changed by the bases it inherits through it.
+#[test]
+fn u19_a_deprecated_base_is_not_a_dependency() {
+    assert_no_api_diff!(
+        base: "/** @deprecated */\nexport interface Base { a: string; }\n\
+               export interface P extends Base { x: string; }",
+        branch: "/** @deprecated */\nexport interface Base { a: number; }\n\
+                 export interface P extends Base { x: string; }",
+    );
+    let src = |ty: &str| {
+        format!(
+            "export interface Base {{ b: {ty}; }}\n\
+             /** @deprecated */\n\
+             export interface Mid extends Base {{ m: string; }}\n\
+             export interface P extends Mid {{ x: string; }}"
+        )
+    };
+    let report = diff_dts(&src("string"), &src("number"));
+    let expected = changed_by("@test/pkg:P", &["@test/pkg:Base"]);
+    assert!(report.contains(&expected), "{expected:?} in\n{report}");
+}
+
+/// U19: a component is changed by the bases of its props, whether ts-doc
+/// links to the props or inlines them.
+#[test]
+fn u19_a_change_to_a_base_of_component_props_is_annotated() {
+    for ret in ["ReactElement", "JSX.Element"] {
+        let src = |ty: &str| {
+            format!(
+                "import {{ReactElement}} from 'react';\n\
+                 export interface Base {{ a: {ty}; }}\n\
+                 export interface ButtonProps extends Base {{ b: string; }}\n\
+                 export declare function Button(props: ButtonProps): {ret};"
+            )
+        };
+        let report = diff_dts(&src("string"), &src("number"));
+        let expected = changed_by(
+            "@test/pkg:Button",
+            &["@test/pkg:Base", "@test/pkg:ButtonProps"],
+        );
+        assert!(
+            report.contains(&expected),
+            "{ret}: {expected:?} in\n{report}"
+        );
+    }
+}
+
+/// U19: with merged declarations of an interface, the bases of each are
+/// dependencies.
+#[test]
+#[ignore = "ts-doc bump: U28"]
+fn u19_a_change_to_a_base_of_a_merged_interface_is_annotated() {
+    let src = |ty: &str| {
+        format!(
+            "export interface A {{ a: {ty}; }}\n\
+             export interface B {{ b: string; }}\n\
+             export interface P extends A {{ x: string; }}\n\
+             export interface P extends B {{ y: string; }}"
+        )
+    };
+    let report = diff_dts(&src("string"), &src("number"));
+    let expected = changed_by("@test/pkg:P", &["@test/pkg:A"]);
+    assert!(report.contains(&expected), "{expected:?} in\n{report}");
 }
 
 /// A capitalized single-parameter function that doesn't return an element
@@ -1618,7 +1884,8 @@ fn u26_a_deprecated_type_an_export_uses_is_referenced() {
 
 /// Members that an interface inherits from a deprecated base are left out,
 /// as ts-doc makes them private, like those of `@private`
-/// `GlobalDOMAttributes` (U26).
+/// `GlobalDOMAttributes` (U26), and the interface is changed by the base
+/// (U19).
 #[test]
 fn u26_extending_a_deprecated_base_drops_its_members() {
     let src = |doc: &str| {
@@ -1640,8 +1907,18 @@ fn u26_extending_a_deprecated_base_drops_its_members() {
     -  a?: string
     -}
     ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
 
     #### @test/pkg:P
+    changed by:
+     - @test/pkg:Base
+
     ```diff
      P {
     -  a?: string

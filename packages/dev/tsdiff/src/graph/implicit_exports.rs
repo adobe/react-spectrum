@@ -73,7 +73,7 @@ mod tests {
     use super::super::rewrite::prepare;
 
     fn rewrite(code: &str) -> String {
-        prepare("f.d.ts", code)
+        prepare("f.d.ts", code, 0)
             .unwrap_or_else(|e| panic!("{e:#}"))
             .code
     }

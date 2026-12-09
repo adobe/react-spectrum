@@ -37,6 +37,13 @@
 //! their last signature, as do a class's static and instance methods of the
 //! same name.
 //!
+//! ts-doc merges the members of an interface's bases into it and drops their
+//! names, so each interface that extends another gets a member naming its
+//! bases, `{name}: [A, B.C];`: each base, without type arguments, and each
+//! type named in its type arguments, except the interface's own type
+//! parameters. The graph's `synthetic` module removes the members and keeps
+//! what they link to. Interfaces in a namespace or `declare global` get none.
+//!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
 //!
@@ -53,8 +60,8 @@ use swc_core::common::{sync::Lrc, BytePos, FileName, SourceFile, SourceMap, Span
 use swc_core::ecma::ast::{
     Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Lit, MethodKind, Module, ModuleDecl,
     ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat, PropName, Stmt, Str,
-    TsEntityName, TsFnParam, TsImportType, TsInterfaceBody, TsModuleDecl, TsType, TsTypeElement,
-    TsTypeLit, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
+    TsEntityName, TsFnParam, TsImportType, TsInterfaceBody, TsInterfaceDecl, TsModuleDecl, TsType,
+    TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
@@ -70,6 +77,7 @@ use super::syntax;
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
 const REF_PREFIX: &str = "__tsdiff_ref_";
 const OVERLOAD_PREFIX: &str = "__tsdiff_overload_";
+const BASES_PREFIX: &str = "__tsdiff_bases_";
 
 /// A declaration file's text, ready for `ts_doc::parse`.
 #[derive(Debug)]
@@ -86,6 +94,8 @@ pub struct Prepared {
     pub syntax_prefix: Option<String>,
     /// The overload signatures the rewrite renamed, for [`fold_overloads`].
     pub overloads: Overloads,
+    /// The names of the members that name an interface's bases.
+    pub bases: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -127,11 +137,12 @@ pub struct RenamedMember {
 }
 
 /// Validates a declaration file and rewrites it for ts-doc, as the module
-/// docs describe. `display` names the file in messages.
+/// docs describe. `display` names the file in messages, and `asset` makes
+/// the names of the members that name bases unique across files.
 ///
 /// Any syntax error fails, including one swc recovers from, because ts-doc
 /// silently reads a file it can't parse as empty.
-pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
+pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     let code = code.strip_prefix('\u{feff}').unwrap_or(code);
     let (file, module, comments) = parse(display, code)?;
     let mut collector = Collector::default();
@@ -183,6 +194,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         }
     }
     let overloads = overloads(&module, &implicit, code, &file, &mut edits);
+    let bases = base_members(&module, asset, code, &file, &mut edits);
     let mut export_access = specifier_access(&module, &comments, code, &file);
     export_access.extend(assignment_access);
     if edits.is_empty() {
@@ -193,6 +205,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             export_access,
             syntax_prefix,
             overloads,
+            bases,
             warnings,
         });
     }
@@ -211,6 +224,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         export_access,
         syntax_prefix,
         overloads,
+        bases,
         warnings,
     })
 }
@@ -481,18 +495,20 @@ fn named(ty: &TsType) -> Option<Named<'_>> {
     }
 }
 
-/// Names for renamed overload signatures, from a prefix nothing in the file
-/// contains.
-struct OverloadNames<'a> {
+/// Names for what the rewrite declares, from `base` with as many leading
+/// underscores as make a prefix nothing in the file contains.
+struct Names<'a> {
     code: &'a str,
+    base: &'static str,
     prefix: Option<String>,
     count: usize,
 }
 
-impl<'a> OverloadNames<'a> {
-    fn new(code: &'a str) -> Self {
-        OverloadNames {
+impl<'a> Names<'a> {
+    fn new(code: &'a str, base: &'static str) -> Self {
+        Names {
             code,
+            base,
             prefix: None,
             count: 0,
         }
@@ -500,9 +516,9 @@ impl<'a> OverloadNames<'a> {
 
     /// A new name, with `kind` between the prefix and the count.
     fn next(&mut self, kind: &str) -> String {
-        let code = self.code;
+        let (code, base) = (self.code, self.base);
         let prefix = self.prefix.get_or_insert_with(|| {
-            let mut prefix = OVERLOAD_PREFIX.to_string();
+            let mut prefix = base.to_string();
             while code.contains(prefix.as_str()) {
                 prefix.insert(0, '_');
             }
@@ -528,7 +544,7 @@ fn overloads(
     file: &SourceFile,
     edits: &mut Edits,
 ) -> Overloads {
-    let mut names = OverloadNames::new(code);
+    let mut names = Names::new(code, OVERLOAD_PREFIX);
     let mut groups: IndexMap<&Atom, Vec<(&Ident, bool)>> = IndexMap::new();
     for item in &module.body {
         let (decl, exported) = match item {
@@ -603,7 +619,7 @@ fn overloads(
 struct MemberOverloads<'a, 'b> {
     code: &'a str,
     file: &'b SourceFile,
-    names: &'b mut OverloadNames<'a>,
+    names: &'b mut Names<'a>,
     edits: &'b mut Edits,
     renamed: Vec<RenamedMember>,
 }
@@ -1092,12 +1108,118 @@ pub(super) fn name_overloads(exports: &mut IndexMap<Atom, Rc<Node>>) {
     }
 }
 
+/// Gives each top-level interface that extends another a first member
+/// naming its bases, as the module docs describe, and returns the members'
+/// names.
+fn base_members(
+    module: &Module,
+    asset: usize,
+    code: &str,
+    file: &SourceFile,
+    edits: &mut Edits,
+) -> Vec<String> {
+    let mut visitor = BaseMembers {
+        code,
+        file,
+        kind: format!("{asset}_"),
+        names: Names::new(code, BASES_PREFIX),
+        members: Vec::new(),
+        edits,
+    };
+    module.visit_with(&mut visitor);
+    visitor.members
+}
+
+struct BaseMembers<'a> {
+    code: &'a str,
+    file: &'a SourceFile,
+    /// The asset's index, which keeps the names unique across files.
+    kind: String,
+    names: Names<'a>,
+    members: Vec<String>,
+    edits: &'a mut Edits,
+}
+
+impl Visit for BaseMembers<'_> {
+    fn visit_ts_interface_decl(&mut self, decl: &TsInterfaceDecl) {
+        let mut own: HashSet<&str> = decl
+            .type_params
+            .iter()
+            .flat_map(|params| &params.params)
+            .map(|param| param.name.sym.as_str())
+            .collect();
+        own.insert(decl.id.sym.as_str());
+        let (code, file) = (self.code, self.file);
+        let mut bases: Vec<&str> = Vec::new();
+        for base in &decl.extends {
+            let mut spans = Vec::new();
+            if matches!(&*base.expr, Expr::Ident(_) | Expr::Member(_)) {
+                spans.push(base.expr.span());
+            }
+            let mut refs = TypeNames::default();
+            base.type_args.visit_with(&mut refs);
+            spans.extend(
+                refs.names
+                    .iter()
+                    .filter(|(_, first)| !refs.params.contains(first))
+                    .map(|(span, _)| *span),
+            );
+            for span in spans {
+                let name = &code[offset(file, span.lo)..offset(file, span.hi)];
+                let first = name.split('.').next().unwrap_or(name).trim();
+                if !own.contains(first) && !bases.contains(&name) {
+                    bases.push(name);
+                }
+            }
+        }
+        if bases.is_empty() {
+            return;
+        }
+        let member = self.names.next(&self.kind);
+        let text = format!("\n{member}: [{}];\n", bases.join(", "));
+        // After the body's `{`, so no JSDoc precedes the member.
+        let at = offset(file, decl.body.span.lo) + 1;
+        self.edits.insert(at, Order::Member, text);
+        self.members.push(member);
+    }
+
+    fn visit_ts_module_decl(&mut self, _: &TsModuleDecl) {}
+}
+
+/// The types named in a base's type arguments, each as its name's span and
+/// leftmost identifier, and the type parameters declared there, as by a
+/// mapped type or `infer`. A `typeof` or `import()` type names none.
+#[derive(Default)]
+struct TypeNames {
+    names: Vec<(Span, String)>,
+    params: HashSet<String>,
+}
+
+impl Visit for TypeNames {
+    fn visit_ts_type_ref(&mut self, node: &TsTypeRef) {
+        let first = leftmost(&node.type_name).sym.to_string();
+        self.names.push((node.type_name.span(), first));
+        node.visit_children_with(self);
+    }
+
+    fn visit_ts_type_param(&mut self, param: &TsTypeParam) {
+        self.params.insert(param.name.sym.to_string());
+        param.visit_children_with(self);
+    }
+
+    fn visit_ts_type_query(&mut self, _: &TsTypeQuery) {}
+
+    fn visit_ts_import_type(&mut self, _: &TsImportType) {}
+}
+
 /// Where an insertion goes among others at the same offset.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Order {
     /// An alias goes before the `export` of the statement it's declared for.
     Alias,
     Export,
+    /// A member goes before a replacement of the member after it.
+    Member,
     /// A syntax marker's text goes before a replacement it wraps.
     Wrap,
     /// Replacements come after the insertions at their start.
@@ -1395,11 +1517,11 @@ mod tests {
     use super::*;
 
     fn rewrite(code: &str) -> Prepared {
-        prepare("f.d.ts", code).unwrap_or_else(|e| panic!("{e:#}"))
+        prepare("f.d.ts", code, 0).unwrap_or_else(|e| panic!("{e:#}"))
     }
 
     fn error(code: &str) -> String {
-        format!("{:#}", prepare("f.d.ts", code).unwrap_err())
+        format!("{:#}", prepare("f.d.ts", code, 0).unwrap_err())
     }
 
     #[test]
@@ -1879,6 +2001,89 @@ mod tests {
              export declare function f(a: number): void;\n\
              type ___tsdiff_overload_s1 = [typeof ___tsdiff_overload_0, typeof f];"
         );
+    }
+
+    #[test]
+    fn interfaces_name_their_bases_in_a_first_member() {
+        let prepared = prepare(
+            "f.d.ts",
+            "export interface A extends B, C.D<E, F<G>> { x: string }\n\
+             export interface H<T> extends Omit<T, 'a'>, I<T, J> {}\n\
+             export default interface K extends L {/** Doc. */ m(a: string): void; m(a: number): void}\n\
+             export interface M extends N<M> {}\n\
+             export interface V {}",
+            3,
+        )
+        .unwrap_or_else(|e| panic!("{e:#}"));
+        assert_eq!(
+            prepared.code,
+            "export interface A extends B, C.D<E, F<G>> {\n\
+             __tsdiff_bases_3_0: [B, C.D, E, F, G];\n x: string }\n\
+             export interface H<T> extends Omit<T, 'a'>, I<T, J> {\n\
+             __tsdiff_bases_3_1: [Omit, I, J];\n}\n\
+             export default interface K extends L {\n\
+             __tsdiff_bases_3_2: [L];\n\
+             /** Doc. */ __tsdiff_overload_0(a: string): void; m(a: number): void}\n\
+             export interface M extends N<M> {\n\
+             __tsdiff_bases_3_3: [N];\n}\n\
+             export interface V {}"
+        );
+        assert_eq!(
+            prepared.bases,
+            [
+                "__tsdiff_bases_3_0",
+                "__tsdiff_bases_3_1",
+                "__tsdiff_bases_3_2",
+                "__tsdiff_bases_3_3"
+            ]
+        );
+    }
+
+    /// A base's type arguments name no type parameter, whether the
+    /// interface's or one they declare, and nothing in `typeof` or
+    /// `import()`.
+    #[test]
+    fn base_members_leave_out_type_parameters() {
+        let prepared = rewrite(
+            "export interface A<T> extends B<{ [K in keyof C]: K }, T, D extends [infer E] ? E : never> {}\n\
+             export interface F extends G<typeof h, import('i').J> {}",
+        );
+        assert_eq!(
+            prepared.code,
+            "import type { J } from \"i\";\n\
+             export interface A<T> extends B<{ [K in keyof C]: K }, T, \
+             D extends [__tsdiff_syntax_infer<\"E\", infer E> ] ? E : never> {\n\
+             __tsdiff_bases_0_0: [B, C, D];\n}\n\
+             export interface F extends G<typeof h, J> {\n\
+             __tsdiff_bases_0_1: [G];\n}"
+        );
+    }
+
+    #[test]
+    fn base_members_skip_namespaces() {
+        let code = "export declare namespace N {\n\
+                    \x20 interface A extends B {}\n\
+                    }\n\
+                    declare global {\n\
+                    \x20 interface Window extends B {}\n\
+                    }\n\
+                    declare module 'm' {\n\
+                    \x20 interface C extends B {}\n\
+                    }\n\
+                    export interface B {}";
+        let prepared = rewrite(code);
+        assert_eq!(prepared.code, code);
+        assert!(prepared.bases.is_empty());
+    }
+
+    #[test]
+    fn base_member_names_avoid_the_files_text() {
+        let prepared = rewrite(
+            "// __tsdiff_bases_\n\
+             export interface A extends B {}\n\
+             export interface B {}",
+        );
+        assert_eq!(prepared.bases, ["___tsdiff_bases_0_0"]);
     }
 
     fn folded(code: &str) -> API {

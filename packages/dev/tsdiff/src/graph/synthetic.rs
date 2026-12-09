@@ -1,5 +1,5 @@
-//! Removes the aliases the rewrite declared (the `rewrite` module) from
-//! ts-doc's packaged output.
+//! Removes the aliases and members the rewrite declared (the `rewrite`
+//! module) from ts-doc's packaged output.
 //!
 //! Each link to such an alias becomes the alias's value. The alias took the
 //! JSDoc of the const it was declared for, so an export that linked to it
@@ -7,8 +7,14 @@
 //! description. An export whose node has no `access` field gets one next to
 //! the node's own fields. ts-doc reads `typeof x` as `x`, so a const typed by
 //! `typeof x` is packaged as `x` is, and takes them too.
+//!
+//! Each member that names an interface's bases is removed wherever ts-doc
+//! put it: in the interface, in each interface that ts-doc merged it into,
+//! and in an object ts-doc evaluated from one, as for `Omit`. What it linked
+//! to becomes a `bases` field of the export or link entry it was in, next to
+//! the node's own fields.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -145,6 +151,10 @@ pub struct Packaged {
     links: IndexMap<Atom, Rc<Node>>,
     /// The access of each export whose node can't hold one, by export name.
     access: HashMap<Atom, Atom>,
+    /// The ids each export's interfaces name as bases, by export name.
+    export_bases: HashMap<Atom, Vec<Atom>>,
+    /// The ids each link's interfaces name as bases, by link id.
+    link_bases: HashMap<Atom, Vec<Atom>>,
 }
 
 struct Alias {
@@ -154,12 +164,19 @@ struct Alias {
 }
 
 impl Packaged {
-    pub(super) fn new(output: PackageOutput, helpers: &[Helper]) -> Packaged {
+    /// `bases` names the members the rewrite gave interfaces for their bases.
+    pub(super) fn new(
+        output: PackageOutput,
+        helpers: &[Helper],
+        bases: &HashSet<Atom>,
+    ) -> Packaged {
         let PackageOutput { exports, mut links } = output;
         let mut packaged = Packaged {
             exports,
             links: IndexMap::new(),
             access: HashMap::new(),
+            export_bases: HashMap::new(),
+            link_bases: HashMap::new(),
         };
         let helpers: HashMap<&Atom, &Helper> =
             helpers.iter().map(|helper| (&helper.id, helper)).collect();
@@ -183,17 +200,22 @@ impl Packaged {
             false
         });
         packaged.links = links;
-        if aliases.is_empty() {
-            return packaged;
-        }
+        packaged.inline_aliases(&aliases);
+        packaged.strip_bases(bases);
+        packaged
+    }
 
-        for (name, node) in &mut packaged.exports {
+    fn inline_aliases(&mut self, aliases: &HashMap<Atom, Alias>) {
+        if aliases.is_empty() {
+            return;
+        }
+        for (name, node) in &mut self.exports {
             let alias = match &node.kind {
                 NodeKind::Link { id } => aliases.get(id),
                 _ => None,
             };
             let Some(alias) = alias else {
-                inline(node, &aliases);
+                inline(node, aliases);
                 continue;
             };
             *node = alias.value.clone();
@@ -201,13 +223,22 @@ impl Packaged {
                 Rc::make_mut(node).description = alias.description.clone();
             }
             if let Some(access) = &alias.access {
-                set_access(&mut packaged.access, name, node, access);
+                set_access(&mut self.access, name, node, access);
             }
         }
-        for node in packaged.links.values_mut() {
-            inline(node, &aliases);
+        for node in self.links.values_mut() {
+            inline(node, aliases);
         }
-        packaged
+    }
+
+    /// Removes the members named `names` from every export and link, and
+    /// keeps what they link to as the entry's bases.
+    fn strip_bases(&mut self, names: &HashSet<Atom>) {
+        if names.is_empty() {
+            return;
+        }
+        strip_all(&mut self.exports, names, &mut self.export_bases);
+        strip_all(&mut self.links, names, &mut self.link_bases);
     }
 
     /// Gives each named export its access, as `export {…}` specifiers' JSDoc
@@ -242,49 +273,70 @@ impl Serialize for Packaged {
         #[derive(Serialize)]
         struct Output<'a> {
             exports: IndexMap<&'a str, Entry<'a>>,
-            links: IndexMap<&'a str, &'a Node>,
+            links: IndexMap<&'a str, Entry<'a>>,
         }
         Output {
             exports: self
                 .exports
                 .iter()
                 .map(|(name, node)| {
-                    let access = self.access.get(name).map(|access| access.as_str());
-                    (name.as_str(), Entry { node, access })
+                    let entry = Entry {
+                        node,
+                        access: self.access.get(name).map(|access| access.as_str()),
+                        bases: bases(&self.export_bases, name),
+                    };
+                    (name.as_str(), entry)
                 })
                 .collect(),
             links: self
                 .links
                 .iter()
-                .map(|(id, node)| (id.as_str(), &**node))
+                .map(|(id, node)| {
+                    let entry = Entry {
+                        node,
+                        access: None,
+                        bases: bases(&self.link_bases, id),
+                    };
+                    (id.as_str(), entry)
+                })
                 .collect(),
         }
         .serialize(serializer)
     }
 }
 
-/// An export's node, with the access its node can't hold.
+fn bases<'a>(map: &'a HashMap<Atom, Vec<Atom>>, key: &Atom) -> &'a [Atom] {
+    map.get(key).map_or(&[], Vec::as_slice)
+}
+
+/// An export's or link's node, with the access its node can't hold and its
+/// bases.
 struct Entry<'a> {
     node: &'a Node,
     access: Option<&'a str>,
+    bases: &'a [Atom],
 }
 
 impl Serialize for Entry<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
-        struct WithAccess<'a> {
+        struct WithFields<'a> {
             #[serde(flatten)]
             node: &'a Node,
-            access: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            access: Option<&'a str>,
+            #[serde(skip_serializing_if = "<[Atom]>::is_empty")]
+            bases: &'a [Atom],
         }
-        match self.access {
-            Some(access) => WithAccess {
-                node: self.node,
-                access,
-            }
-            .serialize(serializer),
-            None => self.node.serialize(serializer),
+        if self.access.is_none() && self.bases.is_empty() {
+            return self.node.serialize(serializer);
         }
+        WithFields {
+            node: self.node,
+            access: self.access,
+            bases: self.bases,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -311,6 +363,74 @@ fn links_to(node: &Node, aliases: &HashMap<Atom, Alias>) -> bool {
         kind => children!(kind, iter, values)
             .into_iter()
             .any(|child| links_to(child, aliases)),
+    }
+}
+
+fn strip_all(
+    nodes: &mut IndexMap<Atom, Rc<Node>>,
+    names: &HashSet<Atom>,
+    bases: &mut HashMap<Atom, Vec<Atom>>,
+) {
+    for (key, node) in nodes {
+        let mut ids = Vec::new();
+        strip(node, names, &mut ids);
+        if !ids.is_empty() {
+            bases.insert(key.clone(), ids);
+        }
+    }
+}
+
+/// Removes each property named in `names` from `node`, copying only the
+/// shared nodes on the way to one, and adds the ids it links to to `ids`.
+fn strip(node: &mut Rc<Node>, names: &HashSet<Atom>, ids: &mut Vec<Atom>) {
+    if !has_member(node, names) {
+        return;
+    }
+    let kind = &mut Rc::make_mut(node).kind;
+    if let Some(properties) = properties_mut(kind) {
+        properties.retain(|key, value| {
+            let keep = !names.contains(key);
+            if !keep {
+                link_ids(value, ids);
+            }
+            keep
+        });
+    }
+    for child in children!(kind, iter_mut, values_mut) {
+        strip(child, names, ids);
+    }
+}
+
+fn has_member(node: &Node, names: &HashSet<Atom>) -> bool {
+    let properties = match &node.kind {
+        NodeKind::Interface { properties, .. } => Some(properties),
+        NodeKind::Object { properties, .. } => properties.as_ref(),
+        _ => None,
+    };
+    properties.is_some_and(|properties| properties.keys().any(|key| names.contains(key)))
+        || children!(&node.kind, iter, values)
+            .into_iter()
+            .any(|child| has_member(child, names))
+}
+
+fn properties_mut(kind: &mut NodeKind) -> Option<&mut IndexMap<Atom, Rc<Node>>> {
+    match kind {
+        NodeKind::Interface { properties, .. } => Some(properties),
+        NodeKind::Object { properties, .. } => properties.as_mut(),
+        _ => None,
+    }
+}
+
+/// Adds each id `node` links to to `ids`, in order, once.
+fn link_ids(node: &Node, ids: &mut Vec<Atom>) {
+    if let NodeKind::Link { id } = &node.kind {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+        return;
+    }
+    for child in children!(&node.kind, iter, values) {
+        link_ids(child, ids);
     }
 }
 

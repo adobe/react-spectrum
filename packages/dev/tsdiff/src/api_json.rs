@@ -24,6 +24,11 @@ pub struct ApiJson {
     /// [`TypeNode::access`], it covers every kind of node, such as the
     /// object or link a const exports.
     pub export_access: HashMap<String, String>,
+    /// The `bases` of each export entry that has them: the ids of the types
+    /// its interfaces extend, which their members don't name.
+    pub export_bases: HashMap<String, Vec<String>>,
+    /// The `bases` of each link entry that has them, by link id.
+    pub link_bases: HashMap<String, Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -31,47 +36,97 @@ struct RawApiJson {
     #[serde(default)]
     exports: IndexMap<String, Export>,
     #[serde(default)]
-    links: IndexMap<String, TypeNode>,
+    links: IndexMap<String, Link>,
     #[serde(default, rename = "fullIds")]
     full_ids: IndexMap<String, String>,
     #[serde(default)]
     meta: Option<Meta>,
 }
 
-/// An export entry and its `access`.
-struct Export(TypeNode, Option<String>);
+/// An export entry, its `access` and its `bases`.
+struct Export {
+    node: TypeNode,
+    access: Option<String>,
+    bases: Vec<String>,
+}
 
 impl<'de> Deserialize<'de> for Export {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = Value::deserialize(deserializer)?;
+        let mut value = Value::deserialize(deserializer)?;
+        let bases = take_bases(&mut value).map_err(serde::de::Error::custom)?;
         let access = value
             .get("access")
             .and_then(Value::as_str)
             .map(str::to_string);
         let node = TypeNode::from_value(value).map_err(serde::de::Error::custom)?;
-        Ok(Export(node, access))
+        Ok(Export {
+            node,
+            access,
+            bases,
+        })
+    }
+}
+
+/// A link entry and its `bases`.
+struct Link {
+    node: TypeNode,
+    bases: Vec<String>,
+}
+
+impl<'de> Deserialize<'de> for Link {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = Value::deserialize(deserializer)?;
+        let bases = take_bases(&mut value).map_err(serde::de::Error::custom)?;
+        let node = TypeNode::from_value(value).map_err(serde::de::Error::custom)?;
+        Ok(Link { node, bases })
+    }
+}
+
+/// Removes an entry's `bases`, which tsdiff's graph adds next to the node's
+/// own fields, so an unsupported node's `raw` doesn't hold them.
+fn take_bases(value: &mut Value) -> Result<Vec<String>, serde_json::Error> {
+    match value.as_object_mut().and_then(|map| map.remove("bases")) {
+        Some(bases) => serde_json::from_value(bases),
+        None => Ok(Vec::new()),
     }
 }
 
 impl From<RawApiJson> for ApiJson {
     fn from(raw: RawApiJson) -> Self {
         let mut export_access = HashMap::new();
+        let mut export_bases = HashMap::new();
         let exports = raw
             .exports
             .into_iter()
-            .map(|(name, Export(node, access))| {
-                if let Some(access) = access {
+            .map(|(name, export)| {
+                if let Some(access) = export.access {
                     export_access.insert(name.clone(), access);
                 }
-                (name, node)
+                if !export.bases.is_empty() {
+                    export_bases.insert(name.clone(), export.bases);
+                }
+                (name, export.node)
+            })
+            .collect();
+        let mut link_bases = HashMap::new();
+        let links = raw
+            .links
+            .into_iter()
+            .map(|(id, link)| {
+                if !link.bases.is_empty() {
+                    link_bases.insert(id.clone(), link.bases);
+                }
+                (id, link.node)
             })
             .collect();
         ApiJson {
             exports,
-            links: raw.links,
+            links,
             full_ids: raw.full_ids,
             meta: raw.meta,
             export_access,
+            export_bases,
+            link_bases,
         }
     }
 }

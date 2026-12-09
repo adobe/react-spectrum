@@ -10,7 +10,8 @@ use crate::api_json::{MappedModifier, TypeNode};
 /// The link ids a declaration uses, deduplicated, in first-use order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkUses {
-    /// Links rendered as a type name.
+    /// Links rendered as a type name, and the bases of the interfaces
+    /// rendered, which ts-doc doesn't name (see `interface_builder`).
     pub named: Vec<String>,
     /// Links whose declaration was inlined instead, such as component props.
     pub inlined: Vec<String>,

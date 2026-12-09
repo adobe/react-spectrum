@@ -292,6 +292,7 @@ Say a branch adds `shiftKey` to `PressEvent`, which `@demo/shared` exports and
 
 #### @demo/button:ButtonProps
 changed by:
+ - @demo/button:PressHandlers
  - @demo/shared:PressEvent
 
  ButtonProps {
@@ -317,6 +318,18 @@ it changed (1 export in 1 package):
 
 ### Referenced types
 
+#### @demo/button:PressHandlers
+changed by:
+ - @demo/shared:PressEvent
+
+ PressHandlers {
++  autoFocus?: boolean
+   onPress?: (e: PressEvent) => void
+ }
+it changed (2 exports in 1 package):
+ - @demo/button: ButtonProps, useButton
+
+
 #### @demo/shared:PressEvent
  PressEvent {
    pointerType: string
@@ -330,16 +343,15 @@ it changed (3 exports in 2 packages):
 ```
 
 - An export has an entry when its own text changed, named
-  `<package>:<Export>`. A base interface the package doesn't export is
-  flattened into the interfaces that extend it, so `PressHandlers`' new prop
-  shows up in `ButtonProps`.
+  `<package>:<Export>`. An interface shows the members of the interfaces it
+  extends, so `PressHandlers`' new prop shows up in `ButtonProps` too.
 - `### Referenced types` has the changed declarations that packages use but
   don't export, named by id (see [Type extraction](#type-extraction)). A
   declaration that changed the same way in several packages has one entry for
   all of them. A type that one package exports and others use, like
   `PressEvent`, also has an entry in its own package's section.
-- `changed by:` lists the changed declarations the entry uses, directly or
-  indirectly.
+- `changed by:` lists the changed declarations the entry uses or extends,
+  directly or indirectly.
 - `it changed (N exports in M packages):` lists, by package, the exports that
   use the declaration, directly or indirectly. In a package's section they're
   that package's exports; in `### Referenced types`, they're from every
@@ -427,6 +439,14 @@ without a leading `dist/types/` or the extension:
 have a different id in each `api.json`, and `<package>:<Name>` a different
 declaration, `api.json` also has a `fullIds` object that maps each shortened id
 to its form with the path. See `src/link_ids.rs`.
+
+ts-doc copies the members of an interface's bases into it without naming the
+bases. So before ts-doc parses a file, tsdiff gives each interface that
+extends others a member that names its bases, and then moves what it names to
+a `bases` field of the export or link entry: the ids of the interface's bases
+and of the declarations in their type arguments, directly or through other
+bases and `Omit`. The report counts them as the entry's dependencies, so it
+lists a changed base under `changed by:`.
 
 What ts-doc doesn't extract yet is listed in
 [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
