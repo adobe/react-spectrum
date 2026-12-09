@@ -1124,10 +1124,10 @@ fn u17_change_to_a_base_type_argument_is_annotated() {
     );
 }
 
-/// U17 and U32: `Omit` of a base that can't be resolved is kept as written.
+/// U17 and U35: `Omit` of a base that can't be resolved is kept as written.
 #[test]
-#[ignore = "ts-doc bump: U17, U32"]
-fn u32_omit_of_an_external_base_change_is_reported() {
+#[ignore = "ts-doc bump: U17, U35"]
+fn u35_omit_of_an_external_base_change_is_reported() {
     assert_api_diff!(
         base: "import {Base} from 'ext'; export interface P extends Omit<Base<string>, 'a'> { x: string; }",
         branch: "import {Base} from 'ext'; export interface P extends Omit<Base<string>, 'b'> { x: string; }",
@@ -1435,11 +1435,11 @@ fn u19_a_change_to_a_base_of_a_merged_interface_is_annotated() {
     assert!(report.contains(&expected), "{expected:?} in\n{report}");
 }
 
-/// U34: a generic base is a referenced type as declared, so a new use of it
+/// U37: a generic base is a referenced type as declared, so a new use of it
 /// with other type arguments doesn't change it.
 #[test]
-#[ignore = "ts-doc bump: U34"]
-fn u34_a_new_use_of_a_generic_base_does_not_change_it() {
+#[ignore = "ts-doc bump: U37"]
+fn u37_a_new_use_of_a_generic_base_does_not_change_it() {
     let base = "export interface P<U extends string> extends Base<U> {}\n\
                 interface Base<T extends string> { a?: T; }\n\
                 export {};";
@@ -2594,9 +2594,9 @@ fn u27_a_const_exported_by_specifier_links_to_its_interface() {
     assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
 }
 
-/// Consts of the types whose JSDoc ts-doc drops, for the U33 tests: the
+/// Consts of the types whose JSDoc ts-doc drops, for the U36 tests: the
 /// declaration, and the declaration changed. Each declares or exports `a`.
-const U33_CONSTS: [(&str, &str); 17] = [
+const U36_CONSTS: [(&str, &str); 17] = [
     (
         "export declare const a: string;",
         "export declare const a: number;",
@@ -2664,8 +2664,8 @@ const U33_CONSTS: [(&str, &str); 17] = [
     ),
 ];
 
-/// The U33 const `decl`, with the JSDoc `doc`, after the declarations it uses.
-fn u33_source(doc: &str, decl: &str) -> String {
+/// The U36 const `decl`, with the JSDoc `doc`, after the declarations it uses.
+fn u36_source(doc: &str, decl: &str) -> String {
     format!(
         "declare function f(): string;\ndeclare function g(): number;\n\
          export interface Box<T> {{ v: T; }}\nexport interface Item {{ b: string; }}\n\
@@ -2676,31 +2676,31 @@ fn u33_source(doc: &str, decl: &str) -> String {
 /// A const of any type keeps its JSDoc, even where ts-doc drops it: so
 /// deprecating or making one private reports it as removed, un-deprecating
 /// it reports it as added, and a change to it is reported unless it's
-/// deprecated (U33).
+/// deprecated (U36).
 #[test]
-fn u33_a_const_of_any_type_keeps_its_jsdoc() {
+fn u36_a_const_of_any_type_keeps_its_jsdoc() {
     let mut wrong = Vec::new();
-    for (decl, changed) in U33_CONSTS {
+    for (decl, changed) in U36_CONSTS {
         for tag in ["@deprecated", "@private"] {
             let doc = format!("/** {tag} */\n");
-            let removed = diff_dts(&u33_source("", decl), &u33_source(&doc, decl));
+            let removed = diff_dts(&u36_source("", decl), &u36_source(&doc, decl));
             if headings(&removed) != ["a"] || has_sign(&removed, '+') {
                 wrong.push(format!("{tag} {decl}:\n{removed}"));
             }
-            let hidden = diff_dts(&u33_source(&doc, decl), &u33_source(&doc, changed));
+            let hidden = diff_dts(&u36_source(&doc, decl), &u36_source(&doc, changed));
             if !hidden.is_empty() {
                 wrong.push(format!("{tag} {decl} changed:\n{hidden}"));
             }
         }
         let added = diff_dts(
-            &u33_source("/** @deprecated */\n", decl),
-            &u33_source("", decl),
+            &u36_source("/** @deprecated */\n", decl),
+            &u36_source("", decl),
         );
         if headings(&added) != ["a"] || has_sign(&added, '-') {
             wrong.push(format!("un-deprecated {decl}:\n{added}"));
         }
         let doc = "/** The a. */\n";
-        let report = diff_dts(&u33_source(doc, decl), &u33_source(doc, changed));
+        let report = diff_dts(&u36_source(doc, decl), &u36_source(doc, changed));
         if headings(&report) != ["a"] {
             wrong.push(format!("{decl} changed:\n{report}"));
         }
@@ -2709,12 +2709,12 @@ fn u33_a_const_of_any_type_keeps_its_jsdoc() {
 }
 
 /// A const whose JSDoc ts-doc drops gains the JSDoc's description, and
-/// otherwise has the type ts-doc gives it (U33).
+/// otherwise has the type ts-doc gives it (U36).
 #[test]
-fn u33_a_const_gains_only_its_description() {
-    for (decl, _) in U33_CONSTS {
-        let plain = api_value(&[(ENTRY, &u33_source("", decl))]);
-        let mut documented = api_value(&[(ENTRY, &u33_source("/** The a. */\n", decl))]);
+fn u36_a_const_gains_only_its_description() {
+    for (decl, _) in U36_CONSTS {
+        let plain = api_value(&[(ENTRY, &u36_source("", decl))]);
+        let mut documented = api_value(&[(ENTRY, &u36_source("/** The a. */\n", decl))]);
         let description = documented["exports"]["a"]
             .as_object_mut()
             .and_then(|a| a.remove("description"));
@@ -2724,9 +2724,9 @@ fn u33_a_const_gains_only_its_description() {
 }
 
 /// A const initialized by a negative number has that number's type, which
-/// ts-doc would read as `any` (U33).
+/// ts-doc would read as `any` (U36).
 #[test]
-fn u33_a_const_initialized_by_a_negative_number_has_its_type() {
+fn u36_a_const_initialized_by_a_negative_number_has_its_type() {
     let report = diff_dts(
         "export declare const a = -1;",
         "export declare const a = -2;",
@@ -2736,16 +2736,16 @@ fn u33_a_const_initialized_by_a_negative_number_has_its_type() {
 
 /// A const exported by its declaration and by `export {…}` has its type
 /// under each name, whether it's typed by an interface's name (U27) or by a
-/// type whose JSDoc ts-doc drops (U33).
+/// type whose JSDoc ts-doc drops (U36).
 #[test]
-fn u33_a_const_exported_twice_has_its_type_under_each_name() {
+fn u36_a_const_exported_twice_has_its_type_under_each_name() {
     for decl in [
         "export declare const a: Item;",
         "/** The a. */\nexport declare const a: Box<string>;",
     ] {
         let json = api_value(&[(
             ENTRY,
-            &u33_source("", &format!("{decl}\nexport {{ a as b }};")),
+            &u36_source("", &format!("{decl}\nexport {{ a as b }};")),
         )]);
         let exports = &json["exports"];
         assert_eq!(exports["b"], exports["a"], "{decl}: {exports}");
@@ -2753,12 +2753,12 @@ fn u33_a_const_exported_twice_has_its_type_under_each_name() {
 }
 
 /// `typeof` a const typed by an interface's name (U27) or by a type whose
-/// JSDoc ts-doc drops (U33) has the const's type, before or after the const
+/// JSDoc ts-doc drops (U36) has the const's type, before or after the const
 /// in its file and in one that imports it, so a change to the const is
 /// reported where it's used. A parameter of the same name still shadows the
 /// const.
 #[test]
-fn u33_typeof_a_const_has_its_type() {
+fn u36_typeof_a_const_has_its_type() {
     let uses = "export interface P { p: typeof a; }\n\
                 export declare const t: typeof a;\n\
                 /** The u. */\nexport declare const u: typeof a | null;\n\
@@ -2800,9 +2800,9 @@ fn u33_typeof_a_const_has_its_type() {
 
 /// A const whose type refers to itself, directly, through another const or
 /// within an object type, reads that reference as `any`, as TypeScript reads
-/// all but the last (U33).
+/// all but the last (U36).
 #[test]
-fn u33_a_const_whose_type_refers_to_itself_reads_that_as_any() {
+fn u36_a_const_whose_type_refers_to_itself_reads_that_as_any() {
     let json = api_value(&[(
         ENTRY,
         "/** The a. */\nexport declare const a: string | typeof a;\n\

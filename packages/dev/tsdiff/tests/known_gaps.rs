@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U29, U32–U34), and starts with its id in the tsdiff accuracy review,
+//! U25–U31, U35–U37), and starts with its id in the tsdiff accuracy review,
 //! or with the gap's id if the review has none.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -215,11 +215,11 @@ fn f30_external_base_type_argument_change_is_lost() {
     );
 }
 
-/// U32: `Omit` or `Pick` of a type whose keys ts-doc can't find, such as one
+/// U35: `Omit` or `Pick` of a type whose keys ts-doc can't find, such as one
 /// it can't resolve, is named after that type (`merge::filter_keys` returns
 /// the unwrapped type, which keeps the `Omit` arguments).
 #[test]
-fn u32_omit_of_an_unresolved_type_is_named_after_it() {
+fn u35_omit_of_an_unresolved_type_is_named_after_it() {
     let api = raw(&[(
         ENTRY,
         "import {Base} from 'ext';\nexport interface P { x: Omit<Base<string>, 'a'>; }",
@@ -262,12 +262,12 @@ fn f32_extended_interface_loses_its_base_id() {
     assert_eq!(api["links"], json!({}));
 }
 
-/// U34: `nodes` keeps the first version of a type it's given (`finish`,
+/// U37: `nodes` keeps the first version of a type it's given (`finish`,
 /// `packager/mod.rs` ~313–323), and a generic base merged into an interface
 /// is walked with that interface's type arguments, so the base's link has
 /// them.
 #[test]
-fn u34_generic_link_has_its_first_uses_type_arguments() {
+fn u37_generic_link_has_its_first_uses_type_arguments() {
     let api = raw(&[(
         ENTRY,
         "export interface P extends Base<'x'> {}\n\
@@ -504,14 +504,14 @@ fn u31_static_property_change_is_lost() {
     );
 }
 
-/// U33: ts-doc keeps JSDoc only on a function, component, alias, interface
+/// U36: ts-doc keeps JSDoc only on a function, component, alias, interface
 /// or object type (`Type::add_docs`, `ty.rs` ~274), so a const typed by
 /// anything else, such as a primitive, a union or a generic like
 /// `ForwardRefExoticComponent<P>`, or initialized by a literal, loses its
 /// JSDoc. So tsdiff types such a const by a new alias of its type
 /// (`graph::rewrite`).
 #[test]
-fn u33_const_jsdoc_is_dropped() {
+fn u36_const_jsdoc_is_dropped() {
     for decl in [
         "export declare const a: string | null;",
         "export declare const a: Set<string>;",
@@ -521,11 +521,11 @@ fn u33_const_jsdoc_is_dropped() {
     }
 }
 
-/// U33: ts-doc reads a const initialized by a negative number as `any`
+/// U36: ts-doc reads a const initialized by a negative number as `any`
 /// (`Expr::to_type`, `ty.rs` ~712), so tsdiff types it by an alias of the
 /// number too.
 #[test]
-fn u33_negative_number_init_is_any() {
+fn u36_negative_number_init_is_any() {
     assert_same_raw(
         "export declare const a = -1;",
         "export declare const a = -2;",
