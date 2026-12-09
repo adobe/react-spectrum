@@ -1,6 +1,7 @@
 The branch adds a property to @fixture/b's Options, which @fixture/a's AProps
 uses. The report shows the change under @fixture/b, and again under Referenced
-types with AProps as a dependent.
+types with AProps as a dependent. Options' optional methods, one of them
+overloaded, keep their `?` on every line (U33).
 -- base/packages/a/package.json --
 {
   "name": "@fixture/a",
@@ -18,6 +19,9 @@ export interface AProps {
 -- base/packages/b/dist/types.d.ts --
 export interface Options {
   size: number;
+  clear?(): void;
+  format?(value: string): string;
+  format?(value: number): string;
 }
 -- branch/packages/a/package.json --
 {
@@ -37,4 +41,7 @@ export interface AProps {
 export interface Options {
   size: number;
   color?: string;
+  clear?(): void;
+  format?(value: string): string;
+  format?(value: number): string;
 }
