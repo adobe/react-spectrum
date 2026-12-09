@@ -28,5 +28,31 @@ export {
   type QueryIconsOptions,
   type QueryTokensOptions
 } from './query/s2Assets.js';
+export {
+  formatTokenMatchMarkdown,
+  matchTokens,
+  oklabDeltaE,
+  parseColorString,
+  rgbaToHex,
+  rgbaToOklab,
+  type MatchTokensOptions,
+  type RgbaTuple
+} from './query/tokenMatch.js';
+export {
+  decodeSingleClass,
+  decodeStyles,
+  formatStyleDecodeMarkdown,
+  parseCssClassLookup,
+  readEncodedSegment,
+  type DecodeStyleOptions
+} from './query/styleDecode.js';
+export {
+  formatStyleInspectMarkdown,
+  inspectStyle,
+  type InspectStyleOptions
+} from './query/styleInspect.js';
+export {formatCheckMarkdown, runMacroCheck, type RunMacroCheckOptions} from './check/index.js';
+export {ALL_CHECK_RULES, checkSourceFile} from './check/rules.js';
+export {parseSourceToAst, transpileWorkspaceTypeScript} from './check/astParser.js';
 export {diffDocs, type DiffDocsOptions} from './query/diff.js';
 export {getCapabilityManifest} from './cliCommands.js';

@@ -16,7 +16,7 @@ Do **not** rely on memorized import paths, prop names, labeling conventions, or 
 
 ## 1. Fast 1–2 Command Workflow
 
-`search`, `read`, `api`, `tokens`, and `icons` **automatically resolve** the workspace's installed or lockfile package versions. Pass `--cwd <app-dir>` when working inside a monorepo subdirectory.
+`search`, `read`, `api`, `tokens`, `icons`, `style`, and `check` **automatically resolve** the workspace's installed or lockfile package versions. Pass `--cwd <app-dir>` when working inside a monorepo subdirectory.
 
 ### Step A — Discover when component or pattern choice is uncertain
 ```sh
@@ -37,12 +37,23 @@ spectrum read s2:ComboBox --list-sections --cwd <app-dir>
 ```
 When an entry is cut short, the output ends with a `Continue with …` command carrying a `--cursor`; run it only if the part you need was omitted. Use `api` (below) rather than a full read to check individual props, and pass `--include-deprecated` when maintaining or migrating older usages.
 
-### Step C — Look up Spectrum 2 design tokens or workflow icons when styling or adding iconography
+### Step C — Look up or reverse-match Spectrum 2 design tokens and workflow icons
 ```sh
 spectrum tokens padding --cwd <app-dir>
+spectrum tokens --match "#3B63FB" --property backgroundColor --mode light --cwd <app-dir>
+spectrum tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor --cwd <app-dir>
+spectrum tokens --match "10px" --property borderRadius --cwd <app-dir>
 spectrum icons "search" --cwd <app-dir>
 spectrum icons "folder" --illustrations --style linear --cwd <app-dir>
 ```
+
+### Step D — Verify style macro usage & debug compiled class names before declaring done
+```sh
+spectrum check --changed --cwd <app-dir>
+spectrum style decode "s g7" --cwd <app-dir>
+spectrum style inspect "{ font: 'heading-lg', padding: 16 }" --cwd <app-dir>
+```
+Run `spectrum check --changed` after edits to catch missing `with {type: 'macro'}` import attributes, non-static macro arguments, concatenated style strings, inline-style conflicts, and arbitrary values that have exact design tokens before running a full build. `spectrum style inspect` accepts either an inline style expression or a `file.tsx:line` source location.
 
 ### Focused prop/event inspection & diagnostic resolution
 ```sh
@@ -63,4 +74,4 @@ spectrum resolve --cwd <app-dir>
    - Yarn: `yarn dlx @react-spectrum/cli@latest read s2:guide/implementation-guidance s2:Button --cwd <app-dir>`
    - pnpm: `pnpm dlx @react-spectrum/cli@latest read s2:guide/implementation-guidance s2:Button --cwd <app-dir>`
 2. **MCP server (`@react-spectrum/mcp`):**
-   - Call `search_docs` and batched `read_docs` (passing `cwd` when working across multiple workspace roots, or reusing the `resolution` object from `resolve_versions`). Pass `sections`, `listSections`, `sectionHeadings`, `includeDeprecated`, and `maxTokens` to `read_docs`, and continue a truncated entry with its returned `cursor`. Use `search_s2_tokens` and `search_s2_icons` for tokens and icons.
+   - Call `search_docs` and batched `read_docs` (passing `cwd` when working across multiple workspace roots, or reusing the `resolution` object from `resolve_versions`). Pass `sections`, `listSections`, `sectionHeadings`, `includeDeprecated`, and `maxTokens` to `read_docs`, and continue a truncated entry with its returned `cursor`. Use `search_s2_tokens` (including `match` / `matchLight` + `matchDark`), `search_s2_icons`, `decode_s2_styles`, and `inspect_s2_style` for tokens, icons, and style macro debugging.

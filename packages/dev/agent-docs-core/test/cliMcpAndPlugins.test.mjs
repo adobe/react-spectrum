@@ -1037,7 +1037,9 @@ test('MCP v2 servers support roots/list workspace discovery, reusable resolution
     const {tools} = await client.listTools();
     const toolNames = new Set(tools.map(t => t.name));
     assert.deepEqual([...toolNames].sort(), [
+      'decode_s2_styles',
       'get_component_api',
+      'inspect_s2_style',
       'read_docs',
       'resolve_versions',
       'search_docs',

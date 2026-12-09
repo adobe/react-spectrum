@@ -1,0 +1,813 @@
+/*
+ * Copyright 2026 Adobe. All rights reserved.
+ * This file is licensed to you under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License. You may obtain a copy
+ * of the License at http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+ * OF ANY KIND, either express or implied. See the License for the specific language
+ * governing permissions and limitations under the License.
+ */
+
+import {
+  AgentDocsError,
+  API_VERSION,
+  CommonQueryOptions,
+  DocWarning,
+  EXIT_CODES,
+  StyleInspectLayer,
+  StyleInspectResult
+} from '../types.js';
+import {
+  AstNode,
+  parseSourceToAst,
+  ProgramNode,
+  transpileWorkspaceTypeScript
+} from '../check/astParser.js';
+import {createRequire} from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+export interface InspectStyleOptions extends CommonQueryOptions {
+  target: string;
+  props?: string | Record<string, unknown>;
+  overrides?: string;
+}
+
+interface LoadedS2StylePackage {
+  version: string;
+  resolvedPath: string;
+  style: (
+    this: any,
+    styleObj: Record<string, unknown>,
+    allowedOverrides?: readonly string[]
+  ) => any;
+  iconStyle?: (this: any, styleObj: Record<string, unknown>) => any;
+  mergeStyles?: (...styles: Array<string | null | undefined>) => string;
+  helpers: Record<string, (...args: any[]) => any>;
+}
+
+const ARRAY_SHORTHANDS: Record<string, string[]> = {
+  padding: ['paddingTop', 'paddingBottom', 'paddingStart', 'paddingEnd'],
+  paddingX: ['paddingStart', 'paddingEnd'],
+  paddingY: ['paddingTop', 'paddingBottom'],
+  margin: ['marginTop', 'marginBottom', 'marginStart', 'marginEnd'],
+  marginX: ['marginStart', 'marginEnd'],
+  marginY: ['marginTop', 'marginBottom'],
+  scrollPadding: [
+    'scrollPaddingTop',
+    'scrollPaddingBottom',
+    'scrollPaddingStart',
+    'scrollPaddingEnd'
+  ],
+  scrollPaddingX: ['scrollPaddingStart', 'scrollPaddingEnd'],
+  scrollPaddingY: ['scrollPaddingTop', 'scrollPaddingBottom'],
+  scrollMargin: ['scrollMarginTop', 'scrollMarginBottom', 'scrollMarginStart', 'scrollMarginEnd'],
+  scrollMarginX: ['scrollMarginStart', 'scrollMarginEnd'],
+  scrollMarginY: ['scrollMarginTop', 'scrollMarginBottom'],
+  borderWidth: ['borderTopWidth', 'borderBottomWidth', 'borderStartWidth', 'borderEndWidth'],
+  borderXWidth: ['borderStartWidth', 'borderEndWidth'],
+  borderYWidth: ['borderTopWidth', 'borderBottomWidth'],
+  borderRadius: [
+    'borderTopStartRadius',
+    'borderTopEndRadius',
+    'borderBottomStartRadius',
+    'borderBottomEndRadius'
+  ],
+  borderTopRadius: ['borderTopStartRadius', 'borderTopEndRadius'],
+  borderBottomRadius: ['borderBottomStartRadius', 'borderBottomEndRadius'],
+  borderStartRadius: ['borderTopStartRadius', 'borderBottomStartRadius'],
+  borderEndRadius: ['borderTopEndRadius', 'borderBottomEndRadius'],
+  translate: ['translateX', 'translateY'],
+  scale: ['scaleX', 'scaleY'],
+  inset: ['top', 'bottom', 'insetStart', 'insetEnd'],
+  insetX: ['insetStart', 'insetEnd'],
+  insetY: ['top', 'bottom'],
+  placeItems: ['alignItems', 'justifyItems'],
+  placeContent: ['alignContent', 'justifyContent'],
+  placeSelf: ['alignSelf', 'justifySelf'],
+  gap: ['rowGap', 'columnGap'],
+  size: ['width', 'height'],
+  minSize: ['minWidth', 'minHeight'],
+  maxSize: ['maxWidth', 'maxHeight'],
+  overflow: ['overflowX', 'overflowY'],
+  overscrollBehavior: ['overscrollBehaviorX', 'overscrollBehaviorY'],
+  gridArea: ['gridColumnStart', 'gridColumnEnd', 'gridRowStart', 'gridRowEnd']
+};
+
+function computeExpandedShorthands(
+  inputStyle: Record<string, unknown>
+): Record<string, Record<string, unknown>> {
+  const expanded: Record<string, Record<string, unknown>> = {};
+  for (const [key, value] of Object.entries(inputStyle)) {
+    if (key in ARRAY_SHORTHANDS) {
+      const targetProps = ARRAY_SHORTHANDS[key];
+      const out: Record<string, unknown> = {};
+      for (const prop of targetProps) {
+        out[prop] = value;
+      }
+      expanded[key] = out;
+    } else if (key === 'font' && typeof value === 'string') {
+      const type = value.split('-')[0];
+      expanded[key] = {
+        fontFamily: type === 'code' ? 'code' : 'sans',
+        fontSize: value,
+        fontWeight: type === 'heading' || type === 'title' || type === 'detail' ? type : 'normal',
+        lineHeight: type,
+        color: type === 'ui' ? 'body' : type
+      };
+    } else if (key === 'truncate' && typeof value === 'boolean') {
+      expanded[key] = {
+        overflowX: value ? 'hidden' : 'visible',
+        overflowY: value ? 'hidden' : 'visible',
+        textOverflow: value ? 'ellipsis' : 'clip',
+        whiteSpace: value ? 'nowrap' : 'normal'
+      };
+    } else if (key === 'transition' && typeof value === 'string') {
+      expanded[key] = {
+        transition: value,
+        transitionDuration: 150,
+        transitionTimingFunction: 'default'
+      };
+    }
+  }
+  return expanded;
+}
+
+function loadTsStyleModuleFromSource(s2Root: string, cwd: string): Record<string, any> {
+  const entryPath = path.join(s2Root, 'style', 'index.ts');
+  const cache = new Map<string, {exports: any}>();
+  const cleanEnv = {...process.env};
+  delete cleanEnv.DOCS_ENV;
+  const sandboxProcess = {...process, env: cleanEnv};
+
+  function resolveRelative(fromDir: string, specifier: string): string | null {
+    const base = path.resolve(fromDir, specifier);
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.json`]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  function loadFile(filePath: string): any {
+    const existing = cache.get(filePath);
+    if (existing) {
+      return existing.exports;
+    }
+    if (filePath.endsWith('.json')) {
+      const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      cache.set(filePath, {exports: json});
+      return json;
+    }
+
+    const modObj = {exports: {} as any};
+    cache.set(filePath, modObj);
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const transpiledCode = transpileWorkspaceTypeScript(raw, filePath, cwd);
+
+    const fileDir = path.dirname(filePath);
+    const nodeRequire = createRequire(filePath);
+    const customRequire = (specifier: string) => {
+      if (specifier.startsWith('.')) {
+        const resolved = resolveRelative(fileDir, specifier);
+        if (resolved) {
+          return loadFile(resolved);
+        }
+      }
+      return nodeRequire(specifier);
+    };
+
+    vm.runInNewContext(transpiledCode, {
+      exports: modObj.exports,
+      module: modObj,
+      require: customRequire,
+      __filename: filePath,
+      __dirname: fileDir,
+      process: sandboxProcess,
+      console,
+      Buffer,
+      URL
+    });
+
+    return modObj.exports;
+  }
+
+  return loadFile(entryPath);
+}
+
+function loadInstalledS2Style(cwd: string): LoadedS2StylePackage {
+  const resolvedCwd = path.resolve(cwd);
+  let s2Root: string | null = null;
+
+  // Walk upward looking for node_modules/@react-spectrum/s2 or monorepo packages/@react-spectrum/s2
+  let dir = resolvedCwd;
+  while (true) {
+    try {
+      const anchor = path.join(dir, 'package.json');
+      const req = createRequire(fs.existsSync(anchor) ? anchor : path.join(dir, '_anchor.js'));
+      const pkgJsonPath = req.resolve('@react-spectrum/s2/package.json');
+      s2Root = path.dirname(pkgJsonPath);
+      break;
+    } catch {
+      // Check monorepo layout
+      const monorepoPkg = path.join(dir, 'packages/@react-spectrum/s2/package.json');
+      if (fs.existsSync(monorepoPkg)) {
+        s2Root = path.dirname(monorepoPkg);
+        break;
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+
+  if (!s2Root) {
+    throw new AgentDocsError(
+      'ERR_NOT_FOUND',
+      `Could not locate '@react-spectrum/s2' from '${resolvedCwd}'. Install '@react-spectrum/s2' in your workspace or pass --cwd pointing to a project with '@react-spectrum/s2'.`,
+      EXIT_CODES.NOT_FOUND
+    );
+  }
+
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(s2Root, 'package.json'), 'utf8'));
+  const version = String(pkgJson.version || '0.0.0');
+
+  // Prefer compiled style/dist/main.cjs, fall back to transpiling style/index.ts in monorepo checkouts
+  const distCjs = path.join(s2Root, 'style', 'dist', 'main.cjs');
+  let styleMod: Record<string, any> | null = null;
+  let resolvedPath = distCjs;
+  if (fs.existsSync(distCjs)) {
+    const req = createRequire(path.join(s2Root, 'package.json'));
+    styleMod = req(distCjs);
+  } else if (fs.existsSync(path.join(s2Root, 'style', 'index.ts'))) {
+    resolvedPath = path.join(s2Root, 'style', 'index.ts');
+    styleMod = loadTsStyleModuleFromSource(s2Root, resolvedCwd);
+  }
+
+  if (!styleMod || typeof styleMod.style !== 'function') {
+    throw new AgentDocsError(
+      'ERR_INTERNAL',
+      `Found '@react-spectrum/s2' at '${s2Root}', but could not load its 'style' macro export.`,
+      EXIT_CODES.INTERNAL_ERROR
+    );
+  }
+
+  // Also try loading mergeStyles from runtime
+  let mergeStyles: ((...styles: Array<string | null | undefined>) => string) | undefined;
+  const runtimeCjs = path.join(s2Root, 'dist', 'main.cjs');
+  if (typeof styleMod.mergeStyles === 'function') {
+    mergeStyles = styleMod.mergeStyles;
+  } else if (fs.existsSync(runtimeCjs)) {
+    try {
+      const req = createRequire(path.join(s2Root, 'package.json'));
+      const mainMod = req(runtimeCjs);
+      if (typeof mainMod.mergeStyles === 'function') {
+        mergeStyles = mainMod.mergeStyles;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const helperNames = [
+    'baseColor',
+    'size',
+    'space',
+    'color',
+    'lightDark',
+    'colorMix',
+    'fontRelative',
+    'edgeToText',
+    'focusRing',
+    'linearGradient'
+  ];
+  const helpers: Record<string, (...args: any[]) => any> = {};
+  for (const name of helperNames) {
+    if (typeof styleMod[name] === 'function') {
+      helpers[name] = styleMod[name];
+    }
+  }
+
+  return {
+    version,
+    resolvedPath,
+    style: styleMod.style,
+    iconStyle: typeof styleMod.iconStyle === 'function' ? styleMod.iconStyle : undefined,
+    mergeStyles,
+    helpers
+  };
+}
+
+function evaluateStaticAst(
+  node: AstNode,
+  scope: Map<string, unknown>,
+  helpers: Record<string, (...args: any[]) => any>,
+  macroCtx: {addAsset(asset: {type: string; content: string}): void}
+): unknown {
+  if (node.type === 'Literal') {
+    return node.value;
+  }
+  if (node.type === 'Identifier') {
+    if (node.name === 'undefined') {
+      return undefined;
+    }
+    if (scope.has(node.name)) {
+      return scope.get(node.name);
+    }
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Cannot statically evaluate identifier '${node.name}' inside style expression.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+  if (node.type === 'UnaryExpression') {
+    const val = evaluateStaticAst(node.argument, scope, helpers, macroCtx);
+    if (node.operator === '-') return -(val as number);
+    if (node.operator === '+') return +(val as number);
+    if (node.operator === '!') return !val;
+  }
+  if (node.type === 'BinaryExpression') {
+    const left = evaluateStaticAst(node.left, scope, helpers, macroCtx) as any;
+    const right = evaluateStaticAst(node.right, scope, helpers, macroCtx) as any;
+    if (node.operator === '+') return left + right;
+    if (node.operator === '-') return left - right;
+    if (node.operator === '*') return left * right;
+    if (node.operator === '/') return left / right;
+  }
+  if (node.type === 'TemplateLiteral') {
+    let out = node.quasis[0] ?? '';
+    for (let i = 0; i < node.expressions.length; i++) {
+      out += String(evaluateStaticAst(node.expressions[i], scope, helpers, macroCtx));
+      out += node.quasis[i + 1] ?? '';
+    }
+    return out;
+  }
+  if (node.type === 'ArrayExpression') {
+    const arr: unknown[] = [];
+    for (const el of node.elements) {
+      if (!el) continue;
+      if (el.type === 'SpreadElement') {
+        const spreadVal = evaluateStaticAst(el.argument, scope, helpers, macroCtx);
+        if (Array.isArray(spreadVal)) {
+          arr.push(...spreadVal);
+        }
+      } else {
+        arr.push(evaluateStaticAst(el, scope, helpers, macroCtx));
+      }
+    }
+    return arr;
+  }
+  if (node.type === 'ObjectExpression') {
+    const obj: Record<string, unknown> = {};
+    for (const prop of node.properties) {
+      if (prop.kind === 'spread') {
+        const spreadVal = evaluateStaticAst(prop.argument, scope, helpers, macroCtx);
+        if (spreadVal && typeof spreadVal === 'object') {
+          Object.assign(obj, spreadVal);
+        }
+      } else if (prop.shorthand) {
+        const name = prop.keyName ?? '';
+        if (!scope.has(name)) {
+          throw new AgentDocsError(
+            'ERR_INVALID_ARGS',
+            `Cannot statically evaluate shorthand property '${name}' in style expression.`,
+            EXIT_CODES.INVALID_ARGS
+          );
+        }
+        obj[name] = scope.get(name);
+      } else {
+        let key: string;
+        if (!prop.keyComputed && prop.keyName !== undefined) {
+          key = prop.keyName;
+        } else if (prop.keyComputed && prop.keyNode) {
+          key = String(evaluateStaticAst(prop.keyNode, scope, helpers, macroCtx));
+        } else {
+          throw new AgentDocsError(
+            'ERR_INVALID_ARGS',
+            'Unsupported property name in style expression.',
+            EXIT_CODES.INVALID_ARGS
+          );
+        }
+        obj[key] = evaluateStaticAst(prop.value, scope, helpers, macroCtx);
+      }
+    }
+    return obj;
+  }
+  if (node.type === 'CallExpression') {
+    const calleeName = node.callee.type === 'Identifier' ? node.callee.name : null;
+    if (calleeName && helpers[calleeName]) {
+      const args = node.args.map(a => evaluateStaticAst(a, scope, helpers, macroCtx));
+      return helpers[calleeName].apply(macroCtx, args);
+    }
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Unsupported function call '${calleeName || 'expression'}' in style expression. Only allow-listed S2 style helpers (${Object.keys(helpers).join(', ')}) can be evaluated.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+  throw new AgentDocsError(
+    'ERR_INVALID_ARGS',
+    `Cannot statically evaluate AST node (${node.type}) in style expression.`,
+    EXIT_CODES.INVALID_ARGS
+  );
+}
+
+function collectTopLevelStaticScope(
+  program: ProgramNode,
+  helpers: Record<string, (...args: any[]) => any>,
+  macroCtx: {addAsset(asset: {type: string; content: string}): void}
+): Map<string, unknown> {
+  const scope = new Map<string, unknown>();
+  const visit = (node: AstNode) => {
+    if (node.type === 'VariableDeclarator' && node.isTopLevel && node.init) {
+      try {
+        const val = evaluateStaticAst(node.init, scope, helpers, macroCtx);
+        scope.set(node.name, val);
+      } catch {
+        // Skip non-static bindings
+      }
+    }
+    for (const child of node.children) {
+      visit(child);
+    }
+  };
+  visit(program);
+  return scope;
+}
+
+function parseInlineStyleExpression(
+  exprText: string,
+  cwd: string
+): {macroName: 'style' | 'iconStyle'; argNode: AstNode} {
+  const {program} = parseSourceToAst('__inline__.tsx', `const __expr = (${exprText});`, cwd);
+  let initNode: AstNode | undefined;
+  const findInit = (node: AstNode) => {
+    if (initNode) return;
+    if (node.type === 'VariableDeclarator' && node.name === '__expr' && node.init) {
+      initNode = node.init;
+      return;
+    }
+    for (const child of node.children) {
+      findInit(child);
+    }
+  };
+  findInit(program);
+  if (!initNode) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Could not parse style expression: '${exprText}'.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+  if (
+    initNode.type === 'CallExpression' &&
+    initNode.callee.type === 'Identifier' &&
+    (initNode.callee.name === 'style' || initNode.callee.name === 'iconStyle') &&
+    initNode.args.length >= 1
+  ) {
+    return {
+      macroName: initNode.callee.name,
+      argNode: initNode.args[0]
+    };
+  }
+  return {macroName: 'style', argNode: initNode};
+}
+
+function findMacroCallAtLine(
+  program: ProgramNode,
+  targetLine: number
+): {macroName: 'style' | 'iconStyle'; argNode: AstNode; callLine: number} | null {
+  const matches: Array<{
+    macroName: 'style' | 'iconStyle';
+    argNode: AstNode;
+    startLine: number;
+    endLine: number;
+  }> = [];
+
+  const visit = (node: AstNode) => {
+    if (
+      node.type === 'CallExpression' &&
+      node.callee.type === 'Identifier' &&
+      (node.callee.name === 'style' || node.callee.name === 'iconStyle') &&
+      node.args.length >= 1
+    ) {
+      matches.push({
+        macroName: node.callee.name,
+        argNode: node.args[0],
+        startLine: node.start.line,
+        endLine: node.end.line
+      });
+    }
+    for (const child of node.children) {
+      visit(child);
+    }
+  };
+  visit(program);
+
+  // Prefer call whose span contains targetLine (innermost / smallest span)
+  const containing = matches
+    .filter(m => m.startLine <= targetLine && targetLine <= m.endLine)
+    .sort((a, b) => a.endLine - a.startLine - (b.endLine - b.startLine));
+  if (containing.length > 0) {
+    return {
+      macroName: containing[0].macroName,
+      argNode: containing[0].argNode,
+      callLine: containing[0].startLine
+    };
+  }
+  return null;
+}
+
+function groupCssByLayers(cssText: string): StyleInspectLayer[] {
+  const layers = new Map<string, string[]>();
+  const layerRegex = /@layer\s+([^{;]+)\{([\s\S]*?)\n\}/g;
+  let match: RegExpExecArray | null;
+  let matchedAny = false;
+  while ((match = layerRegex.exec(cssText)) !== null) {
+    matchedAny = true;
+    const layer = match[1].trim();
+    const body = match[2].trim();
+    if (!body) {
+      continue;
+    }
+    const existing = layers.get(layer) || [];
+    existing.push(body);
+    layers.set(layer, existing);
+  }
+  if (!matchedAny && cssText.trim()) {
+    layers.set('(unlayered)', [cssText.trim()]);
+  }
+  return Array.from(layers.entries()).map(([layer, rules]) => ({layer, rules}));
+}
+
+/**
+ * Fallback atomic merge matching S2's `mergeStyles` when runtime `dist/main.cjs` isn't built.
+ */
+function fallbackMergeStyles(...styles: Array<string | null | undefined>): string {
+  const map = new Map<string, string>();
+  for (const s of styles) {
+    if (!s) continue;
+    const str = String(s);
+    let i = 0;
+    while (i < str.length) {
+      while (i < str.length && str[i] === ' ') i++;
+      if (i >= str.length) break;
+      const start = i;
+      if (str[i] === '-') {
+        while (i < str.length && str[i] !== ' ') {
+          i++;
+          if (str[i] === '-') {
+            i++;
+            break;
+          }
+        }
+      } else {
+        while (i < str.length) {
+          if (str[i] === '_') i++;
+          else {
+            i++;
+            break;
+          }
+        }
+      }
+      const propEnd = i;
+      while (i < str.length && str[i] !== ' ') i++;
+      const prop = str.slice(start, propEnd);
+      const token = str.slice(start, i);
+      if (prop.startsWith('-macro-') || prop.startsWith('-css-')) {
+        map.set(token, ' ' + token);
+      } else {
+        map.set(prop, (map.get(prop) || '') + ' ' + token);
+      }
+    }
+  }
+  return Array.from(map.values()).join('');
+}
+
+export function formatStyleInspectMarkdown(result: Omit<StyleInspectResult, 'markdown'>): string {
+  const lines: string[] = [];
+  const srcLabel =
+    result.source.kind === 'file'
+      ? `${result.source.file}:${result.source.line}`
+      : `${result.source.macroName}(${result.source.expression})`;
+  lines.push(
+    `Style inspection for \`${srcLabel}\` (@react-spectrum/s2@${result.s2Package.version})`
+  );
+
+  const shorthandKeys = Object.keys(result.expandedShorthands);
+  if (shorthandKeys.length > 0) {
+    lines.push('');
+    lines.push('Expanded shorthands:');
+    for (const k of shorthandKeys) {
+      lines.push(`- \`${k}\` -> ${JSON.stringify(result.expandedShorthands[k])}`);
+    }
+  }
+
+  lines.push('');
+  lines.push(
+    `Evaluated className${result.propsApplied ? ` (props: ${JSON.stringify(result.propsApplied)})` : ''}:`
+  );
+  lines.push('```text');
+  lines.push(result.className.trim() || '(empty)');
+  lines.push('```');
+
+  if (result.mergedClassName !== undefined) {
+    lines.push('');
+    lines.push(`Merged className with overrides (${JSON.stringify(result.overridesApplied)}):`);
+    lines.push('```text');
+    lines.push(result.mergedClassName.trim() || '(empty)');
+    lines.push('```');
+  }
+
+  if (result.layers.length > 0) {
+    lines.push('');
+    lines.push('Generated CSS by @layer:');
+    for (const layer of result.layers) {
+      lines.push(`### \`@layer ${layer.layer}\``);
+      lines.push('```css');
+      lines.push(layer.rules.join('\n\n'));
+      lines.push('```');
+    }
+  }
+
+  return lines.join('\n');
+}
+
+export async function inspectStyle(options: InspectStyleOptions): Promise<StyleInspectResult> {
+  const cwd = path.resolve(options.cwd || process.cwd());
+  const rawTarget = (options.target || '').trim();
+  if (!rawTarget) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      'Provide a style object expression (e.g. \'{ font: "heading-lg", padding: 16 }\') or a file:line location (e.g. src/Card.tsx:42).',
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  const s2 = loadInstalledS2Style(cwd);
+  const warnings: DocWarning[] = [];
+
+  let parsedProps: Record<string, unknown> | undefined;
+  if (options.props !== undefined) {
+    if (typeof options.props === 'string') {
+      try {
+        parsedProps = JSON.parse(options.props);
+      } catch (err) {
+        throw new AgentDocsError(
+          'ERR_INVALID_ARGS',
+          `Invalid JSON for --props: ${err instanceof Error ? err.message : String(err)}`,
+          EXIT_CODES.INVALID_ARGS
+        );
+      }
+    } else {
+      parsedProps = options.props;
+    }
+  }
+
+  const collectedCss: string[] = [];
+  const macroCtx = {
+    addAsset(asset: {type: string; content: string}) {
+      if (asset?.type === 'css' && typeof asset.content === 'string') {
+        collectedCss.push(asset.content);
+      }
+    }
+  };
+
+  let source: StyleInspectResult['source'];
+  let evaluatedStyle: unknown;
+  let macroName: 'style' | 'iconStyle' = 'style';
+
+  // Detect file:line target
+  const fileLineMatch = /^(.+):(\d+)$/.exec(rawTarget);
+  const resolvedCandidateFile = fileLineMatch ? path.resolve(cwd, fileLineMatch[1]) : null;
+  if (
+    fileLineMatch &&
+    resolvedCandidateFile &&
+    fs.existsSync(resolvedCandidateFile) &&
+    fs.statSync(resolvedCandidateFile).isFile()
+  ) {
+    const lineNum = Number(fileLineMatch[2]);
+    const fileText = fs.readFileSync(resolvedCandidateFile, 'utf8');
+    const {program} = parseSourceToAst(resolvedCandidateFile, fileText, cwd);
+    const found = findMacroCallAtLine(program, lineNum);
+    if (!found) {
+      throw new AgentDocsError(
+        'ERR_NOT_FOUND',
+        `No style(...) or iconStyle(...) call found at ${fileLineMatch[1]}:${lineNum}.`,
+        EXIT_CODES.NOT_FOUND
+      );
+    }
+    macroName = found.macroName;
+    const scope = collectTopLevelStaticScope(program, s2.helpers, macroCtx);
+    evaluatedStyle = evaluateStaticAst(found.argNode, scope, s2.helpers, macroCtx);
+    source = {
+      kind: 'file',
+      file: path.relative(cwd, resolvedCandidateFile) || resolvedCandidateFile,
+      line: found.callLine,
+      macroName
+    };
+  } else {
+    const parsed = parseInlineStyleExpression(rawTarget, cwd);
+    macroName = parsed.macroName;
+    evaluatedStyle = evaluateStaticAst(parsed.argNode, new Map(), s2.helpers, macroCtx);
+    source = {
+      kind: 'inline',
+      expression: rawTarget,
+      macroName
+    };
+  }
+
+  if (!evaluatedStyle || typeof evaluatedStyle !== 'object' || Array.isArray(evaluatedStyle)) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      'Style expression must evaluate to an object literal.',
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  const inputStyle = evaluatedStyle as Record<string, unknown>;
+  const macroFn = macroName === 'iconStyle' && s2.iconStyle ? s2.iconStyle : s2.style;
+
+  let macroOutput: any;
+  try {
+    macroOutput = macroFn.call(macroCtx, inputStyle);
+  } catch (err) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `S2 ${macroName}() macro failed: ${err instanceof Error ? err.message : String(err)}`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  let className: string;
+  if (typeof macroOutput === 'function') {
+    className = String(macroOutput(parsedProps || {}));
+  } else {
+    className = String(macroOutput);
+  }
+
+  let mergedClassName: string | undefined;
+  let overridesApplied: Record<string, unknown> | undefined;
+  if (options.overrides) {
+    const parsedOverride = parseInlineStyleExpression(options.overrides, cwd);
+    const overrideCssCtx = {addAsset() {}};
+    const evaluatedOverrides = evaluateStaticAst(
+      parsedOverride.argNode,
+      new Map(),
+      s2.helpers,
+      overrideCssCtx
+    );
+    if (
+      !evaluatedOverrides ||
+      typeof evaluatedOverrides !== 'object' ||
+      Array.isArray(evaluatedOverrides)
+    ) {
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        '--overrides must evaluate to a style object.',
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
+    overridesApplied = evaluatedOverrides as Record<string, unknown>;
+    const overrideOut = s2.style.call(overrideCssCtx, overridesApplied);
+    const overrideClass =
+      typeof overrideOut === 'function'
+        ? String(overrideOut(parsedProps || {}))
+        : String(overrideOut);
+    const mergeFn = s2.mergeStyles || fallbackMergeStyles;
+    mergedClassName = mergeFn(className, overrideClass);
+  }
+
+  const css = collectedCss.join('\n\n').trim();
+  const layers = groupCssByLayers(css);
+  const expandedShorthands = computeExpandedShorthands(inputStyle);
+
+  const baseResult: Omit<StyleInspectResult, 'markdown'> = {
+    apiVersion: API_VERSION,
+    source,
+    s2Package: {
+      version: s2.version,
+      resolvedPath: s2.resolvedPath
+    },
+    inputStyle,
+    expandedShorthands,
+    className: className.trim(),
+    ...(mergedClassName !== undefined ? {mergedClassName: mergedClassName.trim()} : {}),
+    ...(parsedProps ? {propsApplied: parsedProps} : {}),
+    ...(overridesApplied ? {overridesApplied} : {}),
+    layers,
+    css,
+    warnings
+  };
+
+  return {
+    ...baseResult,
+    markdown: formatStyleInspectMarkdown(baseResult)
+  };
+}

@@ -23,7 +23,8 @@ export const EXIT_CODES = {
   INVALID_ARGS: 2,
   NOT_FOUND: 3,
   OFFLINE_OR_NETWORK: 4,
-  INTEGRITY_OR_SCHEMA: 5
+  INTEGRITY_OR_SCHEMA: 5,
+  CHECK_FAILED: 6
 } as const;
 
 export type ExitCode = (typeof EXIT_CODES)[keyof typeof EXIT_CODES];
@@ -196,6 +197,67 @@ export interface SearchIndexRecord {
   sourceUrl: string;
 }
 
+export type ColorRole =
+  | 'backgroundColor'
+  | 'color'
+  | 'borderColor'
+  | 'outlineColor'
+  | 'fill'
+  | 'stroke';
+
+export interface VisualColorTokenEntry {
+  token: string;
+  semantic: boolean;
+  light: [number, number, number, number];
+  dark: [number, number, number, number];
+  forcedColors?: string;
+}
+
+export interface VisualTypographyEntry {
+  token: string;
+  role: string;
+  fontSizePx: number;
+  fontWeight: number;
+  fontWeightToken: string;
+  lineHeight: string;
+  fontFamily: string;
+  color: string;
+}
+
+export interface VisualScaleEntry {
+  token: string;
+  px?: number;
+  cssValue: string;
+}
+
+export interface VisualShadowEntry {
+  token: string;
+  cssValue: string;
+}
+
+export interface S2StyleMacroDecoderData {
+  properties: Record<string, string>;
+  conditions: Record<string, string>;
+  hashedConditions?: Record<string, string>;
+  customProperties?: Record<string, string>;
+  values: Record<string, Record<string, string>>;
+  conditionAliases?: Record<string, string | string[]>;
+  cssValueToTokens: Record<string, Record<string, string[]>>;
+  baseColorCssValueToTokens?: Record<string, string[]>;
+  cssPropertyToThemeProperty?: Record<string, string>;
+}
+
+export interface S2StyleMacroVisualTokens {
+  baseColors: VisualColorTokenEntry[];
+  semanticColors: Partial<Record<ColorRole, VisualColorTokenEntry[]>>;
+  typography: VisualTypographyEntry[];
+  borderRadius: VisualScaleEntry[];
+  borderWidth: VisualScaleEntry[];
+  spacing: VisualScaleEntry[];
+  padding: VisualScaleEntry[];
+  shadows: VisualShadowEntry[];
+}
+
 export interface S2Assets {
   schemaVersion: number;
   packageName: string;
@@ -217,6 +279,8 @@ export interface S2Assets {
       >
     >;
     spacingScale: Record<string, Array<string | number>>;
+    decoder?: S2StyleMacroDecoderData;
+    visualTokens?: S2StyleMacroVisualTokens;
   };
 }
 
@@ -673,6 +737,148 @@ export interface DiffDocsResult {
   warnings: DocWarning[];
   catalogDiff?: DiffCatalogResult;
   entryDiffs: DiffEntryResult[];
+}
+
+export interface TokenMatchCandidate {
+  token: string;
+  semantic: boolean;
+  property: string;
+  deltaE?: number;
+  deltaPx?: number;
+  exact: boolean;
+  lightHex?: string;
+  darkHex?: string;
+  forcedColors?: string;
+  cssValue?: string;
+  details?: string;
+}
+
+export interface TokenMatchResult {
+  apiVersion: typeof API_VERSION;
+  matchKind:
+    | 'color'
+    | 'color-pair'
+    | 'spacing'
+    | 'padding'
+    | 'borderRadius'
+    | 'borderWidth'
+    | 'font'
+    | 'shadow';
+  query: {
+    match?: string;
+    matchLight?: string;
+    matchDark?: string;
+    property?: string | null;
+    mode?: 'light' | 'dark';
+  };
+  provenance: {
+    packageName: string;
+    packageVersion: string;
+    snapshotId: string;
+    exactMatch: boolean;
+  };
+  snapshots: Record<string, SnapshotEnvelopeRef>;
+  resolution: ResolutionState;
+  warnings: DocWarning[];
+  semanticMatches: TokenMatchCandidate[];
+  paletteMatches: TokenMatchCandidate[];
+  markdown: string;
+}
+
+export interface DecodedStyleClass {
+  className: string;
+  kind: 'atomic' | 'css-macro' | 'dev-metadata' | 'unknown';
+  property: string | null;
+  themeProperty?: string | null;
+  customProperty?: string | null;
+  cssValue: string | null;
+  tokens: string[];
+  conditions: string[];
+  layer: string | null;
+  layerEstimated?: boolean;
+  resolvedFromCss?: boolean;
+  note?: string;
+}
+
+export interface StyleDecodeWarning {
+  code: string;
+  property?: string;
+  classes?: string[];
+  layer?: string | null;
+  message: string;
+}
+
+export interface StyleDecodeResult {
+  apiVersion: typeof API_VERSION;
+  input: string;
+  cssFile: string | null;
+  provenance: {
+    packageName: string;
+    packageVersion: string;
+    snapshotId: string;
+    exactMatch: boolean;
+  };
+  snapshots: Record<string, SnapshotEnvelopeRef>;
+  resolution: ResolutionState;
+  warnings: DocWarning[];
+  decoded: DecodedStyleClass[];
+  diagnostics: StyleDecodeWarning[];
+  markdown: string;
+}
+
+export interface StyleInspectLayer {
+  layer: string;
+  rules: string[];
+}
+
+export interface StyleInspectResult {
+  apiVersion: typeof API_VERSION;
+  source: {
+    kind: 'inline' | 'file';
+    expression?: string;
+    file?: string;
+    line?: number;
+    macroName: 'style' | 'iconStyle';
+  };
+  s2Package: {
+    version: string;
+    resolvedPath: string;
+  };
+  inputStyle: Record<string, unknown>;
+  expandedShorthands: Record<string, Record<string, unknown>>;
+  className: string;
+  mergedClassName?: string;
+  propsApplied?: Record<string, unknown>;
+  overridesApplied?: Record<string, unknown>;
+  layers: StyleInspectLayer[];
+  css: string;
+  warnings: DocWarning[];
+  markdown: string;
+}
+
+export type CheckSeverity = 'error' | 'warning';
+
+export interface CheckDiagnostic {
+  file: string;
+  line: number;
+  col: number;
+  severity: CheckSeverity;
+  rule: string;
+  message: string;
+  suggestion?: string;
+  docsId?: string;
+}
+
+export interface CheckResult {
+  apiVersion: typeof API_VERSION;
+  cwd: string;
+  filesChecked: number;
+  errorCount: number;
+  warningCount: number;
+  ok: boolean;
+  diagnostics: CheckDiagnostic[];
+  warnings: DocWarning[];
+  markdown: string;
 }
 
 export interface CliCapabilityManifest {

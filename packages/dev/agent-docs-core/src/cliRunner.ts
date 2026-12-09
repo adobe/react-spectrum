@@ -14,6 +14,7 @@ import {
   AgentDocsError,
   API_VERSION,
   BrandId,
+  CheckSeverity,
   CommonQueryOptions,
   EXIT_CODES,
   IllustrationStyleFilter,
@@ -29,9 +30,12 @@ import {
   validateSubcommandFlags
 } from './cliCommands.js';
 import {
+  decodeStyles,
   diffDocs,
+  inspectStyle,
   listDocs,
   listVersions,
+  matchTokens,
   parseLibraryAlias,
   prefetchDocs,
   queryApi,
@@ -39,6 +43,7 @@ import {
   queryIcons,
   queryTokens,
   readDocs,
+  runMacroCheck,
   searchDocs
 } from './query.js';
 import {fileURLToPath} from 'node:url';
@@ -214,15 +219,87 @@ export async function runAgentDocsCli(
   }
 
   try {
+    // Allow leading-hyphen S2 class names (e.g. `-css-x9k2`, `-macro-static-abc`) directly after `style decode`
+    // (even when global flags like `--version latest` precede `style decode`) without requiring `--`.
+    let normalizedArgv = argv;
+    let extractedDecodeClasses: string[] | null = null;
+    {
+      const stringFlagSet = new Set(
+        Object.entries(CLI_PARSE_ARGS_OPTIONS)
+          .filter(([, meta]) => meta.type === 'string')
+          .map(([name]) => `--${name}`)
+      );
+      const boolFlagSet = new Set([
+        '-h',
+        '-v',
+        '-V',
+        ...Object.entries(CLI_PARSE_ARGS_OPTIONS)
+          .filter(([, meta]) => meta.type === 'boolean')
+          .map(([name]) => `--${name}`)
+      ]);
+      // Locate the first two positional tokens while skipping leading known flags
+      const posIndices: number[] = [];
+      for (let i = 0; i < argv.length && posIndices.length < 2; i++) {
+        const tok = argv[i];
+        if (tok === '--') break;
+        const eqIdx = tok.indexOf('=');
+        const flagName = eqIdx !== -1 ? tok.slice(0, eqIdx) : tok;
+        if (stringFlagSet.has(flagName)) {
+          if (eqIdx === -1) i++;
+        } else if (boolFlagSet.has(tok) || tok.startsWith('-')) {
+          // Flag token
+        } else {
+          posIndices.push(i);
+        }
+      }
+      if (
+        posIndices.length === 2 &&
+        argv[posIndices[0]] === 'style' &&
+        argv[posIndices[1]] === 'decode'
+      ) {
+        const decodePosIdx = posIndices[1];
+        const flagTokens: string[] = argv.slice(0, decodePosIdx + 1);
+        const classTokens: string[] = [];
+        for (let i = decodePosIdx + 1; i < argv.length; i++) {
+          const tok = argv[i];
+          if (tok === '--') {
+            classTokens.push(...argv.slice(i + 1));
+            break;
+          }
+          const eqIdx = tok.indexOf('=');
+          const flagName = eqIdx !== -1 ? tok.slice(0, eqIdx) : tok;
+          if (stringFlagSet.has(flagName)) {
+            flagTokens.push(tok);
+            if (eqIdx === -1 && i + 1 < argv.length) {
+              flagTokens.push(argv[++i]);
+            }
+          } else if (boolFlagSet.has(tok)) {
+            flagTokens.push(tok);
+          } else if (tok.startsWith('--')) {
+            // Unknown long flag — let parseArgs report it cleanly
+            flagTokens.push(tok);
+          } else {
+            classTokens.push(tok);
+          }
+        }
+        normalizedArgv = flagTokens;
+        extractedDecodeClasses = classTokens;
+      }
+    }
+
     const parsed = parseArgs({
-      args: argv,
+      args: normalizedArgv,
       allowPositionals: true,
       strict: true,
       options: CLI_PARSE_ARGS_OPTIONS
     });
 
     wantJson = Boolean(parsed.values.json);
-    const [subcommand, ...restPositionals] = parsed.positionals;
+    const [subcommand, ...rawRestPositionals] = parsed.positionals;
+    const restPositionals =
+      extractedDecodeClasses !== null ? ['decode', ...extractedDecodeClasses] : rawRestPositionals;
+
+    const S2_ONLY_SUBCOMMANDS = new Set(['tokens', 'icons', 'style', 'check']);
 
     if ((parsed.values['cli-version'] || parsed.values.V) && !subcommand) {
       writeOut(`${packageVersion}\n`);
@@ -232,10 +309,10 @@ export async function runAgentDocsCli(
     if (parsed.values.help || !subcommand || subcommand === 'help') {
       const targetSubcommand = subcommand === 'help' ? restPositionals[0] : subcommand;
       if (targetSubcommand && targetSubcommand !== 'help') {
-        if (brand !== 's2' && (targetSubcommand === 'tokens' || targetSubcommand === 'icons')) {
+        if (brand !== 's2' && S2_ONLY_SUBCOMMANDS.has(targetSubcommand)) {
           throw new AgentDocsError(
             'ERR_INVALID_ARGS',
-            `Unknown command '${targetSubcommand}'. S2 ${targetSubcommand} are available through the 'spectrum' CLI (@react-spectrum/cli).`,
+            `Unknown command '${targetSubcommand}'. S2 '${targetSubcommand}' is available through the 'spectrum' CLI (@react-spectrum/cli).`,
             EXIT_CODES.INVALID_ARGS
           );
         }
@@ -291,10 +368,10 @@ export async function runAgentDocsCli(
       );
     }
 
-    if (brand !== 's2' && (subcommand === 'tokens' || subcommand === 'icons')) {
+    if (brand !== 's2' && S2_ONLY_SUBCOMMANDS.has(subcommand)) {
       throw new AgentDocsError(
         'ERR_INVALID_ARGS',
-        `Unknown command '${subcommand}'. S2 ${subcommand} are available through the 'spectrum' CLI (@react-spectrum/cli).`,
+        `Unknown command '${subcommand}'. S2 '${subcommand}' is available through the 'spectrum' CLI (@react-spectrum/cli).`,
         EXIT_CODES.INVALID_ARGS
       );
     }
@@ -453,6 +530,35 @@ export async function runAgentDocsCli(
       }
 
       case 'tokens': {
+        const matchArg = parsed.values.match;
+        const matchLightArg = parsed.values['match-light'];
+        const matchDarkArg = parsed.values['match-dark'];
+        const modeArg = parsed.values.mode;
+        if (modeArg && modeArg !== 'light' && modeArg !== 'dark') {
+          throw new AgentDocsError(
+            'ERR_INVALID_ARGS',
+            `Invalid --mode '${modeArg}'. Expected 'light' or 'dark'.`,
+            EXIT_CODES.INVALID_ARGS
+          );
+        }
+        if (matchArg || matchLightArg || matchDarkArg) {
+          const limit = parseIntegerArg('--limit', parsed.values.limit, 1, 25);
+          const result = await matchTokens({
+            ...common,
+            match: matchArg,
+            matchLight: matchLightArg,
+            matchDark: matchDarkArg,
+            propertyFilter: parsed.values.property,
+            mode: (modeArg as 'light' | 'dark' | undefined) || 'light',
+            limit
+          });
+          if (wantJson) {
+            writeOut(formatQueryJson(result, includeResolution));
+          } else {
+            writeOut(result.markdown + '\n');
+          }
+          return EXIT_CODES.OK;
+        }
         const query = restPositionals.join(' ').trim() || undefined;
         const result = await queryTokens({
           ...common,
@@ -465,6 +571,75 @@ export async function runAgentDocsCli(
           writeOut(result.markdown);
         }
         return EXIT_CODES.OK;
+      }
+
+      case 'style': {
+        const action = restPositionals[0];
+        const actionArgs = restPositionals.slice(1);
+        if (action === 'decode') {
+          if (parsed.values.props !== undefined || parsed.values.overrides !== undefined) {
+            throw new AgentDocsError(
+              'ERR_INVALID_ARGS',
+              `--props and --overrides are only valid for '${cliCommandPrefix} style inspect'.`,
+              EXIT_CODES.INVALID_ARGS
+            );
+          }
+          const result = await decodeStyles({
+            ...common,
+            classNames: actionArgs,
+            cssFile: parsed.values.css
+          });
+          if (wantJson) {
+            writeOut(formatQueryJson(result, includeResolution));
+          } else {
+            writeOut(result.markdown + '\n');
+          }
+          return EXIT_CODES.OK;
+        }
+        if (action === 'inspect') {
+          if (parsed.values.css !== undefined) {
+            throw new AgentDocsError(
+              'ERR_INVALID_ARGS',
+              `--css is only valid for '${cliCommandPrefix} style decode'.`,
+              EXIT_CODES.INVALID_ARGS
+            );
+          }
+          const target = actionArgs.join(' ').trim();
+          const result = await inspectStyle({
+            ...common,
+            target,
+            props: parsed.values.props,
+            overrides: parsed.values.overrides
+          });
+          if (wantJson) {
+            writeOut(JSON.stringify(result, null, 2) + '\n');
+          } else {
+            writeOut(result.markdown + '\n');
+          }
+          return EXIT_CODES.OK;
+        }
+        throw new AgentDocsError(
+          'ERR_INVALID_ARGS',
+          `Usage: ${cliCommandPrefix} style <decode <className...> [--css file] | inspect <expr-or-file:line> [--props json] [--overrides expr]> [--json]`,
+          EXIT_CODES.INVALID_ARGS
+        );
+      }
+
+      case 'check': {
+        const severity = parsed.values.severity as CheckSeverity | undefined;
+        const result = await runMacroCheck({
+          ...common,
+          paths: restPositionals,
+          changed: Boolean(parsed.values.changed),
+          rule: parsed.values.rule,
+          severity
+        });
+        if (wantJson) {
+          writeOut(JSON.stringify(result, null, 2) + '\n');
+        } else {
+          writeOut(result.markdown + '\n');
+        }
+        return result.errorCount > 0 ? EXIT_CODES.CHECK_FAILED : EXIT_CODES.OK;
       }
 
       case 'icons': {

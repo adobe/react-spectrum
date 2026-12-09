@@ -325,6 +325,7 @@ See [Icons]({{componentsBase}}icons.md) and [Illustrations]({{componentsBase}}il
 
 Before reporting the task as complete, exercise the project's own toolchain. The `style` macro performs build-time checks that the editor alone won't show.
 
+- **Static macro check.** Run `spectrum check --changed` (from `@react-spectrum/cli`) to catch missing `with {type: 'macro'}` import attributes, non-static macro arguments, concatenated `style()` class names, inline `style={{...}}` conflicts, and arbitrary values that have exact S2 tokens. Use `spectrum style decode "<className>"` or `spectrum style inspect <file:line>` when debugging compiled atomic classes or layer overrides.
 - **Typecheck.** Run the project's typecheck (`tsc --noEmit`, `tsc -b`, etc.). Fix everything — wrong `size` values, missing required props, raw CSS in the macro all surface here.
 - **Build or dev server.** Run at least once. The macro's "cannot statically evaluate" error means a value inside `style({...})` depends on something non-literal; refactor to use runtime conditions or the runtime style function.
 - **Runtime warnings.** If you can render the page, check the console for missing `aria-label`/`textValue`, deprecated props, etc. Treat these as failures.

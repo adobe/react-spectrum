@@ -1,0 +1,293 @@
+/*
+ * Copyright 2026 Adobe. All rights reserved.
+ * This file is licensed to you under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License. You may obtain a copy
+ * of the License at http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+ * OF ANY KIND, either express or implied. See the License for the specific language
+ * governing permissions and limitations under the License.
+ */
+
+import {
+  AgentDocsError,
+  API_VERSION,
+  CheckDiagnostic,
+  CheckResult,
+  CheckSeverity,
+  CommonQueryOptions,
+  DocWarning,
+  EXIT_CODES,
+  S2Assets
+} from '../types.js';
+import {ALL_CHECK_RULES, checkSourceFile} from './rules.js';
+import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+import {loadQueryContext} from '../query/shared.js';
+import {parseSourceToAst} from './astParser.js';
+import path from 'node:path';
+import {readSliceS2Assets} from '../cache.js';
+
+export interface RunMacroCheckOptions extends CommonQueryOptions {
+  paths?: string[];
+  changed?: boolean;
+  rule?: string;
+  severity?: CheckSeverity;
+}
+
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  'coverage',
+  '.next',
+  '.parcel-cache',
+  '.turbo',
+  '.cache',
+  '.output',
+  'out'
+]);
+
+function isCheckableSourceFile(filePath: string): boolean {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith('.d.ts') || lower.endsWith('.d.mts') || lower.endsWith('.d.cts')) {
+    return false;
+  }
+  return SOURCE_EXTENSIONS.has(path.extname(lower));
+}
+
+function walkDirectory(dir: string, out: string[]): void {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, {withFileTypes: true});
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith('.')) {
+        continue;
+      }
+      walkDirectory(path.join(dir, entry.name), out);
+    } else if (entry.isFile()) {
+      const fullPath = path.join(dir, entry.name);
+      if (isCheckableSourceFile(fullPath)) {
+        out.push(fullPath);
+      }
+    }
+  }
+}
+
+function collectGitChangedFiles(cwd: string): string[] {
+  let repoRoot: string;
+  try {
+    repoRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    }).trim();
+  } catch {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `'--changed' requires a git repository (could not run git in '${cwd}'). Pass explicit file/directory paths instead.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  let statusOut = '';
+  try {
+    statusOut = execFileSync('git', ['status', '--porcelain', '-uall'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+  } catch (err) {
+    throw new AgentDocsError(
+      'ERR_INTERNAL',
+      `Failed to inspect git working tree: ${err instanceof Error ? err.message : String(err)}`,
+      EXIT_CODES.INTERNAL_ERROR
+    );
+  }
+
+  const files: string[] = [];
+  for (const rawLine of statusOut.split(/\r?\n/)) {
+    if (!rawLine || rawLine.length < 4) {
+      continue;
+    }
+    const statusCode = rawLine.slice(0, 2);
+    if (statusCode.includes('D')) {
+      continue;
+    }
+    let relPath = rawLine.slice(3).trim();
+    // Handle renames: `old -> new`
+    const arrowIdx = relPath.indexOf(' -> ');
+    if (arrowIdx !== -1) {
+      relPath = relPath.slice(arrowIdx + 4).trim();
+    }
+    // Unquote git-escaped paths
+    if (relPath.startsWith('"') && relPath.endsWith('"')) {
+      relPath = relPath.slice(1, -1);
+    }
+    const absPath = path.resolve(repoRoot, relPath);
+    if (fs.existsSync(absPath) && fs.statSync(absPath).isFile() && isCheckableSourceFile(absPath)) {
+      files.push(absPath);
+    }
+  }
+  return Array.from(new Set(files)).sort();
+}
+
+function resolveTargetFiles(cwd: string, paths?: string[], changed?: boolean): string[] {
+  if (changed) {
+    return collectGitChangedFiles(cwd);
+  }
+  const inputPaths = paths && paths.length > 0 ? paths : ['.'];
+  const collected: string[] = [];
+  for (const p of inputPaths) {
+    const abs = path.resolve(cwd, p);
+    if (!fs.existsSync(abs)) {
+      throw new AgentDocsError(
+        'ERR_NOT_FOUND',
+        `Path not found: '${p}' (resolved to '${abs}').`,
+        EXIT_CODES.NOT_FOUND
+      );
+    }
+    const stat = fs.statSync(abs);
+    if (stat.isDirectory()) {
+      walkDirectory(abs, collected);
+    } else if (stat.isFile()) {
+      collected.push(abs);
+    }
+  }
+  return Array.from(new Set(collected)).sort();
+}
+
+async function tryLoadS2AssetsBestEffort(options: CommonQueryOptions): Promise<S2Assets | null> {
+  try {
+    const {resolution, getSliceDir} = await loadQueryContext(options, {defaultLibrary: 's2'});
+    const s2Prov = resolution.packages['@react-spectrum/s2'];
+    if (!s2Prov) {
+      return null;
+    }
+    const sliceDir = await getSliceDir(s2Prov);
+    return readSliceS2Assets(sliceDir);
+  } catch {
+    // Check still runs all AST rules with built-in token fallback even offline / without snapshot
+    return null;
+  }
+}
+
+export function formatCheckMarkdown(result: Omit<CheckResult, 'markdown'>): string {
+  const lines: string[] = [];
+  if (result.diagnostics.length === 0) {
+    lines.push(
+      `No S2 style macro issues found (${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'} checked).`
+    );
+    return lines.join('\n');
+  }
+
+  lines.push(
+    `Checked ${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'}: ${result.errorCount} error(s), ${result.warningCount} warning(s).`
+  );
+  lines.push('');
+
+  const byFile = new Map<string, CheckDiagnostic[]>();
+  for (const d of result.diagnostics) {
+    const list = byFile.get(d.file) || [];
+    list.push(d);
+    byFile.set(d.file, list);
+  }
+
+  for (const [file, diags] of byFile) {
+    lines.push(`### \`${file}\``);
+    for (const d of diags) {
+      lines.push(`- **${d.severity}** \`${d.rule}\` (${d.line}:${d.col}): ${d.message}`);
+      if (d.suggestion) {
+        lines.push(`  - Suggestion: ${d.suggestion}`);
+      }
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trimEnd();
+}
+
+export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise<CheckResult> {
+  const cwd = path.resolve(options.cwd || process.cwd());
+
+  if (options.rule) {
+    const validIds = ALL_CHECK_RULES.map(r => r.id);
+    const matchesAny = validIds.some(id => id === options.rule || id.startsWith(options.rule!));
+    if (!matchesAny) {
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        `Unknown check rule '${options.rule}'. Available rules: ${validIds.join(', ')}.`,
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
+  }
+
+  if (options.severity && options.severity !== 'error' && options.severity !== 'warning') {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Invalid --severity '${options.severity}'. Expected 'error' or 'warning'.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  const files = resolveTargetFiles(cwd, options.paths, options.changed);
+  const s2Assets = await tryLoadS2AssetsBestEffort(options);
+  const warnings: DocWarning[] = [];
+
+  const allDiagnostics: CheckDiagnostic[] = [];
+  for (const absFile of files) {
+    let text: string;
+    try {
+      text = fs.readFileSync(absFile, 'utf8');
+    } catch {
+      continue;
+    }
+    // Fast pre-filter: skip files that don't mention style macro or UNSAFE_style / UNSAFE_className at all
+    if (
+      !text.includes('@react-spectrum/s2/style') &&
+      !text.includes('UNSAFE_style') &&
+      !text.includes('UNSAFE_className')
+    ) {
+      continue;
+    }
+
+    const {program} = parseSourceToAst(absFile, text, cwd);
+    const displayPath = path.relative(cwd, absFile) || absFile;
+    const fileDiags = checkSourceFile(program, text, displayPath, s2Assets);
+    allDiagnostics.push(...fileDiags);
+  }
+
+  let filtered = allDiagnostics;
+  if (options.rule) {
+    filtered = filtered.filter(d => d.rule === options.rule || d.rule.startsWith(options.rule!));
+  }
+  if (options.severity === 'error') {
+    filtered = filtered.filter(d => d.severity === 'error');
+  }
+
+  const errorCount = filtered.filter(d => d.severity === 'error').length;
+  const warningCount = filtered.filter(d => d.severity === 'warning').length;
+
+  const baseResult: Omit<CheckResult, 'markdown'> = {
+    apiVersion: API_VERSION,
+    cwd,
+    filesChecked: files.length,
+    errorCount,
+    warningCount,
+    ok: errorCount === 0,
+    diagnostics: filtered,
+    warnings
+  };
+
+  return {
+    ...baseResult,
+    markdown: formatCheckMarkdown(baseResult)
+  };
+}

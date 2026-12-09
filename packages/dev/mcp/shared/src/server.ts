@@ -15,6 +15,7 @@ import {
   API_VERSION,
   BrandId,
   CommonQueryOptions,
+  decodeStyles,
   EVERGREEN_SKILL_METADATA,
   EXIT_CODES,
   findNearestPackageJson,
@@ -22,7 +23,9 @@ import {
   formatReadOutput,
   formatSearchMarkdown,
   getEvergreenSkillMarkdown,
+  inspectStyle,
   LibraryId,
+  matchTokens,
   queryApi,
   queryIcons,
   queryTokens,
@@ -718,9 +721,9 @@ export async function createAgentDocsMcpServer(
     server.registerTool(
       'search_s2_tokens',
       {
-        title: 'Search Spectrum 2 style macro properties and design tokens',
+        title: 'Search or reverse-match Spectrum 2 style macro design tokens',
         description:
-          'Searches version-matched Spectrum 2 style macro properties and allowed design token values.',
+          'Searches version-matched Spectrum 2 style macro properties and allowed token values, or reverse-matches visual values (colors in hex/rgb/hsl, light+dark pairs, spacing/radii lengths, typography, shadows) to semantic and palette tokens.',
         inputSchema: {
           query: z
             .string()
@@ -729,7 +732,38 @@ export async function createAgentDocsMcpServer(
           property: z
             .string()
             .optional()
-            .describe('Exact style macro property name (e.g. "backgroundColor").'),
+            .describe(
+              'Exact style macro property name (e.g. "backgroundColor", "borderRadius", "padding", "font").'
+            ),
+          match: z
+            .string()
+            .optional()
+            .describe(
+              'Visual value to reverse-match against S2 tokens (e.g. "#3B63FB", "10px", "14px/700").'
+            ),
+          matchLight: z
+            .string()
+            .optional()
+            .describe(
+              'Light-mode color for paired light/dark reverse token lookup (combine with matchDark).'
+            ),
+          matchDark: z
+            .string()
+            .optional()
+            .describe(
+              'Dark-mode color for paired light/dark reverse token lookup (combine with matchLight).'
+            ),
+          mode: z
+            .enum(['light', 'dark'])
+            .optional()
+            .describe('Color scheme mode for single-color `match` lookup (default: "light").'),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(25)
+            .optional()
+            .describe('Maximum number of reverse-matched candidates per group (default: 8).'),
           format: FORMAT_ENUM.optional().describe('Output format: "markdown" (default) or "json".'),
           ...commonContextSchema
         },
@@ -744,6 +778,20 @@ export async function createAgentDocsMcpServer(
             options.defaultCwd,
             args
           );
+          if (args.match || args.matchLight || args.matchDark) {
+            const res = await matchTokens({
+              ...queryOpts,
+              match: args.match,
+              matchLight: args.matchLight,
+              matchDark: args.matchDark,
+              propertyFilter: args.property,
+              mode: args.mode,
+              limit: args.limit
+            });
+            return toolSuccessText(
+              args.format === 'json' ? formatQueryJson(res, args.includeResolution) : res.markdown
+            );
+          }
           const res = await queryTokens({
             ...queryOpts,
             query: args.query,
@@ -751,6 +799,102 @@ export async function createAgentDocsMcpServer(
           });
           return toolSuccessText(
             args.format === 'json' ? formatQueryJson(res, args.includeResolution) : res.markdown
+          );
+        } catch (err) {
+          return toolErrorResult(err);
+        }
+      }
+    );
+
+    server.registerTool(
+      'decode_s2_styles',
+      {
+        title: 'Decode compiled Spectrum 2 atomic style macro class names',
+        description:
+          'Decodes S2 style macro atomic class names back into CSS properties, Spectrum token names, conditions, @layer info, and collision warnings.',
+        inputSchema: {
+          classNames: z
+            .union([z.string(), z.array(z.string()).min(1)])
+            .describe('Space-separated className string or array of S2 atomic class names.'),
+          cssFile: z
+            .string()
+            .optional()
+            .describe(
+              'Optional path to a built CSS file for resolving hashed arbitrary values or -css-* classes.'
+            ),
+          format: FORMAT_ENUM.optional().describe('Output format: "markdown" (default) or "json".'),
+          ...commonContextSchema
+        },
+        annotations: {readOnlyHint: true}
+      },
+      async args => {
+        try {
+          const queryOpts = await resolveMcpQueryOptions(
+            server,
+            rootsCache,
+            defaultLibrary,
+            options.defaultCwd,
+            args
+          );
+          const res = await decodeStyles({
+            ...queryOpts,
+            classNames: args.classNames,
+            cssFile: args.cssFile
+          });
+          return toolSuccessText(
+            args.format === 'json' ? formatQueryJson(res, args.includeResolution) : res.markdown
+          );
+        } catch (err) {
+          return toolErrorResult(err);
+        }
+      }
+    );
+
+    server.registerTool(
+      'inspect_s2_style',
+      {
+        title: 'Inspect Spectrum 2 style() macro expansion, className, and @layer CSS',
+        description:
+          'Evaluates an S2 style() / iconStyle() expression or file:line location using the workspace @react-spectrum/s2 package, returning expanded shorthands, generated @layer CSS, and evaluated className.',
+        inputSchema: {
+          target: z
+            .string()
+            .min(1)
+            .describe(
+              'Inline style object expression (e.g. \'{ font: "heading-lg", padding: 16 }\') or file:line path.'
+            ),
+          props: z
+            .union([z.string(), z.record(z.string(), z.unknown())])
+            .optional()
+            .describe(
+              'Optional runtime props (JSON string or object) for conditional style() evaluation.'
+            ),
+          overrides: z
+            .string()
+            .optional()
+            .describe('Optional override style object expression to preview mergeStyles() output.'),
+          format: FORMAT_ENUM.optional().describe('Output format: "markdown" (default) or "json".'),
+          ...commonContextSchema
+        },
+        annotations: {readOnlyHint: true}
+      },
+      async args => {
+        try {
+          const queryOpts = await resolveMcpQueryOptions(
+            server,
+            rootsCache,
+            defaultLibrary,
+            options.defaultCwd,
+            args
+          );
+          const res = await inspectStyle({
+            ...queryOpts,
+            target: args.target,
+            props: args.props,
+            overrides: args.overrides
+          });
+          return toolSuccessText(
+            args.format === 'json' ? JSON.stringify(res, null, 2) : res.markdown
           );
         } catch (err) {
           return toolErrorResult(err);

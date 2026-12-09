@@ -53,6 +53,16 @@ export const CLI_PARSE_ARGS_OPTIONS = {
   'render-props': {type: 'boolean'},
   'include-deprecated': {type: 'boolean'},
   property: {type: 'string'},
+  match: {type: 'string'},
+  'match-light': {type: 'string'},
+  'match-dark': {type: 'string'},
+  mode: {type: 'string'},
+  css: {type: 'string'},
+  props: {type: 'string'},
+  overrides: {type: 'string'},
+  changed: {type: 'boolean'},
+  rule: {type: 'string'},
+  severity: {type: 'string'},
   illustrations: {type: 'boolean'},
   style: {type: 'string'},
   from: {type: 'string', multiple: true},
@@ -144,7 +154,55 @@ export const CLI_FLAG_DESCRIPTIONS: Record<CliFlagName, {syntax: string; descrip
   },
   property: {
     syntax: '--property <name>',
-    description: 'Inspect allowed S2 style macro token values for a specific CSS/macro property'
+    description: 'Inspect or match S2 style macro tokens for a specific CSS/macro property'
+  },
+  match: {
+    syntax: '--match <value>',
+    description:
+      'Reverse-lookup S2 tokens from a visual value (hex/rgb/hsl color, px/rem length, 14px/700 font, shadow)'
+  },
+  'match-light': {
+    syntax: '--match-light <color>',
+    description:
+      'Light-mode color for paired light/dark reverse token lookup (combine with --match-dark)'
+  },
+  'match-dark': {
+    syntax: '--match-dark <color>',
+    description:
+      'Dark-mode color for paired light/dark reverse token lookup (combine with --match-light)'
+  },
+  mode: {
+    syntax: '--mode <light|dark>',
+    description: 'Color scheme mode for single-color --match lookup (default: light)'
+  },
+  css: {
+    syntax: '--css <file>',
+    description:
+      'Optional built CSS file to resolve hashed arbitrary values or -css-* classes in style decode'
+  },
+  props: {
+    syntax: '--props <json>',
+    description:
+      'JSON object of runtime props to evaluate conditional style() output in style inspect'
+  },
+  overrides: {
+    syntax: '--overrides <expr>',
+    description:
+      'Optional override style object expression to preview mergeStyles() in style inspect'
+  },
+  changed: {
+    syntax: '--changed',
+    description: 'Check only git-modified and untracked files in the repository'
+  },
+  rule: {
+    syntax: '--rule <id>',
+    description:
+      'Filter check diagnostics to a specific rule ID or prefix (e.g. macro/non-static-arg)'
+  },
+  severity: {
+    syntax: '--severity <error|warning>',
+    description:
+      'Minimum severity to report (error shows errors only; warning shows warnings and errors)'
   },
   illustrations: {
     syntax: '--illustrations',
@@ -343,11 +401,60 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
   {
     name: 'tokens',
     s2Only: true,
-    summary: 'Query S2 style macro properties and allowed design token values.',
-    usage: cli => `${cli} tokens [query] [--property name] [--json]`,
-    allowedFlags: ['property', ...COMMON_COMMAND_FLAGS],
+    summary:
+      'Query S2 style macro properties and design tokens, or reverse-match tokens from visual values.',
+    usage: cli =>
+      `${cli} tokens [query] [--property name] [--match value | --match-light color --match-dark color] [--mode light|dark] [--limit N] [--json]`,
+    allowedFlags: [
+      'property',
+      'match',
+      'match-light',
+      'match-dark',
+      'mode',
+      'limit',
+      ...COMMON_COMMAND_FLAGS
+    ],
     acceptsPositionals: true,
-    examples: cli => [`${cli} tokens backgroundColor`, `${cli} tokens --property spacing`]
+    examples: cli => [
+      `${cli} tokens backgroundColor`,
+      `${cli} tokens --property spacing`,
+      `${cli} tokens --match "#3B63FB" --property backgroundColor --mode light`,
+      `${cli} tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor`,
+      `${cli} tokens --match "10px" --property borderRadius`,
+      `${cli} tokens --match "14px/700" --property font`
+    ]
+  },
+  {
+    name: 'style',
+    s2Only: true,
+    summary:
+      'Decode compiled S2 atomic class names or inspect expanded CSS, layers, and shorthands for a style() expression.',
+    usage: cli =>
+      `${cli} style <decode <className...> [--css file] | inspect <expr-or-file:line> [--props json] [--overrides expr]> [--json]`,
+    allowedFlags: ['css', 'props', 'overrides', ...COMMON_COMMAND_FLAGS],
+    acceptsPositionals: true,
+    examples: cli => [
+      `${cli} style decode "sd g7"`,
+      `${cli} style decode "-css-x9k2" --css dist/app.css`,
+      `${cli} style inspect '{ font: "heading-lg", padding: 16 }'`,
+      `${cli} style inspect src/Card.tsx:42 --props '{"isHovered":true}'`
+    ]
+  },
+  {
+    name: 'check',
+    s2Only: true,
+    summary:
+      'Static AST checker for S2 style macro correctness (import attributes, static args, concatenation, cascade conflicts, and token hygiene).',
+    usage: cli =>
+      `${cli} check [paths...] [--changed] [--rule id] [--severity error|warning] [--cwd dir] [--json]`,
+    allowedFlags: ['changed', 'rule', 'severity', ...COMMON_COMMAND_FLAGS],
+    acceptsPositionals: true,
+    examples: cli => [
+      `${cli} check src/`,
+      `${cli} check --changed --json`,
+      `${cli} check src/Card.tsx --rule macro/non-static-arg`,
+      `${cli} check --severity error`
+    ]
   },
   {
     name: 'icons',
