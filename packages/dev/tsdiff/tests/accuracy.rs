@@ -4185,3 +4185,86 @@ fn u2_an_enum_declared_twice_keeps_every_member() {
     assert!(has_diff_line(&report, '-', &["A = 0"]), "{report}");
     assert!(has_diff_line(&report, '+', &["A = 2"]), "{report}");
 }
+
+/// A component's type parameter that a local generic alias passes to `Omit`
+/// reads as its constraint, as it does when passed to `Omit` directly, so
+/// the props keep the constraint's other members (U9).
+#[test]
+fn u9_a_type_parameter_omitted_through_a_local_alias_keeps_its_props() {
+    let source = |props: &str| {
+        format!(
+            "import {{ JSX }} from 'react';\n\
+             interface P {{ a: string; b: number }}\n\
+             type O<X> = Omit<X, 'a'> & {{ z: number }};\n\
+             export declare function C<T extends P>(props: {props}): JSX.Element;\n\
+             export {{}};"
+        )
+    };
+    let json = api_value(&[(ENTRY, &source("O<T>"))]);
+    let constraint = api_value(&[(ENTRY, &source("O<P>"))]);
+    assert_eq!(
+        json["exports"]["C"]["props"],
+        constraint["exports"]["C"]["props"]
+    );
+    assert_eq!(json["links"], constraint["links"]);
+
+    let props = &json["exports"]["C"]["props"];
+    let props = if props["type"] == "link" {
+        &json["links"][props["id"].as_str().unwrap()]
+    } else {
+        props
+    };
+    let declared = props["value"]
+        .to_string()
+        .contains(r#"{"name":"X","type":"identifier"}"#);
+    let props = props.to_string();
+    assert!(props.contains(r#""name":"z""#), "{props}");
+    assert!(!props.contains(r#""name":"a""#), "{props}");
+    // The props are a link to `O`, which depends on U37. With the U37 fix,
+    // it is `O` as declared, whose `Omit<X, 'a'>` lists nothing. At the
+    // pinned rev, it is `O` evaluated with this use's type arguments, which
+    // lists `b`. That second form goes away when the pin includes the U37
+    // fix.
+    assert!(declared || props.contains(r#""name":"b""#), "{props}");
+}
+
+/// A type parameter that an interface or a class passes to `Omit` in a base,
+/// directly or through a local generic interface or class it extends, reads
+/// as its constraint, so the declaration keeps the constraint's other
+/// members (U9).
+#[test]
+fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
+    let source = |declaration: &str| {
+        format!(
+            "interface P {{ a: string; b: number }}\n\
+             interface W<X> extends Omit<X, 'a'> {{ w: boolean }}\n\
+             declare class B<X> {{ o: Omit<X, 'a'>; }}\n\
+             export {declaration}\n\
+             export {{}};"
+        )
+    };
+    for (declaration, members) in [
+        (
+            "interface I<T extends P> extends Omit<T, 'a'> { i: string }",
+            &["b", "i"][..],
+        ),
+        (
+            "interface I<T extends P> extends W<T> { i: string }",
+            &["b", "w", "i"][..],
+        ),
+        (
+            "declare class I<T extends P> extends B<T> { i: string }",
+            &["o", "b", "i"][..],
+        ),
+    ] {
+        let json = api_value(&[(ENTRY, &source(declaration))]);
+        let i = json["exports"]["I"].to_string();
+        for member in members {
+            assert!(
+                i.contains(&format!(r#""name":"{member}""#)),
+                "{declaration}: {member}: {i}"
+            );
+        }
+        assert!(!i.contains(r#""name":"a""#), "{declaration}: {i}");
+    }
+}

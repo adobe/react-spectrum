@@ -54,10 +54,14 @@
 //! type alias or component. With the constraint in a marker, each use becomes
 //! the marker, which decodes to identifier `T`. A component's props that are
 //! a type parameter, or a member of an intersection of them, decode to the
-//! constraint instead, so its props stay listed. A type parameter used as a
-//! type argument of `Omit` or `Pick` in the same declaration keeps its
-//! constraint unwrapped: ts-doc evaluates those arguments, and the marker
-//! wouldn't survive that.
+//! constraint instead, so its props stay listed. A type parameter that
+//! reaches `Omit` or `Pick` keeps its constraint unwrapped: ts-doc evaluates
+//! their type arguments, and the marker wouldn't survive that. A parameter
+//! reaches them when its declaration passes it to them, in a type or a base,
+//! or to a type parameter that reaches them of a generic type alias,
+//! interface or class of the file, since ts-doc evaluates a generic that it
+//! merges, as a base or as props, with its type arguments. A class's
+//! `implements`, which ts-doc doesn't read, passes nothing.
 //!
 //! The `enums` module rewrites an enum as an interface of markers, which
 //! ts-doc otherwise leaves out, and `decode` turns the interface back into an
@@ -82,18 +86,21 @@
 //! What's still lost: a tuple element's label, which ts-doc drops anyway,
 //! the `@returns` description of a function returning a predicate, which
 //! ts-doc only keeps on a type it doesn't rebuild, the `?` of a mapped type
-//! without a type annotation, the name of a type parameter used in `Omit` or
-//! `Pick`, and the modifiers of a property with neither a type annotation nor
-//! an initializer.
+//! without a type annotation, the name of a type parameter that reaches
+//! `Omit` or `Pick`, at each of its uses, and the modifiers of a property
+//! with neither a type annotation nor an initializer. Generics of other files
+//! aren't followed, so a class whose base from another file passes its type
+//! parameter on to `Omit` or `Pick` keeps a marker.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    BigInt, Bool, ClassMethod, ClassProp, Expr, Ident, Lit, MethodKind, Module, ModuleItem, Number,
-    Pat, Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsIndexSignature, TsInferType,
-    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature,
-    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeAnn, TsTypeParam, TsTypeParamDecl,
+    BigInt, Bool, Class, ClassDecl, ClassMethod, ClassProp, Expr, Ident, Lit, MethodKind, Module,
+    ModuleItem, Number, Pat, Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsExprWithTypeArgs,
+    TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType, TsKeywordTypeKind, TsLit,
+    TsLitType, TsMappedType, TsPropertySignature, TsThisTypeOrIdent, TsTupleElement, TsType,
+    TsTypeAliasDecl, TsTypeAnn, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation,
     TsTypePredicate, TsTypeRef, UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
@@ -171,6 +178,7 @@ pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
     let mut encoder = Encoder {
         prefix,
         edits: Vec::new(),
+        generics: omit_pick_generics(module),
         unwrapped: HashSet::new(),
         cyclic: HashSet::new(),
     };
@@ -185,6 +193,7 @@ const CLOSE: &str = "> ";
 struct Encoder<'a> {
     prefix: &'a str,
     edits: Vec<(Span, String)>,
+    generics: Generics,
     /// The type parameters of the current declaration whose constraints stay
     /// as they are.
     unwrapped: HashSet<Atom>,
@@ -285,9 +294,10 @@ fn modifiers(is_static: bool, readonly: bool) -> Vec<&'static str> {
 
 impl Visit for Encoder<'_> {
     fn visit_module_item(&mut self, item: &ModuleItem) {
-        let mut arguments = OmitPickArguments::default();
+        let mut arguments = OmitPickArguments::new(&self.generics);
         item.visit_with(&mut arguments);
-        let outer = std::mem::replace(&mut self.unwrapped, arguments.names);
+        let names = arguments.names;
+        let outer = std::mem::replace(&mut self.unwrapped, names);
         item.visit_children_with(self);
         self.unwrapped = outer;
     }
@@ -479,35 +489,141 @@ impl Visit for Encoder<'_> {
     }
 }
 
-/// The names that are type arguments of `Omit` or `Pick`.
-#[derive(Default)]
-struct OmitPickArguments {
+/// The names that are type arguments of `Omit` or `Pick`, or of a generic in
+/// `generics` where it passes them on to one, in a type or a base. A class's
+/// `implements`, which ts-doc doesn't read, names none.
+struct OmitPickArguments<'a> {
+    generics: &'a Generics,
     names: HashSet<Atom>,
 }
 
-impl Visit for OmitPickArguments {
+impl<'a> OmitPickArguments<'a> {
+    fn new(generics: &'a Generics) -> Self {
+        OmitPickArguments {
+            generics,
+            names: HashSet::new(),
+        }
+    }
+
+    /// Collects the names among the type arguments `args` of `name`.
+    fn reference(&mut self, name: &Atom, args: &TsTypeParamInstantiation) {
+        let omit_or_pick = name == "Omit" || name == "Pick";
+        let reaching = self.generics.get(name).map_or(&[][..], Vec::as_slice);
+        for (position, arg) in args.params.iter().enumerate() {
+            if !omit_or_pick && reaching.get(position) != Some(&true) {
+                continue;
+            }
+            let mut arg = &**arg;
+            while let TsType::TsParenthesizedType(parenthesized) = arg {
+                arg = &*parenthesized.type_ann;
+            }
+            if let TsType::TsTypeRef(TsTypeRef {
+                type_name: TsEntityName::Ident(arg),
+                type_params: None,
+                ..
+            }) = arg
+            {
+                self.names.insert(arg.sym.clone());
+            }
+        }
+    }
+}
+
+impl Visit for OmitPickArguments<'_> {
     fn visit_ts_type_ref(&mut self, reference: &TsTypeRef) {
         if let (TsEntityName::Ident(name), Some(args)) =
             (&reference.type_name, &reference.type_params)
         {
-            if name.sym == "Omit" || name.sym == "Pick" {
-                for arg in &args.params {
-                    let mut arg = &**arg;
-                    while let TsType::TsParenthesizedType(parenthesized) = arg {
-                        arg = &*parenthesized.type_ann;
-                    }
-                    if let TsType::TsTypeRef(TsTypeRef {
-                        type_name: TsEntityName::Ident(arg),
-                        type_params: None,
-                        ..
-                    }) = arg
-                    {
-                        self.names.insert(arg.sym.clone());
-                    }
-                }
-            }
+            self.reference(&name.sym, args);
         }
         reference.visit_children_with(self);
+    }
+
+    fn visit_ts_expr_with_type_args(&mut self, base: &TsExprWithTypeArgs) {
+        if let (Expr::Ident(name), Some(args)) = (&*base.expr, &base.type_args) {
+            self.reference(&name.sym, args);
+        }
+        base.visit_children_with(self);
+    }
+
+    fn visit_class(&mut self, class: &Class) {
+        if let (Some(Expr::Ident(name)), Some(args)) =
+            (class.super_class.as_deref(), &class.super_type_params)
+        {
+            self.reference(&name.sym, args);
+        }
+        class.decorators.visit_with(self);
+        class.body.visit_with(self);
+        class.super_class.visit_with(self);
+        class.type_params.visit_with(self);
+        class.super_type_params.visit_with(self);
+    }
+}
+
+/// For each generic type alias, interface and class of a module, by name,
+/// whether each of its type parameters reaches a type argument of `Omit` or
+/// `Pick`, directly or through such generics. ts-doc evaluates a generic's
+/// body with its type arguments when it merges the generic, as a base or as
+/// props.
+type Generics = HashMap<Atom, Vec<bool>>;
+
+fn omit_pick_generics(module: &Module) -> Generics {
+    let mut pass = OmitPickGenerics::default();
+    loop {
+        pass.changed = false;
+        module.visit_with(&mut pass);
+        if !pass.changed {
+            return pass.generics;
+        }
+    }
+}
+
+/// A pass of [`omit_pick_generics`], which marks the type parameters that
+/// reach `Omit` or `Pick` through the generics marked so far. A pass only
+/// adds marks, so the passes end, also on a cycle of generics, when one
+/// adds none.
+#[derive(Default)]
+struct OmitPickGenerics {
+    generics: Generics,
+    changed: bool,
+}
+
+impl OmitPickGenerics {
+    fn declaration<N>(&mut self, name: &Atom, params: Option<&TsTypeParamDecl>, decl: &N)
+    where
+        N: for<'a> VisitWith<OmitPickArguments<'a>>,
+    {
+        let Some(params) = params else {
+            return;
+        };
+        let mut arguments = OmitPickArguments::new(&self.generics);
+        decl.visit_with(&mut arguments);
+        let names = arguments.names;
+        let reaching = self.generics.entry(name.clone()).or_default();
+        if reaching.len() < params.params.len() {
+            reaching.resize(params.params.len(), false);
+        }
+        for (reaches, param) in reaching.iter_mut().zip(&params.params) {
+            if !*reaches && names.contains(&param.name.sym) {
+                *reaches = true;
+                self.changed = true;
+            }
+        }
+    }
+}
+
+impl Visit for OmitPickGenerics {
+    fn visit_ts_type_alias_decl(&mut self, decl: &TsTypeAliasDecl) {
+        self.declaration(&decl.id.sym, decl.type_params.as_deref(), decl);
+    }
+
+    fn visit_ts_interface_decl(&mut self, decl: &TsInterfaceDecl) {
+        self.declaration(&decl.id.sym, decl.type_params.as_deref(), decl);
+    }
+
+    fn visit_class_decl(&mut self, decl: &ClassDecl) {
+        let params = decl.class.type_params.as_deref();
+        self.declaration(&decl.ident.sym, params, &*decl.class);
     }
 }
 
@@ -636,6 +752,7 @@ pub(super) fn decode(json: &mut Json) {
         Some("component") => decode_props(json),
         Some("property" | "method") => decode_modifiers(json),
         Some("interface") => decode_enum(json),
+        Some("application") => decode_omitted_cycle_use(json),
         _ => {}
     }
     match json {
@@ -708,18 +825,6 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         (Kind::Bigint, []) => identifier("bigint"),
         (Kind::Bigint, [raw]) => identifier(literal(raw)?),
         (Kind::Infer, [name, _]) => operator("infer", identifier(literal(name)?)),
-        // ts-doc's `Omit` or `Pick` of a parameter marker puts the marker's
-        // name where `Omit` or `Pick` was, as it puts there any name it can't
-        // read, and the marker's arguments are then `Omit`'s or `Pick`'s.
-        (Kind::Param, [first, ..])
-            if first.get("type").and_then(Json::as_str) == Some("identifier") =>
-        {
-            Json::object([
-                ("type", Json::string("application")),
-                ("base", first.clone()),
-                ("typeParameters", Json::Array(args.to_vec())),
-            ])
-        }
         (Kind::Param, [name]) | (Kind::Param, [name, _]) => identifier(literal(name)?),
         (Kind::Modifiers, args) => modifiers_of(args)?.1.clone(),
         (Kind::Member, [enumeration, member, ..]) => {
@@ -840,6 +945,28 @@ fn decode_enum(interface: &mut Json) {
 fn is_identifier_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(Ident::is_valid_start) && chars.all(Ident::is_valid_continue)
+}
+
+/// Gives ts-doc's `Omit` or `Pick` of a use on a cycle the parameter's name
+/// where ts-doc put the use's: ts-doc reads `Omit<M_param<"T">, "a">` as
+/// `M_param<M_param<"T">, "a">`, as it reads `Omit` of any name it can't
+/// read, and this decodes to `T<T, "a">`.
+fn decode_omitted_cycle_use(application: &mut Json) {
+    if let Some(name) = omitted_cycle_use(application).map(str::to_owned) {
+        application.set("base", identifier(&name));
+    }
+}
+
+/// The name of the parameter that `node` is ts-doc's `Omit` or `Pick` of a
+/// use on a cycle of.
+fn omitted_cycle_use(node: &Json) -> Option<&str> {
+    let (Kind::Param, [first, _]) = marker(node)? else {
+        return None;
+    };
+    match marker(first)? {
+        (Kind::Param, [name]) => literal(name),
+        _ => None,
+    }
 }
 
 /// Unwraps the marker around a type parameter's own constraint.
@@ -1172,6 +1299,16 @@ mod tests {
             "export type A<T> = { [K in keyof T]: T[K] };",
             "export interface Q<P extends B> { o: Omit<P, 'x'>; }",
             "export interface Q<K extends 'a'> { p: Pick<B, (K)>; }",
+            "export interface Q<P extends B> extends Omit<P, 'x'> {}",
+            // Through the file's generics, which ts-doc evaluates with their
+            // type arguments as bases and as props, in any order and on a
+            // cycle.
+            "type O<X> = { o: Omit<X, 'x'> }; export interface Q<P extends B> { o: O<P>; }",
+            "interface W<X> extends Pick<X, 'x'> {} export interface Q<P extends B> extends W<P> {}",
+            "declare class K<X> { o: Omit<X, 'x'>; } \
+             export declare class L<P extends B> extends K<P> {}",
+            "type O<X> = R<X>; interface R<Y> { r: O<Y> | Omit<Y, 'x'>; } \
+             export interface Q<P extends B> { o: O<P>; }",
         ] {
             let prepared = prepare("f.d.ts", code, 0).unwrap();
             assert_eq!(prepared.syntax_prefix, None, "{code}");
@@ -1190,6 +1327,21 @@ mod tests {
                 r#"S<P extends __tsdiff_syntax_param<"P", B> >"#
             )
         );
+        // A generic's parameter that doesn't reach `Omit`, and a class's
+        // `implements`, which ts-doc doesn't read.
+        for code in [
+            "type O<X, Y> = Omit<X, 'x'> & Y; export interface Q<P extends B> { o: O<B, P>; }",
+            "export declare class Q<P extends B> implements Omit<P, 'x'> {}",
+        ] {
+            let prepared = prepare("f.d.ts", code, 0).unwrap();
+            assert!(
+                prepared
+                    .code
+                    .contains(r#"Q<P extends __tsdiff_syntax_param<"P", B> >"#),
+                "{}",
+                prepared.code
+            );
+        }
     }
 
     #[test]
@@ -1351,6 +1503,8 @@ mod tests {
         };
         let marker = r#"{"type":"identifier","name":"__tsdiff_syntax#param"}"#;
         assert_eq!(decoded(&omit(marker, &param_use("T"))), omit(name, name));
+        // `Omit` of any other parameter marker stays one.
+        assert_eq!(decoded(&omit(marker, &t)), omit(marker, name));
     }
 
     #[test]
