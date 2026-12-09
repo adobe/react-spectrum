@@ -74,6 +74,8 @@
 //! of stack. Each use on such a cycle becomes `M_param<"T">`, which names no
 //! parameter, so ts-doc reads it as it is. ts-doc reads `Omit<T, "a">` of
 //! such a use as it reads `Omit` of any name it can't read, `T<T, "a">`.
+//! Outside the constraint, where `T` reads as the constraint (U9), it reads
+//! `Omit<T, "a">` as `T<T<T, "a">, "a">`.
 //!
 //! A file's prefix is [`PREFIX`], with as many more leading underscores as
 //! keep any name the file declares, uses or imports, or gives an enum
@@ -950,7 +952,8 @@ fn is_identifier_name(name: &str) -> bool {
 /// Gives ts-doc's `Omit` or `Pick` of a use on a cycle the parameter's name
 /// where ts-doc put the use's: ts-doc reads `Omit<M_param<"T">, "a">` as
 /// `M_param<M_param<"T">, "a">`, as it reads `Omit` of any name it can't
-/// read, and this decodes to `T<T, "a">`.
+/// read, and this decodes to `T<T, "a">`. It reads `Omit` of that with the
+/// same name, so `Omit<Omit<…>, "a">` decodes to `T<T<T, "a">, "a">`.
 fn decode_omitted_cycle_use(application: &mut Json) {
     if let Some(name) = omitted_cycle_use(application).map(str::to_owned) {
         application.set("base", identifier(&name));
@@ -958,13 +961,14 @@ fn decode_omitted_cycle_use(application: &mut Json) {
 }
 
 /// The name of the parameter that `node` is ts-doc's `Omit` or `Pick` of a
-/// use on a cycle of.
+/// use on a cycle of, or of such an `Omit` or `Pick`.
 fn omitted_cycle_use(node: &Json) -> Option<&str> {
     let (Kind::Param, [first, _]) = marker(node)? else {
         return None;
     };
     match marker(first)? {
         (Kind::Param, [name]) => literal(name),
+        (Kind::Param, [_, _]) => omitted_cycle_use(first),
         _ => None,
     }
 }
@@ -1503,6 +1507,11 @@ mod tests {
         };
         let marker = r#"{"type":"identifier","name":"__tsdiff_syntax#param"}"#;
         assert_eq!(decoded(&omit(marker, &param_use("T"))), omit(name, name));
+        // `Omit` of that, which ts-doc gives the innermost name too.
+        assert_eq!(
+            decoded(&omit(marker, &omit(marker, &param_use("T")))),
+            omit(name, &omit(name, name))
+        );
         // `Omit` of any other parameter marker stays one.
         assert_eq!(decoded(&omit(marker, &t)), omit(marker, name));
     }

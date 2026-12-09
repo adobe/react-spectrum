@@ -3807,6 +3807,35 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
             "{report}"
         );
     }
+    // Such a parameter reaches `Omit` or `Pick`, so it reads as its
+    // constraint at its uses (U9), and ts-doc reads `Omit` or `Pick` of that
+    // as it reads the constraint: `Omit<Omit<P, 'x'>, 'x'>` with the U35 fix,
+    // and `P<P<P, 'x'>, 'x'>` at the pinned rev.
+    for utility in ["Omit", "Pick"] {
+        let q = |key: &str| {
+            format!(
+                "export interface Q<P extends {utility}<P, '{key}'>> {{ o: {utility}<P, '{key}'>; }}"
+            )
+        };
+        eprintln!("{}", q("x"));
+        let report = diff_dts(&q("x"), &q("y"));
+        for (sign, key) in [('-', "x"), ('+', "y")] {
+            let fixed = [
+                format!("<P extends {utility}<P, '{key}'>>"),
+                format!("o: {utility}<{utility}<P, '{key}'>, '{key}'>"),
+            ];
+            let pinned = [
+                format!("<P extends P<P, '{key}'>>"),
+                format!("o: P<P<P, '{key}'>, '{key}'>"),
+            ];
+            let has_lines = |lines: &[String]| {
+                lines
+                    .iter()
+                    .all(|line| has_diff_line(&report, sign, &[line]))
+            };
+            assert!(has_lines(&fixed) || has_lines(&pinned), "{report}");
+        }
+    }
 }
 
 /// A type alias exported under its own name keeps it when it's also exported
