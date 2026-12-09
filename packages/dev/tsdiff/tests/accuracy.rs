@@ -1,7 +1,8 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41) for a case the review doesn't
-//! have; tests without an id come from the review's code-reading items.
+//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u44) for a case the review
+//! doesn't have; tests without an id come from the review's code-reading
+//! items.
 //!
 //! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
 //! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
@@ -4033,6 +4034,60 @@ fn u41_typeof_through_a_marked_member_is_its_name() {
     );
 }
 
+/// An interface setter whose parameter is destructured and of type `typeof`
+/// a member has only its own modifiers, as one with a named parameter does
+/// (U41).
+#[test]
+fn u41_an_interface_setters_destructured_parameter_has_only_its_own_modifiers() {
+    let src = |t: &str| {
+        format!(
+            "export declare class C {{ static readonly x: {{ a: {t} }}; }}\n\
+             export interface P {{ set o({{ a }}: typeof C.x); }}\n\
+             export type T = {{ set r([a]: typeof C.x) }};"
+        )
+    };
+    assert_api_diff!(
+        base: &src("1"),
+        branch: &src("2"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+       static readonly x: {
+    -    a: 1
+    +    a: 2
+       }
+     }
+    ```
+
+    #### @test/pkg:P
+    ```diff
+     P {
+       o: {
+    -    a: 1
+    +    a: 2
+       }
+     }
+    ```
+
+    #### @test/pkg:T
+    ```diff
+     T {
+       T: {
+       r: {
+    -    a: 1
+    +    a: 2
+       }
+     }
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
 /// A derived class inherits its base's static or instance member of the name
 /// its own member has, as in TypeScript (U39).
 #[test]
@@ -4057,6 +4112,74 @@ fn u39_a_base_member_of_the_same_name_is_inherited() {
     -  static readonly type: 'c'
     +  static readonly type: 'd'
        readonly type: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A class setter whose parameter is destructured has that parameter's type,
+/// which ts-doc reads as `any`, and a static one keeps its modifiers, with or
+/// without a type, so it's compared apart from an instance member of its
+/// name, whichever comes first (U44).
+#[test]
+fn u44_a_class_setters_destructured_parameter_has_its_type() {
+    let src = |t: &str| {
+        format!(
+            "export declare class C {{\n\
+             \x20 set o({{ a }}: {{ a: {t} }});\n\
+             \x20 set r([a]: [{t}]);\n\
+             \x20 static set s({{ a }}: {{ a: {t} }});\n\
+             \x20 s: {t};\n\
+             \x20 static set u({{ a }});\n\
+             \x20 u: {t};\n\
+             }}\n\
+             export declare class D {{\n\
+             \x20 s: {t};\n\
+             \x20 static set s([a]: [{t}]);\n\
+             \x20 u: {t};\n\
+             \x20 static set u([a]);\n\
+             }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("1"),
+        branch: &src("2"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+       o: {
+    -    a: 1
+    +    a: 2
+       }
+    -  r: [1]
+    +  r: [2]
+       static s: {
+    -    a: 1
+    +    a: 2
+       }
+    -  s: 1
+    +  s: 2
+       static u: any
+    -  u: 1
+    +  u: 2
+     }
+    ```
+
+    #### @test/pkg:D
+    ```diff
+     D {
+    -  static s: [1]
+    -  s: 1
+    +  static s: [2]
+    +  s: 2
+       static u: any
+    -  u: 1
+    +  u: 2
      }
     ```
     -----------------------------------

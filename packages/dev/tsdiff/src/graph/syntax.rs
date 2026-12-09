@@ -40,6 +40,9 @@
 //! `x = "a"` becomes `x: "a"`, and `x = -12n` becomes
 //! `x: M_bigint<"-12n">`. Other initializers stay `any`. A const initialized
 //! by a bigint is typed by an alias of its marker (the `rewrite` module).
+//! ts-doc reads a class setter whose parameter is destructured as `any` too,
+//! so `encode` names the parameter: `set s({ a }: T)` becomes
+//! `set s(M_value: T)`.
 //!
 //! `M_modifiers` wraps the type of a `static` or `readonly` property or index
 //! signature, and of a `static` accessor, which ts-doc reads as a property of
@@ -257,6 +260,23 @@ impl Encoder<'_> {
             _ => member.visit_children_with(self),
         }
     }
+
+    /// The type annotation of a class setter's parameter `pat`. ts-doc reads
+    /// only a named parameter's, so a destructured one is named.
+    fn setter_type<'p>(&mut self, pat: &'p Pat) -> Option<&'p TsTypeAnn> {
+        let ann = match pat {
+            Pat::Ident(ident) => return ident.type_ann.as_deref(),
+            Pat::Object(object) => object.type_ann.as_deref(),
+            Pat::Array(array) => array.type_ann.as_deref(),
+            _ => return None,
+        };
+        let name = format!("{}value", self.prefix);
+        match ann {
+            Some(ann) => self.replace(pat.span_lo(), ann.type_ann.span_lo(), format!("{name}: ")),
+            None => self.replace(pat.span_lo(), pat.span_hi(), name),
+        }
+        ann
+    }
 }
 
 /// The literal type of literal `value`: a string, number, boolean or
@@ -364,9 +384,7 @@ impl Visit for Encoder<'_> {
         let ty = match method.kind {
             MethodKind::Method => return method.visit_children_with(self),
             MethodKind::Getter => function.return_type.as_deref(),
-            MethodKind::Setter => param
-                .and_then(|param| param.pat.as_ident())
-                .and_then(|ident| ident.type_ann.as_deref()),
+            MethodKind::Setter => param.and_then(|param| self.setter_type(&param.pat)),
         };
         let modifiers = modifiers(method.is_static, false);
         self.member(method, ty, &modifiers);
@@ -386,7 +404,11 @@ impl Visit for Encoder<'_> {
                     format!("(): {any};"),
                 );
             }
-            (MethodKind::Setter, Some(param)) if param.pat.is_ident() => {
+            // The parameter's span ends after its `?`, if any; its pattern's
+            // doesn't.
+            (MethodKind::Setter, Some(param))
+                if matches!(param.pat, Pat::Ident(_) | Pat::Object(_) | Pat::Array(_)) =>
+            {
                 self.insert(param.span_hi(), format!(": {any}"));
             }
             _ => {}
@@ -405,7 +427,9 @@ impl Visit for Encoder<'_> {
     fn visit_ts_setter_signature(&mut self, signature: &TsSetterSignature) {
         let ty = match &signature.param {
             TsFnParam::Ident(ident) => ident.type_ann.as_deref(),
-            _ => None,
+            TsFnParam::Object(object) => object.type_ann.as_deref(),
+            TsFnParam::Array(array) => array.type_ann.as_deref(),
+            TsFnParam::Rest(_) => None,
         };
         self.member(signature, ty, &[]);
     }
@@ -1348,8 +1372,8 @@ mod tests {
             // not a `;` ends them.
             (
                 "export declare class C { static r; readonly [k]; private static p; \
-                 static set s(v); static set t(v?); get h(); }",
-                r#"export declare class C { static r: __tsdiff_syntax_modifiers<"static", any> ; readonly [k]: __tsdiff_syntax_modifiers<"readonly", any> ; private static p: __tsdiff_syntax_modifiers<"static", any> ; static set s(v: __tsdiff_syntax_modifiers<"static", any> ); static set t(v?: __tsdiff_syntax_modifiers<"static", any> ); get h(); }"#,
+                 static set s(v); static set t(v?); static set u({ a }?); get h(); }",
+                r#"export declare class C { static r: __tsdiff_syntax_modifiers<"static", any> ; readonly [k]: __tsdiff_syntax_modifiers<"readonly", any> ; private static p: __tsdiff_syntax_modifiers<"static", any> ; static set s(v: __tsdiff_syntax_modifiers<"static", any> ); static set t(v?: __tsdiff_syntax_modifiers<"static", any> ); static set u(__tsdiff_syntax_value?: __tsdiff_syntax_modifiers<"static", any> ); get h(); }"#,
             ),
             (
                 "export declare class C { static o?\n static get g()\n }",
