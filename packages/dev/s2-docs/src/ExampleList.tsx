@@ -1,8 +1,14 @@
+import bezierEditor from 'url:../pages/react-aria/examples/bezier-editor.png?as=avif&quality=50';
+import bezierEditorDark from 'url:../pages/react-aria/examples/bezier-editor-dark.png?as=avif&quality=50';
 import {Card, CardPreview, Content, Image, ImageCoordinator, Text} from '@react-spectrum/s2';
+import circularDial from 'url:../pages/react-aria/examples/circular-dial.png?as=avif&quality=50';
+import circularDialDark from 'url:../pages/react-aria/examples/circular-dial-dark.png?as=avif&quality=50';
 import crud from 'url:../pages/react-aria/examples/crud.png?as=avif&quality=50';
 import crudDark from 'url:../pages/react-aria/examples/crud-dark.png?as=avif&quality=50';
 import emojiPicker from 'url:../pages/react-aria/examples/emoji-picker.png?as=avif&quality=50';
 import emojiPickerDark from 'url:../pages/react-aria/examples/emoji-picker-dark.png?as=avif&quality=50';
+import gradientEditor from 'url:../pages/react-aria/examples/gradient-editor.png?as=avif&quality=50';
+import gradientEditorDark from 'url:../pages/react-aria/examples/gradient-editor-dark.png?as=avif&quality=50';
 import imageCropper from 'url:../pages/react-aria/examples/image-cropper.png?as=avif&quality=50';
 import imageCropperDark from 'url:../pages/react-aria/examples/image-cropper-dark.png?as=avif&quality=50';
 import iosList from 'url:../pages/react-aria/examples/ios-list.png?as=avif&quality=50';
@@ -12,6 +18,8 @@ import kanbanDark from 'url:../pages/react-aria/examples/kanban-dark.png?as=avif
 import path from 'path';
 import photos from 'url:../pages/react-aria/examples/photos.png?as=avif&quality=50';
 import photosDark from 'url:../pages/react-aria/examples/photos-dark.png?as=avif&quality=50';
+import reorderableTabs from 'url:../pages/react-aria/examples/reorderable-tabs.png?as=avif&quality=50';
+import reorderableTabsDark from 'url:../pages/react-aria/examples/reorderable-tabs-dark.png?as=avif&quality=50';
 import rippleButton from 'url:../pages/react-aria/examples/ripple-button.png?as=avif&quality=50';
 import seatMap from 'url:../pages/react-aria/examples/seat-map.png?as=avif&quality=50';
 import seatMapDark from 'url:../pages/react-aria/examples/seat-map-dark.png?as=avif&quality=50';
@@ -26,12 +34,16 @@ import timelineEditor from 'url:../pages/react-aria/examples/timeline-editor.png
 import timelineEditorDark from 'url:../pages/react-aria/examples/timeline-editor-dark.png?as=avif&quality=50';
 
 export const images: Record<string, [string, string]> = {
+  'bezier-editor': [bezierEditor, bezierEditorDark],
+  'circular-dial': [circularDial, circularDialDark],
   'ios-list': [iosList, iosListDark],
   'emoji-picker': [emojiPicker, emojiPickerDark],
+  'gradient-editor': [gradientEditor, gradientEditorDark],
   'image-cropper': [imageCropper, imageCropperDark],
   kanban: [kanban, kanbanDark],
   photos: [photos, photosDark],
   crud: [crud, crudDark],
+  'reorderable-tabs': [reorderableTabs, reorderableTabsDark],
   'ripple-button': [rippleButton, rippleButton],
   'seat-map': [seatMap, seatMapDark],
   'split-pane': [splitPane, splitPaneDark],

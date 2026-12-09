@@ -1,0 +1,322 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'reorderable tabs',
+  'tabs',
+  'drag and drop',
+  'useTabList',
+  'useTab',
+  'useDraggableCollection',
+  'useDroppableCollection',
+  'useListData',
+  'behaviors'
+];
+export const description = 'Editor tab bar with horizontal drag-and-drop reordering, full keyboard and screen reader drag support, and dynamic tab creation and closing.';
+
+# Reorderable Tabs
+
+<PageDescription>A code editor tab bar where tabs can be reordered with mouse, touch, or keyboard drag-and-drop by composing [useTabList](../Tabs/useTabList), [useDraggableCollection](../useDraggableCollection), [useDroppableCollection](../useDroppableCollection), and [useListData](../useListData).</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/reorderable-tabs/ReorderableTabs.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/reorderable-tabs/ReorderableTabs.css']} type="vanilla" expanded
+"use client";
+import React, {useRef, useState} from 'react';
+import type {Key} from '@react-types/shared';
+import {useListData} from 'react-stately/useListData';
+import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {Button} from 'vanilla-starter/Button';
+import {FileCode2, FileJson, FileText, Palette, RotateCcw} from 'lucide-react';
+import {ReorderableTabs, type ReorderableTabItem} from './reorderable-tabs/ReorderableTabs';
+
+interface EditorFile extends ReorderableTabItem {
+  id: string;
+  language: string;
+  lines: string[];
+}
+
+///- begin collapse -///
+const INITIAL_FILES: EditorFile[] = [
+  createEditorFile({
+    id: 'app',
+    title: 'App.tsx',
+    subtitle: 'src/App.tsx',
+    badge: 'TSX',
+    language: 'TypeScript JSX',
+    icon: <FileCode2 size={14} className="editor-icon-tsx" />,
+    isModified: true,
+    lines: [
+      'export function Workspace({files}: {files: TabFile[]}) {',
+      '  let [selectedKey, setSelectedKey] = useState(files[0].id);',
+      '  return (',
+      '    <ReorderableTabs',
+      '      aria-label="Open files"',
+      '      items={files}',
+      '      selectedKey={selectedKey}',
+      '      onSelectionChange={setSelectedKey} />',
+      '  );',
+      '}'
+    ]
+  }),
+  createEditorFile({
+    id: 'use-tabs',
+    title: 'useTabs.ts',
+    subtitle: 'src/useTabs.ts',
+    badge: 'TS',
+    language: 'TypeScript',
+    icon: <FileCode2 size={14} className="editor-icon-ts" />,
+    lines: [
+      "import {useTabList, useTab} from 'react-aria/useTabList';",
+      "import {useDraggableCollection, useDraggableItem} from 'react-aria/useDraggableCollection';",
+      "import {useDroppableCollection} from 'react-aria/useDroppableCollection';",
+      '',
+      '// Select on press up so dragging a tab does not switch early.',
+      'let {tabProps} = useTab({key: item.key, shouldSelectOnPressUp: true}, state, ref);',
+      'let {dragProps} = useDraggableItem({key: item.key}, dragState);',
+      '',
+      '// Merge tab, drag, drop, focus, and hover props cleanly.',
+      'return mergeProps(tabProps, dragProps, dropProps, focusProps, hoverProps);'
+    ]
+  }),
+  createEditorFile({
+    id: 'styles',
+    title: 'styles.css',
+    subtitle: 'src/styles.css',
+    badge: 'CSS',
+    language: 'CSS',
+    icon: <Palette size={14} className="editor-icon-css" />,
+    lines: [
+      '.reorderable-tab[data-dragging] {',
+      '  opacity: 0.35;',
+      '  cursor: grabbing;',
+      '}',
+      '',
+      '.reorderable-tab-drop-indicator[data-drop-target]::before {',
+      '  width: 3px;',
+      '  background: var(--highlight-background);',
+      '  border-radius: 999px;',
+      '}'
+    ]
+  }),
+  createEditorFile({
+    id: 'readme',
+    title: 'README.md',
+    subtitle: 'README.md',
+    badge: 'MD',
+    language: 'Markdown',
+    icon: <FileText size={14} className="editor-icon-md" />,
+    lines: [
+      '# Reorderable Editor Tabs',
+      '',
+      '## Pointer & Touch',
+      '- Drag any tab horizontally to drop it before or after another tab.',
+      '',
+      '## Keyboard',
+      '- ArrowLeft / ArrowRight: switch active tab',
+      '- Enter: start dragging the focused tab',
+      '- ArrowLeft / ArrowRight, then Enter: move and drop (Escape cancels)',
+      '- Delete / Backspace: close the focused tab'
+    ]
+  })
+];
+
+const NEW_TAB_TEMPLATES = [
+  {
+    title: 'utils.ts',
+    subtitle: 'src/utils.ts',
+    badge: 'TS',
+    language: 'TypeScript',
+    icon: <FileCode2 size={14} className="editor-icon-ts" />,
+    lines: [
+      'export function clamp(value: number, min: number, max: number) {',
+      '  return Math.min(Math.max(value, min), max);',
+      '}',
+      '',
+      'export function formatPosition(index: number, total: number) {',
+      '  return `Tab ${index + 1} of ${total}`;',
+      '}'
+    ]
+  },
+  {
+    title: 'tokens.css',
+    subtitle: 'src/tokens.css',
+    badge: 'CSS',
+    language: 'CSS',
+    icon: <Palette size={14} className="editor-icon-css" />,
+    lines: [
+      ':root {',
+      '  --tab-height: 36px;',
+      '  --tab-accent: var(--highlight-background);',
+      '  --tab-surface: var(--field-background);',
+      '  --tab-chrome: var(--background-color);',
+      '}'
+    ]
+  },
+  {
+    title: 'config.json',
+    subtitle: 'config.json',
+    badge: 'JSON',
+    language: 'JSON',
+    icon: <FileJson size={14} className="editor-icon-json" />,
+    lines: [
+      '{',
+      '  "tabs": {',
+      '    "orientation": "horizontal",',
+      '    "reorderable": true,',
+      '    "keyboardDrag": "Enter"',
+      '  }',
+      '}'
+    ]
+  },
+  {
+    title: 'notes.md',
+    subtitle: 'docs/notes.md',
+    badge: 'MD',
+    language: 'Markdown',
+    icon: <FileText size={14} className="editor-icon-md" />,
+    lines: [
+      '# Scratch Notes',
+      '',
+      '- Newly opened tabs are appended and immediately activated.',
+      '- Drag this tab to the start of the strip or press Enter to move it.'
+    ]
+  }
+];
+///- end collapse -///
+
+export default function EditorTabBar() {
+  let list = useListData<EditorFile>({
+    initialItems: INITIAL_FILES,
+    getKey: item => item.id
+  });
+  let [selectedKey, setSelectedKey] = useState<Key>(INITIAL_FILES[0].id);
+  let nextTabCount = useRef(0);
+
+  let createTab = () => {
+    let index = nextTabCount.current++;
+    let template = NEW_TAB_TEMPLATES[index % NEW_TAB_TEMPLATES.length];
+    let suffix = index >= NEW_TAB_TEMPLATES.length ? `-${Math.floor(index / NEW_TAB_TEMPLATES.length) + 1}` : '';
+    let dotIndex = template.title.lastIndexOf('.');
+    let title = suffix && dotIndex !== -1
+      ? `${template.title.slice(0, dotIndex)}${suffix}${template.title.slice(dotIndex)}`
+      : template.title;
+
+    return createEditorFile({
+      ...template,
+      id: `scratch-${index + 1}`,
+      title,
+      subtitle: template.subtitle.replace(template.title, title),
+      isModified: true
+    });
+  };
+
+  let isModifiedOrder =
+    list.items.length !== INITIAL_FILES.length ||
+    list.items.some((item, i) => item.id !== INITIAL_FILES[i]?.id);
+
+  let handleReset = () => {
+    let currentKeys = list.items.map(item => item.id);
+    list.append(...INITIAL_FILES.filter(file => !list.getItem(file.id)));
+    let initialIds = new Set(INITIAL_FILES.map(file => file.id));
+    let extras = currentKeys.filter(key => !initialIds.has(String(key)));
+    if (extras.length > 0) {
+      list.remove(...extras);
+    }
+    for (let i = INITIAL_FILES.length - 1; i >= 0; i--) {
+      list.move(INITIAL_FILES[i].id, 0);
+    }
+    setSelectedKey(INITIAL_FILES[0].id);
+    announce('Tabs reset to default order', 'polite');
+  };
+
+  return (
+    <ReorderableTabs
+      aria-label="Editor tabs"
+      list={list}
+      selectedKey={selectedKey}
+      onSelectionChange={setSelectedKey}
+      createTab={createTab}
+      isClosable
+      headerLeading={
+        <div className="editor-traffic-lights" aria-hidden="true">
+          <span className="editor-traffic-dot" />
+          <span className="editor-traffic-dot" />
+          <span className="editor-traffic-dot" />
+        </div>
+      }
+      headerTrailing={
+        isModifiedOrder ? (
+          <Button variant="quiet" onPress={handleReset}>
+            <RotateCcw size={13} aria-hidden="true" />
+            <span>Reset</span>
+          </Button>
+        ) : null
+      }
+      footer={
+        <div className="editor-statusbar">
+          <div className="editor-statusbar-hints">
+            <span><kbd className="editor-kbd">Enter</kbd> reorder</span>
+            <span><kbd className="editor-kbd">Delete</kbd> close</span>
+          </div>
+        </div>
+      } />
+  );
+}
+
+function renderCode(lines: string[]) {
+  return (
+    <div className="editor-code-view">
+      {lines.map((line, index) => (
+        <div key={index} className="editor-code-line">
+          <span className="editor-line-number">{index + 1}</span>
+          <span className="editor-line-text">{line || ' '}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function createEditorFile(config: {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  language: string;
+  icon: React.ReactNode;
+  isModified?: boolean;
+  lines: string[];
+}): EditorFile {
+  return {
+    id: config.id,
+    title: config.title,
+    subtitle: config.subtitle,
+    badge: config.badge,
+    language: config.language,
+    icon: config.icon,
+    isModified: config.isModified,
+    lines: config.lines,
+    content: renderCode(config.lines)
+  };
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/Tabs',
+    'react-aria/useDraggableCollection',
+    'react-aria/useDroppableCollection',
+    'react-aria/useListData',
+    'react-aria/useKeyboard',
+    'react-aria/useFocusRing',
+    'react-aria/useHover',
+    'react-aria/LiveAnnouncer'
+  ]} />

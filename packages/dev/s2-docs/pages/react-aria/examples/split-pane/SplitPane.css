@@ -133,7 +133,7 @@
   flex-direction: column;
   border-radius: var(--radius);
   border: 1px solid var(--border-color);
-  background: var(--field-background);
+  background: var(--overlay-background);
   color: var(--text-color);
   font-family:
     system-ui,
@@ -162,7 +162,6 @@
   gap: 8px;
   height: 36px;
   padding: 0 10px 0 12px;
-  background: var(--background-color);
   border-bottom: 1px solid var(--gray-300);
   flex-shrink: 0;
   user-select: none;
@@ -222,7 +221,6 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-color);
-  cursor: pointer;
   transition:
     background-color 120ms ease,
     color 120ms ease,
@@ -235,7 +233,7 @@
 }
 
 .split-icon-button[aria-pressed='true'] {
-  background: var(--highlight-overlay);
+  background: var(--highlight-background);
   color: var(--field-text-color);
 }
 
@@ -259,8 +257,6 @@
 .split-pane-heading {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--gray-1000);
   white-space: nowrap;
   overflow: hidden;
@@ -327,7 +323,6 @@
   font-family: inherit;
   font-size: var(--font-size-sm);
   text-align: left;
-  cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,7 +504,6 @@
   font-family: inherit;
   font-size: 11px;
   text-align: left;
-  cursor: pointer;
 }
 
 .split-outline-button:hover {
@@ -556,7 +550,6 @@
   font-family: inherit;
   font-size: var(--font-size-sm);
   font-weight: 500;
-  cursor: pointer;
   white-space: nowrap;
   transition:
     background-color 120ms ease,
@@ -580,7 +573,6 @@
   gap: 8px;
   height: 26px;
   padding: 0 10px;
-  background: var(--background-color);
   border-top: 1px solid var(--gray-300);
   font-size: 11px;
   color: var(--gray-1000);

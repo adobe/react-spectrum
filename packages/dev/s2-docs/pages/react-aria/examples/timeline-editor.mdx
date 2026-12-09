@@ -214,7 +214,6 @@ export default function TimelineEditor() {
             aria-label={isPlaying ? 'Pause' : 'Play'}
             onPress={togglePlay}>
             {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-            <span>{isPlaying ? 'Pause' : 'Play'}</span>
           </Button>
           <div className="timeline-timecode" aria-live="off">
             <span

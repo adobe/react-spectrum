@@ -157,8 +157,8 @@
 
 /* Corner L-bracket handles */
 .cropper-handle[data-handle='nw'] {
-  top: -2px;
-  left: -2px;
+  top: -4px;
+  left: -4px;
   cursor: nwse-resize;
 
   &::after {
@@ -166,15 +166,15 @@
     left: 1px;
     width: 14px;
     height: 14px;
-    border-top: 3px solid #ffffff;
-    border-left: 3px solid #ffffff;
-    border-top-left-radius: 3px;
+    border-top: 4px solid #ffffff;
+    border-left: 4px solid #ffffff;
+    border-top-left-radius: 4px;
   }
 }
 
 .cropper-handle[data-handle='ne'] {
-  top: -2px;
-  right: -2px;
+  top: -4px;
+  right: -4px;
   cursor: nesw-resize;
 
   &::after {
@@ -182,15 +182,15 @@
     right: 1px;
     width: 14px;
     height: 14px;
-    border-top: 3px solid #ffffff;
-    border-right: 3px solid #ffffff;
-    border-top-right-radius: 3px;
+    border-top: 4px solid #ffffff;
+    border-right: 4px solid #ffffff;
+    border-top-right-radius: 4px;
   }
 }
 
 .cropper-handle[data-handle='se'] {
-  bottom: -2px;
-  right: -2px;
+  bottom: -4px;
+  right: -4px;
   cursor: nwse-resize;
 
   &::after {
@@ -198,15 +198,15 @@
     right: 1px;
     width: 14px;
     height: 14px;
-    border-bottom: 3px solid #ffffff;
-    border-right: 3px solid #ffffff;
-    border-bottom-right-radius: 3px;
+    border-bottom: 4px solid #ffffff;
+    border-right: 4px solid #ffffff;
+    border-bottom-right-radius: 4px;
   }
 }
 
 .cropper-handle[data-handle='sw'] {
-  bottom: -2px;
-  left: -2px;
+  bottom: -4px;
+  left: -4px;
   cursor: nesw-resize;
 
   &::after {
@@ -214,9 +214,9 @@
     left: 1px;
     width: 14px;
     height: 14px;
-    border-bottom: 3px solid #ffffff;
-    border-left: 3px solid #ffffff;
-    border-bottom-left-radius: 3px;
+    border-bottom: 4px solid #ffffff;
+    border-left: 4px solid #ffffff;
+    border-bottom-left-radius: 4px;
   }
 }
 
@@ -240,7 +240,7 @@
 }
 
 .cropper-handle[data-handle='n'] {
-  top: -2px;
+  top: -4px;
 
   &::after {
     top: 1px;
@@ -248,7 +248,7 @@
 }
 
 .cropper-handle[data-handle='s'] {
-  bottom: -2px;
+  bottom: -4px;
 
   &::after {
     bottom: 1px;
@@ -274,7 +274,7 @@
 }
 
 .cropper-handle[data-handle='e'] {
-  right: -2px;
+  right: -4px;
 
   &::after {
     right: 1px;
@@ -282,7 +282,7 @@
 }
 
 .cropper-handle[data-handle='w'] {
-  left: -2px;
+  left: -4px;
 
   &::after {
     left: 1px;
@@ -308,12 +308,9 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--spacing-1);
   height: var(--spacing-8);
   padding: 0 var(--spacing-2);
-  background: var(--field-background);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   box-sizing: border-box;
   transition: border-color 150ms ease;
 
@@ -333,11 +330,13 @@
   font-weight: 600;
   color: var(--text-color-placeholder);
   user-select: none;
+  cursor: text;
 }
 
 .cropper-field-input {
   width: 3.75ch;
   padding: 0;
+  padding-left: var(--spacing-1);
   border: none;
   background: transparent;
   color: var(--field-text-color);

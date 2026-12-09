@@ -1,0 +1,485 @@
+.bezier-editor {
+  --bezier-p1: oklch(from var(--indigo) var(--lightness-1000) c h);
+  --bezier-p1-soft: oklch(from var(--indigo) var(--lightness-1000) c h / 0.22);
+  --bezier-p1-badge: oklch(from var(--indigo) 50% c h);
+  --bezier-p2: oklch(from var(--pink) var(--lightness-1000) c h);
+  --bezier-p2-soft: oklch(from var(--pink) var(--lightness-1000) c h / 0.22);
+  --bezier-p2-badge: oklch(from var(--pink) 50% c h);
+
+  container-type: inline-size;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-lg);
+  background: var(--overlay-background);
+  border: 1px solid var(--border-color);
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+  color: var(--text-color);
+}
+
+.bezier-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.bezier-header .react-aria-ToggleButtonGroup {
+  flex-wrap: wrap;
+  row-gap: var(--spacing-1);
+}
+
+.bezier-header .react-aria-ToggleButton {
+  font-size: var(--font-size-sm);
+  height: var(--spacing-7);
+  padding: 0 var(--spacing-2);
+}
+
+.bezier-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size);
+  font-weight: 600;
+  color: var(--field-text-color);
+}
+
+.bezier-workspace {
+  display: grid;
+  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+  gap: var(--spacing-4);
+  align-items: stretch;
+}
+
+.bezier-canvas {
+  position: relative;
+  width: 100%;
+  min-height: 324px;
+  border-radius: var(--radius);
+  background: var(--field-background);
+  box-sizing: border-box;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bezier-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bezier-overshoot-band {
+  fill: var(--gray-200);
+  opacity: 0.45;
+}
+
+.bezier-grid-line {
+  stroke: var(--gray-300);
+  stroke-width: 1;
+}
+
+.bezier-grid-line--dashed {
+  stroke-dasharray: 3 3;
+  opacity: 0.8;
+}
+
+.bezier-unit-frame {
+  fill: none;
+  stroke: var(--gray-500);
+  stroke-width: 1;
+}
+
+.bezier-axis-label {
+  fill: var(--text-color-placeholder);
+  font:
+    10px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.bezier-axis-title {
+  fill: var(--text-color-placeholder);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.bezier-diagonal {
+  stroke: var(--gray-500);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.bezier-time-cursor {
+  stroke: var(--tint-900);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: 0.55;
+}
+
+.bezier-tangent {
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+
+.bezier-tangent--p1 {
+  stroke: var(--bezier-p1);
+}
+
+.bezier-tangent--p2 {
+  stroke: var(--bezier-p2);
+}
+
+.bezier-curve-path {
+  fill: none;
+  stroke: var(--field-text-color);
+  stroke-width: 2.75;
+  stroke-linecap: round;
+}
+
+.bezier-anchor {
+  fill: var(--field-background);
+  stroke: var(--field-text-color);
+  stroke-width: 2;
+}
+
+.bezier-progress-dot {
+  fill: var(--highlight-background);
+  stroke: var(--field-background);
+  stroke-width: 2;
+}
+
+.bezier-handle {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  cursor: grab;
+  outline: none;
+  z-index: 2;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    border-radius: 9999px;
+    border: 2.5px solid var(--field-background);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+    transition:
+      transform 120ms ease,
+      box-shadow 120ms ease;
+  }
+
+  &[data-point='p1']::after {
+    background: var(--bezier-p1);
+  }
+
+  &[data-point='p2']::after {
+    background: var(--bezier-p2);
+  }
+
+  &:hover::after {
+    transform: scale(1.15);
+  }
+
+  &[data-dragging] {
+    cursor: grabbing;
+    z-index: 3;
+
+    &::after {
+      transform: scale(1.22);
+    }
+
+    &[data-point='p1']::after {
+      box-shadow:
+        0 0 0 5px var(--bezier-p1-soft),
+        0 2px 6px rgb(0 0 0 / 0.3);
+    }
+
+    &[data-point='p2']::after {
+      box-shadow:
+        0 0 0 5px var(--bezier-p2-soft),
+        0 2px 6px rgb(0 0 0 / 0.3);
+    }
+  }
+
+  &[data-focus-visible] {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -1px;
+    z-index: 3;
+  }
+}
+
+.bezier-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.bezier-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  border-radius: var(--radius);
+  background: var(--field-background);
+}
+
+.bezier-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.bezier-section-label {
+  font-size: var(--font-size);
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.bezier-track {
+  position: relative;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--gray-100);
+  overflow: hidden;
+}
+
+.bezier-track-rail {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--gray-400);
+  border-radius: 9999px;
+}
+
+.bezier-track-marker {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--gray-500);
+  opacity: 0.7;
+}
+
+.bezier-track-marker--start {
+  left: 18%;
+}
+
+.bezier-track-marker--end {
+  left: 82%;
+}
+
+.bezier-track-puck {
+  position: absolute;
+  top: 50%;
+  width: var(--spacing-4);
+  height: var(--spacing-4);
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: var(--highlight-background);
+  border: 2px solid var(--field-background);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.22);
+
+  &[data-playing] {
+    box-shadow:
+      0 0 0 4px var(--highlight-overlay),
+      0 2px 6px rgb(0 0 0 / 0.25);
+  }
+}
+
+.bezier-preview-hint {
+  font-size: 11px;
+  color: var(--text-color-placeholder);
+
+  kbd {
+    font:
+      11px ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--gray-200);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+  }
+}
+
+.bezier-coords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.bezier-coord-row {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.bezier-point-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  font:
+    11px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-weight: 700;
+  color: #ffffff;
+  user-select: none;
+}
+
+.bezier-point-badge--p1 {
+  background: var(--bezier-p1-badge);
+}
+
+.bezier-point-badge--p2 {
+  background: var(--bezier-p2-badge);
+}
+
+.bezier-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--spacing-8);
+  padding: 0 var(--spacing-2);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+  transition: border-color 150ms ease;
+
+  &[data-hovered] {
+    border-color: var(--border-color-hover);
+  }
+
+  &[data-focus-within] {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -1px;
+    border-color: var(--focus-ring-color);
+  }
+}
+
+.bezier-field-label {
+  font:
+    var(--font-size-sm) ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-weight: 600;
+  color: var(--text-color-placeholder);
+  user-select: none;
+  cursor: text;
+}
+
+.bezier-field-input {
+  width: 5.2ch;
+  min-width: 0;
+  flex-grow: 1;
+  padding: 0;
+  padding-inline-start: var(--spacing-1);
+  border: none;
+  background: transparent;
+  color: var(--field-text-color);
+  font:
+    var(--font-size-sm) ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+}
+
+.bezier-output {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-1) var(--spacing-1) var(--spacing-3);
+  border-radius: var(--radius);
+
+  .react-aria-Button.react-aria-Button {
+    border-radius: var(--radius);
+  }
+}
+
+.bezier-code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font:
+    var(--font-size-sm) ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--field-text-color);
+  user-select: all;
+}
+
+@container (max-width: 520px) {
+  .bezier-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .bezier-canvas {
+    min-height: 280px;
+  }
+
+  .bezier-header .react-aria-ToggleButton {
+    padding: 0 6px;
+  }
+}
+
+@media (forced-colors: active) {
+  .bezier-curve-path,
+  .bezier-anchor {
+    stroke: CanvasText;
+  }
+
+  .bezier-tangent--p1,
+  .bezier-tangent--p2 {
+    stroke: Highlight;
+  }
+
+  .bezier-handle::after,
+  .bezier-progress-dot,
+  .bezier-track-puck {
+    background: Highlight;
+    fill: Highlight;
+    border-color: Canvas;
+    stroke: Canvas;
+  }
+
+  .bezier-point-badge {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

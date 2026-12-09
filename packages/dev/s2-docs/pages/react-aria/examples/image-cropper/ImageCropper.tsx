@@ -622,7 +622,7 @@ export function CropNumberField({
           onChange(next);
         }
       }}>
-      <Group className="cropper-field">
+      <Group className="cropper-field inset">
         <Label className="cropper-field-label">
           <span aria-hidden="true">{label}</span>
           <VisuallyHidden>{ariaLabel}</VisuallyHidden>

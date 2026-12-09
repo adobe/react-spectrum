@@ -1,0 +1,34 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = ['react-aria', 'example', 'gradient editor', 'gradient', 'color', 'Slider', 'useKeyboard', 'Popover', 'ColorPicker', 'NumberField', 'LiveAnnouncer'];
+export const description = 'An accessible linear gradient editor with multi-thumb Slider color stops, click-to-edit color picker popovers, angle controls, and live CSS output.';
+
+# Gradient Editor
+
+<PageDescription>An accessible linear gradient stop editor built with a multi-thumb [Slider](../Slider), [Popover](../Popover), [ColorPicker](../ColorPicker), [NumberField](../NumberField), and [useKeyboard](../useKeyboard).</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/gradient-editor/GradientEditor.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/gradient-editor/GradientSlider.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/gradient-editor/GradientEditor.css']} type="vanilla" expanded
+"use client";
+import {GradientEditor} from './gradient-editor/GradientEditor';
+
+<GradientEditor />
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/Slider',
+    'react-aria/useKeyboard',
+    'react-aria/Popover',
+    'react-aria/ColorPicker',
+    'react-aria/NumberField',
+    'react-aria/LiveAnnouncer'
+  ]} />

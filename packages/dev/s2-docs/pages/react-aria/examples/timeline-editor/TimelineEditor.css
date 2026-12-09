@@ -79,14 +79,13 @@
 .timeline-workspace {
   display: flex;
   position: relative;
-  background: var(--gray-100);
+  background: var(--gray-50);
 }
 
 .timeline-sidebar {
   width: 112px;
   flex-shrink: 0;
   border-right: 1px solid var(--border-color);
-  background: var(--overlay-background);
   z-index: 2;
 }
 
@@ -164,20 +163,19 @@
   overflow-x: auto;
   overflow-y: hidden;
   position: relative;
-  background: var(--gray-100);
+  padding: 0 14px;
+  margin: 0 -15px;
 }
 
 .timeline-canvas {
   position: relative;
   min-width: calc(100% - 28px);
-  margin: 0 14px;
 }
 
 .timeline-ruler {
   position: relative;
   height: 32px;
   border-bottom: 1px solid var(--border-color);
-  background: var(--overlay-background);
   cursor: pointer;
 }
 
@@ -231,10 +229,6 @@
   border-bottom: 1px solid var(--border-color-disabled);
   box-sizing: border-box;
 
-  &:nth-child(even) {
-    background: rgb(128 128 128 / 0.04);
-  }
-
   &:last-child {
     border-bottom: none;
   }
@@ -242,12 +236,14 @@
 
 .timeline-clip {
   --clip-accent: var(--blue);
+  --trim-handle-color: oklch(from var(--clip-accent) 55% c h);
+  --clip-overlay: oklch(from var(--clip-accent) 56% c h);
   position: absolute;
   top: 7px;
   bottom: 7px;
   border-radius: var(--radius-sm);
   border: 1px solid oklch(from var(--clip-accent) 55% c h / 0.55);
-  background: color-mix(in oklch, var(--clip-accent) 18%, var(--field-background));
+  background: color-mix(in oklab, var(--clip-accent) 18%, var(--field-background));
   color: var(--field-text-color);
   box-sizing: border-box;
   cursor: grab;
@@ -260,7 +256,8 @@
   transition:
     box-shadow 120ms ease,
     border-color 120ms ease,
-    background-color 120ms ease;
+    background-color 120ms ease,
+    color 120ms ease;
 
   &[data-track='video'] {
     --clip-accent: var(--blue);
@@ -285,28 +282,28 @@
 
   &:hover {
     border-color: oklch(from var(--clip-accent) 58% c h / 0.85);
-    background: color-mix(in oklch, var(--clip-accent) 24%, var(--field-background));
+    background: color-mix(in oklab, var(--clip-accent) 24%, var(--field-background));
   }
 
   &[data-selected] {
-    border-color: var(--highlight-background);
-    background: color-mix(in oklch, var(--clip-accent) 28%, var(--field-background));
-    box-shadow:
-      0 0 0 1px var(--highlight-background),
-      0 2px 8px rgb(0 0 0 / 0.14);
+    background: var(--clip-accent);
+    color: contrast-color(var(--clip-accent));
+    --text-color-placeholder: rgb(from contrast-color(var(--clip-accent)) r g b / 50%);
+    --clip-overlay: rgb(from contrast-color(var(--clip-accent)) r g b / 50%);
+    --trim-handle-color: rgb(from contrast-color(var(--clip-accent)) r g b / 80%);
+    --handle-focus-ring-color: contrast-color(var(--clip-accent));
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.14);
     z-index: 2;
   }
 
   &[data-dragging] {
     cursor: grabbing;
-    box-shadow:
-      0 0 0 1px var(--highlight-background),
-      0 6px 16px rgb(0 0 0 / 0.22);
+    box-shadow: 0 6px 16px rgb(0 0 0 / 0.3);
     z-index: 4;
   }
 
   &[data-focus-visible] {
-    outline: 2px solid var(--focus-ring-color);
+    outline: 2px solid var(--gray-1400);
     outline-offset: 2px;
     z-index: 5;
   }
@@ -344,8 +341,8 @@
   opacity: 0.45;
   background-image: repeating-linear-gradient(
     to right,
-    oklch(from var(--blue) 58% c h / 0.4) 0,
-    oklch(from var(--blue) 58% c h / 0.4) 18px,
+    var(--clip-overlay) 0,
+    var(--clip-overlay) 18px,
     transparent 18px,
     transparent 22px
   );
@@ -358,8 +355,8 @@
   opacity: 0.45;
   background-image: repeating-linear-gradient(
     -45deg,
-    oklch(from var(--purple) 60% c h / 0.45) 0,
-    oklch(from var(--purple) 60% c h / 0.45) 4px,
+    var(--clip-overlay) 0,
+    var(--clip-overlay) 4px,
     transparent 4px,
     transparent 9px
   );
@@ -380,7 +377,7 @@
   width: 3px;
   flex-shrink: 0;
   border-radius: 999px;
-  background: oklch(from var(--turquoise) 56% c h);
+  background: var(--clip-overlay);
 }
 
 .timeline-trim-handle {
@@ -415,7 +412,7 @@
     width: 3px;
     height: 18px;
     border-radius: 999px;
-    background: oklch(from var(--clip-accent) 55% c h);
+    background: var(--trim-handle-color);
     transition:
       transform 120ms ease,
       background-color 120ms ease;
@@ -425,16 +422,14 @@
   &[data-trimming],
   &[data-focus-visible] {
     opacity: 1;
-    background: oklch(from var(--clip-accent) 55% c h / 0.22);
 
     &::after {
       transform: scaleY(1.15);
-      background: var(--highlight-background);
     }
   }
 
   &[data-focus-visible] {
-    box-shadow: inset 0 0 0 2px var(--focus-ring-color);
+    box-shadow: inset 0 0 0 2px var(--handle-focus-ring-color, var(--focus-ring-color));
   }
 }
 
@@ -456,15 +451,15 @@
 .timeline-playhead-head {
   position: absolute;
   top: 6px;
-  left: -10px;
-  width: 16px;
-  height: 16px;
+  left: -7px;
+  width: 12px;
+  height: 12px;
   border-radius: 3px;
-  z-index: 1;
   transform: rotate(45deg);
   background: oklch(from var(--orange) 66% c h);
-  border: 2px solid var(--field-background);
+  border: 1px solid var(--field-background);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  z-index: 1;
   cursor: ew-resize;
   pointer-events: auto;
   outline: none;
@@ -475,7 +470,6 @@
   &:hover,
   &[data-dragging] {
     transform: rotate(45deg) scale(1.15);
-    background: oklch(from var(--orange) 62% c h);
   }
 
   &[data-focus-visible] {
@@ -486,12 +480,12 @@
 
 .timeline-playhead-line {
   position: absolute;
-  top: 24px;
+  top: 20px;
   bottom: 0;
   left: -1px;
   width: 2px;
   background: oklch(from var(--orange) 66% c h);
-  box-shadow: 0 0 6px oklch(from var(--orange) 66% c h / 0.45);
+  box-shadow: 0 1px 0 1px var(--field-background), 0 0 1px oklch(from var(--orange) 66% c h / 0.9);
   pointer-events: none;
 }
 
