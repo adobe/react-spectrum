@@ -1,5 +1,7 @@
-//! Strongly-typed representation of the `api.json` format produced by
-//! the TypeScript extractor (and previously by parcel-transformer-docs).
+//! Strongly-typed representation of the `api.json` format, which
+//! [`crate::ts_doc_adapter`] writes from ts-doc's output. It also reads the
+//! trees the legacy `parcel-transformer-docs` extractor wrote, which `compare`
+//! still accepts.
 
 use std::collections::HashMap;
 
@@ -325,8 +327,9 @@ pub enum TypeNode {
         modifiers: Modifiers,
     },
     Method {
-        /// Optional because a computed member key (e.g. `[Symbol.iterator]()`)
-        /// is emitted by the legacy extractor as a method node with no `name`.
+        /// Optional only for trees the legacy extractor wrote, which give a
+        /// computed member key (e.g. `[Symbol.iterator]()`) a method node with
+        /// no `name`. ts-doc always writes one.
         #[serde(default)]
         name: String,
         value: Box<TypeNode>,
@@ -456,8 +459,9 @@ impl<'de> Deserialize<'de> for TypeNode {
     /// [`TypeNode::Unsupported`]. A malformed node of a known kind is still an
     /// error.
     ///
-    /// Tag-less nodes are real: the legacy parcel-transformer-docs extractor
-    /// exports `@react-stately/datepicker`'s `SegmentType` as a bare
+    /// ts-doc tags every node, but trees the legacy parcel-transformer-docs
+    /// extractor wrote have tag-less ones: they export
+    /// `@react-stately/datepicker`'s `SegmentType` as a bare
     /// `{"name": "SegmentType"}`.
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
@@ -652,7 +656,7 @@ mod tests {
     }
 
     /// A node with no `type` tag must degrade to `Unsupported` rather than
-    /// failing the whole file. The legacy extractor emits these (e.g.
+    /// failing the whole file. Trees the legacy extractor wrote have these (e.g.
     /// `@react-stately/datepicker`'s `SegmentType` is a bare `{"name": ...}`).
     #[test]
     fn test_missing_type_tag_is_unsupported() {

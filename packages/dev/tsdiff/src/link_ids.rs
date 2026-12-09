@@ -3,11 +3,11 @@
 //! ts-doc names each declaration `<absolute file>:<Name>`. That id is a key
 //! in `links`, the `id` of every `{"type": "link"}` reference, and the `id` of
 //! declaration nodes such as `interface`, `alias`, `function` and `component`.
-//! The file is wherever the declaration was found:
+//! The file is the declaration file it was read from, wherever its package is:
 //!
-//! - workspace source: `/repo/packages/react-stately/src/calendar/types.ts:DateValue`
-//! - built declarations: `/repo/packages/react-aria/dist/types/src/i18n/useLocale.d.ts:Locale`
+//! - a workspace checkout: `/repo/packages/react-stately/dist/types/src/calendar/types.d.ts:DateValue`
 //! - a published install: `/tmp/x/node_modules/react-stately/dist/types/src/calendar/types.d.ts:DateValue`
+//! - hand-written declarations: `/repo/packages/@react-types/shared/src/dom.d.ts:DOMProps`
 //!
 //! Raw ids therefore differ between checkouts, and so between base and branch.
 //!
@@ -15,8 +15,9 @@
 //! the `name` in the nearest `package.json` above the file. When one `api.json`
 //! has several declarations with the same `<package>:<Name>`, each becomes
 //! `<package>:<path>:<Name>`. `<path>` is the file relative to the package
-//! root, without a leading `dist/types/` and without its extension, so source
-//! and published layouts agree: `react-stately:src/calendar/types:DateValue`.
+//! root, without a leading `dist/types/` and without its extension, so it
+//! names the source file the declarations were built from, as a hand-written
+//! declaration file's path does: `react-stately:src/calendar/types:DateValue`.
 //! The name always follows the last `:`.
 //!
 //! An id keeps its raw form when its file isn't an absolute path, has no named
@@ -183,8 +184,8 @@ fn collect_ids<'a>(value: &'a Value, ids: &mut HashSet<&'a str>) {
     }
 }
 
-/// `rel` without a leading `dist/types/` or its extension, so a source file and
-/// the declaration file built from it agree.
+/// `rel` without a leading `dist/types/` or its extension, so a built
+/// declaration file names the source file it was built from.
 fn layout_independent(rel: &str) -> &str {
     let rel = rel.strip_prefix("dist/types/").unwrap_or(rel);
     [".d.ts", ".d.mts", ".d.cts", ".tsx", ".ts", ".mts", ".cts"]
@@ -239,28 +240,29 @@ mod tests {
     }
 
     /// Lays out `main`, `stately` and `dep` under `root`, as a workspace
-    /// (`packages/<name>/src/*.ts`) or a published install
-    /// (`node_modules/<name>/dist/types/src/*.d.ts`), and returns an api.json
-    /// whose ids point into them. `stately` declares `DateValue` twice.
+    /// (`packages/<name>`) or a published install (`node_modules/<name>`), each
+    /// with its declarations in `dist/types/src/*.d.ts`, and returns an
+    /// api.json whose ids point into them. `stately` declares `DateValue`
+    /// twice.
     fn fixture(root: &Path, published: bool) -> String {
-        let (parent, prefix, ext) = if published {
-            ("node_modules", "dist/types/src", "d.ts")
+        let parent = if published {
+            "node_modules"
         } else {
-            ("packages", "src", "ts")
+            "packages"
         };
         let mut file = HashMap::new();
         for name in ["main", "stately", "dep"] {
             let dir = root.join(parent).join(name);
             write_manifest(&dir, &format!(r#"{{"name":"{name}"}}"#));
-            file.insert(name, format!("{}/{prefix}", dir.display()));
+            file.insert(name, format!("{}/dist/types/src", dir.display()));
         }
         // A nameless manifest between a file and its package root.
         write_manifest(Path::new(&file["dep"]), r#"{"type":"module"}"#);
 
-        let main = format!("{}/Main.{ext}:MainProps", file["main"]);
-        let calendar = format!("{}/calendar/types.{ext}:DateValue", file["stately"]);
-        let datepicker = format!("{}/datepicker/types.{ext}:DateValue", file["stately"]);
-        let dep = format!("{}/index.{ext}:Dep", file["dep"]);
+        let main = format!("{}/Main.d.ts:MainProps", file["main"]);
+        let calendar = format!("{}/calendar/types.d.ts:DateValue", file["stately"]);
+        let datepicker = format!("{}/datepicker/types.d.ts:DateValue", file["stately"]);
+        let dep = format!("{}/index.d.ts:Dep", file["dep"]);
         serde_json::to_string_pretty(&serde_json::json!({
             "exports": {"MainProps": {"type": "interface", "id": main, "name": "MainProps", "properties": {
                 "start": {"type": "property", "name": "start", "value": {"type": "link", "id": calendar}},
@@ -335,7 +337,7 @@ mod tests {
     fn leaves_other_strings_and_formatting_alone() {
         let root = TempDir::new().unwrap();
         write_manifest(&root.path().join("pkg"), r#"{"name":"pkg"}"#);
-        let raw = format!("{}/pkg/src/a.ts:A", root.path().display());
+        let raw = format!("{}/pkg/dist/types/src/a.d.ts:A", root.path().display());
         let input = format!(
             "{{\n  \"exports\": {{\"A\": {{\"type\": \"interface\", \"id\": \"{raw}\",\n    \
              \"description\": \"See \\\"{raw}\\\"\", \"extends\": [{{\"type\": \"link\", \"id\": \"@pkg:Base\"}}]}}}},\n  \

@@ -1,11 +1,9 @@
 //! Recovers `component` nodes from `.d.ts`-derived API JSON.
 //!
-//! The legacy `parcel-transformer-docs` ran over **source**, so it could see a
-//! JSX return, a `forwardRef()` call, or a `createHideableComponent()` wrapper
-//! and emit a dedicated `component` node carrying `props` and `ref`.
-//!
-//! ts-doc runs over the emitted `.d.ts`, where all of that has already been
-//! erased by `tsc` into one of two shapes:
+//! The report shows a component as the table of its props, one line per
+//! prop. ts-doc makes a `component` node only of a function declared to
+//! return `JSX.Element`, but `tsc` writes most components in one of two other
+//! shapes:
 //!
 //! ```text
 //! // 1. `export declare const Button: React.ForwardRefExoticComponent<ButtonProps & React.RefAttributes<HTMLButtonElement>>`
@@ -15,10 +13,12 @@
 //! function { parameters: [props], return: union[React.ReactElement, null] }
 //! ```
 //!
-//! Without this pass those render as `UNTYPED` and as a
-//! `props`/`returnVal` pair respectively, instead of the flattened prop table
-//! the legacy extractor produced — which is the single largest source of
-//! diff noise when comparing the two extractors.
+//! Without this pass those render as one entry holding the whole application
+//! and as a `props`/`returnVal` pair. With it, every component renders as its
+//! props table, so changing only how a component is declared, say from
+//! `forwardRef` to a function, isn't reported. The legacy
+//! `parcel-transformer-docs` extractor read source and wrote a `component`
+//! node for every component, so trees it wrote compare cleanly too.
 
 use crate::api_json::{ApiJson, TypeNode};
 
