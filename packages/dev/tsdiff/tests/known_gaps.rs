@@ -215,6 +215,21 @@ fn f30_external_base_type_argument_change_is_lost() {
     );
 }
 
+/// U32: `Omit` or `Pick` of a type whose keys ts-doc can't find, such as one
+/// it can't resolve, is named after that type (`merge::filter_keys` returns
+/// the unwrapped type, which keeps the `Omit` arguments).
+#[test]
+fn u32_omit_of_an_unresolved_type_is_named_after_it() {
+    let api = raw(&[(
+        ENTRY,
+        "import {Base} from 'ext';\nexport interface P { x: Omit<Base<string>, 'a'>; }",
+    )]);
+    let x = &api["exports"]["P"]["properties"]["x"]["value"];
+    assert_eq!(x["type"], "application");
+    assert_eq!(x["base"], json!({"type": "identifier", "name": "Base"}));
+    assert_eq!(x["typeParameters"].as_array().map(Vec::len), Some(2));
+}
+
 /// U18: for a component that ts-doc recognizes (a `JSX.Element` return), a
 /// props alias is replaced by its value, which drops the alias's id, so the
 /// component doesn't depend on the alias.

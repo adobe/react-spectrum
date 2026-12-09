@@ -1052,6 +1052,102 @@ export {};",
     );
 }
 
+/// U17: a base that isn't merged into the interface keeps its type arguments.
+#[test]
+#[ignore = "ts-doc bump: U17"]
+fn u17_external_base_type_argument_change_is_reported() {
+    assert_api_diff!(
+        base: "import {Base} from 'ext'; export interface P extends Base<string> { x: string; }",
+        branch: "import {Base} from 'ext'; export interface P extends Base<number> { x: string; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+    -P extends Base<string> {
+    +P extends Base<number> {
+       x: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// U17: a declaration in a base's type arguments is a dependency of the
+/// interface.
+#[test]
+#[ignore = "ts-doc bump: U17"]
+fn u17_change_to_a_base_type_argument_is_annotated() {
+    assert_api_diff!(
+        base: "export interface A { a: string; }\nexport interface P extends Partial<A> { x: string; }",
+        branch: "export interface A { a: number; }\nexport interface P extends Partial<A> { x: string; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:A
+    ```diff
+     A {
+    -  a: string
+    +  a: number
+     }
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
+    );
+}
+
+/// U17 and U32: `Omit` of a base that can't be resolved is kept as written.
+#[test]
+#[ignore = "ts-doc bump: U17, U32"]
+fn u32_omit_of_an_external_base_change_is_reported() {
+    assert_api_diff!(
+        base: "import {Base} from 'ext'; export interface P extends Omit<Base<string>, 'a'> { x: string; }",
+        branch: "import {Base} from 'ext'; export interface P extends Omit<Base<string>, 'b'> { x: string; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+    -P extends Omit<Base<string>, 'a'> {
+    +P extends Omit<Base<string>, 'b'> {
+       x: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// U17: a generic base keeps the interface's type parameter as its argument.
+#[test]
+#[ignore = "ts-doc bump: U17"]
+fn u17_generic_base_type_argument_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface C<T> extends Iterable<T> { size: number; }",
+        branch: "export interface C<T> extends Iterable<T[]> { size: number; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+    -C <T> extends Iterable<T> {
+    +C <T> extends Iterable<Array<T>> {
+       size: number
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
 /// A capitalized single-parameter function that doesn't return an element
 /// isn't a component, so its return type stays in the report.
 #[test]
