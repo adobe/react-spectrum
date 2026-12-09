@@ -100,8 +100,9 @@ The gate found three that the old path shared:
   `export default` of an expression exports all of its top-level
   declarations, but ts-doc exports only the ones marked `export`.
 - **U26:** ts-doc treats `@deprecated` as private, so deprecating a member
-  reads as removing it. Deprecated members should stay visible, and
-  deprecating one should be reported as its own change.
+  reads as removing it. tsdiff keeps that: deprecated and `@private` exports
+  and members aren't part of the API, so deprecating one is reported as
+  removing it.
 - **U27:** a `const` typed by an interface takes over the interface's node,
   so references to the interface render as the const.
 
@@ -115,7 +116,6 @@ output. Two more gaps show up as extraction warnings: ts-doc leaves out
   Windows CI job.
 - Retiring the legacy JS API scripts, which stay for now.
 - Upstreaming any ts-doc patches tsdiff needs.
-- Versioning `api.json`, so an older file without `fullIds` or deprecation
-  marks isn't misread.
+- Versioning `api.json`, so an older file without `fullIds` isn't misread.
 - A parse cache for shared dependencies isn't needed: extraction already takes
   under a second.
