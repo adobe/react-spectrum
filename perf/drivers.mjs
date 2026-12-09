@@ -857,6 +857,143 @@ export const drivers = {
       }
     }
   },
+  'tree-expanded': {
+    actions: {
+      mount: {
+        spec: size =>
+          click('#mount', [
+            condition('.project-tree [data-record]', {
+              count: 20 + 20 * Math.floor(size / 20)
+            })
+          ])
+      }
+    }
+  },
+  'finding-list-move': {
+    actions: {
+      'move-one': {
+        spec: () =>
+          click('#list-move-one', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'})
+          ])
+      },
+      'move-tenth': {
+        spec: () =>
+          click('#list-move-tenth', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'})
+          ])
+      },
+      'move-half': {
+        spec: () =>
+          click('#list-move-half', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'})
+          ])
+      }
+    }
+  },
+  'finding-tree-mutation': {
+    actions: {
+      'remove-tenth': {
+        spec: size =>
+          click('#tree-remove-tenth', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'}),
+            condition('#finding-size', {text: String(size - Math.max(1, Math.floor(size * 0.1)))})
+          ])
+      },
+      'move-tenth': {
+        spec: size =>
+          click('#tree-move-tenth', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'}),
+            condition('#finding-size', {text: String(size)})
+          ])
+      }
+    }
+  },
+  'finding-grid-accessors': {
+    actions: {
+      read: {
+        spec: size =>
+          click('#grid-accessors', [
+            condition('#finding-result', {text: `checked-${100 * (size + 2)}`})
+          ])
+      }
+    }
+  },
+  'finding-table-headers': {
+    actions: {
+      build: {
+        spec: () => click('#table-headers', [condition('#finding-result', {text: 'rows-1'})])
+      }
+    }
+  },
+  'finding-aria-hide': {
+    actions: {
+      run: {
+        spec: () =>
+          click('#aria-hide', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'})
+          ])
+      }
+    }
+  },
+  'finding-drop-lookup': {
+    actions: {
+      run: {
+        spec: () => click('#drop-lookup', [condition('#finding-result', {text: 'item-0'})])
+      }
+    }
+  },
+  'finding-intl-cache': {
+    actions: {
+      create: {
+        spec: () =>
+          click('#intl-cache', [
+            condition('#finding-result', {attribute: 'data-done', value: 'true'})
+          ])
+      }
+    }
+  },
+  'finding-textarea': {
+    actions: {
+      start: {
+        prepare: async ({page}) => {
+          await page.locator('#finding-textarea').focus();
+          await page.locator('#finding-textarea').evaluate(input => input.setSelectionRange(0, 0));
+        },
+        spec: size =>
+          press('a', '#finding-textarea', [
+            condition('#finding-result', {text: `length-${size + 1}`})
+          ])
+      },
+      middle: {
+        prepare: async ({page, size}) => {
+          await page.locator('#finding-textarea').focus();
+          await page
+            .locator('#finding-textarea')
+            .evaluate(
+              (input, position) => input.setSelectionRange(position, position),
+              Math.floor(size / 2)
+            );
+        },
+        spec: size =>
+          press('a', '#finding-textarea', [
+            condition('#finding-result', {text: `length-${size + 1}`})
+          ])
+      },
+      end: {
+        prepare: async ({page, size}) => {
+          await page.locator('#finding-textarea').focus();
+          await page
+            .locator('#finding-textarea')
+            .evaluate((input, position) => input.setSelectionRange(position, position), size);
+        },
+        spec: size =>
+          press('a', '#finding-textarea', [
+            condition('#finding-result', {text: `length-${size + 1}`})
+          ])
+      }
+    }
+  },
   resize: {
     prepare: ({page}) =>
       page.waitForFunction(() => {

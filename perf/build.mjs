@@ -51,7 +51,8 @@ export async function harnessHash() {
       'runner.mjs',
       'report.mjs',
       'build.mjs',
-      'cli.mjs'
+      'cli.mjs',
+      'sweep.mjs'
     ].map(name => path.join(root, 'perf', name))
   ];
   return hash(
