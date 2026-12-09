@@ -18,9 +18,11 @@
 //! too. So does a const initialized by a negative number, which ts-doc reads
 //! as `any`. The alias takes the const's JSDoc, and the graph's `synthetic`
 //! module removes it from ts-doc's output. ts-doc doesn't declare a const
-//! typed by a type's name, so [`link_specifier_consts`] links each
-//! `export {…}` specifier of one to its alias after parsing. Only top-level
-//! consts are rewritten, and a const named like its type keeps it.
+//! typed by a type's name, as each of these consts now is, so each `typeof`
+//! that ts-doc reads as one of them becomes its alias: ts-doc scopes names by
+//! swc's resolver, and so does the rewrite. [`link_specifier_consts`] links
+//! each `export {…}` specifier of one to its alias after parsing. Only
+//! top-level consts are rewritten, and a const named like its type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module), `export default x` and `export = x` become `export {…}`, with the
@@ -62,7 +64,10 @@ use std::rc::Rc;
 use anyhow::{anyhow, Result};
 use indexmap::IndexMap;
 use swc_core::common::comments::{Comment, CommentKind, Comments, SingleThreadedComments};
-use swc_core::common::{sync::Lrc, BytePos, FileName, SourceFile, SourceMap, Span, Spanned};
+use swc_core::common::{
+    sync::Lrc, BytePos, FileName, Globals, Mark, SourceFile, SourceMap, Span, Spanned,
+    SyntaxContext, GLOBALS,
+};
 use swc_core::ecma::ast::{
     Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Lit, MethodKind, Module, ModuleDecl,
     ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat, PropName, Stmt, Str,
@@ -72,7 +77,8 @@ use swc_core::ecma::ast::{
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
-use swc_core::ecma::visit::{Visit, VisitWith};
+use swc_core::ecma::transforms::base::resolver;
+use swc_core::ecma::visit::{Visit, VisitMutWith, VisitWith};
 use ts_doc::{Node, NodeKind, Property, Type, TypeId, API};
 
 use super::export_assignments::{export_assignments, Assignment};
@@ -443,9 +449,11 @@ fn import_types(
 /// the alias. So does a const with JSDoc that ts-doc would drop, because the
 /// const is typed by anything but a function, constructor or object type, or
 /// initialized by a literal: its alias is of its type, with the edits within
-/// it. So does a const initialized by a negative number. Returns the aliases,
-/// and `(const, alias)` for each const. Runs after the other edits: an
-/// `import("x").A` alias refers to [`import_types`]'s binding.
+/// it. So does a const initialized by a negative number. ts-doc doesn't
+/// declare a const typed by an alias, so each `typeof` that ts-doc reads as
+/// one of these consts becomes its alias (see [`const_queries`]). Returns the
+/// aliases, and `(const, alias)` for each const. Runs after the other edits:
+/// an `import("x").A` alias refers to [`import_types`]'s binding.
 fn ref_aliases(
     module: &Module,
     comments: &SingleThreadedComments,
@@ -454,8 +462,26 @@ fn ref_aliases(
     file: &SourceFile,
     edits: &mut Edits,
 ) -> (Vec<Helper>, Vec<(Atom, String)>) {
-    let mut helpers = Vec::new();
-    let mut consts = Vec::new();
+    /// An alias's value, or where to read it once every `typeof` is replaced.
+    enum Value {
+        Text(String),
+        /// The const's type, with the edits within it.
+        Within,
+        /// `typeof` the name.
+        Query(Atom),
+    }
+    struct Planned {
+        /// Where the alias is declared.
+        at: BytePos,
+        /// The range the alias's name replaces, and what precedes the name
+        /// there.
+        range: std::ops::Range<usize>,
+        before: &'static str,
+        value: Value,
+        name: Atom,
+        alias: String,
+    }
+    let mut planned = Vec::new();
     let mut prefix = None;
     for item in &module.body {
         let (lo, var) = match item {
@@ -476,8 +502,6 @@ fn ref_aliases(
                 continue;
             };
             let documented = has_jsdoc(comments, lo) || has_jsdoc(comments, declarator.span.lo);
-            // The range the alias's name replaces, what precedes the name
-            // there, and the alias's type.
             let (range, before, value) = match (&binding.type_ann, &declarator.init) {
                 (Some(annotation), _) => {
                     let span = annotation.type_ann.span();
@@ -488,19 +512,17 @@ fn ref_aliases(
                         {
                             continue
                         }
-                        Some(Named::Local(name)) => name.sym.to_string(),
-                        Some(Named::Query(name)) => format!("typeof {}", name.sym),
+                        Some(Named::Local(name)) => Value::Text(name.sym.to_string()),
+                        Some(Named::Query(name)) => Value::Query(name.sym.clone()),
                         Some(Named::Import(span)) => {
                             match edits
                                 .take_replacement(offset(file, span.lo)..offset(file, span.hi))
                             {
-                                Some(binding) => binding,
+                                Some(binding) => Value::Text(binding),
                                 None => continue,
                             }
                         }
-                        None if documented && !keeps_jsdoc(&annotation.type_ann) => {
-                            edits.take_within(code, range.clone())
-                        }
+                        None if documented && !keeps_jsdoc(&annotation.type_ann) => Value::Within,
                         None => continue,
                     };
                     (range, "", value)
@@ -511,26 +533,109 @@ fn ref_aliases(
                     let span = init.span();
                     let value = code[offset(file, span.lo)..offset(file, span.hi)].to_string();
                     let range = offset(file, binding.id.span.hi)..offset(file, span.hi);
-                    (range, ": ", value)
+                    (range, ": ", Value::Text(value))
                 }
                 (None, _) => continue,
             };
             let prefix = prefix.get_or_insert_with(|| reserved_prefix(REF_PREFIX, idents.iter()));
-            let helper = format!("{prefix}{}", helpers.len());
-            edits.insert(
-                offset(file, at),
-                Order::Alias,
-                format!("type {helper} = {value};\n"),
-            );
-            edits.replace(range, format!("{before}{helper}"));
-            consts.push((binding.id.sym.clone(), helper.clone()));
-            helpers.push(Helper {
-                name: helper,
-                keeps_description: true,
+            planned.push(Planned {
+                at,
+                range,
+                before,
+                value,
+                name: binding.id.sym.clone(),
+                alias: format!("{prefix}{}", planned.len()),
             });
         }
     }
+
+    let aliased: HashMap<Atom, String> = planned
+        .iter()
+        .map(|planned| (planned.name.clone(), planned.alias.clone()))
+        .collect();
+    for (span, alias) in const_queries(module, &aliased) {
+        edits.replace(offset(file, span.lo)..offset(file, span.hi), alias);
+    }
+
+    let mut helpers = Vec::new();
+    let mut consts = Vec::new();
+    for planned in planned {
+        let value = match planned.value {
+            Value::Text(text) => text,
+            Value::Query(name) if !aliased.contains_key(&name) => format!("typeof {name}"),
+            Value::Within | Value::Query(_) => edits.take_within(code, planned.range.clone()),
+        };
+        edits.insert(
+            offset(file, planned.at),
+            Order::Alias,
+            format!("type {} = {value};\n", planned.alias),
+        );
+        edits.replace(
+            planned.range,
+            format!("{}{}", planned.before, planned.alias),
+        );
+        consts.push((planned.name, planned.alias.clone()));
+        helpers.push(Helper {
+            name: planned.alias,
+            keeps_description: true,
+        });
+    }
     (helpers, consts)
+}
+
+/// The span of each `typeof` that ts-doc reads as a const in `consts`, by
+/// name, with the const's alias. ts-doc resolves names with swc's resolver,
+/// so this does too: such a `typeof` names the const, without type
+/// arguments, and the resolver binds the name at the top level.
+fn const_queries(module: &Module, consts: &HashMap<Atom, String>) -> Vec<(Span, String)> {
+    let mut queries = ConstQueries {
+        consts,
+        top_level: None,
+        found: Vec::new(),
+    };
+    module.visit_with(&mut queries);
+    if queries.found.is_empty() {
+        return Vec::new();
+    }
+    let mut module = module.clone();
+    GLOBALS.set(&Globals::new(), || {
+        let top_level = Mark::new();
+        module.visit_mut_with(&mut resolver(Mark::new(), top_level, true));
+        let mut queries = ConstQueries {
+            consts,
+            top_level: Some(SyntaxContext::empty().apply_mark(top_level)),
+            found: Vec::new(),
+        };
+        module.visit_with(&mut queries);
+        queries.found
+    })
+}
+
+/// Finds each `typeof` of a name in `consts` without type arguments, bound at
+/// the top level when `top_level` is set.
+struct ConstQueries<'a> {
+    consts: &'a HashMap<Atom, String>,
+    top_level: Option<SyntaxContext>,
+    found: Vec<(Span, String)>,
+}
+
+impl Visit for ConstQueries<'_> {
+    fn visit_ts_type_query(&mut self, query: &TsTypeQuery) {
+        let (TsTypeQueryExpr::TsEntityName(TsEntityName::Ident(name)), None) =
+            (&query.expr_name, &query.type_args)
+        else {
+            query.visit_children_with(self);
+            return;
+        };
+        if let Some(alias) = self.consts.get(&name.sym) {
+            if self
+                .top_level
+                .is_none_or(|top_level| name.ctxt == top_level)
+            {
+                self.found.push((query.span, alias.clone()));
+            }
+        }
+    }
 }
 
 /// Whether ts-doc keeps the JSDoc of a const typed by `ty`: a function,

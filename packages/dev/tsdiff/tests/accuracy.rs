@@ -2731,6 +2731,75 @@ fn u33_a_const_exported_twice_has_its_type_under_each_name() {
     }
 }
 
+/// `typeof` a const typed by an interface's name (U27) or by a type whose
+/// JSDoc ts-doc drops (U33) has the const's type, before or after the const
+/// in its file and in one that imports it, so a change to the const is
+/// reported where it's used. A parameter of the same name still shadows the
+/// const.
+#[test]
+fn u33_typeof_a_const_has_its_type() {
+    let uses = "export interface P { p: typeof a; }\n\
+                export declare const t: typeof a;\n\
+                /** The u. */\nexport declare const u: typeof a | null;\n\
+                export declare function f(a: boolean): typeof a;";
+    for (decl, changed) in [
+        (
+            "/** The a. */\nexport declare const a: string;",
+            "/** The a. */\nexport declare const a: number;",
+        ),
+        (
+            "export declare const a: Item;",
+            "export declare const a: Other;",
+        ),
+    ] {
+        let source = |decl: &str| {
+            format!(
+                "export interface Item {{ b: string; }}\n\
+                 export interface Other {{ c: string; }}\n\
+                 export interface E {{ e: typeof a; }}\n{decl}\n{uses}"
+            )
+        };
+        let report = diff_dts(&source(decl), &source(changed));
+        let mut changed = headings(&report);
+        changed.sort_unstable();
+        assert_eq!(changed, ["E", "P", "a", "t", "u"], "{decl}:\n{report}");
+    }
+    let index = "import { a } from './a';\n\
+                 export interface P { p: typeof a; }\n\
+                 export declare const t: typeof a;";
+    let api_of = |ty: &str| {
+        let a = format!("/** The a. */\nexport declare const a: {ty};");
+        api(&[(ENTRY, index), ("/a.d.ts", &a)])
+    };
+    let report = diff(&api_of("string"), &api_of("number"));
+    let mut changed = headings(&report);
+    changed.sort_unstable();
+    assert_eq!(changed, ["P", "t"], "{report}");
+}
+
+/// A const whose type refers to itself, directly, through another const or
+/// within an object type, reads that reference as `any`, as TypeScript reads
+/// all but the last (U33).
+#[test]
+fn u33_a_const_whose_type_refers_to_itself_reads_that_as_any() {
+    let json = api_value(&[(
+        ENTRY,
+        "/** The a. */\nexport declare const a: string | typeof a;\n\
+         /** The b. */\nexport declare const b: Array<{ x: typeof b }>;\n\
+         export declare const c: typeof d;\n\
+         export declare const d: typeof c;",
+    )]);
+    let exports = &json["exports"];
+    let any = json!({ "type": "any" });
+    assert_eq!(exports["a"]["elements"][1], any, "{exports}");
+    assert_eq!(
+        exports["b"]["typeParameters"][0]["properties"]["x"]["value"], any,
+        "{exports}"
+    );
+    assert_eq!(exports["c"], any, "{exports}");
+    assert_eq!(exports["d"], any, "{exports}");
+}
+
 /// The declarations of an interface in one scope merge, so a change to an
 /// earlier one or to its base is reported (U28).
 #[test]

@@ -1,13 +1,15 @@
 //! Removes the aliases and members the rewrite declared (the `rewrite`
 //! module) from ts-doc's packaged output.
 //!
-//! Each link to such an alias becomes the alias's value. The alias took the
-//! JSDoc of the const it was declared for, so an export that linked to it
-//! also takes its access and, unless the rewrite says otherwise, its
-//! description. An export whose node has no `access` field gets one next to
-//! the node's own fields. ts-doc reads `typeof f` as `f`, so a `typeof f`
-//! alias's value is a copy of `f`'s node, which takes the export's name, and
-//! the const's description and access instead of `f`'s.
+//! Each link to such an alias becomes the alias's value, in which each link
+//! to another alias, as from a `typeof` of a const typed by one, became that
+//! alias's value first. The alias took the JSDoc of the const it was declared
+//! for, so an export that linked to it also takes its access and, unless the
+//! rewrite says otherwise, its description. An export whose node has no
+//! `access` field gets one next to the node's own fields. ts-doc reads
+//! `typeof f` as `f`, so a `typeof f` alias's value is a copy of `f`'s node,
+//! which takes the export's name, and the const's description and access
+//! instead of `f`'s.
 //!
 //! Each member that names an interface's bases is removed wherever ts-doc
 //! put it: in the interface, in each interface that ts-doc merged it into,
@@ -184,6 +186,7 @@ impl Packaged {
         let helpers: HashMap<&Atom, &Helper> =
             helpers.iter().map(|helper| (&helper.id, helper)).collect();
         let mut aliases = HashMap::new();
+        let mut order = Vec::new();
         links.retain(|id, node| {
             let Some(helper) = helpers.get(id) else {
                 return true;
@@ -200,9 +203,11 @@ impl Packaged {
                     access: access.clone(),
                 },
             );
+            order.push(id.clone());
             false
         });
         packaged.links = links;
+        resolve_aliases(&mut aliases, &order);
         packaged.inline_aliases(&aliases);
         name_overloads(&mut packaged.exports);
         packaged.strip_bases(bases);
@@ -370,6 +375,66 @@ impl Serialize for Entry<'_> {
             bases: self.bases,
         }
         .serialize(serializer)
+    }
+}
+
+/// Inlines the aliases that each alias's value links to, as a `typeof` of a
+/// const typed by an alias does, so that inlining an alias leaves no link to
+/// one. A link back to an alias being inlined, from a const whose type refers
+/// to itself, becomes `any`, as TypeScript reads a const whose type refers to
+/// itself directly. Aliases are resolved in `order`, their order in ts-doc's
+/// output, so a cycle always breaks at the same link.
+fn resolve_aliases(aliases: &mut HashMap<Atom, Alias>, order: &[Atom]) {
+    let mut resolved = HashMap::new();
+    let mut visiting = HashSet::new();
+    for id in order {
+        resolve(id, aliases, &mut resolved, &mut visiting);
+    }
+    for (id, alias) in aliases.iter_mut() {
+        if let Some(value) = resolved.remove(id) {
+            alias.value = value;
+        }
+    }
+}
+
+/// The value of the alias `id`, with the aliases it links to inlined.
+fn resolve(
+    id: &Atom,
+    aliases: &HashMap<Atom, Alias>,
+    resolved: &mut HashMap<Atom, Rc<Node>>,
+    visiting: &mut HashSet<Atom>,
+) -> Rc<Node> {
+    if let Some(value) = resolved.get(id) {
+        return value.clone();
+    }
+    if !visiting.insert(id.clone()) {
+        return Rc::new(Node::new(NodeKind::Any));
+    }
+    let mut value = aliases[id].value.clone();
+    resolve_links(&mut value, aliases, resolved, visiting);
+    visiting.remove(id);
+    resolved.insert(id.clone(), value.clone());
+    value
+}
+
+fn resolve_links(
+    node: &mut Rc<Node>,
+    aliases: &HashMap<Atom, Alias>,
+    resolved: &mut HashMap<Atom, Rc<Node>>,
+    visiting: &mut HashSet<Atom>,
+) {
+    if let NodeKind::Link { id } = &node.kind {
+        if aliases.contains_key(id) {
+            let id = id.clone();
+            *node = resolve(&id, aliases, resolved, visiting);
+        }
+        return;
+    }
+    if !links_to(node, aliases) {
+        return;
+    }
+    for child in children!(&mut Rc::make_mut(node).kind, iter_mut, values_mut) {
+        resolve_links(child, aliases, resolved, visiting);
     }
 }
 
