@@ -399,7 +399,7 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
 
   it('should notify an ancestor form onChange when a radio is clicked', async () => {
     let onChange = jest.fn();
-    let onFormChange = jest.fn();
+    let onFormChange = jest.fn(e => e.target);
     let {getAllByRole} = render(
       <form onChange={onFormChange}>
         <TestRadioGroup groupProps={{onChange}} />
@@ -412,12 +412,12 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('b');
     expect(onFormChange).toHaveBeenCalledTimes(1);
-    expect(onFormChange.mock.calls[0][0].target).toBe(radios[1]);
+    expect(onFormChange.mock.results[0].value).toBe(radios[1]);
   });
 
   it('should notify an ancestor form onChange when the selection moves with arrow keys', async () => {
     let onChange = jest.fn();
-    let onFormChange = jest.fn();
+    let onFormChange = jest.fn(e => e.target);
     let {getAllByRole} = render(
       <form onChange={onFormChange}>
         <TestRadioGroup groupProps={{onChange}} />
@@ -437,7 +437,7 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('b');
     expect(onFormChange).toHaveBeenCalledTimes(1);
-    expect(onFormChange.mock.calls[0][0].target).toBe(radios[1]);
+    expect(onFormChange.mock.results[0].value).toBe(radios[1]);
   });
 
   it('should not change the selection with arrow keys when read only', async () => {
