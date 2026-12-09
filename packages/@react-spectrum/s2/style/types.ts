@@ -369,6 +369,6 @@ export type StyleFunction<T extends ThemeProperties<Theme>, C extends string> = 
     S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
   >(
     style: S,
-    allowedProperties: readonly string[]
+    allowedProperties: readonly (Extract<keyof T, string> | CustomProperty)[]
   ): StyleFunctionResultWithOverrides<keyof S, InferProps<R, C | ArbitraryCondition, S>>;
 };

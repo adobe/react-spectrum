@@ -110,6 +110,15 @@ export function validUntypedStyles() {
   );
   let overrideStr: StyleString<'padding'> = withOverrides({isCompact: true}, null);
 
+  let withExplicitOverrides = style({color: 'body'}, [
+    'width',
+    'marginStart',
+    'margin',
+    'paddingX',
+    '--iconPrimary'
+  ]);
+  let explicitOverrideStr: StyleString<'color'> = withExplicitOverrides(null, null);
+
   return [
     staticStr,
     dynamicStr,
@@ -120,7 +129,8 @@ export function validUntypedStyles() {
     recordPropStr,
     indexSignedPropStr,
     withOptionalCustom,
-    overrideStr
+    overrideStr,
+    explicitOverrideStr
   ];
 }
 
@@ -284,6 +294,18 @@ export function invalidUntypedStyles() {
     // @ts-expect-error unknown top-level property still caught with staticColor() spread
     paddingLeft: 16
   });
+
+  // Invalid allowedOverrides entries
+  style(
+    {color: 'body'},
+    // @ts-expect-error unknown property in allowedOverrides
+    ['paddingLeft']
+  );
+  style(
+    {color: 'body'},
+    // @ts-expect-error unknown property in allowedOverrides
+    ['notAProp']
+  );
 }
 
 export function explicitRenderPropStyles() {
