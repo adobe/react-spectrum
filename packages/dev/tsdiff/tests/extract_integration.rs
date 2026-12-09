@@ -201,9 +201,8 @@ async fn an_enum_is_not_listed() {
 async fn an_enum_merged_with_a_namespace_is_listed() {
     let dropped = dropped_exports(&[(
         "index.d.ts",
-        "export declare enum E { A = 'a' }
-export declare namespace E { const b: number; }
-\
+        "export declare enum E { A = 'a' }\n\
+         export declare namespace E { const b: number; }\n\
          export interface Ok { a: string; }",
     )]);
     assert_eq!(dropped.await, json!([{"name": "E", "reason": "namespace"}]));

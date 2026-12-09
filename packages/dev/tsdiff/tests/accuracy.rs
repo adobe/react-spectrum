@@ -3781,7 +3781,6 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
     for declaration in declarations {
         for (base, branch) in constraints {
             let label = declaration.replace("{}", base);
-            eprintln!("{label}");
             let report = diff_dts(&label, &declaration.replace("{}", branch));
             assert!(
                 has_diff_line(&report, '-', &[&format!("<{base}>")]),
@@ -3798,13 +3797,13 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
     // `Omit` of any name it can't read, `P<P, 'x'>`; that second form goes
     // away when the pin includes the U35 fix.
     let omit = |key: &str| format!("export interface Q<P extends Omit<P, '{key}'>> {{ v: P; }}");
-    eprintln!("{}", omit("x"));
     let report = diff_dts(&omit("x"), &omit("y"));
     for (sign, key) in [('-', "x"), ('+', "y")] {
         assert!(
             has_diff_line(&report, sign, &[&format!("<P extends Omit<P, '{key}'>>")])
                 || has_diff_line(&report, sign, &[&format!("<P extends P<P, '{key}'>>")]),
-            "{report}"
+            "{}:\n{report}",
+            omit("x")
         );
     }
     // Such a parameter reaches `Omit` or `Pick`, so it reads as its
@@ -3817,7 +3816,6 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
                 "export interface Q<P extends {utility}<P, '{key}'>> {{ o: {utility}<P, '{key}'>; }}"
             )
         };
-        eprintln!("{}", q("x"));
         let report = diff_dts(&q("x"), &q("y"));
         for (sign, key) in [('-', "x"), ('+', "y")] {
             let fixed = [
@@ -3833,7 +3831,11 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
                     .iter()
                     .all(|line| has_diff_line(&report, sign, &[line]))
             };
-            assert!(has_lines(&fixed) || has_lines(&pinned), "{report}");
+            assert!(
+                has_lines(&fixed) || has_lines(&pinned),
+                "{}:\n{report}",
+                q("x")
+            );
         }
     }
 }
