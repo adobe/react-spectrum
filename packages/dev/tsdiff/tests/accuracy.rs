@@ -1414,6 +1414,33 @@ fn u19_a_change_to_a_base_of_a_merged_interface_is_annotated() {
     assert!(report.contains(&expected), "{expected:?} in\n{report}");
 }
 
+/// U34: a generic base is a referenced type as declared, so a new use of it
+/// with other type arguments doesn't change it.
+#[test]
+#[ignore = "ts-doc bump: U34"]
+fn u34_a_new_use_of_a_generic_base_does_not_change_it() {
+    let base = "export interface P<U extends string> extends Base<U> {}\n\
+                interface Base<T extends string> { a?: T; }\n\
+                export {};";
+    let branch = format!("export interface A extends Base<'z'> {{}}\n{base}");
+    assert_api_diff!(
+        base: base,
+        branch: &branch,
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:A
+    ```diff
+    +A {
+    +
+    +  a?: 'z'
+    +}
+    ```
+    -----------------------------------
+    "
+    );
+}
+
 /// A capitalized single-parameter function that doesn't return an element
 /// isn't a component, so its return type stays in the report.
 #[test]

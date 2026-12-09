@@ -1,7 +1,7 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U29, U32), and starts with its id in the tsdiff accuracy review, or
-//! with the gap's id if the review has none.
+//! U25–U29, U32, U34), and starts with its id in the tsdiff accuracy review,
+//! or with the gap's id if the review has none.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
 //! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one,
@@ -260,6 +260,25 @@ fn f32_extended_interface_loses_its_base_id() {
     assert_eq!(p["extends"], json!([]));
     assert_eq!(p["properties"]["a"]["value"], json!({"type": "string"}));
     assert_eq!(api["links"], json!({}));
+}
+
+/// U34: `nodes` keeps the first version of a type it's given (`finish`,
+/// `packager/mod.rs` ~313–323), and a generic base merged into an interface
+/// is walked with that interface's type arguments, so the base's link has
+/// them.
+#[test]
+fn u34_generic_link_has_its_first_uses_type_arguments() {
+    let api = raw(&[(
+        ENTRY,
+        "export interface P extends Base<'x'> {}\n\
+         export interface Q { base: Base<'y'>; }\n\
+         interface Base<T extends string> { a?: T; }",
+    )]);
+    let base = &api["links"][format!("{ENTRY}:Base")];
+    assert_eq!(
+        base["properties"]["a"]["value"],
+        json!({"type": "string", "value": "x"})
+    );
 }
 
 /// U20: `export *` brings in `default`, which TypeScript leaves out
