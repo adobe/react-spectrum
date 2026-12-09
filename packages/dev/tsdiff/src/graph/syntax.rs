@@ -30,9 +30,18 @@
 //! | `enum E { A = 1 }` | `interface E { M_enum: M_enum<"enum">; A: M_member<"E", "A", 1> }` | an `enum` node with its members |
 //! | `E.A`, `E['b-c']` | the member's marker, which ts-doc resolves it to | identifier `E.A`, or `E['b-c']` |
 //! | an enum member's `1 << 2` | `M_expression<"1 << 2">` | identifier `1 << 2` |
+//! | `Omit<A, K>`, `Pick<A, K>` | `Omit<A, K, M_utility<"Omit">>` | the application with base identifier `Omit` |
 //!
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
 //! marker so that `U` stays declared.
+//!
+//! ts-doc replaces the name of `Omit` and `Pick` with the type it evaluates,
+//! or with the first type argument's name when it can't, and keeps the type
+//! arguments, so the name goes in a last one. Where ts-doc merges the type,
+//! as a base or as props, it lists the members and drops the arguments,
+//! marker included. A file that declares or imports a type named `Omit` or
+//! `Pick`, at any depth, leaves that name unmarked, as ts-doc reads a
+//! reference to its own as any other generic.
 //!
 //! ts-doc also reads a class property without a type annotation as `any`,
 //! and a declaration file gives a `readonly` property of a literal type a
@@ -81,10 +90,11 @@
 //! its uses, so a parameter that its own constraint uses, directly or through
 //! the constraints and defaults of other parameters in its list, ran it out
 //! of stack. Each use on such a cycle becomes `M_param<"T">`, which names no
-//! parameter, so ts-doc reads it as it is. ts-doc reads `Omit<T, "a">` of
-//! such a use as it reads `Omit` of any name it can't read, `T<T, "a">`.
-//! Outside the constraint, where `T` reads as the constraint (U9), it reads
-//! `Omit<T, "a">` as `T<T<T, "a">, "a">`.
+//! parameter, so ts-doc reads it as it is. ts-doc can't evaluate
+//! `Omit<T, "a">` of such a use, which decodes to just that. Outside the
+//! constraint, where `T` reads as the constraint (U9), it decodes to
+//! `Omit<Omit<T, "a">, "a">`. An unmarked `Omit` of such a use decodes to
+//! `T<T, "a">`.
 //!
 //! A file's prefix is [`PREFIX`], with as many more leading underscores as
 //! keep any name the file declares, uses or imports, or gives an enum
@@ -107,13 +117,13 @@ use std::collections::{HashMap, HashSet};
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    BigInt, Bool, Class, ClassDecl, ClassMethod, ClassProp, Expr, Ident, Lit, MethodKind, Module,
-    ModuleItem, Number, Pat, Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsExprWithTypeArgs,
-    TsFnParam, TsGetterSignature, TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType,
-    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsSetterSignature,
-    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam,
-    TsTypeParamDecl, TsTypeParamInstantiation, TsTypePredicate, TsTypeQueryExpr, TsTypeRef,
-    UnaryExpr, UnaryOp,
+    BigInt, Bool, Class, ClassDecl, ClassExpr, ClassMethod, ClassProp, Expr, Ident,
+    ImportSpecifier, Lit, MethodKind, Module, ModuleItem, Number, Pat, Str, TruePlusMinus,
+    TsEntityName, TsEnumDecl, TsExprWithTypeArgs, TsFnParam, TsGetterSignature, TsImportEqualsDecl,
+    TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType, TsKeywordTypeKind, TsLit,
+    TsLitType, TsMappedType, TsPropertySignature, TsSetterSignature, TsThisTypeOrIdent,
+    TsTupleElement, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam, TsTypeParamDecl,
+    TsTypeParamInstantiation, TsTypePredicate, TsTypeQueryExpr, TsTypeRef, UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -143,10 +153,11 @@ pub(super) enum Kind {
     Enum,
     Member,
     Expression,
+    Utility,
 }
 
 impl Kind {
-    const ALL: [Kind; 12] = [
+    const ALL: [Kind; 13] = [
         Kind::Is,
         Kind::Asserts,
         Kind::Optional,
@@ -159,6 +170,7 @@ impl Kind {
         Kind::Enum,
         Kind::Member,
         Kind::Expression,
+        Kind::Utility,
     ];
 
     pub(super) fn name(self) -> &'static str {
@@ -175,6 +187,7 @@ impl Kind {
             Kind::Enum => "enum",
             Kind::Member => "member",
             Kind::Expression => "expression",
+            Kind::Utility => "utility",
         }
     }
 
@@ -191,11 +204,59 @@ pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
         prefix,
         edits: Vec::new(),
         generics: omit_pick_generics(module),
+        utilities: utilities(module),
         unwrapped: HashSet::new(),
         cyclic: HashSet::new(),
     };
     module.visit_with(&mut encoder);
     encoder.edits
+}
+
+/// `Omit` and `Pick`, unless the module declares or imports the name, at any
+/// depth, which ts-doc then reads as any other generic.
+fn utilities(module: &Module) -> HashSet<Atom> {
+    let mut declared = DeclaredTypes::default();
+    module.visit_with(&mut declared);
+    ["Omit", "Pick"]
+        .into_iter()
+        .map(Atom::from)
+        .filter(|name| !declared.0.contains(name))
+        .collect()
+}
+
+/// The names a module declares or imports that can name a generic type.
+#[derive(Default)]
+struct DeclaredTypes(HashSet<Atom>);
+
+impl Visit for DeclaredTypes {
+    fn visit_ts_type_alias_decl(&mut self, decl: &TsTypeAliasDecl) {
+        self.0.insert(decl.id.sym.clone());
+        decl.visit_children_with(self);
+    }
+
+    fn visit_ts_interface_decl(&mut self, decl: &TsInterfaceDecl) {
+        self.0.insert(decl.id.sym.clone());
+        decl.visit_children_with(self);
+    }
+
+    fn visit_class_decl(&mut self, decl: &ClassDecl) {
+        self.0.insert(decl.ident.sym.clone());
+        decl.visit_children_with(self);
+    }
+
+    fn visit_class_expr(&mut self, class: &ClassExpr) {
+        self.0
+            .extend(class.ident.as_ref().map(|ident| ident.sym.clone()));
+        class.visit_children_with(self);
+    }
+
+    fn visit_import_specifier(&mut self, specifier: &ImportSpecifier) {
+        self.0.insert(specifier.local().sym.clone());
+    }
+
+    fn visit_ts_import_equals_decl(&mut self, decl: &TsImportEqualsDecl) {
+        self.0.insert(decl.id.sym.clone());
+    }
 }
 
 /// Closes a marker's type arguments. The space keeps `>` from joining a
@@ -206,6 +267,8 @@ struct Encoder<'a> {
     prefix: &'a str,
     edits: Vec<(Span, String)>,
     generics: Generics,
+    /// The names of `Omit` and `Pick` that get a utility marker.
+    utilities: HashSet<Atom>,
     /// The type parameters of the current declaration whose constraints stay
     /// as they are.
     unwrapped: HashSet<Atom>,
@@ -466,6 +529,20 @@ impl Visit for Encoder<'_> {
                     quote(&name.sym)
                 );
                 self.replace(reference.span.lo, reference.span.hi, text);
+            }
+            (TsEntityName::Ident(name), Some(args))
+                if args.params.len() == 2 && self.utilities.contains(&name.sym) =>
+            {
+                reference.visit_children_with(self);
+                // After the children's edits, which can close a marker at the
+                // same offset.
+                let text = format!(
+                    ", {}{}<{}>",
+                    self.prefix,
+                    Kind::Utility.name(),
+                    quote(&name.sym)
+                );
+                self.insert(args.params[1].span_hi(), text);
             }
             _ => reference.visit_children_with(self),
         }
@@ -836,7 +913,10 @@ pub(super) fn decode(json: &mut Json) {
         Some("component") => decode_props(json),
         Some("property" | "method") => decode_modifiers(json),
         Some("interface") => decode_enum(json),
-        Some("application") => decode_omitted_cycle_use(json),
+        Some("application") => {
+            decode_utility(json);
+            decode_omitted_cycle_use(json);
+        }
         _ => {}
     }
     match json {
@@ -1032,9 +1112,27 @@ fn is_identifier_name(name: &str) -> bool {
     chars.next().is_some_and(Ident::is_valid_start) && chars.all(Ident::is_valid_continue)
 }
 
+/// Gives `Omit` or `Pick` back its name, which ts-doc replaces with the type
+/// it evaluates, or with its first type argument's name when it can't, and
+/// drops the utility marker that names it, its last type argument.
+fn decode_utility(application: &mut Json) {
+    let Some(Json::Array(args)) = application.get_mut("typeParameters") else {
+        return;
+    };
+    let Some((Kind::Utility, [name])) = args.last().and_then(marker) else {
+        return;
+    };
+    let Some(name) = literal(name).map(str::to_owned) else {
+        return;
+    };
+    args.pop();
+    application.set("base", identifier(&name));
+}
+
 /// Gives ts-doc's `Omit` or `Pick` of a use on a cycle the parameter's name
-/// where ts-doc put the use's: ts-doc reads `Omit<M_param<"T">, "a">` as
-/// `M_param<M_param<"T">, "a">`, as it reads `Omit` of any name it can't
+/// where ts-doc put the use's, if the utility has no marker, as when the
+/// file declares its own elsewhere: ts-doc reads `Omit<M_param<"T">, "a">`
+/// as `M_param<M_param<"T">, "a">`, as it reads `Omit` of any name it can't
 /// read, and this decodes to `T<T, "a">`. It reads `Omit` of that with the
 /// same name, so `Omit<Omit<…>, "a">` decodes to `T<T<T, "a">, "a">`.
 fn decode_omitted_cycle_use(application: &mut Json) {
@@ -1313,7 +1411,7 @@ mod tests {
             // A parameter in `Omit` keeps its constraint unwrapped.
             (
                 "export interface Q<P extends Omit<P, 'x'>> { o: Omit<P, 'x'>; }",
-                r#"export interface Q<P extends Omit<__tsdiff_syntax_param<"P">, 'x'>> { o: Omit<P, 'x'>; }"#,
+                r#"export interface Q<P extends Omit<__tsdiff_syntax_param<"P">, 'x', __tsdiff_syntax_utility<"Omit">>> { o: Omit<P, 'x', __tsdiff_syntax_utility<"Omit">>; }"#,
             ),
             // Off a cycle, a use stays.
             (
@@ -1421,7 +1519,7 @@ mod tests {
              export interface Q<P extends B> { o: O<P>; }",
         ] {
             let prepared = prepare("f.d.ts", code, 0).unwrap();
-            assert_eq!(prepared.syntax_prefix, None, "{code}");
+            assert!(!prepared.code.contains("syntax_param"), "{}", prepared.code);
         }
         // Each declaration has its own, also in a namespace.
         let code = "export interface Q<P extends B> { o: Omit<P, 'x'>; }\n\
@@ -1435,6 +1533,14 @@ mod tests {
             code.replace(
                 "S<P extends B>",
                 r#"S<P extends __tsdiff_syntax_param<"P", B> >"#
+            )
+            .replace(
+                "Omit<P, 'x'>",
+                r#"Omit<P, 'x', __tsdiff_syntax_utility<"Omit">>"#
+            )
+            .replace(
+                "Pick<P, 'x'>",
+                r#"Pick<P, 'x', __tsdiff_syntax_utility<"Pick">>"#
             )
         );
         // A generic's parameter that doesn't reach `Omit`, and a class's
@@ -1452,6 +1558,60 @@ mod tests {
                 prepared.code
             );
         }
+    }
+
+    #[test]
+    fn omit_and_pick_name_themselves_in_a_last_type_argument() {
+        let cases = [
+            (
+                "export type A = Omit<B, 'a'> | Pick<B, 'b',>;",
+                r#"export type A = Omit<B, 'a', __tsdiff_syntax_utility<"Omit">> | Pick<B, 'b', __tsdiff_syntax_utility<"Pick">,>;"#,
+            ),
+            // Nested, and after a marker that closes at the same offset.
+            (
+                "export type A = Omit<B, Pick<C, 'c'>> | Omit<B, keyof Pick<C, 'c'>>;",
+                r#"export type A = Omit<B, Pick<C, 'c', __tsdiff_syntax_utility<"Pick">>, __tsdiff_syntax_utility<"Omit">> | Omit<B, keyof Pick<C, 'c', __tsdiff_syntax_utility<"Pick">>, __tsdiff_syntax_utility<"Omit">>;"#,
+            ),
+            (
+                "export type A<T> = T extends Pick<B, infer K> ? K : never;",
+                r#"export type A<T> = T extends Pick<B, __tsdiff_syntax_infer<"K", infer K> , __tsdiff_syntax_utility<"Pick">> ? K : never;"#,
+            ),
+        ];
+        for (code, expected) in cases {
+            let prepared =
+                prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
+            assert_eq!(prepared.code, expected);
+        }
+        // A base isn't a type reference, but its type arguments are.
+        let code = "export interface I extends Omit<B, keyof Pick<C, 'c'>> {}";
+        let prepared = prepare("f.d.ts", code, 0).unwrap();
+        assert!(
+            prepared.code.starts_with(
+                r#"export interface I extends Omit<B, keyof Pick<C, 'c', __tsdiff_syntax_utility<"Pick">>> {"#
+            ),
+            "{}",
+            prepared.code
+        );
+        // A name the file declares or imports, at any depth, another number
+        // of type arguments, and a qualified name.
+        for code in [
+            "type Omit<T, K> = T; export type A = Omit<B, 'a'>;",
+            "import { Pick } from 'p'; export type A = Pick<B, 'a'>;",
+            "import type { P as Pick } from 'p'; export type A = Pick<B, 'a'>;",
+            "declare namespace N { interface Omit<T, K> {} } export type A = Omit<B, 'a'>;",
+            "export default class Pick<T, K> {} export type A = Pick<B, 'a'>;",
+            "export type A = Omit<B> | Omit<B, 'a', 'b'> | R.Omit<B, 'a'>;",
+        ] {
+            let prepared = prepare("f.d.ts", code, 0).unwrap();
+            assert_eq!(prepared.syntax_prefix, None, "{}", prepared.code);
+        }
+        // Only the declared name.
+        let code = "export type Omit<T, K> = T; export type A = Omit<B, 'a'> | Pick<B, 'b'>;";
+        let prepared = prepare("f.d.ts", code, 0).unwrap();
+        assert_eq!(
+            prepared.code,
+            code.replace("'b'>", r#"'b', __tsdiff_syntax_utility<"Pick">>"#)
+        );
     }
 
     #[test]
@@ -1613,8 +1773,8 @@ mod tests {
                 cmp(name)
             )
         );
-        // ts-doc's `Omit<T, "x">` of a use on a cycle, which it reads as it
-        // reads `Omit` of a name it can't read.
+        // ts-doc's `Omit<T, "x">` of a use on a cycle without a utility
+        // marker, which it reads as it reads `Omit` of a name it can't read.
         let omit = |base: &str, arg: &str| {
             format!(
                 r#"{{"type":"application","base":{base},"typeParameters":[{arg},{{"type":"string","value":"x"}}]}}"#
@@ -1629,6 +1789,52 @@ mod tests {
         );
         // `Omit` of any other parameter marker stays one.
         assert_eq!(decoded(&omit(marker, &t)), omit(marker, name));
+    }
+
+    #[test]
+    fn a_utility_marker_names_its_application() {
+        let utility = |name: &str| {
+            format!(
+                r#"{{"type":"application","base":{{"type":"identifier","name":"__tsdiff_syntax#utility"}},"typeParameters":[{{"type":"string","value":"{name}"}}]}}"#
+            )
+        };
+        let application = |base: &str, args: &[&str]| {
+            format!(
+                r#"{{"type":"application","base":{base},"typeParameters":[{}]}}"#,
+                args.join(",")
+            )
+        };
+        let x = r#"{"type":"string","value":"x"}"#;
+        let omit = r#"{"type":"identifier","name":"Omit"}"#;
+        // ts-doc's evaluated `Omit<B, "x">`.
+        let link = r#"{"type":"link","id":"B"}"#;
+        let evaluated = r#"{"type":"interface","id":"B","name":"B","properties":{}}"#;
+        assert_eq!(
+            decoded(&application(evaluated, &[link, x, &utility("Omit")])),
+            application(omit, &[link, x])
+        );
+        // `Omit` of a use on a cycle, and of that.
+        let marker = r#"{"type":"identifier","name":"__tsdiff_syntax#param"}"#;
+        let name = r#"{"type":"identifier","name":"T"}"#;
+        let inner = application(marker, &[&param_use("T"), x, &utility("Omit")]);
+        assert_eq!(decoded(&inner), application(omit, &[name, x]));
+        assert_eq!(
+            decoded(&application(marker, &[&inner, x, &utility("Omit")])),
+            application(omit, &[&application(omit, &[name, x]), x])
+        );
+        // A marker that names no string literal type stays.
+        let other = application(
+            evaluated,
+            &[
+                link,
+                x,
+                &application(
+                    r#"{"type":"identifier","name":"__tsdiff_syntax#utility"}"#,
+                    &[link],
+                ),
+            ],
+        );
+        assert_eq!(decoded(&other), other);
     }
 
     #[test]

@@ -459,16 +459,17 @@ bases and `Omit`. The report counts them as the entry's dependencies, so it
 lists a changed base under `changed by:`.
 
 ts-doc also loses some syntax. It leaves out enums, a property's `readonly`
-and `static`, and the `?` of a method or a mapped type; reads type
-predicates, optional and rest tuple elements, `bigint` and `infer` as `any`;
-and reads each use of a generic's type parameter as the parameter's
-constraint. So before ts-doc parses a file, tsdiff wraps that syntax in
-*markers*, generic types the file doesn't use, which ts-doc keeps, and then
-decodes them in ts-doc's output, so the report shows the syntax as declared,
-as in `x is string` or `D<T extends string = 'a'>`. Markers also keep ts-doc
-from overflowing its stack on a type parameter that its own constraint uses,
-as in `T extends Array<T>`. A class property with a literal initializer and
-no type, which ts-doc reads as `any`, gets the literal as its type:
+and `static`, the `?` of a method or a mapped type, and the name of `Omit`
+and `Pick` in a type; reads type predicates, optional and rest tuple
+elements, `bigint` and `infer` as `any`; and reads each use of a generic's
+type parameter as the parameter's constraint. So before ts-doc parses a
+file, tsdiff wraps that syntax in *markers*, generic types the file doesn't
+use, which ts-doc keeps, and then decodes them in ts-doc's output, so the
+report shows the syntax as declared, as in `x is string` or
+`D<T extends string = 'a'>`. Markers also keep ts-doc from overflowing its
+stack on a type parameter that its own constraint uses, as in
+`T extends Array<T>`. A class property with a literal initializer and no
+type, which ts-doc reads as `any`, gets the literal as its type:
 `static readonly type = "item"` shows as `static readonly type: 'item'`.
 
 tsdiff also rewrites the exports that ts-doc drops or misnames.

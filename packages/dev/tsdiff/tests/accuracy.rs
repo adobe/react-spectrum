@@ -1,8 +1,8 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u44) for a case the review
-//! doesn't have; tests without an id come from the review's code-reading
-//! items.
+//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u43, u44) for a case the
+//! review doesn't have; tests without an id come from the review's
+//! code-reading items.
 //!
 //! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
 //! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
@@ -4119,6 +4119,177 @@ fn u39_a_base_member_of_the_same_name_is_inherited() {
     );
 }
 
+/// `Omit` and `Pick` keep their names, which ts-doc replaces by the type it
+/// evaluates, so switching one for the other is reported (U43).
+#[test]
+fn u43_switching_omit_for_pick_is_reported() {
+    let src = |utility: &str| {
+        format!(
+            "export interface B {{ a: string; b: number; }}\n\
+             export interface P {{ o: {utility}<B, 'a'>; }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("Omit"),
+        branch: &src("Pick"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+     P {
+    -  o: Omit<B, 'a'>
+    +  o: Pick<B, 'a'>
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// `Omit` and `Pick` keep their names in any type: nested, of `keyof` keys,
+/// of a type ts-doc can't resolve or that is on a cycle, in an alias, in a
+/// method, around an inferred type and inside a member's modifiers (U43).
+#[test]
+fn u43_omit_and_pick_keep_their_names_in_any_type() {
+    let report = diff_dts(
+        "export interface Z { z: 1; }",
+        "import { Ext } from 'ext';\n\
+         export interface B { a: string; b: number; c: boolean; }\n\
+         export interface C { b: number; }\n\
+         export type O = Omit<B, 'a'>;\n\
+         export type K<T> = T extends Pick<B, infer K> ? K : never;\n\
+         export interface P {\n\
+         \x20 n: Omit<Pick<B, 'a' | 'b'>, keyof Pick<B, 'c'>>;\n\
+         \x20 y: Omit<B, keyof C>;\n\
+         \x20 e: Omit<Ext<string>, 'a'>;\n\
+         \x20 readonly r: Pick<B, 'a'>;\n\
+         \x20 m(x: Omit<B, 'a'>): Pick<B, 'b'>;\n\
+         }\n\
+         export interface A { o: Omit<A, 'x'>; x: string; }",
+    );
+    for line in [
+        "O: Omit<B, 'a'>",
+        "K: T extends Pick<B, infer K> ? K : never",
+        "n: Omit<Pick<B, 'a' | 'b'>, keyof Pick<B, 'c'>>",
+        "y: Omit<B, keyof C>",
+        "e: Omit<Ext<string>, 'a'>",
+        "readonly r: Pick<B, 'a'>",
+        "m: (x: Omit<B, 'a'>) => Pick<B, 'b'>",
+        "o: Omit<A, 'x'>",
+    ] {
+        assert!(has_diff_line(&report, '+', &[line]), "{line}:\n{report}");
+    }
+}
+
+/// `Omit` and `Pick` that ts-doc merges, as an interface's base or as a
+/// component's props, list the members they keep, so a change to one is
+/// reported (U43).
+#[test]
+fn u43_omit_and_pick_merged_as_a_base_or_props_list_their_members() {
+    let src = |a: &str| {
+        format!(
+            "import {{ JSX }} from 'react';\n\
+             export interface B {{ a: {a}; b: number; c: boolean; }}\n\
+             export interface E extends Omit<B, 'b'> {{ e: string; }}\n\
+             export declare function C(props: Pick<B, 'a' | 'c'>): JSX.Element;"
+        )
+    };
+    assert_api_diff!(
+        base: &src("string"),
+        branch: &src("number"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:B
+    ```diff
+     B {
+    -  a: string
+    +  a: number
+       b: number
+       c: boolean
+     }
+    ```
+    <details>
+      <summary>it changed (2 exports in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: C, E</li>
+       </ul>
+    </details>
+
+
+    #### @test/pkg:C
+    changed by:
+     - @test/pkg:B
+
+    ```diff
+     C {
+    -  a: string
+    +  a: number
+       c: boolean
+     }
+    ```
+
+    #### @test/pkg:E
+    changed by:
+     - @test/pkg:B
+
+    ```diff
+     E {
+    -  a: string
+    +  a: number
+       c: boolean
+       e: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A file's own `Omit` or `Pick`, declared or imported, is a link to it, as
+/// any other generic is, so a change to it is reported where it's used
+/// (U43).
+#[test]
+fn u43_the_files_own_omit_or_pick_is_a_link() {
+    let files = |omit: &str, pick: &str| {
+        [
+            (
+                ENTRY,
+                format!(
+                    "import {{ Pick }} from './pick';\n\
+                     export type Omit<T, K extends keyof T> = {{ [P in Exclude<keyof T, K>]: {omit} }};\n\
+                     export interface B {{ a: string; b: number; }}\n\
+                     export interface P {{ o: Omit<B, 'a'>; p: Pick<B, 'a'>; }}\n\
+                     export {{ Pick }};"
+                ),
+            ),
+            (
+                "/pick.d.ts",
+                format!("export type Pick<T, K extends keyof T> = {{ [P in K]: {pick} }};"),
+            ),
+        ]
+    };
+    let api_of = |omit: &str, pick: &str| {
+        let files = files(omit, pick);
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, s)| (*p, s.as_str())).collect();
+        api(&files)
+    };
+    let base = api_of("T[P]", "T[P]");
+    for (branch, changed) in [
+        (api_of("T[P] | null", "T[P]"), "Omit"),
+        (api_of("T[P]", "T[P] | null"), "Pick"),
+    ] {
+        let report = diff(&base, &branch);
+        assert_eq!(headings(&report), [changed], "{report}");
+        assert!(report.contains("<li>@test/pkg: P</li>"), "{report}");
+    }
+    let report = diff(&api(&[(ENTRY, "export interface Z { z: 1; }")]), &base);
+    for line in ["o: Omit<B, 'a'>", "p: Pick<B, 'a'>"] {
+        assert!(has_diff_line(&report, '+', &[line]), "{line}:\n{report}");
+    }
+}
+
 /// A class setter whose parameter is destructured has that parameter's type,
 /// which ts-doc reads as `any`, and a static one keeps its modifiers, with or
 /// without a type, so it's compared apart from an instance member of its
@@ -4273,24 +4444,19 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
             );
         }
     }
-    // How ts-doc renders `Omit` of a use on a cycle depends on U35. With the
-    // fix it's `Omit<P, 'x'>`. At the pinned rev ts-doc reads it as it reads
-    // `Omit` of any name it can't read, `P<P, 'x'>`; that second form goes
-    // away when the pin includes the U35 fix.
+    // ts-doc can't evaluate `Omit` of a use on a cycle, which keeps its name
+    // (U43).
     let omit = |key: &str| format!("export interface Q<P extends Omit<P, '{key}'>> {{ v: P; }}");
     let report = diff_dts(&omit("x"), &omit("y"));
     for (sign, key) in [('-', "x"), ('+', "y")] {
         assert!(
-            has_diff_line(&report, sign, &[&format!("<P extends Omit<P, '{key}'>>")])
-                || has_diff_line(&report, sign, &[&format!("<P extends P<P, '{key}'>>")]),
+            has_diff_line(&report, sign, &[&format!("<P extends Omit<P, '{key}'>>")]),
             "{}:\n{report}",
             omit("x")
         );
     }
     // Such a parameter reaches `Omit` or `Pick`, so it reads as its
-    // constraint at its uses (U9), and ts-doc reads `Omit` or `Pick` of that
-    // as it reads the constraint: `Omit<Omit<P, 'x'>, 'x'>` with the U35 fix,
-    // and `P<P<P, 'x'>, 'x'>` at the pinned rev.
+    // constraint at its uses (U9).
     for utility in ["Omit", "Pick"] {
         let q = |key: &str| {
             format!(
@@ -4299,24 +4465,16 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
         };
         let report = diff_dts(&q("x"), &q("y"));
         for (sign, key) in [('-', "x"), ('+', "y")] {
-            let fixed = [
+            for line in [
                 format!("<P extends {utility}<P, '{key}'>>"),
                 format!("o: {utility}<{utility}<P, '{key}'>, '{key}'>"),
-            ];
-            let pinned = [
-                format!("<P extends P<P, '{key}'>>"),
-                format!("o: P<P<P, '{key}'>, '{key}'>"),
-            ];
-            let has_lines = |lines: &[String]| {
-                lines
-                    .iter()
-                    .all(|line| has_diff_line(&report, sign, &[line]))
-            };
-            assert!(
-                has_lines(&fixed) || has_lines(&pinned),
-                "{}:\n{report}",
-                q("x")
-            );
+            ] {
+                assert!(
+                    has_diff_line(&report, sign, &[&line]),
+                    "{}: {line}:\n{report}",
+                    q("x")
+                );
+            }
         }
     }
 }
@@ -4733,17 +4891,19 @@ fn u9_a_type_parameter_omitted_through_a_local_alias_keeps_its_props() {
     assert!(props.contains(r#""name":"z""#), "{props}");
     assert!(!props.contains(r#""name":"a""#), "{props}");
     // The props are a link to `O`, which depends on U37. With the U37 fix,
-    // it is `O` as declared, whose `Omit<X, 'a'>` lists nothing. At the
-    // pinned rev, it is `O` evaluated with this use's type arguments, which
-    // lists `b`. That second form goes away when the pin includes the U37
-    // fix.
-    assert!(declared || props.contains(r#""name":"b""#), "{props}");
+    // it is `O` as declared, `Omit<X, 'a'>`. At the pinned rev, it is `O`
+    // evaluated with this use's type arguments, `Omit<P, 'a'>`. That second
+    // form goes away when the pin includes the U37 fix.
+    assert!(
+        declared || props.contains(r#"{"id":"@test/pkg:P","type":"link"}"#),
+        "{props}"
+    );
 }
 
 /// A type parameter that an interface or a class passes to `Omit` in a base,
 /// directly or through a local generic interface or class it extends, reads
 /// as its constraint, so the declaration keeps the constraint's other
-/// members (U9).
+/// members, and a member's `Omit` is of the constraint (U9).
 #[test]
 fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
     let source = |declaration: &str| {
@@ -4766,7 +4926,7 @@ fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
         ),
         (
             "declare class I<T extends P> extends B<T> { i: string }",
-            &["o", "b", "i"][..],
+            &["o", "i"][..],
         ),
     ] {
         let json = api_value(&[(ENTRY, &source(declaration))]);
@@ -4778,6 +4938,11 @@ fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
             );
         }
         assert!(!i.contains(r#""name":"a""#), "{declaration}: {i}");
+        // `B`'s `o` is `Omit<P, 'a'>`.
+        if let Some(o) = json["exports"]["I"]["properties"].get("o") {
+            let omitted = &o["value"]["typeParameters"][0];
+            assert_eq!(omitted["id"], "@test/pkg:P", "{declaration}: {i}");
+        }
     }
 }
 
