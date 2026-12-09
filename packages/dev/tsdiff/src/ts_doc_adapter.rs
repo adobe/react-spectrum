@@ -30,14 +30,16 @@ pub fn extract_api_json(
 }
 
 /// The `api.json` text for a [`TsdiffGraph`]: ts-doc's output, as
-/// [`TsdiffGraph::package`] fixes it up, with real file paths in its ids,
-/// stabilized by [`link_ids::stabilize`].
+/// [`TsdiffGraph::package`] fixes it up, with the syntax the rewrite carried
+/// through ts-doc decoded and real file paths in its ids, stabilized by
+/// [`link_ids::stabilize`].
 ///
 /// Every `api.json` tsdiff extracts in-process passes through here, so fixups
 /// to ts-doc's output belong here too.
 pub fn serialize_output(graph: &TsdiffGraph, resolver: &mut PackageResolver) -> Result<String> {
     let json =
         serde_json::to_string_pretty(&graph.package()).context("serializing ts-doc output")?;
+    let json = crate::graph::decode_syntax(json)?;
     link_ids::stabilize(&crate::graph::restore_parse_paths(&json), resolver)
 }
 

@@ -1,5 +1,6 @@
 //! What extraction lost in each package: exports extracted as a bare `any`,
-//! and nodes of kinds tsdiff doesn't model. `get-local-api` and
+//! nodes of kinds tsdiff doesn't model, and syntax markers it didn't decode
+//! (the graph's `syntax` module). `get-local-api` and
 //! `get-published-api` report it and write it to `meta.health`. `compare`
 //! reports each package where the branch lost more than the base, since
 //! changes there can go unreported.
@@ -9,6 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::api_json::{ApiJson, ParameterMap, TypeNode};
+use crate::graph::SYNTAX_MARKER;
 
 /// The default for `--max-any-ratio`.
 pub const DEFAULT_MAX_ANY_RATIO: f64 = 0.5;
@@ -25,17 +27,30 @@ pub struct Health {
     /// [`TypeNode::Unsupported`] nodes in `exports` and `links`, by kind. A
     /// node without a `type` has kind `""`.
     pub unsupported: BTreeMap<String, usize>,
+    /// Names of syntax markers in `exports` and `links`, each a type whose
+    /// syntax ts-doc dropped and tsdiff couldn't restore.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub syntax_markers: usize,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 impl Health {
     /// Counts what extraction lost in `api`.
     pub fn of(api: &ApiJson) -> Health {
         let mut unsupported = BTreeMap::new();
+        let mut syntax_markers = 0;
         for node in api.exports.values().chain(api.links.values()) {
-            for_each_node(node, &mut |node| {
-                if let TypeNode::Unsupported { kind, raw: _ } = node {
+            for_each_node(node, &mut |node| match node {
+                TypeNode::Unsupported { kind, raw: _ } => {
                     *unsupported.entry(kind.clone()).or_insert(0) += 1;
                 }
+                TypeNode::Identifier { name } if name.starts_with(SYNTAX_MARKER) => {
+                    syntax_markers += 1;
+                }
+                _ => {}
             });
         }
         Health {
@@ -46,6 +61,7 @@ impl Health {
                 .filter(|node| matches!(node, TypeNode::Any))
                 .count(),
             unsupported,
+            syntax_markers,
         }
     }
 
@@ -56,6 +72,7 @@ impl Health {
         for (kind, count) in &other.unsupported {
             *self.unsupported.entry(kind.clone()).or_insert(0) += count;
         }
+        self.syntax_markers += other.syntax_markers;
     }
 
     /// The share of exports extracted as `any`, or 0 without exports.
@@ -79,16 +96,25 @@ impl Health {
         if !self.unsupported.is_empty() {
             losses.push(describe_unsupported(&self.unsupported));
         }
+        if self.syntax_markers > 0 {
+            losses.push(describe_markers(self.syntax_markers));
+        }
         (!losses.is_empty()).then(|| losses.join("; "))
     }
 
     /// The summary line of a run that extracted `packages` packages with
     /// these counts in total, where `dropped` exports of the declarations
-    /// were missing from `api.json`.
+    /// were missing from `api.json`. Syntax markers are only mentioned when
+    /// there are some.
     pub fn summary(&self, packages: usize, max_any_ratio: f64, dropped: usize) -> String {
+        let markers = if self.syntax_markers > 0 {
+            format!(", {}", describe_markers(self.syntax_markers))
+        } else {
+            String::new()
+        };
         format!(
             "health: {packages} package{}, {} export{}, {} extracted as `any` ({:.1}%; at most \
-             {:.1}% allowed), {}, {dropped} export{} missing from api.json",
+             {:.1}% allowed), {}{markers}, {dropped} export{} missing from api.json",
             if packages == 1 { "" } else { "s" },
             self.exports,
             if self.exports == 1 { "" } else { "s" },
@@ -99,6 +125,12 @@ impl Health {
             if dropped == 1 { "" } else { "s" },
         )
     }
+}
+
+/// E.g. "2 syntax markers left undecoded".
+fn describe_markers(count: usize) -> String {
+    let markers = if count == 1 { "marker" } else { "markers" };
+    format!("{count} syntax {markers} left undecoded")
 }
 
 /// E.g. "2 unsupported nodes (1 without a type tag, 1 `someFutureNode`)".
@@ -142,6 +174,12 @@ pub fn regressions(base: &Health, branch: &Health) -> Vec<String> {
             };
             lines.push(format!("{nodes}: {before} → {count}"));
         }
+    }
+    if branch.syntax_markers > base.syntax_markers {
+        lines.push(format!(
+            "undecoded syntax markers: {} → {}",
+            base.syntax_markers, branch.syntax_markers
+        ));
     }
     lines
 }
@@ -410,8 +448,25 @@ mod tests {
                 exports: 3,
                 any_exports: 1,
                 unsupported: [("".to_string(), 1), ("future".to_string(), 2)].into(),
+                syntax_markers: 0,
             }
         );
+    }
+
+    #[test]
+    fn counts_syntax_markers_left_undecoded() {
+        let api = api(serde_json::json!({
+            "exports": {
+                "A": {
+                    "type": "application",
+                    "base": {"type": "identifier", "name": "__tsdiff_syntax#is"},
+                    "typeParameters": [{"type": "string", "value": "x"}, {"type": "string"}],
+                },
+                "B": {"type": "identifier", "name": "__tsdiff_syntax_is"},
+            },
+            "links": {"x:L": {"type": "identifier", "name": "__tsdiff_syntax#bigint"}},
+        }));
+        assert_eq!(Health::of(&api).syntax_markers, 2);
     }
 
     #[test]
@@ -469,10 +524,11 @@ mod tests {
     #[test]
     fn losses_name_what_extraction_lost() {
         assert_eq!(Health::default().losses(), None);
-        let health = Health {
+        let mut health = Health {
             exports: 3,
             any_exports: 1,
             unsupported: [("".to_string(), 1), ("future".to_string(), 2)].into(),
+            syntax_markers: 0,
         };
         assert_eq!(
             health.losses().unwrap(),
@@ -485,6 +541,18 @@ mod tests {
              allowed), 3 unsupported nodes (1 without a type tag, 2 `future`), 1 export \
              missing from api.json"
         );
+        health.syntax_markers = 2;
+        assert_eq!(
+            health.losses().unwrap(),
+            "1 of 3 exports extracted as `any`; 3 unsupported nodes (1 without a type tag, \
+             2 `future`); 2 syntax markers left undecoded"
+        );
+        assert_eq!(
+            health.summary(2, 0.5, 1),
+            "health: 2 packages, 3 exports, 1 extracted as `any` (33.3%; at most 50.0% \
+             allowed), 3 unsupported nodes (1 without a type tag, 2 `future`), 2 syntax \
+             markers left undecoded, 1 export missing from api.json"
+        );
     }
 
     #[test]
@@ -493,17 +561,20 @@ mod tests {
             exports: 3,
             any_exports: 1,
             unsupported: [("a".to_string(), 2), ("b".to_string(), 1)].into(),
+            syntax_markers: 0,
         };
         let branch = Health {
             exports: 9,
             any_exports: 1,
             unsupported: [("a".to_string(), 3), ("".to_string(), 1)].into(),
+            syntax_markers: 1,
         };
         assert_eq!(
             regressions(&base, &branch),
             [
                 "unsupported nodes without a type tag: 0 → 1",
-                "unsupported `a` nodes: 2 → 3"
+                "unsupported `a` nodes: 2 → 3",
+                "undecoded syntax markers: 0 → 1",
             ]
         );
         assert_eq!(

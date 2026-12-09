@@ -1821,3 +1821,247 @@ fn u16_an_export_typed_through_a_namespace_import_stays_a_name() {
         json!({ "type": "identifier", "name": "ns.B" })
     );
 }
+
+/// A type predicate is reported, and rendered as written (U3).
+#[test]
+fn f09_type_predicate_change_is_reported() {
+    let report = diff_dts(
+        "export declare function isA(x: unknown): x is string | null;",
+        "export declare function isA(x: unknown): x is number;",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["returnVal: x is string | null"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["returnVal: x is number"]),
+        "{report}"
+    );
+}
+
+/// An assertion signature is reported, with or without a type (U3).
+#[test]
+fn u3_assertion_signature_change_is_reported() {
+    let report = diff_dts(
+        "export declare function check(x: unknown): asserts x;",
+        "export declare function check(x: unknown): asserts x is string;",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["returnVal: asserts x"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["returnVal: asserts x is string"]),
+        "{report}"
+    );
+}
+
+/// A method's `this` predicate is reported (U3).
+#[test]
+fn u3_this_predicate_change_is_reported() {
+    let report = diff_dts(
+        "export declare class D { isE(): this is D; check(): asserts this; }",
+        "export declare class D { isE(): this is string; check(): asserts this is D; }",
+    );
+    assert!(has_diff_line(&report, '-', &["this is D"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["this is string"]), "{report}");
+    assert!(has_diff_line(&report, '-', &["asserts this"]), "{report}");
+    assert!(
+        has_diff_line(&report, '+', &["asserts this is D"]),
+        "{report}"
+    );
+}
+
+/// An optional tuple element is reported, and rendered with its `?` (U4).
+#[test]
+fn f10_tuple_optional_element_change_is_reported() {
+    let report = diff_dts(
+        "export interface P { t: [string, number?]; }",
+        "export interface P { t: [string, boolean?]; }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["t: [string, number?]"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["t: [string, boolean?]"]),
+        "{report}"
+    );
+}
+
+/// A rest tuple element is reported, and rendered with its `...` (U4).
+#[test]
+fn f11_tuple_rest_element_change_is_reported() {
+    let report = diff_dts(
+        "export interface P { t: [string, ...number[]]; }",
+        "export interface P { t: [string, ...boolean[]]; }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["t: [string, ...Array<number>]"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["t: [string, ...Array<boolean>]"]),
+        "{report}"
+    );
+}
+
+/// A labeled tuple element keeps its `?` or `...`, though not its label
+/// (U4).
+#[test]
+fn u4_labeled_tuple_elements_keep_their_modifiers() {
+    let report = diff_dts(
+        "export interface P { t: [a: string, b?: number]; u: [a: string, ...r: number[]]; }",
+        "export interface P { t: [a: string, b: number]; u: [a: string, r: number[]]; }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["t: [string, number?]"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["t: [string, number]"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '-', &["u: [string, ...Array<number>]"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["u: [string, Array<number>]"]),
+        "{report}"
+    );
+}
+
+/// An optional or rest element's type is parenthesized when `?` or `...`
+/// would bind to part of it (U4).
+#[test]
+fn u4_optional_union_element_is_parenthesized() {
+    let report = diff_dts(
+        "export interface P { t: [string]; }",
+        "export interface P { t: [string, (number | null)?, ...(string[] | number[])]; }",
+    );
+    assert!(
+        has_diff_line(
+            &report,
+            '+',
+            &["t: [string, (number | null)?, ...(Array<number> | Array<string>)]"]
+        ),
+        "{report}"
+    );
+}
+
+/// A mapped type's `?` modifier is reported (U5).
+#[test]
+fn f12_mapped_optional_modifier_change_is_reported() {
+    let report = diff_dts(
+        "export interface P { m: { [K in 'a' | 'b']?: string }; }",
+        "export interface P { m: { [K in 'a' | 'b']: string }; }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["m: { [K in 'a' | 'b']?: string }"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["m: { [K in 'a' | 'b']: string }"]),
+        "{report}"
+    );
+}
+
+/// `-?` and `+?` are different modifiers, and `+?` is `?` (U5).
+#[test]
+fn u5_mapped_optional_modifier_sign_is_reported() {
+    let src = |modifier: &str| format!("export type R<T> = {{ [K in keyof T]{modifier}: T[K] }};");
+    let report = diff_dts(&src("-?"), &src("+?"));
+    assert!(has_diff_line(&report, '-', &["]-?: T[K] }"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["]?: T[K] }"]), "{report}");
+    assert_no_api_diff!(base: &src("+?"), branch: &src("?"));
+}
+
+/// `bigint` and bigint literal types are reported (U7).
+#[test]
+fn f14a_bigint_change_is_reported() {
+    let report = diff_dts(
+        "export interface P { n: bigint; l: 12n; }",
+        "export interface P { n: number; l: -12n; }",
+    );
+    assert!(has_diff_line(&report, '-', &["n: bigint"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["n: number"]), "{report}");
+    assert!(has_diff_line(&report, '-', &["l: 12n"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["l: -12n"]), "{report}");
+}
+
+/// A change to an `infer` constraint is reported (U8).
+#[test]
+fn f14b_infer_constraint_change_is_reported() {
+    let src = |ty: &str| {
+        format!("export type R<T> = T extends Promise<infer U extends {ty}> ? U : never;")
+    };
+    let report = diff_dts(&src("string"), &src("number"));
+    assert!(
+        has_diff_line(
+            &report,
+            '-',
+            &["T extends Promise<infer U extends string> ? U : never"]
+        ),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(
+            &report,
+            '+',
+            &["T extends Promise<infer U extends number> ? U : never"]
+        ),
+        "{report}"
+    );
+}
+
+/// `infer U` renders as written, also as an optional tuple element (U8).
+#[test]
+fn u8_infer_renders_as_written() {
+    let report = diff_dts(
+        "export type R<T> = T extends [infer U?] ? U : never;",
+        "export type R<T> = T extends Promise<infer U> ? U : never;",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["T extends [(infer U)?] ? U : never"]),
+        "{report}"
+    );
+    assert!(
+        has_diff_line(&report, '+', &["T extends Promise<infer U> ? U : never"]),
+        "{report}"
+    );
+}
+
+/// The names the rewrite carries syntax in avoid the file's names, declared
+/// or imported, and a name like theirs stays what it is (U3).
+#[test]
+fn u3_syntax_names_avoid_the_files_names() {
+    let predicate = json!({
+        "type": "typeOperator",
+        "operator": "x is",
+        "value": { "type": "string" }
+    });
+    let json = api_value(&[(
+        ENTRY,
+        "type __tsdiff_syntax_is<A, B> = { a: A; b: B };\n\
+         export declare function isA(x: unknown): x is string;\n\
+         export declare function f(): __tsdiff_syntax_is<'x', string>;",
+    )]);
+    assert_eq!(json["exports"]["isA"]["return"], predicate);
+    assert_eq!(json["exports"]["f"]["return"]["type"], "application");
+    assert_eq!(json["exports"]["f"]["return"]["base"]["type"], "link");
+
+    let json = api_value(&[
+        (
+            ENTRY,
+            "export declare function isA(x: unknown): x is string;\n\
+             export declare function f(): import('./b').__tsdiff_syntax_is;",
+        ),
+        (
+            "/b.d.ts",
+            "export interface __tsdiff_syntax_is { b: string; }",
+        ),
+    ]);
+    assert_eq!(json["exports"]["isA"]["return"], predicate);
+    assert_eq!(json["exports"]["f"]["return"]["type"], "link");
+}

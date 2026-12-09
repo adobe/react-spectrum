@@ -22,6 +22,11 @@
 //! `export * as ns from "x"` becomes an exported namespace import (the
 //! `namespace_exports` module).
 //!
+//! The type syntax ts-doc reads as `any`, such as a type predicate or a
+//! tuple's optional element, and a mapped type's `?`, which it drops, are
+//! wrapped in references to markers, names the file doesn't use, which
+//! carry the syntax through ts-doc (the `syntax` module).
+//!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
 //!
@@ -45,6 +50,7 @@ use ts_doc::{Type, API};
 use super::export_assignments::{export_assignments, Assignment};
 use super::implicit_exports::implicit_exports;
 use super::namespace_exports::namespace_exports;
+use super::syntax;
 
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
 const REF_PREFIX: &str = "__tsdiff_ref_";
@@ -60,6 +66,8 @@ pub struct Prepared {
     /// `(export, access)` for each `export {…}` specifier, or rewritten
     /// export assignment, whose JSDoc makes its export private or protected.
     pub export_access: Vec<(Atom, Atom)>,
+    /// The prefix of the syntax markers in `code`, if it has any.
+    pub syntax_prefix: Option<String>,
     pub warnings: Vec<String>,
 }
 
@@ -97,6 +105,12 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         })
         .collect();
 
+    // An imported name is only in `sites` when `import("x")` imports it.
+    let names = collector.idents.iter();
+    let syntax_prefix = reserved_prefix(
+        syntax::PREFIX,
+        names.chain(collector.sites.iter().map(|site| &site.imported)),
+    );
     let mut edits = Edits::default();
     let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
     let helpers = ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
@@ -111,6 +125,16 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     for (span, text) in namespace_exports(&module) {
         edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
     }
+    let markers = syntax::encode(&module, &syntax_prefix);
+    let syntax_prefix = (!markers.is_empty()).then_some(syntax_prefix);
+    for (span, text) in markers {
+        let lo = offset(&file, span.lo);
+        if span.lo == span.hi {
+            edits.insert(lo, Order::Wrap, text);
+        } else {
+            edits.replace(lo..offset(&file, span.hi), text);
+        }
+    }
     let mut export_access = specifier_access(&module, &comments, code, &file);
     export_access.extend(assignment_access);
     if edits.is_empty() {
@@ -119,6 +143,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
             aliases,
             helpers,
             export_access,
+            syntax_prefix,
             warnings,
         });
     }
@@ -135,6 +160,7 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
         aliases,
         helpers,
         export_access,
+        syntax_prefix,
         warnings,
     })
 }
@@ -251,7 +277,7 @@ fn import_types(
         return (None, Vec::new());
     }
     sites.sort_by_key(|site| site.lo);
-    let prefix = reserved_prefix(IMPORT_PREFIX, idents);
+    let prefix = reserved_prefix(IMPORT_PREFIX, idents.iter());
     let mut aliases: Vec<(String, String)> = Vec::new();
     let mut taken: HashSet<String> = HashSet::new();
     // (specifier, [(imported, binding)]) in first-use order.
@@ -360,7 +386,7 @@ fn ref_aliases(
                 }
                 None => continue,
             };
-            let prefix = prefix.get_or_insert_with(|| reserved_prefix(REF_PREFIX, idents));
+            let prefix = prefix.get_or_insert_with(|| reserved_prefix(REF_PREFIX, idents.iter()));
             let helper = format!("{prefix}{}", helpers.len());
             edits.insert(
                 offset(file, at),
@@ -411,6 +437,8 @@ enum Order {
     /// An alias goes before the `export` of the statement it's declared for.
     Alias,
     Export,
+    /// A syntax marker's text goes before a replacement it wraps.
+    Wrap,
     /// Replacements come after the insertions at their start.
     Replace,
 }
@@ -574,14 +602,11 @@ fn offset(file: &SourceFile, pos: BytePos) -> usize {
     (pos.0 - file.start_pos.0) as usize
 }
 
-/// `base`, or `base` with more leading underscores, so that no identifier in
-/// the file starts with it.
-fn reserved_prefix(base: &str, idents: &HashSet<Atom>) -> String {
+/// `base`, or `base` with more leading underscores, so that none of `names`,
+/// the file's identifiers, starts with it.
+fn reserved_prefix<'a>(base: &str, names: impl Iterator<Item = &'a Atom> + Clone) -> String {
     let mut prefix = base.to_string();
-    while idents
-        .iter()
-        .any(|ident| ident.starts_with(prefix.as_str()))
-    {
+    while names.clone().any(|name| name.starts_with(prefix.as_str())) {
         prefix.insert(0, '_');
     }
     prefix

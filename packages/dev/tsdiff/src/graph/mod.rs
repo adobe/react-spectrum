@@ -71,6 +71,9 @@
 //! - `export * as ns from "x"` becomes `import * as ns from "x"` and
 //!   `export { ns }`, an exported namespace import (the `namespace_exports`
 //!   module).
+//! - Type syntax ts-doc reads as `any` or drops, such as a type predicate,
+//!   is wrapped in references to marker names, which [`decode_syntax`] turns
+//!   back into the syntax in serialized output (the `syntax` module).
 //!
 //! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
 //! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
@@ -114,11 +117,13 @@
 
 mod export_assignments;
 mod implicit_exports;
+mod json;
 mod namespace_exports;
 mod namespaces;
 mod reexports;
 mod resolve;
 mod rewrite;
+mod syntax;
 mod synthetic;
 
 use std::collections::HashMap;
@@ -132,6 +137,7 @@ use ts_doc::{AssetId, BundleGraph, API};
 
 pub use resolve::Resolution;
 pub(crate) use resolve::Resolver;
+pub use syntax::SYNTAX_MARKER;
 pub use synthetic::Packaged;
 
 /// The name a `.d.mts` or `.d.cts` file is parsed under, inside its own path.
@@ -306,6 +312,9 @@ impl Loader {
         );
         let mut api = ts_doc::parse(Path::new(&parse_path), prepared.code);
         rewrite::restore_aliases(&mut api, &prepared.aliases);
+        if let Some(prefix) = &prepared.syntax_prefix {
+            syntax::canonicalize(&mut api, prefix);
+        }
         namespaces::add_dependencies(&mut api);
 
         let mut resolutions = HashMap::new();
@@ -341,6 +350,17 @@ impl Loader {
             display,
         })
     }
+}
+
+/// Serialized ts-doc output with each syntax marker the rewrite added turned
+/// back into the syntax it stands for (the `syntax` module).
+pub fn decode_syntax(text: String) -> Result<String> {
+    if !text.contains(SYNTAX_MARKER) {
+        return Ok(text);
+    }
+    let mut output: json::Json = serde_json::from_str(&text).context("parsing ts-doc output")?;
+    syntax::decode(&mut output);
+    serde_json::to_string_pretty(&output).context("serializing ts-doc output")
 }
 
 /// Removes the virtual names `.d.mts` and `.d.cts` files are parsed under from

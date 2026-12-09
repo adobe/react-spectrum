@@ -119,7 +119,7 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         TypeNode::Tuple { elements } => {
             let inner = elements
                 .iter()
-                .map(|e| render_type(e, ctx))
+                .map(|e| render_tuple_element(e, ctx))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("[{inner}]")
@@ -223,6 +223,11 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
                 render_operand(object_type, Precedence::Primary, ctx),
                 render_type(index_type, ctx),
             )
+        }
+
+        // A type predicate, whose type is never parenthesized.
+        TypeNode::TypeOperator { operator, value } if operator.ends_with(" is") => {
+            format!("{operator} {}", render_type(value, ctx))
         }
 
         TypeNode::TypeOperator { operator, value } => {
@@ -374,6 +379,27 @@ fn render_operand(node: &TypeNode, min: Precedence, ctx: &mut RenderContext) -> 
         format!("({rendered})")
     } else {
         rendered
+    }
+}
+
+/// A tuple element, which is optional (`T?`) or rest (`...T`) when it's an
+/// unnamed parameter that is.
+fn render_tuple_element(element: &TypeNode, ctx: &mut RenderContext) -> String {
+    match element {
+        TypeNode::Parameter {
+            name: None,
+            value,
+            optional,
+            rest,
+        } if *optional || *rest => {
+            let value = render_operand(value, Precedence::Primary, ctx);
+            if *rest {
+                format!("...{value}")
+            } else {
+                format!("{value}?")
+            }
+        }
+        other => render_type(other, ctx),
     }
 }
 

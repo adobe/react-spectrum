@@ -1,0 +1,563 @@
+//! Type syntax ts-doc drops, carried through it in generic type names.
+//!
+//! ts-doc reads a type predicate, a tuple's optional or rest element,
+//! `bigint`, a bigint literal type and `infer` as `any`, and drops a mapped
+//! type's `?` modifier. Before ts-doc parses a file, [`encode`] wraps each in
+//! a reference to a *marker*, a generic type name the file doesn't use, with
+//! the syntax's parts as type arguments: names as string literal types, and
+//! types as they are. ts-doc reads a name it can't resolve as an identifier
+//! and keeps its arguments, so the parts reach its output, and after
+//! packaging [`decode`] turns each marker back into the node tsdiff reads.
+//! With `M_` for the marker prefix:
+//!
+//! | Syntax | Rewritten as | Decoded as |
+//! | --- | --- | --- |
+//! | `x is T`, `this is T` | `M_is<"x", T>` | `typeOperator` `x is` of `T` |
+//! | `asserts x` | `M_asserts<"x">` | `typeOperator` `asserts` of `x` |
+//! | `asserts x is T` | `M_asserts<"x", T>` | `typeOperator` `asserts x is` of `T` |
+//! | `[T?]`, `[a?: T]` | `[M_optional<T>]` | an optional `parameter` without a name |
+//! | `[...T]`, `[...a: T]` | `[M_rest<T>]` | a rest `parameter` without a name |
+//! | `{ [K in X]?: T }` | `{ [K in X]: M_mapped<true, T> }` | the mapped type's `optional` |
+//! | `bigint` | `M_bigint` | identifier `bigint` |
+//! | `-12n` | `M_bigint<"-12n">` | identifier `-12n` |
+//! | `infer U` | `M_infer<"U", infer U>` | `typeOperator` `infer` of `U` |
+//! | `infer U extends C` | `M_infer<"U", infer U, C>` | `typeOperator` `infer` of type parameter `U extends C` |
+//!
+//! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
+//! marker so that `U` stays declared.
+//!
+//! A file's prefix is [`PREFIX`], with as many more leading underscores as
+//! keep any name the file declares, uses or imports from starting with it,
+//! so none of its names is read as a marker. [`canonicalize`] then renames
+//! the markers in ts-doc's parse of the file to [`SYNTAX_MARKER`] and their
+//! kind, which no TypeScript name can be, so [`decode`] needs no prefix. A
+//! marker that `decode` can't place stays in the output, and extraction
+//! health counts it.
+//!
+//! What's still lost: a tuple element's label, which ts-doc drops anyway,
+//! the `@returns` description of a function returning a predicate, which
+//! ts-doc only keeps on a type it doesn't rebuild, and the `?` of a mapped
+//! type without a type annotation.
+
+use swc_core::common::{BytePos, Span, Spanned};
+use swc_core::ecma::ast::{
+    Module, Pat, TruePlusMinus, TsInferType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
+    TsMappedType, TsThisTypeOrIdent, TsTupleElement, TsType, TsTypePredicate,
+};
+use swc_core::ecma::visit::{Visit, VisitWith};
+use ts_doc::{Type, API};
+
+use super::json::Json;
+
+/// What every marker's name in ts-doc's output starts with, followed by its
+/// kind.
+pub const SYNTAX_MARKER: &str = "__tsdiff_syntax#";
+
+/// The marker prefix of a file whose names don't start with it.
+pub(super) const PREFIX: &str = "__tsdiff_syntax_";
+
+/// What a marker stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Is,
+    Asserts,
+    Optional,
+    Rest,
+    Mapped,
+    Bigint,
+    Infer,
+}
+
+impl Kind {
+    const ALL: [Kind; 7] = [
+        Kind::Is,
+        Kind::Asserts,
+        Kind::Optional,
+        Kind::Rest,
+        Kind::Mapped,
+        Kind::Bigint,
+        Kind::Infer,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Is => "is",
+            Kind::Asserts => "asserts",
+            Kind::Optional => "optional",
+            Kind::Rest => "rest",
+            Kind::Mapped => "mapped",
+            Kind::Bigint => "bigint",
+            Kind::Infer => "infer",
+        }
+    }
+
+    fn named(name: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
+
+/// The edits that wrap the syntax ts-doc drops in markers named with
+/// `prefix`. An empty span inserts its text, and any other span is replaced
+/// by it. Edits at the same offset are in the order their texts go.
+pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
+    let mut encoder = Encoder {
+        prefix,
+        edits: Vec::new(),
+    };
+    module.visit_with(&mut encoder);
+    encoder.edits
+}
+
+/// Closes a marker's type arguments. The space keeps `>` from joining a
+/// following `>` or `=`.
+const CLOSE: &str = "> ";
+
+struct Encoder<'a> {
+    prefix: &'a str,
+    edits: Vec<(Span, String)>,
+}
+
+impl Encoder<'_> {
+    /// The text that starts marker `kind`'s type arguments, followed by
+    /// `names` as string literal types.
+    fn open(&self, kind: Kind, names: &[&str]) -> String {
+        let mut text = format!("{}{}<", self.prefix, kind.name());
+        for name in names {
+            text.push_str(&quote(name));
+            text.push_str(", ");
+        }
+        text
+    }
+
+    fn insert(&mut self, at: BytePos, text: impl Into<String>) {
+        self.edits.push((Span::new(at, at), text.into()));
+    }
+
+    fn replace(&mut self, lo: BytePos, hi: BytePos, text: impl Into<String>) {
+        self.edits.push((Span::new(lo, hi), text.into()));
+    }
+
+    /// Makes `ty` the last type argument of a marker that `open` starts.
+    fn wrap(&mut self, ty: &TsType, open: String) {
+        self.insert(ty.span_lo(), open);
+        ty.visit_with(self);
+        self.insert(ty.span_hi(), CLOSE);
+    }
+}
+
+impl Visit for Encoder<'_> {
+    fn visit_ts_type_predicate(&mut self, predicate: &TsTypePredicate) {
+        let name = match &predicate.param_name {
+            TsThisTypeOrIdent::TsThisType(_) => "this",
+            TsThisTypeOrIdent::Ident(ident) => &ident.sym,
+        };
+        let kind = if predicate.asserts {
+            Kind::Asserts
+        } else {
+            Kind::Is
+        };
+        match &predicate.type_ann {
+            Some(ann) => {
+                let ty = &*ann.type_ann;
+                let open = self.open(kind, &[name]);
+                self.replace(predicate.span.lo, ty.span_lo(), open);
+                ty.visit_with(self);
+                self.insert(ty.span_hi(), CLOSE);
+            }
+            None => {
+                let text = format!("{}{}<{}>", self.prefix, kind.name(), quote(name));
+                self.replace(predicate.span.lo, predicate.span.hi, text);
+            }
+        }
+    }
+
+    fn visit_ts_tuple_element(&mut self, element: &TsTupleElement) {
+        match &*element.ty {
+            TsType::TsOptionalType(optional) => {
+                let ty = &*optional.type_ann;
+                self.insert(ty.span_lo(), self.open(Kind::Optional, &[]));
+                ty.visit_with(self);
+                self.replace(ty.span_hi(), optional.span.hi, CLOSE);
+            }
+            TsType::TsRestType(rest) => {
+                let ty = &*rest.type_ann;
+                self.replace(rest.span.lo, ty.span_lo(), self.open(Kind::Rest, &[]));
+                ty.visit_with(self);
+                self.insert(ty.span_hi(), CLOSE);
+            }
+            ty => match &element.label {
+                Some(Pat::Ident(label)) if label.id.optional => {
+                    self.wrap(ty, self.open(Kind::Optional, &[]))
+                }
+                Some(Pat::Rest(_)) => self.wrap(ty, self.open(Kind::Rest, &[])),
+                _ => ty.visit_with(self),
+            },
+        }
+    }
+
+    fn visit_ts_mapped_type(&mut self, mapped: &TsMappedType) {
+        mapped.type_param.visit_with(self);
+        mapped.name_type.visit_with(self);
+        let Some(ty) = &mapped.type_ann else {
+            return;
+        };
+        let modifier = match mapped.optional {
+            Some(TruePlusMinus::True) => "true",
+            Some(TruePlusMinus::Plus) => "\"+\"",
+            Some(TruePlusMinus::Minus) => "\"-\"",
+            None => return ty.visit_with(self),
+        };
+        let open = format!("{}{modifier}, ", self.open(Kind::Mapped, &[]));
+        self.wrap(ty, open);
+    }
+
+    fn visit_ts_keyword_type(&mut self, keyword: &TsKeywordType) {
+        if keyword.kind == TsKeywordTypeKind::TsBigIntKeyword {
+            let text = format!("{}{}", self.prefix, Kind::Bigint.name());
+            self.replace(keyword.span.lo, keyword.span.hi, text);
+        }
+    }
+
+    fn visit_ts_lit_type(&mut self, lit: &TsLitType) {
+        let TsLit::BigInt(bigint) = &lit.lit else {
+            return lit.visit_children_with(self);
+        };
+        let raw = match &bigint.raw {
+            Some(raw) => raw.to_string(),
+            None => format!("{}n", bigint.value),
+        };
+        let text = format!("{}{}<{}>", self.prefix, Kind::Bigint.name(), quote(&raw));
+        self.replace(lit.span.lo, lit.span.hi, text);
+    }
+
+    fn visit_ts_infer_type(&mut self, infer: &TsInferType) {
+        let name = &infer.type_param.name.sym;
+        let open = self.open(Kind::Infer, &[name]);
+        match &infer.type_param.constraint {
+            None => {
+                self.insert(infer.span.lo, open);
+                self.insert(infer.span.hi, CLOSE);
+            }
+            Some(constraint) => {
+                let text = format!("{open}infer {name}, ");
+                self.replace(infer.span.lo, constraint.span_lo(), text);
+                constraint.visit_with(self);
+                self.insert(constraint.span_hi(), CLOSE);
+            }
+        }
+    }
+}
+
+fn quote(name: &str) -> String {
+    serde_json::to_string(name).expect("serializing a string")
+}
+
+/// Renames the markers named with `prefix` in ts-doc's parse of a file to
+/// [`SYNTAX_MARKER`] and their kind.
+pub(super) fn canonicalize(api: &mut API, prefix: &str) {
+    for ty in &mut api.types {
+        if let Type::Identifier { name } = ty {
+            if let Some(kind) = name.strip_prefix(prefix).and_then(Kind::named) {
+                *name = format!("{SYNTAX_MARKER}{}", kind.name()).into();
+            }
+        }
+    }
+}
+
+/// Turns each marker in serialized ts-doc output back into the node it
+/// stands for, as the module docs describe. A marker's description moves to
+/// the node.
+pub(super) fn decode(json: &mut Json) {
+    match json {
+        Json::Array(items) => items.iter_mut().for_each(decode),
+        Json::Object(members) => {
+            for (key, value) in members {
+                // A marker's name stays for its application to decode.
+                if !(key == "base" && marker_kind(value).is_some()) {
+                    decode(value);
+                }
+            }
+        }
+        _ => return,
+    }
+    // A marker only some parents can place is still a marker after its
+    // children are decoded, so the parent decodes it here.
+    match json.get("type").and_then(Json::as_str) {
+        Some("tuple") => {
+            if let Some(Json::Array(elements)) = json.get_mut("elements") {
+                elements.iter_mut().for_each(decode_element);
+            }
+        }
+        Some("mapped") => decode_mapped(json),
+        _ => {}
+    }
+    if let Some((kind, args)) = marker(json) {
+        if let Some(node) = decode_anywhere(kind, args) {
+            replace(json, node);
+        }
+    }
+}
+
+/// A marker node's kind and type arguments.
+fn marker(node: &Json) -> Option<(Kind, &[Json])> {
+    match node.get("type")?.as_str()? {
+        "identifier" => Some((marker_kind(node)?, &[])),
+        "application" => {
+            let kind = marker_kind(node.get("base")?)?;
+            match node.get("typeParameters")? {
+                Json::Array(args) => Some((kind, args)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn marker_kind(identifier: &Json) -> Option<Kind> {
+    if identifier.get("type")?.as_str()? != "identifier" {
+        return None;
+    }
+    let name = identifier.get("name")?.as_str()?;
+    Kind::named(name.strip_prefix(SYNTAX_MARKER)?)
+}
+
+/// The node a marker that can be anywhere stands for.
+fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
+    let node = match (kind, args) {
+        (Kind::Is, [name, ty]) => operator(&format!("{} is", literal(name)?), ty.clone()),
+        (Kind::Asserts, [name]) => {
+            let subject = match literal(name)? {
+                "this" => Json::object([("type", Json::string("this"))]),
+                name => identifier(name),
+            };
+            operator("asserts", subject)
+        }
+        (Kind::Asserts, [name, ty]) => {
+            operator(&format!("asserts {} is", literal(name)?), ty.clone())
+        }
+        (Kind::Bigint, []) => identifier("bigint"),
+        (Kind::Bigint, [raw]) => identifier(literal(raw)?),
+        (Kind::Infer, [name, _]) => operator("infer", identifier(literal(name)?)),
+        (Kind::Infer, [name, _, constraint]) => {
+            let parameter = Json::object([
+                ("type", Json::string("typeParameter")),
+                ("name", Json::string(literal(name)?)),
+                ("constraint", constraint.clone()),
+                ("default", Json::Null),
+            ]);
+            operator("infer", parameter)
+        }
+        _ => return None,
+    };
+    Some(node)
+}
+
+/// Decodes an optional or rest element of a tuple.
+fn decode_element(element: &mut Json) {
+    let Some((kind @ (Kind::Optional | Kind::Rest), [ty])) = marker(element) else {
+        return;
+    };
+    let node = Json::object([
+        ("type", Json::string("parameter")),
+        ("value", ty.clone()),
+        ("optional", Json::Bool(kind == Kind::Optional)),
+        ("rest", Json::Bool(kind == Kind::Rest)),
+    ]);
+    replace(element, node);
+}
+
+/// Unwraps the type annotation of a mapped type with a `?` modifier, and
+/// sets its `optional`.
+fn decode_mapped(mapped: &mut Json) {
+    let Some(annotation) = mapped.get_mut("typeAnnotation") else {
+        return;
+    };
+    let Some((Kind::Mapped, [modifier, ty])) = marker(annotation) else {
+        return;
+    };
+    let modifier = match (
+        modifier.get("type").and_then(Json::as_str),
+        modifier.get("value"),
+    ) {
+        (Some("boolean"), Some(Json::Bool(true))) => Json::Bool(true),
+        (Some("string"), Some(Json::String(sign))) if sign == "+" || sign == "-" => {
+            Json::String(sign.clone())
+        }
+        _ => return,
+    };
+    let ty = ty.clone();
+    replace(annotation, ty);
+    let description = mapped.remove("description");
+    mapped.set("optional", modifier);
+    if let Some(description) = description {
+        mapped.set("description", description);
+    }
+}
+
+/// Replaces a marker with `node`, moving its description to the end of
+/// `node`, where ts-doc writes descriptions.
+fn replace(marker: &mut Json, mut node: Json) {
+    if let Some(description) = marker.remove("description") {
+        node.remove("description");
+        node.set("description", description);
+    }
+    *marker = node;
+}
+
+/// The value of a string literal type.
+fn literal(node: &Json) -> Option<&str> {
+    (node.get("type")?.as_str()? == "string")
+        .then(|| node.get("value")?.as_str())
+        .flatten()
+}
+
+fn operator(operator: &str, value: Json) -> Json {
+    Json::object([
+        ("type", Json::string("typeOperator")),
+        ("operator", Json::string(operator)),
+        ("value", value),
+    ])
+}
+
+fn identifier(name: &str) -> Json {
+    Json::object([
+        ("type", Json::string("identifier")),
+        ("name", Json::string(name)),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::rewrite::prepare;
+    use super::*;
+
+    #[test]
+    fn each_syntax_is_wrapped_in_a_marker() {
+        let cases = [
+            (
+                "(x: unknown) => x is string",
+                r#"(x: unknown) => __tsdiff_syntax_is<"x", string> "#,
+            ),
+            (
+                "(x: unknown) => asserts x",
+                r#"(x: unknown) => __tsdiff_syntax_asserts<"x">"#,
+            ),
+            (
+                "(x: unknown) => asserts x is string",
+                r#"(x: unknown) => __tsdiff_syntax_asserts<"x", string> "#,
+            ),
+            (
+                "{ m(): this is C }",
+                r#"{ m(): __tsdiff_syntax_is<"this", C>  }"#,
+            ),
+            (
+                "[string, number?, ...boolean[]]",
+                "[string, __tsdiff_syntax_optional<number> , __tsdiff_syntax_rest<boolean[]> ]",
+            ),
+            (
+                "[a: string, b?: number, ...c: boolean[]]",
+                "[a: string, b?: __tsdiff_syntax_optional<number> , \
+                 ...c: __tsdiff_syntax_rest<boolean[]> ]",
+            ),
+            (
+                "{ [K in 'a']?: string }",
+                "{ [K in 'a']?: __tsdiff_syntax_mapped<true, string>  }",
+            ),
+            (
+                "{ [K in 'a']-?: string }",
+                r#"{ [K in 'a']-?: __tsdiff_syntax_mapped<"-", string>  }"#,
+            ),
+            (
+                "bigint | -12n",
+                r#"__tsdiff_syntax_bigint | __tsdiff_syntax_bigint<"-12n">"#,
+            ),
+            (
+                "T extends [infer U, infer V extends string] ? U : V",
+                r#"T extends [__tsdiff_syntax_infer<"U", infer U> , __tsdiff_syntax_infer<"V", infer V, string> ] ? U : V"#,
+            ),
+            (
+                "T extends [(infer U extends bigint)?] ? U : never",
+                r#"T extends [__tsdiff_syntax_optional<(__tsdiff_syntax_infer<"U", infer U, __tsdiff_syntax_bigint> )> ] ? U : never"#,
+            ),
+            // Markers that nest or meet.
+            (
+                "[bigint?, ...bigint[]]",
+                "[__tsdiff_syntax_optional<__tsdiff_syntax_bigint> , \
+                 __tsdiff_syntax_rest<__tsdiff_syntax_bigint[]> ]",
+            ),
+            (
+                "[a?: bigint, ...b: bigint[]]",
+                "[a?: __tsdiff_syntax_optional<__tsdiff_syntax_bigint> , \
+                 ...b: __tsdiff_syntax_rest<__tsdiff_syntax_bigint[]> ]",
+            ),
+            (
+                "(x: unknown) => x is bigint",
+                r#"(x: unknown) => __tsdiff_syntax_is<"x", __tsdiff_syntax_bigint> "#,
+            ),
+            (
+                "{ m(): asserts this }",
+                r#"{ m(): __tsdiff_syntax_asserts<"this"> }"#,
+            ),
+            (
+                "{ [K in 'a']+?: bigint }",
+                r#"{ [K in 'a']+?: __tsdiff_syntax_mapped<"+", __tsdiff_syntax_bigint>  }"#,
+            ),
+        ];
+        for (ty, expected) in cases {
+            let prepared = prepare("f.d.ts", &format!("export type A<T> = {ty};"))
+                .unwrap_or_else(|error| panic!("{ty}: {error}"));
+            assert_eq!(prepared.syntax_prefix.as_deref(), Some(PREFIX), "{ty}");
+            assert_eq!(prepared.code, format!("export type A<T> = {expected};"));
+        }
+        let prepared = prepare("f.d.ts", "export type A = [string];").unwrap();
+        assert_eq!(prepared.syntax_prefix, None);
+    }
+
+    #[test]
+    fn the_prefix_avoids_the_files_names() {
+        let code = "import { __tsdiff_syntax_x } from 'x'; export type A = bigint;";
+        let prepared = prepare("f.d.ts", code).unwrap();
+        assert_eq!(prepared.syntax_prefix.as_deref(), Some("___tsdiff_syntax_"));
+        let code = "export type A = [import('x').__tsdiff_syntax_x, bigint];";
+        let prepared = prepare("f.d.ts", code).unwrap();
+        assert_eq!(prepared.syntax_prefix.as_deref(), Some("___tsdiff_syntax_"));
+    }
+
+    /// `json` with its markers decoded, compact.
+    fn decoded(json: &str) -> String {
+        let mut json: Json = serde_json::from_str(json).unwrap();
+        decode(&mut json);
+        serde_json::to_string(&json).unwrap()
+    }
+
+    #[test]
+    fn a_markers_description_moves_to_the_end_of_its_node() {
+        assert_eq!(
+            decoded(
+                r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#bigint"},"typeParameters":[{"type":"string","value":"1n"}],"description":"d"}"#
+            ),
+            r#"{"type":"identifier","name":"1n","description":"d"}"#
+        );
+        assert_eq!(
+            decoded(
+                r#"{"type":"mapped","typeParameter":{"type":"typeParameter","name":"K"},"typeAnnotation":{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#mapped"},"typeParameters":[{"type":"string","value":"+"},{"type":"string"}]},"description":"d"}"#
+            ),
+            r#"{"type":"mapped","typeParameter":{"type":"typeParameter","name":"K"},"typeAnnotation":{"type":"string"},"optional":"+","description":"d"}"#
+        );
+    }
+
+    #[test]
+    fn a_marker_out_of_place_stays() {
+        for json in [
+            // An optional element outside a tuple.
+            r#"{"type":"union","elements":[{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#optional"},"typeParameters":[{"type":"string"}]}]}"#,
+            // A predicate without its type.
+            r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#is"},"typeParameters":[{"type":"string","value":"x"}]}"#,
+            // A name that isn't a string literal type.
+            r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#asserts"},"typeParameters":[{"type":"string"}]}"#,
+            r#"{"type":"identifier","name":"__tsdiff_syntax#unknown"}"#,
+        ] {
+            assert_eq!(decoded(json), json);
+        }
+    }
+}

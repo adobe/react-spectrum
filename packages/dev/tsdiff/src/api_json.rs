@@ -153,6 +153,9 @@ pub enum TypeNode {
         #[serde(rename = "indexType")]
         index_type: Box<TypeNode>,
     },
+    /// `keyof T`, `infer U` and the like. tsdiff also decodes type
+    /// predicates as type operators: `x is T` has operator `x is`, `asserts
+    /// x is T` has `asserts x is`, and `asserts x` is `asserts` of `x`.
     TypeOperator {
         operator: String,
         value: Box<TypeNode>,
@@ -164,7 +167,8 @@ pub enum TypeNode {
         type_annotation: Box<TypeNode>,
         #[serde(default, deserialize_with = "deserialize_mapped_modifier")]
         readonly: Option<MappedModifier>,
-        /// The `?` modifier. ts-doc doesn't emit it yet (U5).
+        /// The `?` modifier, which ts-doc drops and tsdiff carries through it
+        /// (U5).
         #[serde(default, deserialize_with = "deserialize_mapped_modifier")]
         optional: Option<MappedModifier>,
     },

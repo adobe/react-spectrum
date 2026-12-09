@@ -239,6 +239,7 @@ mod tests {
             exports: 2,
             any_exports: 1,
             unsupported: [("future".to_string(), 1)].into(),
+            syntax_markers: 0,
         };
         assert_eq!(
             read(serde_json::json!({"schema": 1, "tsDoc": "a", "health": {
