@@ -1,11 +1,13 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U28), and starts with its id in the tsdiff accuracy review, or with the
+//! U25–U29), and starts with its id in the tsdiff accuracy review, or with the
 //! gap's id if the review has none.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
 //! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one,
 //! ignored as "ts-doc bump: <gap>", delete the tripwire and un-ignore it.
+//! f38 and f38b instead pin behavior that tsdiff relies on (U26): if one
+//! fails, tsdiff must hide deprecated items itself.
 
 mod common;
 
@@ -330,8 +332,9 @@ fn f37_implicit_export_of_a_declaration_file_is_dropped() {
     assert_eq!(names, ["S"]);
 }
 
-/// U26: `@deprecated` sets a member's access to private (`jsdoc.rs:111`), and
-/// tsdiff hides private members, so deprecating a member reads as removing it.
+/// U26: `@deprecated` sets a member's access to private (`jsdoc.rs:111`).
+/// tsdiff relies on this: it hides private members, so deprecating a member
+/// reads as removing it.
 #[test]
 fn f38_deprecated_member_is_private() {
     let api = raw(&[(
@@ -342,13 +345,15 @@ fn f38_deprecated_member_is_private() {
 }
 
 /// U26: a `@deprecated` interface is private too, and `add_docs` (`ty.rs`)
-/// marks its own properties private, so tsdiff hides all of them.
+/// marks its own properties private. tsdiff relies on both: it hides private
+/// exports and members, so deprecating the interface reads as removing it.
 #[test]
 fn f38b_deprecated_interface_hides_its_properties() {
     let api = raw(&[(
         ENTRY,
         "/** @deprecated */\nexport interface P {\n  a?: string;\n}",
     )]);
+    assert_eq!(api["exports"]["P"]["access"], "private");
     assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
 }
 
@@ -397,4 +402,27 @@ fn u28_merged_interface_keeps_only_its_last_declaration() {
         .keys()
         .collect();
     assert_eq!(members, ["b"]);
+}
+
+/// U27: a const typed by `typeof` a function gets the function's own node
+/// (`VarDeclarator::to_type`, `ty.rs` ~597–608), so the const's JSDoc applies
+/// to the function too: deprecating the const makes both private.
+#[test]
+fn u27_typeof_const_gives_its_function_its_docs() {
+    let api = raw(&[(
+        ENTRY,
+        "export declare function a(x: string): void;\n\
+         /** @deprecated */\nexport declare const b: typeof a;",
+    )]);
+    assert_eq!(api["exports"]["a"]["access"], "private");
+}
+
+/// U29: ts-doc never reads an export specifier's JSDoc (`visit_named_export`,
+/// `parse.rs` ~252), so `@deprecated` on one export of `X` is lost.
+#[test]
+fn u29_export_specifier_jsdoc_is_dropped() {
+    let src = |doc: &str| {
+        format!("declare function X(a: string): void;\nexport {{ {doc}X as Old, X as New }};")
+    };
+    assert_same_raw(&src(""), &src("/** @deprecated */ "));
 }

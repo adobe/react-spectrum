@@ -99,6 +99,9 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
     let mut ctx = RenderContext::new();
 
     for (key, node) in &json.exports {
+        if is_hidden(json, key, node) {
+            continue;
+        }
         let export = rebuild_single(key, node, &json.links, &mut ctx);
         let name = export_name(key, node);
         if let Some(id) = declaration_id(key, node, &json.links) {
@@ -146,6 +149,24 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
     }
 
     api
+}
+
+/// Whether the export `key` is left out of the API, as if it weren't
+/// exported: its access is private or protected. ts-doc gives `@private` and
+/// `@deprecated` exports private access, so deprecating an export reads as
+/// removing it. A link export that is the declaration it links to has that
+/// declaration's access.
+fn is_hidden(json: &ApiJson, key: &str, node: &TypeNode) -> bool {
+    let access = json.export_access.get(key).map(String::as_str);
+    if is_access_private(access.or_else(|| node.access())) {
+        return true;
+    }
+    match node {
+        TypeNode::Link { id: Some(id) } => json.links.get(id).is_some_and(|target| {
+            is_linked_declaration(key, id, target) && is_access_private(target.access())
+        }),
+        _ => false,
+    }
 }
 
 /// The declared name of a node that has one.

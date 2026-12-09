@@ -30,14 +30,16 @@ pub fn normalize_components(json: &mut ApiJson) {
         let Some(node) = json.exports.get(&key) else {
             continue;
         };
-        if let Some(component) = as_component(&key, node) {
+        if let Some(component) = as_component(&key, node, json.export_access.get(&key)) {
             json.exports.insert(key, component);
         }
     }
 }
 
 /// Returns the `component` form of `node`, or `None` if it isn't a component.
-fn as_component(key: &str, node: &TypeNode) -> Option<TypeNode> {
+/// `export_access` is the access of its export entry, which an `application`
+/// node doesn't model.
+fn as_component(key: &str, node: &TypeNode, export_access: Option<&String>) -> Option<TypeNode> {
     match node {
         // Shape 1: `React.ForwardRefExoticComponent<Props & RefAttributes<T>>`.
         TypeNode::Application {
@@ -52,7 +54,7 @@ fn as_component(key: &str, node: &TypeNode) -> Option<TypeNode> {
                 type_parameters: Vec::new(),
                 ref_type: ref_type.map(Box::new),
                 description: None,
-                access: None,
+                access: export_access.cloned(),
             })
         }
 
@@ -245,6 +247,20 @@ mod tests {
         assert!(
             matches!(ref_type.as_deref(), Some(TypeNode::Identifier { name }) if name == "HTMLDivElement")
         );
+    }
+
+    /// An `application` node doesn't model `access`, so the component takes
+    /// its export entry's.
+    #[test]
+    fn forward_ref_exotic_component_keeps_its_access() {
+        let private = FORWARD_REF.replacen(
+            r#""type":"application","#,
+            r#""type":"application","access":"private","#,
+            1,
+        );
+        let mut json = api(&private);
+        normalize_components(&mut json);
+        assert_eq!(json.exports["Accordion"].access(), Some("private"));
     }
 
     const FUNCTION_COMPONENT: &str = r#"{"exports":{"Breadcrumb":{

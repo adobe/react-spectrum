@@ -1,12 +1,13 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f27, f37–f39c), or with the ts-doc gap's
-//! id (u25–u28) for a gap found later; tests without an id come from the
+//! id (u25–u29) for a gap found later; tests without an id come from the
 //! review's code-reading items.
 //!
 //! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
 //! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
 //! a ts-doc fix that tsdiff's pin doesn't include yet. Run them with
-//! `cargo test --test accuracy -- --ignored`.
+//! `cargo test --test accuracy -- --ignored`. A `documented divergence`
+//! reason marks a case where tsdiff follows ts-doc, not TypeScript, on purpose.
 //!
 //! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, U28) are
 //! tripwires in `known_gaps.rs`; the tests here for f37–f39c check tsdiff's
@@ -863,45 +864,53 @@ fn has_diff_line(report: &str, sign: char, parts: &[&str]) -> bool {
     })
 }
 
-/// Deprecating a member keeps it in the API, and the report shows it as
-/// marked deprecated (U26, D13).
+/// Whether `report` has a `sign` (`-` or `+`) line, not counting the lines
+/// between entries.
+fn has_sign(report: &str, sign: char) -> bool {
+    report
+        .lines()
+        .any(|line| line.starts_with(sign) && !line.starts_with("---"))
+}
+
+/// Deprecating a member reports it as removed: ts-doc gives it private
+/// access, and tsdiff leaves private members out (U26).
 #[test]
-#[ignore = "upstream-workarounds: U26"]
-fn f38_deprecating_a_member_is_reported_as_marked() {
-    let report = diff_dts(
-        "export interface P { a?: string; b?: string; }",
-        "export interface P {\n  /** @deprecated Use b. */\n  a?: string;\n  b?: string;\n}",
-    );
-    assert!(
-        has_diff_line(&report, '+', &["a?: string", "deprecated"]),
-        "`a` isn't reported as marked deprecated:\n{report}"
-    );
-    assert!(
-        !has_diff_line(&report, '-', &["b?: string"]),
-        "`b` didn't change:\n{report}"
+fn f38_deprecating_a_member_is_reported_as_removing_it() {
+    assert_api_diff!(
+        base: "export interface P { a?: string; b?: string; }",
+        branch: "export interface P {\n  /** @deprecated Use b. */\n  a?: string;\n  b?: string;\n}",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+     P {
+    -  a?: string
+       b?: string
+     }
+    ```
+    -----------------------------------
+    "
     );
 }
 
-/// Changes to a deprecated interface's properties are reported (U26).
+/// A deprecated interface isn't in the API, so changes to it aren't reported
+/// (U26).
 #[test]
-#[ignore = "upstream-workarounds: U26"]
-fn f38b_changing_a_deprecated_interface_is_reported() {
-    let report = diff_dts(
-        "/** @deprecated */\nexport interface P { a?: string; }",
-        "/** @deprecated */\nexport interface P { a?: number; }",
+fn f38b_changing_a_deprecated_interface_is_not_reported() {
+    assert_no_api_diff!(
+        base: "/** @deprecated */\nexport interface P { a?: string; }",
+        branch: "/** @deprecated */\nexport interface P { a?: number; }",
     );
-    assert!(has_diff_line(&report, '+', &["a?: number"]), "{report}");
 }
 
-/// Changes to a deprecated member are reported (U26).
+/// Nor is a deprecated member (U26).
 #[test]
-#[ignore = "upstream-workarounds: U26"]
-fn f38c_changing_a_deprecated_member_is_reported() {
-    let report = diff_dts(
-        "export interface P {\n  /** @deprecated */\n  a?: string;\n}",
-        "export interface P {\n  /** @deprecated */\n  a?: number;\n}",
+fn f38c_changing_a_deprecated_member_is_not_reported() {
+    assert_no_api_diff!(
+        base: "export interface P {\n  /** @deprecated */\n  a?: string;\n}",
+        branch: "export interface P {\n  /** @deprecated */\n  a?: number;\n}",
     );
-    assert!(has_diff_line(&report, '+', &["a?: number"]), "{report}");
 }
 
 /// Adding a const typed by an interface adds only the const; the types that
@@ -931,26 +940,419 @@ fn f39b_a_private_const_keeps_its_interface_visible() {
     assert!(!has_diff_line(&report, '-', &["a: string"]), "{report}");
 }
 
-/// Deprecating a const typed by an alias marks only the const (U26, U27).
+/// Deprecating a const typed by an alias removes only the const (U26, U27).
 #[test]
-#[ignore = "upstream-workarounds: U26, U27"]
-fn f39c_deprecating_a_const_typed_by_an_alias_marks_only_the_const() {
+fn f39c_deprecating_a_const_typed_by_an_alias_removes_only_the_const() {
     let options = "export type Options = { a: string };";
-    let report = diff_dts(
-        &format!("{options}\nexport declare const defaults: Options;"),
-        &format!("{options}\n/** @deprecated */\nexport declare const defaults: Options;"),
+    assert_api_diff!(
+        base: &format!("{options}\nexport declare const defaults: Options;"),
+        branch: &format!("{options}\n/** @deprecated */\nexport declare const defaults: Options;"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:defaults
+    ```diff
+    -defaults {
+    -
+    -  defaults: Options
+    -}
+    ```
+    -----------------------------------
+    "
     );
-    assert!(
-        has_diff_line(&report, '+', &["defaults", "deprecated"]),
-        "{report}"
+}
+
+/// Exports of each kind for the U26 tests: name, declaration, and the
+/// declaration changed. ts-doc reads the JSDoc of every one of them.
+const U26_EXPORTS: [(&str, &str, &str); 8] = [
+    (
+        "f",
+        "export declare function f(a: string): void;",
+        "export declare function f(a: number): void;",
+    ),
+    (
+        "A",
+        "export type A = 'a' | 'b';",
+        "export type A = 'a' | 'c';",
+    ),
+    (
+        "I",
+        "export interface I { a: string; }",
+        "export interface I { a: number; }",
+    ),
+    (
+        "C",
+        "export declare class C { a: string; }",
+        "export declare class C { a: number; }",
+    ),
+    (
+        "o",
+        "export declare const o: { a: string };",
+        "export declare const o: { a: number };",
+    ),
+    (
+        "g",
+        "export declare const g: (a: string) => void;",
+        "export declare const g: (a: number) => void;",
+    ),
+    (
+        "defaults",
+        "export declare const defaults: Options;",
+        "export declare const defaults: OtherOptions;",
+    ),
+    (
+        "v",
+        "export declare let v: { a: string };",
+        "export declare let v: { a: number };",
+    ),
+];
+
+/// The U26 export `name`, or its changed form, with the JSDoc `doc`, after
+/// the interfaces `defaults` is typed by.
+fn u26_source(name: &str, doc: &str, changed: bool) -> String {
+    let (_, decl, changed_decl) = U26_EXPORTS.iter().find(|(n, ..)| *n == name).unwrap();
+    let decl = if changed { changed_decl } else { decl };
+    let options = if name == "defaults" {
+        "export interface Options { a: string; }\nexport interface OtherOptions { a: number; }\n"
+    } else {
+        ""
+    };
+    format!("{options}{doc}{decl}")
+}
+
+/// Deprecating an export of any kind reports it as removed, and only it, and
+/// `@private` and `@protected` exports are left out the same way (U26).
+#[test]
+fn u26_deprecating_an_export_reports_it_as_removed() {
+    for tag in ["@deprecated", "@private", "@protected"] {
+        for (name, ..) in U26_EXPORTS {
+            let report = diff_dts(
+                &u26_source(name, "", false),
+                &u26_source(name, &format!("/** {tag} */\n"), false),
+            );
+            let heading = format!("#### @test/pkg:{name}\n");
+            assert!(
+                report.contains(&heading) && report.matches("#### ").count() == 1,
+                "{tag} {name}:\n{report}"
+            );
+            assert!(!has_sign(&report, '+'), "{tag} {name}:\n{report}");
+        }
+    }
+}
+
+/// Un-deprecating an export reports it as added (U26).
+#[test]
+fn u26_undeprecating_an_export_reports_it_as_added() {
+    for (name, ..) in U26_EXPORTS {
+        let report = diff_dts(
+            &u26_source(name, "/** @deprecated */\n", false),
+            &u26_source(name, "", false),
+        );
+        assert!(
+            report.contains(&format!("#### @test/pkg:{name}\n"))
+                && report.matches("#### ").count() == 1,
+            "{name}:\n{report}"
+        );
+        assert!(!has_sign(&report, '-'), "{name}:\n{report}");
+    }
+}
+
+/// Changes to a deprecated export aren't reported (U26).
+#[test]
+fn u26_changing_a_deprecated_export_is_not_reported() {
+    for (name, ..) in U26_EXPORTS {
+        let doc = "/** @deprecated */\n";
+        let report = diff_dts(&u26_source(name, doc, false), &u26_source(name, doc, true));
+        assert!(report.is_empty(), "{name}:\n{report}");
+    }
+}
+
+/// Deprecating a component reports it as removed, in both forms a function
+/// component takes, and leaves its props interface alone (U26).
+#[test]
+fn u26_deprecating_a_component_reports_it_as_removed() {
+    for ret in ["ReactElement | null", "JSX.Element"] {
+        let src = |doc: &str| {
+            format!(
+                "import {{ReactElement}} from 'react';\n\
+                 export interface ButtonProps {{ a: string; }}\n\
+                 {doc}export declare function Button(props: ButtonProps): {ret};"
+            )
+        };
+        let report = diff_dts(&src(""), &src("/** @deprecated */\n"));
+        assert!(
+            report.contains("#### @test/pkg:Button\n") && report.matches("#### ").count() == 1,
+            "{ret}:\n{report}"
+        );
+        assert!(!has_sign(&report, '+'), "{ret}:\n{report}");
+    }
+}
+
+/// A `ForwardRefExoticComponent` const is an `application` in `api.json`,
+/// which doesn't model `access`; the export entry's access still hides it
+/// (U26).
+#[test]
+fn u26_private_forward_ref_component_in_api_json_is_hidden() {
+    let load = |access: &str| {
+        let json = format!(
+            r#"{{"exports":{{"Button":{{"type":"application",{access}
+                "base":{{"type":"identifier","name":"ForwardRefExoticComponent"}},
+                "typeParameters":[{{"type":"identifier","name":"ButtonProps"}}]}}}}}}"#
+        );
+        let mut api: ApiJson = serde_json::from_str(&json).unwrap();
+        normalize_components(&mut api);
+        api
+    };
+    let report = diff(&load(""), &load(r#""access":"private","#));
+    assert!(report.contains("#### @test/pkg:Button\n"), "{report}");
+    assert!(!has_sign(&report, '+'), "{report}");
+}
+
+/// A deprecated type that an export still uses stays in the API as a type
+/// the package doesn't export: changes to an alias are reported, but a
+/// deprecated interface's own members are private, so changes to them aren't
+/// (U26).
+#[test]
+fn u26_a_deprecated_type_an_export_uses_is_referenced() {
+    let alias = |value: &str| {
+        format!(
+            "/** @deprecated */\nexport type Mode = {value};\n\
+             export interface P {{ mode: Mode; }}"
+        )
+    };
+    assert_api_diff!(
+        base: &alias("'a' | 'b'"),
+        branch: &alias("'a' | 'c'"),
+        @"
+    ### Referenced types
+
+    #### @test/pkg:Mode
+    ```diff
+     Mode {
+    -  Mode: 'a' | 'b'
+    +  Mode: 'a' | 'c'
+     }
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: P</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
     );
-    assert!(
-        report
-            .lines()
-            .filter(|line| line.starts_with('+') && line.to_lowercase().contains("deprecated"))
-            .all(|line| line.contains("defaults")),
-        "only `defaults` is deprecated:\n{report}"
+    let interface = |value: &str| {
+        format!(
+            "/** @deprecated */\nexport interface Options {{ a: {value}; }}\n\
+             export interface P {{ options: Options; }}"
+        )
+    };
+    assert_no_api_diff!(base: &interface("string"), branch: &interface("number"));
+}
+
+/// Members that an interface inherits from a deprecated base are left out,
+/// as ts-doc makes them private, like those of `@private`
+/// `GlobalDOMAttributes` (U26).
+#[test]
+fn u26_extending_a_deprecated_base_drops_its_members() {
+    let src = |doc: &str| {
+        format!(
+            "{doc}export interface Base {{ a?: string; }}\n\
+             export interface P extends Base {{ b?: string; }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src(""),
+        branch: &src("/** @deprecated */\n"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Base
+    ```diff
+    -Base {
+    -
+    -  a?: string
+    -}
+    ```
+
+    #### @test/pkg:P
+    ```diff
+     P {
+    -  a?: string
+       b?: string
+     }
+    ```
+    -----------------------------------
+    "
     );
+}
+
+/// A value of a deprecated type is still in the API; only the type is
+/// removed (U26).
+#[test]
+fn u26_a_value_of_a_deprecated_type_stays() {
+    let src = |doc: &str| {
+        format!(
+            "{doc}export type Mode = 'a' | 'b';\n\
+             export declare const mode: Mode;"
+        )
+    };
+    assert_api_diff!(
+        base: &src(""),
+        branch: &src("/** @deprecated */\n"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:Mode
+    ```diff
+    -Mode {
+    -
+    -  Mode: 'a' | 'b'
+    -}
+    ```
+    <details>
+      <summary>it changed (1 export in 1 package)</summary>
+       <ul>
+         <li>@test/pkg: mode</li>
+       </ul>
+    </details>
+
+    -----------------------------------
+    "
+    );
+}
+
+/// The `#### ` headings of `report`, without the package.
+fn headings(report: &str) -> Vec<&str> {
+    report
+        .lines()
+        .filter_map(|line| line.strip_prefix("#### @test/pkg:"))
+        .collect()
+}
+
+/// Where ts-doc reads `@deprecated` differently from TypeScript 7.0, tsdiff
+/// follows ts-doc (U26). Each case adds a comment that TypeScript reads as
+/// deprecating `a`, or not, unlike ts-doc.
+#[test]
+#[ignore = "documented divergence: U26 (ts-doc's @deprecated rule)"]
+fn u26_deprecated_is_read_as_typescript_reads_it() {
+    let member = |doc: &str| format!("export interface P {{\n  {doc}\n  a?: string;\n}}");
+    let cases = [
+        (
+            "m-mid-description",
+            member(""),
+            member("/** Description. @deprecated Use b. */"),
+            true,
+        ),
+        (
+            "m-after-tag",
+            member(""),
+            member("/** @since 1.0 @deprecated */"),
+            true,
+        ),
+        (
+            "m-after-link",
+            member(""),
+            member("/** See {@link P}. @deprecated */"),
+            true,
+        ),
+        (
+            "m-deprecated-public",
+            member(""),
+            member("/**\n   * @deprecated\n   * @public\n   */"),
+            true,
+        ),
+        (
+            "d-const-primitive",
+            "export declare const a: string;".to_string(),
+            "/** @deprecated */\nexport declare const a: string;".to_string(),
+            true,
+        ),
+        (
+            "c-public-member",
+            "export declare class C {\n  public a: string;\n}".to_string(),
+            "export declare class C {\n  /** @deprecated */\n  public a: string;\n}".to_string(),
+            true,
+        ),
+        (
+            "m-fenced-example",
+            member(""),
+            member("/**\n   * @example\n   * ```ts\n   * @deprecated\n   * ```\n   */"),
+            false,
+        ),
+        (
+            "m-fenced-description",
+            member(""),
+            member("/**\n   * Example:\n   * ```ts\n   * @deprecated\n   * ```\n   */"),
+            false,
+        ),
+    ];
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(form, base, branch, deprecated)| {
+            let report = diff_dts(base, branch);
+            let removed = has_diff_line(&report, '-', &["a"]);
+            (removed != *deprecated).then(|| format!("{form}:\n{report}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Deprecating a const typed by `typeof` a function removes only the const,
+/// and deprecating the function removes only the function (U26). ts-doc
+/// gives the const the function's own node, so either one's JSDoc applies to
+/// both.
+#[test]
+#[ignore = "upstream-workarounds: U27 (typeof)"]
+fn u26_deprecating_a_typeof_const_or_its_function_removes_only_it() {
+    let src = |a: &str, b: &str| {
+        format!(
+            "{a}export declare function a(x: string): void;\n\
+             {b}export declare const b: typeof a;"
+        )
+    };
+    let deprecated = "/** @deprecated */\n";
+    for (branch, removed) in [(src("", deprecated), "b"), (src(deprecated, ""), "a")] {
+        let report = diff_dts(&src("", ""), &branch);
+        assert_eq!(headings(&report), [removed], "{report}");
+    }
+}
+
+/// Deprecating a const that `export {…}` exports removes only the const, not
+/// the interface or alias it's typed by (U26). Today it isn't reported.
+#[test]
+#[ignore = "upstream-workarounds: U27 (export specifier)"]
+fn u26_deprecating_a_const_exported_by_a_specifier_removes_only_it() {
+    let wrong: Vec<String> = [
+        "interface Options { a: string; }",
+        "type Options = { a: string };",
+    ]
+    .iter()
+    .filter_map(|options| {
+        let src = |doc: &str| {
+            format!(
+                "{options}\n{doc}declare const defaults: Options;\n\
+                 export {{ Options, defaults }};"
+            )
+        };
+        let report = diff_dts(&src(""), &src("/** @deprecated */\n"));
+        (headings(&report) != ["defaults"]).then(|| format!("{options}\n{report}"))
+    })
+    .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// An export specifier's JSDoc applies to that export only (U29).
+#[test]
+#[ignore = "known gap: ts-doc doesn't read an export specifier's JSDoc (U29)"]
+fn u29_deprecating_an_export_specifier_removes_only_it() {
+    let src = |doc: &str| {
+        format!("declare function X(a: string): void;\nexport {{ {doc}X as Old, X as New }};")
+    };
+    let report = diff_dts(&src(""), &src("/** @deprecated */ "));
+    assert_eq!(headings(&report), ["Old"], "{report}");
 }
 
 /// A const typed by an interface links to it, with the const's description,
