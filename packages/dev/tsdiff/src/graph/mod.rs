@@ -339,6 +339,7 @@ impl Loader {
         }
         rewrite::fold_overloads(&mut api, &parse_path, &prepared.overloads);
         rewrite::restore_index_signatures(&mut api, &prepared.index_signatures);
+        rewrite::restore_static_members(&mut api, &prepared.instance_members);
         syntax::mark_optional_methods(&mut api);
         rewrite::link_specifier_consts(&mut api, &parse_path, &prepared.specifier_consts);
         namespaces::add_dependencies(&mut api);

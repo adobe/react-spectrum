@@ -1,6 +1,6 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u38) for a case the review doesn't have;
+//! id (u2–u9, u14, u16–u19, u22, u25–u39) for a case the review doesn't have;
 //! tests without an id come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
@@ -951,11 +951,10 @@ fn u14_private_member_overload_is_removed() {
     );
 }
 
-/// ts-doc keys a class's members by name alone, so of a static and an
-/// instance method with the same name only the last signature is left, as
-/// without overloads.
+/// A class's static and instance methods of the same name each keep every
+/// signature (U14, U39).
 #[test]
-fn u14_static_and_instance_overloads_keep_the_last_signature() {
+fn u14_u39_static_and_instance_overloads_keep_every_signature() {
     assert_api_diff!(
         base: "export interface I {}",
         branch: "export interface I {}\nexport declare class C { static m(a: string): void; static m(a: number): void; m(a: boolean): void; }",
@@ -966,6 +965,8 @@ fn u14_static_and_instance_overloads_keep_the_last_signature() {
     ```diff
     +C {
     +
+    +  static m: (a: string) => void
+    +  static m: (a: number) => void
     +  m: (a: boolean) => void
     +}
     ```
@@ -3479,7 +3480,7 @@ fn u30_a_class_propertys_other_initializer_reads_as_any() {
          export declare class C { static readonly k = K.A; }",
     )]);
     assert_eq!(
-        json["exports"]["C"]["properties"]["k"]["value"],
+        json["exports"]["C"]["properties"]["static k"]["value"],
         json!({ "type": "any" })
     );
 }
@@ -3560,14 +3561,14 @@ fn u6_u31_a_propertys_modifiers_are_keys() {
     );
     let c = &json["exports"]["C"]["properties"];
     assert_eq!(
-        c["type"]["value"],
+        c["static type"]["value"],
         json!({ "type": "string", "value": "c" })
     );
     assert_eq!(
-        (&c["type"]["static"], &c["type"]["readonly"]),
+        (&c["static type"]["static"], &c["static type"]["readonly"]),
         (&json!(true), &json!(true))
     );
-    assert_eq!(c["m"]["static"], json!(true));
+    assert_eq!(c["static m"]["static"], json!(true));
     for property in [&json["exports"]["I"]["properties"]["b"], &c["d"]] {
         let keys = property.as_object().unwrap();
         assert!(
@@ -3704,6 +3705,163 @@ fn u38_an_index_signatures_key_is_its_key_type() {
     let index = &json["exports"]["I"]["properties"]["[string]"];
     assert_eq!(index["name"], "k");
     assert_eq!(index["indexType"], json!({ "type": "string" }));
+}
+
+/// A class's static and instance members of the same name are both kept and
+/// compared apart, whichever comes first: properties, accessors, methods
+/// with overloads, and index signatures (U39).
+#[test]
+fn u39_static_and_instance_members_of_the_same_name_are_compared_apart() {
+    let src = |t: &str| {
+        format!(
+            "export declare class C {{\n\
+             \x20 static readonly type: {t};\n\
+             \x20 readonly type: string;\n\
+             \x20 static get g(): {t};\n\
+             \x20 get g(): string;\n\
+             \x20 static m(a: {t}): void;\n\
+             \x20 static m(a: boolean): void;\n\
+             \x20 m(a: string): void;\n\
+             }}\n\
+             export declare class D {{\n\
+             \x20 type: string;\n\
+             \x20 static type: {t};\n\
+             \x20 m(a: {t}): void;\n\
+             \x20 m(a: string): void;\n\
+             \x20 static m(a: boolean): void;\n\
+             }}\n\
+             export declare class E {{\n\
+             \x20 static [k: string]: unknown;\n\
+             \x20 [k: string]: {t};\n\
+             }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("'a'"),
+        branch: &src("'b'"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  static g: 'a'
+    +  static g: 'b'
+       g: string
+    -  static m: (a: 'a') => void
+    +  static m: (a: 'b') => void
+       static m: (a: boolean) => void
+       m: (a: string) => void
+    -  static readonly type: 'a'
+    +  static readonly type: 'b'
+       readonly type: string
+     }
+    ```
+
+    #### @test/pkg:D
+    ```diff
+     D {
+       static m: (a: boolean) => void
+    -  m: (a: 'a') => void
+    +  m: (a: 'b') => void
+       m: (a: string) => void
+    -  static type: 'a'
+    +  static type: 'b'
+       type: string
+     }
+    ```
+
+    #### @test/pkg:E
+    ```diff
+     E {
+       static [k: string]: unknown
+    -  [k: string]: 'a'
+    +  [k: string]: 'b'
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// `api.json` keys a static member `static <name>`, as it keys a static index
+/// signature `static [string]`, and gives it its name (U39).
+#[test]
+fn u39_a_static_members_key_is_static_and_its_name() {
+    let json = api_value(&[(
+        ENTRY,
+        "export declare class C {\n\
+         \x20 static readonly type: 'c';\n\
+         \x20 readonly type: string;\n\
+         \x20 m(a: string): void;\n\
+         \x20 m(a: number): void;\n\
+         \x20 static m(): void;\n\
+         \x20 static x: number;\n\
+         \x20 y: number;\n\
+         }",
+    )]);
+    let c = json["exports"]["C"]["properties"].as_object().unwrap();
+    let mut keys: Vec<&str> = c.keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        ["m", "static m", "static type", "static x", "type", "y"]
+    );
+    for (key, property) in c {
+        assert_eq!(property["name"], key.trim_start_matches("static "), "{key}");
+        assert_eq!(
+            property["static"] == json!(true),
+            key.starts_with("static "),
+            "{key}"
+        );
+    }
+    assert_eq!(c["m"]["value"]["type"], "intersection");
+}
+
+/// `typeof C.x` is the type of the static member `x`, as in TypeScript,
+/// though an instance member has the same name (U39).
+#[test]
+fn u39_typeof_a_static_member_is_its_type() {
+    let json = api_value(&[(
+        ENTRY,
+        "export declare class C { static readonly type: 'c'; readonly type: string; }\n\
+         export interface P { t: typeof C.type; }",
+    )]);
+    assert_eq!(
+        json["exports"]["P"]["properties"]["t"]["value"],
+        json!({ "type": "string", "value": "c" })
+    );
+}
+
+/// A derived class inherits its base's static or instance member of the name
+/// its own member has, as in TypeScript (U39).
+#[test]
+fn u39_a_base_member_of_the_same_name_is_inherited() {
+    let src = |t: &str| {
+        format!(
+            "export declare class B {{ readonly type: string; static s: number; }}\n\
+             export declare class D extends B {{ static readonly type: {t}; s: string; }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("'c'"),
+        branch: &src("'d'"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:D
+    ```diff
+     D {
+       static s: number
+       s: string
+    -  static readonly type: 'c'
+    +  static readonly type: 'd'
+       readonly type: string
+     }
+    ```
+    -----------------------------------
+    "
+    );
 }
 
 /// ts-doc replaces the props alias of a component it recognizes itself (a

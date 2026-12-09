@@ -47,8 +47,15 @@
 //! a tuple of its signatures' `typeof`s, which finds them when they aren't
 //! exported. Overloads of an `export default function`, of a member with a
 //! computed or numeric key, or split across merged declarations keep only
-//! their last signature, as do a class's static and instance methods of the
-//! same name.
+//! their last signature.
+//!
+//! ts-doc keys a class's static and instance members by name alone, so a
+//! static member and an instance member of the same name replace one
+//! another. Each instance member named like a static member gets a reserved
+//! name first, so its overloads are kept as well, and
+//! [`restore_static_members`] gives it its name back and keys every static
+//! member `static <name>`, as a static index signature is keyed. Classes in a
+//! namespace or `declare global` keep their names.
 //!
 //! ts-doc keys an index signature by its parameter's name, so it replaces a
 //! member, or another index signature, of that name. Each index signature's
@@ -105,6 +112,7 @@ use super::syntax;
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
 const REF_PREFIX: &str = "__tsdiff_ref_";
 const OVERLOAD_PREFIX: &str = "__tsdiff_overload_";
+const MEMBER_PREFIX: &str = "__tsdiff_member_";
 const BASES_PREFIX: &str = "__tsdiff_bases_";
 const INDEX_PREFIX: &str = "__tsdiff_index_";
 
@@ -126,6 +134,9 @@ pub struct Prepared {
     pub syntax_prefix: Option<String>,
     /// The overload signatures the rewrite renamed, for [`fold_overloads`].
     pub overloads: Overloads,
+    /// `(name, original)` for each class instance member the rewrite renamed
+    /// because a static member has its name, for [`restore_static_members`].
+    pub instance_members: Vec<(Atom, Atom)>,
     /// The index signatures whose parameter the rewrite renamed, for
     /// [`restore_index_signatures`].
     pub index_signatures: Vec<RenamedIndex>,
@@ -247,7 +258,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
             edits.replace(lo..offset(&file, span.hi), text);
         }
     }
-    let overloads = overloads(&module, &implicit, code, &file, &mut edits);
+    let (overloads, instance_members) = overloads(&module, &implicit, code, &file, &mut edits);
     let index_signatures = index_signatures(&module, code, &file, &mut edits);
     let bases = base_members(&module, asset, code, &file, &mut edits);
     // Last, because it moves the edits within a const's type into its alias.
@@ -273,6 +284,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
             export_access,
             syntax_prefix,
             overloads,
+            instance_members,
             index_signatures,
             bases,
             warnings,
@@ -294,6 +306,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         export_access,
         syntax_prefix,
         overloads,
+        instance_members,
         index_signatures,
         bases,
         warnings,
@@ -810,7 +823,9 @@ impl<'a> Names<'a> {
 
 /// Renames each overload signature but the last, because ts-doc keeps only
 /// the last signature of a name, and returns what [`fold_overloads`] needs
-/// to put them back together.
+/// to put them back together, with `(name, original)` for each class
+/// instance member renamed because a static member has its name, for
+/// [`restore_static_members`].
 ///
 /// A top-level function's signatures are renamed when they're all exported
 /// or all not, and an alias of a tuple of their `typeof`s is appended to the
@@ -821,7 +836,7 @@ fn overloads(
     code: &str,
     file: &SourceFile,
     edits: &mut Edits,
-) -> Overloads {
+) -> (Overloads, Vec<(Atom, Atom)>) {
     let mut names = Names::new(code, OVERLOAD_PREFIX);
     let mut groups: IndexMap<&Atom, Vec<(&Ident, bool)>> = IndexMap::new();
     for item in &module.body {
@@ -882,26 +897,37 @@ fn overloads(
         code,
         file,
         names: &mut names,
+        member_names: Names::new(code, MEMBER_PREFIX),
         edits,
         renamed: Vec::new(),
+        separated: Vec::new(),
     };
     module.visit_with(&mut members);
-    Overloads {
-        sets,
-        members: members.renamed,
-    }
+    (
+        Overloads {
+            sets,
+            members: members.renamed,
+        },
+        members.separated,
+    )
 }
 
-/// Renames overloaded members. A member's signatures are renamed when
-/// they're all methods, call signatures, construct signatures or class
-/// constructors, with the same `static`, and no other member of the same
-/// body has their name in ts-doc. ts-doc never reads a namespace's body.
+/// Renames overloaded members, and each class instance member that a static
+/// member has the name of, since ts-doc keys a body's members by name alone.
+/// Such an instance member first gets a reserved name, one for each name.
+/// Then a member's signatures are renamed when they're all methods, call
+/// signatures, construct signatures or class constructors, and no other
+/// member of the same body has their name. ts-doc never reads a namespace's
+/// body.
 struct MemberOverloads<'a, 'b> {
     code: &'a str,
     file: &'b SourceFile,
     names: &'b mut Names<'a>,
+    member_names: Names<'a>,
     edits: &'b mut Edits,
     renamed: Vec<RenamedMember>,
+    /// `(name, original)` for each instance member named like a static one.
+    separated: Vec<(Atom, Atom)>,
 }
 
 /// A member of an interface, type literal or class, named as ts-doc names
@@ -909,33 +935,39 @@ struct MemberOverloads<'a, 'b> {
 struct Member {
     name: Atom,
     kind: MemberKind,
+    /// A class property's, accessor's or method's `static`, and `None` for
+    /// any other member.
+    is_static: Option<bool>,
+    /// Whether `name` is the reserved name of an instance member named like
+    /// a static member, which replaces its key.
+    moved: bool,
     /// What renaming it replaces.
     range: std::ops::Range<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MemberKind {
+    /// A method of an interface, type literal or class.
     Method,
     /// `(…)`, whose name is inserted before it.
     Call,
     /// `new (…)`, whose `new` is replaced.
     Construct,
-    ClassMethod {
-        is_static: bool,
-    },
     /// A class constructor without parameter properties.
     Constructor,
-    /// Anything else, which is never renamed.
+    /// Anything else, which is never renamed for an overload.
     Other,
 }
 
 impl MemberOverloads<'_, '_> {
-    /// Renames every overloaded member of a body, unless `members` is `None`
-    /// because ts-doc's names for them aren't known.
+    /// Renames every overloaded member of a body, and every instance member
+    /// named like a static member, unless `members` is `None` because
+    /// ts-doc's names for them aren't known.
     fn rename(&mut self, members: Option<Vec<Member>>) {
-        let Some(members) = members else {
+        let Some(mut members) = members else {
             return;
         };
+        self.separate(&mut members);
         let mut groups: IndexMap<Atom, Vec<Member>> = IndexMap::new();
         for member in members {
             groups.entry(member.name.clone()).or_default().push(member);
@@ -944,21 +976,51 @@ impl MemberOverloads<'_, '_> {
             let Some((last, rest)) = signatures.split_last() else {
                 continue;
             };
-            if rest.is_empty()
-                || last.kind == MemberKind::Other
-                || rest.iter().any(|member| member.kind != last.kind)
-            {
+            let overloaded = !rest.is_empty()
+                && last.kind != MemberKind::Other
+                && rest.iter().all(|member| member.kind == last.kind);
+            for member in rest {
+                if overloaded {
+                    let renamed = self.names.next("");
+                    self.edits.replace(member.range.clone(), &renamed);
+                    self.renamed.push(RenamedMember {
+                        name: renamed.into(),
+                        target: name.clone(),
+                        constructor: member.kind == MemberKind::Constructor,
+                    });
+                } else if member.moved {
+                    self.edits.replace(member.range.clone(), &*name);
+                }
+            }
+            if last.moved {
+                self.edits.replace(last.range.clone(), &*name);
+            }
+        }
+    }
+
+    /// Gives each instance member that a static member has the name of a
+    /// reserved name, the same for each member of a name, and records it.
+    fn separate(&mut self, members: &mut [Member]) {
+        let statics: HashSet<Atom> = members
+            .iter()
+            .filter(|member| member.is_static == Some(true))
+            .map(|member| member.name.clone())
+            .collect();
+        let mut separated: HashMap<Atom, Atom> = HashMap::new();
+        for member in members {
+            if member.is_static != Some(false) || !statics.contains(&member.name) {
                 continue;
             }
-            for member in rest {
-                let renamed = self.names.next("");
-                self.edits.replace(member.range.clone(), &renamed);
-                self.renamed.push(RenamedMember {
-                    name: renamed.into(),
-                    target: name.clone(),
-                    constructor: member.kind == MemberKind::Constructor,
-                });
-            }
+            let name = separated
+                .entry(member.name.clone())
+                .or_insert_with(|| {
+                    let name: Atom = self.member_names.next("").into();
+                    self.separated.push((name.clone(), member.name.clone()));
+                    name
+                })
+                .clone();
+            member.name = name;
+            member.moved = true;
         }
     }
 
@@ -974,6 +1036,8 @@ impl MemberOverloads<'_, '_> {
                     } else {
                         MemberKind::Other
                     },
+                    is_static: None,
+                    moved: false,
                     range: lo..lo,
                 },
                 TsTypeElement::TsConstructSignatureDecl(_) => Member {
@@ -983,6 +1047,8 @@ impl MemberOverloads<'_, '_> {
                     } else {
                         MemberKind::Other
                     },
+                    is_static: None,
+                    moved: false,
                     range: lo..lo + 3,
                 },
                 TsTypeElement::TsMethodSignature(method) => {
@@ -1009,6 +1075,8 @@ impl MemberOverloads<'_, '_> {
                     Member {
                         name: param.id.sym.clone(),
                         kind: MemberKind::Other,
+                        is_static: None,
+                        moved: false,
                         range: lo..lo,
                     }
                 }
@@ -1035,6 +1103,8 @@ impl MemberOverloads<'_, '_> {
                 MemberKind::Other
             },
             name: name.unwrap_or_else(|| "unknown".into()),
+            is_static: None,
+            moved: false,
             range: offset(self.file, span.lo)..offset(self.file, span.hi),
         }
     }
@@ -1060,6 +1130,7 @@ impl MemberOverloads<'_, '_> {
                         } else {
                             MemberKind::Other
                         },
+                        None,
                     )
                 }
                 ClassMember::Method(method) => {
@@ -1069,17 +1140,19 @@ impl MemberOverloads<'_, '_> {
                         &method.key,
                         prop_name(&method.key),
                         if plain {
-                            MemberKind::ClassMethod {
-                                is_static: method.is_static,
-                            }
+                            MemberKind::Method
                         } else {
                             MemberKind::Other
                         },
+                        Some(method.is_static),
                     )
                 }
-                ClassMember::ClassProp(property) => {
-                    self.class_keyed(&property.key, prop_name(&property.key), MemberKind::Other)
-                }
+                ClassMember::ClassProp(property) => self.class_keyed(
+                    &property.key,
+                    prop_name(&property.key),
+                    MemberKind::Other,
+                    Some(property.is_static),
+                ),
                 ClassMember::TsIndexSignature(index) => {
                     if renamed_param(index, self.code, self.file).is_some() {
                         continue;
@@ -1091,6 +1164,8 @@ impl MemberOverloads<'_, '_> {
                     Member {
                         name: param.id.sym.clone(),
                         kind: MemberKind::Other,
+                        is_static: None,
+                        moved: false,
                         range: lo..lo,
                     }
                 }
@@ -1102,7 +1177,13 @@ impl MemberOverloads<'_, '_> {
         Some(members)
     }
 
-    fn class_keyed(&self, key: &PropName, name: Option<Atom>, kind: MemberKind) -> Member {
+    fn class_keyed(
+        &self,
+        key: &PropName,
+        name: Option<Atom>,
+        kind: MemberKind,
+        is_static: Option<bool>,
+    ) -> Member {
         let span = key.span();
         Member {
             kind: if name.is_some() {
@@ -1110,7 +1191,9 @@ impl MemberOverloads<'_, '_> {
             } else {
                 MemberKind::Other
             },
+            is_static: name.is_some().then_some(is_static).flatten(),
             name: name.unwrap_or_else(|| "unknown".into()),
+            moved: false,
             range: offset(self.file, span.lo)..offset(self.file, span.hi),
         }
     }
@@ -1487,6 +1570,41 @@ pub fn restore_index_signatures(api: &mut API, renamed: &[RenamedIndex]) {
                     property.name = index.original.clone();
                     (index.key.clone(), property)
                 }
+                None => (key, property),
+            })
+            .collect();
+    }
+}
+
+/// Keys each static member of a class `static <name>`, as a static index
+/// signature is keyed, and gives back the name of each instance member
+/// [`prepare`] renamed because a static member has it, so neither replaces
+/// the other. `renamed` is `(name, original)` for each.
+pub fn restore_static_members(api: &mut API, renamed: &[(Atom, Atom)]) {
+    let renamed: HashMap<&Atom, &Atom> = renamed
+        .iter()
+        .map(|(name, original)| (name, original))
+        .collect();
+    for ty in &mut api.types {
+        // Only a class has static members, which ts-doc reads as an
+        // interface.
+        let Type::Interface { properties, .. } = ty else {
+            continue;
+        };
+        if !properties
+            .iter()
+            .any(|(key, property)| property.is_static || renamed.contains_key(key))
+        {
+            continue;
+        }
+        *properties = std::mem::take(properties)
+            .into_iter()
+            .map(|(key, mut property)| match renamed.get(&key) {
+                Some(&original) => {
+                    property.name = original.clone();
+                    (original.clone(), property)
+                }
+                None if property.is_static => (format!("static {key}").into(), property),
                 None => (key, property),
             })
             .collect();
@@ -2490,8 +2608,6 @@ mod tests {
                     export declare function f(a: number): void;\n\
                     export declare function g(): void;\n\
                     export declare class C {\n\
-                    \x20 static m(a: string): void;\n\
-                    \x20 m(a: number): void;\n\
                     \x20 [Symbol.iterator](): void;\n\
                     \x20 [Symbol.iterator](a: string): void;\n\
                     \x20 0(a: string): void;\n\
@@ -2572,6 +2688,72 @@ mod tests {
         );
         assert_eq!(prepared.overloads.members.len(), 1);
         assert_eq!(prepared.overloads.members[0].target, "k");
+    }
+
+    /// A class instance member named like a static member gets a reserved
+    /// name, one for each name, which its overloads target. A constructor,
+    /// and a class in a namespace or `declare global`, are left alone.
+    #[test]
+    fn instance_members_named_like_static_members_are_renamed() {
+        let prepared = rewrite(
+            "export declare class C {\n\
+             \x20 constructor(a: string);\n\
+             \x20 static type: string;\n\
+             \x20 type: string;\n\
+             \x20 m(a: string): void;\n\
+             \x20 m(a: number): void;\n\
+             \x20 static m(): void;\n\
+             \x20 static g(): void;\n\
+             \x20 get g(): number;\n\
+             \x20 set g(v: number);\n\
+             }\n\
+             export declare namespace N {\n\
+             \x20 class D { static t(): void; t: number; }\n\
+             }\n\
+             declare global {\n\
+             \x20 class G { static t(): void; t: number; }\n\
+             }",
+        );
+        assert_eq!(
+            prepared.code,
+            "export declare class C {\n\
+             \x20 constructor(a: string);\n\
+             \x20 static type: __tsdiff_syntax_modifiers<\"static\", string> ;\n\
+             \x20 __tsdiff_member_0: string;\n\
+             \x20 __tsdiff_overload_0(a: string): void;\n\
+             \x20 __tsdiff_member_1(a: number): void;\n\
+             \x20 static m(): void;\n\
+             \x20 static g(): void;\n\
+             \x20 get __tsdiff_member_2(): number;\n\
+             \x20 set __tsdiff_member_2(v: number);\n\
+             }\n\
+             export declare namespace N {\n\
+             \x20 class D { static t(): void; t: number; }\n\
+             }\n\
+             declare global {\n\
+             \x20 class G { static t(): void; t: number; }\n\
+             }"
+        );
+        let separated: Vec<(&str, &str)> = prepared
+            .instance_members
+            .iter()
+            .map(|(name, original)| (name.as_str(), original.as_str()))
+            .collect();
+        assert_eq!(
+            separated,
+            [
+                ("__tsdiff_member_0", "type"),
+                ("__tsdiff_member_1", "m"),
+                ("__tsdiff_member_2", "g"),
+            ]
+        );
+        let members: Vec<(&str, &str)> = prepared
+            .overloads
+            .members
+            .iter()
+            .map(|member| (member.name.as_str(), member.target.as_str()))
+            .collect();
+        assert_eq!(members, [("__tsdiff_overload_0", "__tsdiff_member_1")]);
     }
 
     #[test]

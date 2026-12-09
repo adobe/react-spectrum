@@ -704,7 +704,7 @@ fn add_property(
             let rendered = render_type(value, ctx);
             ctx.depth = saved_depth;
             out.insert(
-                key,
+                member_key(key, prop.modifiers()),
                 PropertyData {
                     optional: *optional,
                     default_val: format_json_default(default),
@@ -742,7 +742,7 @@ fn add_property(
                 .collect();
             ctx.depth = saved_depth;
             out.insert(
-                name.clone(),
+                member_key(name.clone(), prop.modifiers()),
                 PropertyData {
                     optional: *optional,
                     default_val: format_json_default(default),
@@ -752,6 +752,26 @@ fn add_property(
             );
         }
         _ => {}
+    }
+}
+
+/// A member's key among a rebuilt interface's properties: a static member's
+/// is `static ` and its name, so a class's static and instance members of
+/// the same name are both kept.
+fn member_key(name: String, modifiers: Modifiers) -> String {
+    if modifiers.is_static {
+        format!("static {name}")
+    } else {
+        name
+    }
+}
+
+/// The name a member's key shows, without the `static ` of [`member_key`],
+/// which its modifiers show.
+fn member_name<'a>(key: &'a str, prop: &PropertyData) -> &'a str {
+    match key.strip_prefix("static ") {
+        Some(name) if prop.modifiers.is_static => name,
+        _ => key,
     }
 }
 
@@ -839,12 +859,16 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
         } => {
             let header = format_header(name, type_params.as_deref(), extends.as_deref());
             // Sort by name so that merely reordering members in the source does not
-            // register as an API change.
-            let mut entries: Vec<(&String, &PropertyData)> = properties.iter().collect();
-            entries.sort_by(|a, b| a.0.cmp(b.0));
+            // register as an API change, with a static member before an
+            // instance member of its name.
+            let mut entries: Vec<(&str, &PropertyData)> = properties
+                .iter()
+                .map(|(k, v)| (member_name(k, v), v))
+                .collect();
+            entries.sort_by_key(|&(name, v)| (name, !v.modifiers.is_static));
             let props: Vec<String> = entries
                 .into_iter()
-                .map(|(k, v)| format_prop(k, v))
+                .map(|(name, v)| format_prop(name, v))
                 .collect();
             format!("{header}{}\n}}\n", props.join("\n"))
         }

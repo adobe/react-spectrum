@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U38), and starts with its id in the tsdiff accuracy review,
+//! U25–U31, U33–U39), and starts with its id in the tsdiff accuracy review,
 //! or with the gap's id if the review has none. U32 has no tripwire, since it
 //! aborts the process: `accuracy.rs` runs its cases in a child process.
 //!
@@ -551,6 +551,23 @@ fn u38_index_signatures_are_keyed_by_their_parameter() {
         .expect("properties");
     assert_eq!(properties.keys().collect::<Vec<_>>(), ["k"]);
     assert_eq!(properties["k"]["indexType"], json!({ "type": "number" }));
+}
+
+/// U39: ts-doc keys a class's members by name alone (`ToType for Class`,
+/// `ty.rs` ~447), so of a static and an instance member of the same name
+/// only the last is kept. Worked around in tsdiff (`graph::rewrite`); this
+/// pins ts-doc's own behavior.
+#[test]
+fn u39_static_and_instance_members_of_the_same_name_collide() {
+    let api = raw(&[(
+        ENTRY,
+        "export declare class C { static readonly type: string; readonly type: number; }",
+    )]);
+    let properties = api["exports"]["C"]["properties"]
+        .as_object()
+        .expect("properties");
+    assert_eq!(properties.keys().collect::<Vec<_>>(), ["type"]);
+    assert_eq!(properties["type"]["value"], json!({ "type": "number" }));
 }
 
 /// U34: a local `export { B as Alias }` names B's declaration `Alias`
