@@ -3860,3 +3860,128 @@ fn u34_declaration_exported_renamed_keeps_its_own_name() {
     );
     assert_eq!(exports(&order("B as Alias, B")), ["Alias", "B", "P"]);
 }
+
+/// An optional method keeps its `?`, which ts-doc's packager drops: in an
+/// interface, a type literal, a class and an inline object type, and on each
+/// signature of an overloaded method. So making a method optional is
+/// reported (U33).
+#[test]
+fn u33_an_optional_method_keeps_its_question_mark() {
+    assert_api_diff!(
+        base: "export interface I { m(): void; }\n\
+               export type T = { m(): void; };\n\
+               export declare class C { m(): void; static s(): void; }\n\
+               export declare function f(o: { m(): void }): void;\n\
+               export interface O { m(a: string): void; m(a: number): void; }\n\
+               export declare class D { m(a: string): void; m(a: number): void; }",
+        branch: "export interface I { m?(): void; }\n\
+                 export type T = { m?(): void; };\n\
+                 export declare class C { m?(): void; static s?(): void; }\n\
+                 export declare function f(o: { m?(): void }): void;\n\
+                 export interface O { m?(a: string): void; m?(a: number): void; }\n\
+                 export declare class D { m?(a: string): void; m?(a: number): void; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  m: () => void
+    -  static s: () => void
+    +  m?: () => void
+    +  static s?: () => void
+     }
+    ```
+
+    #### @test/pkg:D
+    ```diff
+     D {
+    -  m: (a: string) => void
+    -  m: (a: number) => void
+    +  m?: (a: string) => void
+    +  m?: (a: number) => void
+     }
+    ```
+
+    #### @test/pkg:I
+    ```diff
+     I {
+    -  m: () => void
+    +  m?: () => void
+     }
+    ```
+
+    #### @test/pkg:O
+    ```diff
+     O {
+    -  m: (a: string) => void
+    -  m: (a: number) => void
+    +  m?: (a: string) => void
+    +  m?: (a: number) => void
+     }
+    ```
+
+    #### @test/pkg:T
+    ```diff
+     T {
+       T: {
+    -  m: () => void
+    +  m?: () => void
+     }
+     }
+    ```
+
+    #### @test/pkg:f
+    ```diff
+     f {
+       o: {
+    -  m: () => void
+    +  m?: () => void
+     }
+       returnVal: void
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A method an interface or a class inherits from its base keeps its `?`
+/// (U33).
+#[test]
+fn u33_an_inherited_optional_method_keeps_its_question_mark() {
+    let source = |opt: &str| {
+        format!(
+            "interface B {{ m{opt}(): void; }}\n\
+             export interface I extends B {{ x: string; }}\n\
+             declare class K {{ m{opt}(): void; }}\n\
+             export declare class C extends K {{ x: string; }}"
+        )
+    };
+    let report = diff_dts(&source(""), &source("?"));
+    for entry in ["I", "C"] {
+        let section = report
+            .split("#### ")
+            .find(|section| section.starts_with(&format!("@test/pkg:{entry}\n")))
+            .unwrap_or_else(|| panic!("no {entry} entry in\n{report}"));
+        assert!(has_diff_line(section, '-', &["m: () => void"]), "{report}");
+        assert!(has_diff_line(section, '+', &["m?: () => void"]), "{report}");
+    }
+}
+
+/// A method from any declaration of a merged interface keeps its `?` (U33,
+/// with U28's merge).
+#[test]
+#[ignore = "ts-doc bump: U28"]
+fn u33_a_merged_interfaces_optional_method_keeps_its_question_mark() {
+    let source = |opt: &str| {
+        format!(
+            "export interface P {{ m{opt}(): void; }}\n\
+             export interface P {{ n{opt}(): void; }}"
+        )
+    };
+    let report = diff_dts(&source(""), &source("?"));
+    for member in ["m?: () => void", "n?: () => void"] {
+        assert!(has_diff_line(&report, '+', &[member]), "{report}");
+    }
+}

@@ -26,6 +26,7 @@
 //! | `<T extends C>` | `<T extends M_param<"T", C>>` | type parameter `T extends C` |
 //! | `T` on a cycle, as in `<T extends Array<T>>` | `M_param<"T">` | identifier `T` |
 //! | `static readonly x: T` | `static readonly x: M_modifiers<"static", "readonly", T>` | the property's `static` and `readonly` |
+//! | `m?(): T` | after parsing, the method's value in `M_modifiers<"optional", …>` | the method's `optional` |
 //!
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
 //! marker so that `U` stays declared.
@@ -41,7 +42,10 @@
 //! signature, and of a `static` accessor, which ts-doc reads as a property of
 //! its type. A property with another initializer gets the type ts-doc reads
 //! it as, `any`, for the marker to wrap. Elsewhere, as in `P['a']`, the marker
-//! decodes to its type. ts-doc keeps a method's `static`.
+//! decodes to its type. ts-doc keeps a method's `static`. It parses a
+//! method's `?` too, but doesn't write it, so after parsing
+//! [`mark_optional_methods`] wraps the value of each optional method, with
+//! every signature of an overloaded one, in `M_modifiers<"optional", …>`.
 //!
 //! ts-doc replaces a type parameter's uses in an exported interface, class,
 //! type alias or component. With the constraint in a marker, each use becomes
@@ -86,7 +90,7 @@ use swc_core::ecma::ast::{
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
-use ts_doc::{Type, API};
+use ts_doc::{Type, TypeId, API};
 
 use super::json::Json;
 
@@ -562,6 +566,43 @@ pub(super) fn canonicalize(api: &mut API, prefix: &str) {
     }
 }
 
+/// Wraps the value of each optional method in ts-doc's parse of a file in a
+/// modifiers marker naming `optional`, as the module docs describe.
+pub(super) fn mark_optional_methods(api: &mut API) {
+    for index in 0..api.types.len() {
+        let (Type::Interface { properties, .. } | Type::Object { properties, .. }) =
+            &api.types[index]
+        else {
+            continue;
+        };
+        let optional: Vec<(usize, TypeId)> = properties
+            .values()
+            .enumerate()
+            .filter(|(_, property)| property.is_method && property.optional)
+            .map(|(position, property)| (position, property.value))
+            .collect();
+        for (position, value) in optional {
+            let base = api.add_type(Type::Identifier {
+                name: format!("{SYNTAX_MARKER}{}", Kind::Modifiers.name()).into(),
+            });
+            let modifier = api.add_type(Type::String {
+                value: Some("optional".into()),
+            });
+            let marker = api.add_type(Type::Application {
+                base,
+                type_parameters: vec![modifier, value],
+            });
+            if let Type::Interface { properties, .. } | Type::Object { properties, .. } =
+                &mut api.types[index]
+            {
+                if let Some((_, property)) = properties.get_index_mut(position) {
+                    property.value = marker;
+                }
+            }
+        }
+    }
+}
+
 /// Turns each marker in serialized ts-doc output back into the node it
 /// stands for, as the module docs describe. A marker's description and
 /// access move to the node.
@@ -571,7 +612,7 @@ pub(super) fn decode(json: &mut Json) {
     match json.get("type").and_then(Json::as_str) {
         Some("typeParameter") => decode_own_constraint(json),
         Some("component") => decode_props(json),
-        Some("property") => decode_modifiers(json),
+        Some("property" | "method") => decode_modifiers(json),
         _ => {}
     }
     match json {
@@ -680,14 +721,15 @@ fn modifiers_of(args: &[Json]) -> Option<(Vec<&'static str>, &Json)> {
         .map(|name| match literal(name)? {
             "static" => Some("static"),
             "readonly" => Some("readonly"),
+            "optional" => Some("optional"),
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
     (!modifiers.is_empty()).then_some((modifiers, ty))
 }
 
-/// Unwraps the modifiers marker around a property's type, and sets each
-/// modifier it names on the property.
+/// Unwraps the modifiers marker around a property's or a method's type, and
+/// sets each modifier it names on it.
 fn decode_modifiers(property: &mut Json) {
     let Some(value) = property.get_mut("value") else {
         return;
@@ -1133,6 +1175,23 @@ mod tests {
         );
         // Elsewhere, as in `P['a']`, it's its type.
         assert_eq!(decoded(&modifiers_marker(&["static"], string)), string);
+    }
+
+    #[test]
+    fn a_modifiers_marker_decodes_to_its_methods_optional() {
+        let method = |value: &str, rest: &str| {
+            format!(
+                r#"{{"type":"method","name":"m","value":{value},"default":null,"static":false,"abstract":false{rest}}}"#
+            )
+        };
+        let function = r#"{"type":"function","parameters":[],"return":{"type":"void"}}"#;
+        assert_eq!(
+            decoded(&method(
+                &modifiers_marker(&["optional"], function),
+                r#","description":"d""#
+            )),
+            method(function, r#","optional":true,"description":"d""#)
+        );
     }
 
     /// The JSON of marker `param` for type parameter `name` with constraint

@@ -577,3 +577,14 @@ fn u34_last_of_several_renamed_exports_names_a_declaration() {
     )]);
     assert_eq!(api["links"]["/index.d.ts:B"]["name"], "Y");
 }
+
+/// U33: a method's `?` is dropped: the packager's method node has no
+/// `optional` (`walk_property`, `packager/mod.rs` ~654–664). Worked around in
+/// tsdiff (`graph::syntax`); this pins ts-doc's own behavior.
+#[test]
+fn u33_optional_method_change_is_lost() {
+    assert_same_raw(
+        "export interface I { m?(): void; }",
+        "export interface I { m(): void; }",
+    );
+}
