@@ -1049,3 +1049,58 @@ fn u27_other_consts_are_unchanged() {
     assert_eq!(sorted(&actual.exports), sorted(&expected.exports));
     assert_eq!(sorted(&actual.links), sorted(&expected.links));
 }
+
+/// A const typed by `typeof` a class, function or component, as TypeScript
+/// declares `export const Old = New`, leaves the target alone, as one typed
+/// by an interface's name does (U27): making the const private doesn't change
+/// the class, and each keeps its own id, description and access.
+#[test]
+#[ignore = "upstream-workarounds: U27 (typeof)"]
+fn u27_a_const_typed_by_typeof_doesnt_take_over_its_target() {
+    let class = "export declare class K { k: string; }";
+    let report = diff_dts(
+        &format!("{class}\nexport declare const k: typeof K;"),
+        &format!("{class}\n/** @private */\nexport declare const k: typeof K;"),
+    );
+    assert!(!report.contains("#### @test/pkg:K\n"), "{report}");
+    let json = api_value(&[(
+        ENTRY,
+        "/** K. */\nexport declare class K { k: string; }\n\
+         /** f. */\nexport declare function f(a: string): void;\n\
+         /** B. */\nexport declare function B(props: { a: string }): JSX.Element;\n\
+         /**\n * An alias.\n * @private\n */\n\
+         export declare const k: typeof K, g: typeof f, C: typeof B;",
+    )]);
+    for name in ["K", "f", "B"] {
+        let export = &json["exports"][name];
+        assert_eq!(export["id"], format!("@test/pkg:{name}"), "{name}");
+        assert_eq!(export["description"], format!("{name}."), "{name}");
+        assert!(export["access"].is_null(), "{name}: {export}");
+    }
+}
+
+/// A const typed by an interface and exported by `export {…}`, renamed or
+/// not, links to it as one exported by its declaration does, so a change to
+/// the interface is reported (U27).
+#[test]
+#[ignore = "upstream-workarounds: U27 (export specifier)"]
+fn u27_a_const_exported_by_specifier_links_to_its_interface() {
+    let source = |a: &str| {
+        format!(
+            "/** Options. */\ninterface Options {{ a: {a}; }}\n\
+             /** The defaults. */\ndeclare const defaults: Options;\n\
+             /** Others. */\ndeclare const _others: Options;\n\
+             export {{ defaults, _others as others }};"
+        )
+    };
+    let json = api_value(&[(ENTRY, &source("string"))]);
+    for (name, description) in [("defaults", "The defaults."), ("others", "Others.")] {
+        assert_eq!(
+            json["exports"][name],
+            json!({ "type": "link", "id": "@test/pkg:Options", "description": description }),
+            "{name}"
+        );
+    }
+    let report = diff_dts(&source("string"), &source("number"));
+    assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+}
