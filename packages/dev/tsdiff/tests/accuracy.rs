@@ -1,7 +1,7 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27, f37–f39c), or with the ts-doc gap's
-//! id (u25–u29) for a gap found later; tests without an id come from the
-//! review's code-reading items.
+//! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
+//! id (u2–u9, u14, u16–u19, u22, u25–u38) for a case the review doesn't have;
+//! tests without an id come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
 //! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
@@ -9,11 +9,11 @@
 //! `cargo test --test accuracy -- --ignored`. A `documented divergence`
 //! reason marks a case where tsdiff follows ts-doc, not TypeScript, on purpose.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, U28) are
-//! tripwires in `known_gaps.rs`; the tests here for f37–f39c check tsdiff's
-//! workarounds for U25–U27. f20 is the `f20-symmetry` fixture. f15's syntax
-//! errors fail extraction, and the u2 tests check tsdiff's workaround for
-//! the enums dropped in f18.
+//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, u27–u31,
+//! u33–u38) are tripwires in `known_gaps.rs`; the tests here for f37–f39c
+//! check tsdiff's workarounds for U25–U27. f20 is the `f20-symmetry` fixture.
+//! f15's syntax errors fail extraction, and the u2 tests check tsdiff's
+//! workaround for the enums dropped in f18.
 
 #[macro_use]
 mod common;

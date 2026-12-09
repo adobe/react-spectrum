@@ -1,7 +1,8 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U35–U38), and starts with its id in the tsdiff accuracy review,
-//! or with the gap's id if the review has none.
+//! U25–U31, U33–U38), and starts with its id in the tsdiff accuracy review,
+//! or with the gap's id if the review has none. U32 has no tripwire, since it
+//! aborts the process: `accuracy.rs` runs its cases in a child process.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
 //! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one,

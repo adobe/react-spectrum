@@ -455,8 +455,32 @@ and of the declarations in their type arguments, directly or through other
 bases and `Omit`. The report counts them as the entry's dependencies, so it
 lists a changed base under `changed by:`.
 
-What ts-doc doesn't extract yet is listed in
-[docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
+ts-doc also loses some syntax. It leaves out enums, a property's `readonly`
+and `static`, and the `?` of a method or a mapped type; reads type
+predicates, optional and rest tuple elements, `bigint` and `infer` as `any`;
+and reads each use of a generic's type parameter as the parameter's
+constraint. So before ts-doc parses a file, tsdiff wraps that syntax in
+*markers*, generic types the file doesn't use, which ts-doc keeps, and then
+decodes them in ts-doc's output, so the report shows the syntax as declared,
+as in `x is string` or `D<T extends string = 'a'>`. Markers also keep ts-doc
+from overflowing its stack on a type parameter that its own constraint uses,
+as in `T extends Array<T>`. A class property with a literal initializer and
+no type, which ts-doc reads as `any`, gets the literal as its type:
+`static readonly type = "item"` shows as `static readonly type: 'item'`.
+
+tsdiff also rewrites the exports that ts-doc drops or misnames.
+`export default x` and `export = x` of an identifier become
+`export { x as default }` and `export { x as "export=" }`, TypeScript's name
+for that export. `export * as ns` becomes an exported namespace import,
+which, like any namespace import of a declaration file, becomes an object
+type of the file's exports. In a file without export statements, each
+declaration is marked `export`, since TypeScript exports it anyway. A type
+alias that's exported both under its own name and renamed is exported under
+its own name again, at the end of its file, since ts-doc names a declaration
+after its last export.
+
+What ts-doc doesn't extract yet, and the limits of each workaround, are listed
+in [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
 [docs/2026-12-05-in-process-ts-doc.md](docs/2026-12-05-in-process-ts-doc.md).
 
 ## Extractor stamps
@@ -505,15 +529,20 @@ Extraction can lose part of a package's API without failing:
 - A node can have a kind tsdiff doesn't model. tsdiff reads it as unsupported
   and renders it as `/* unsupported: <kind> */`, so it degrades only that
   type. A node without a `type` has kind `""`.
-- An export can be missing from `api.json`, since ts-doc drops some forms of
-  export (see [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)). tsdiff parses the
+- An export can be missing from `api.json`, or be there only as a name,
+  since ts-doc drops some forms of export and tsdiff restores only some (see
+  [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)). tsdiff parses the
   declarations again, independently of the graph ts-doc reads, computes the
   names TypeScript exports from the entry, and lists each one missing from
   `exports`, with the form of its declaration: `enum`, `namespace`,
-  `exportStarAs` (`export * as ns`), `exportEquals` (`export =`, under the
-  name `export=`), `exportDefaultName` (`export default` of a name),
-  `implicitExport` (a declaration in a file without export statements, which
-  TypeScript exports anyway) or `other`.
+  `exportStarAs` (`export * as ns`), `namespaceImport` (an exported
+  `import * as ns`), `exportEquals` (`export =`, under the name `export=`),
+  `exportDefaultName` (`export default` of a name), `implicitExport` (a
+  declaration in a file without export statements, which TypeScript exports
+  anyway) or `other`. It also lists an enum, a namespace declaration or a
+  namespace import that `exports` has only as a name, and an enum merged with
+  a namespace declaration, as `namespace`, since its node lacks the
+  namespace's members.
 
 `get-local-api` and `get-published-api` count the first two in each package
 and write the counts to `meta.health` (see
@@ -541,7 +570,7 @@ tsdiff extracted less of these packages' API on the branch than on the base, so 
 #### @demo/button
 - exports extracted as `any`: 0 → 1
 - unsupported `someFutureNode` nodes: 0 → 2
-- exports newly missing from api.json: `Size` (enum)
+- exports newly missing from api.json: `Icons` (namespace)
 -----------------------------------
 ```
 
