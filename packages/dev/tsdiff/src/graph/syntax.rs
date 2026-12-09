@@ -46,7 +46,11 @@
 //! its type. A class property or accessor without a type annotation, other
 //! than a property whose literal initializer is its type, gets the type
 //! ts-doc reads it as, `any`, for the marker to wrap. Elsewhere, as in
-//! `P['a']`, the marker decodes to its type. ts-doc keeps a method's
+//! `P['a']`, the marker decodes to its type. ts-doc reads `typeof a.b` as the
+//! node of `b`'s type, marker included, so a member of that type without
+//! modifiers gets a marker naming none, which keeps `b`'s off it. A marker
+//! hides a member's type from `typeof`, though: ts-doc reads `typeof a.b.c`
+//! as the name `a.b.c` when `b`'s type is in one. ts-doc keeps a method's
 //! `static`. It parses a method's `?` too, but doesn't write it, so after
 //! parsing [`mark_optional_methods`] wraps the value of each optional method,
 //! with every signature of an overloaded one, in
@@ -102,10 +106,11 @@ use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
     BigInt, Bool, Class, ClassDecl, ClassMethod, ClassProp, Expr, Ident, Lit, MethodKind, Module,
     ModuleItem, Number, Pat, Str, TruePlusMinus, TsEntityName, TsEnumDecl, TsExprWithTypeArgs,
-    TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType, TsKeywordTypeKind, TsLit,
-    TsLitType, TsMappedType, TsPropertySignature, TsThisTypeOrIdent, TsTupleElement, TsType,
-    TsTypeAliasDecl, TsTypeAnn, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation,
-    TsTypePredicate, TsTypeRef, UnaryExpr, UnaryOp,
+    TsFnParam, TsGetterSignature, TsIndexSignature, TsInferType, TsInterfaceDecl, TsKeywordType,
+    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsSetterSignature,
+    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeParam,
+    TsTypeParamDecl, TsTypeParamInstantiation, TsTypePredicate, TsTypeQueryExpr, TsTypeRef,
+    UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -235,7 +240,7 @@ impl Encoder<'_> {
     }
 
     /// Visits a member whose type is `ty`, wrapping `ty` in a modifiers
-    /// marker if the member has `modifiers`.
+    /// marker if the member has `modifiers` or `ty` is `typeof` a member.
     fn member<N: VisitWith<Self>>(
         &mut self,
         member: &N,
@@ -243,7 +248,7 @@ impl Encoder<'_> {
         modifiers: &[&str],
     ) {
         match ty {
-            Some(ann) if !modifiers.is_empty() => {
+            Some(ann) if !modifiers.is_empty() || is_member_query(&ann.type_ann) => {
                 let ty = &*ann.type_ann;
                 self.insert(ty.span_lo(), self.open(Kind::Modifiers, modifiers));
                 member.visit_children_with(self);
@@ -294,6 +299,19 @@ fn modifiers(is_static: bool, readonly: bool) -> Vec<&'static str> {
         modifiers.push("readonly");
     }
     modifiers
+}
+
+/// Whether `ty` is `typeof a.b`, which ts-doc reads as the node of member
+/// `b`'s type, if `a`'s type has `b`.
+fn is_member_query(ty: &TsType) -> bool {
+    match ty {
+        TsType::TsParenthesizedType(parenthesized) => is_member_query(&parenthesized.type_ann),
+        TsType::TsTypeQuery(query) => matches!(
+            query.expr_name,
+            TsTypeQueryExpr::TsEntityName(TsEntityName::TsQualifiedName(_))
+        ),
+        _ => false,
+    }
 }
 
 impl Visit for Encoder<'_> {
@@ -378,6 +396,18 @@ impl Visit for Encoder<'_> {
     fn visit_ts_property_signature(&mut self, signature: &TsPropertySignature) {
         let ty = signature.type_ann.as_deref();
         self.member(signature, ty, &modifiers(false, signature.readonly));
+    }
+
+    fn visit_ts_getter_signature(&mut self, signature: &TsGetterSignature) {
+        self.member(signature, signature.type_ann.as_deref(), &[]);
+    }
+
+    fn visit_ts_setter_signature(&mut self, signature: &TsSetterSignature) {
+        let ty = match &signature.param {
+            TsFnParam::Ident(ident) => ident.type_ann.as_deref(),
+            _ => None,
+        };
+        self.member(signature, ty, &[]);
     }
 
     fn visit_ts_index_signature(&mut self, signature: &TsIndexSignature) {
@@ -890,7 +920,8 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
     Some(node)
 }
 
-/// The modifiers a modifiers marker's arguments name, and their type.
+/// The modifiers a modifiers marker's arguments name, if any, and their
+/// type.
 fn modifiers_of(args: &[Json]) -> Option<(Vec<&'static str>, &Json)> {
     let (ty, names) = args.split_last()?;
     let modifiers = names
@@ -902,7 +933,7 @@ fn modifiers_of(args: &[Json]) -> Option<(Vec<&'static str>, &Json)> {
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    (!modifiers.is_empty()).then_some((modifiers, ty))
+    Some((modifiers, ty))
 }
 
 /// Unwraps the modifiers marker around a property's or a method's type, and
@@ -1325,6 +1356,16 @@ mod tests {
                 "export declare class C { static o?: __tsdiff_syntax_modifiers<\"static\", any> ;\n \
                  static get g(): __tsdiff_syntax_modifiers<\"static\", any> ;\n }",
             ),
+            // A member's type that is `typeof` a member is in a marker naming
+            // none.
+            (
+                "export interface P { t: typeof C.t; u: (typeof o.a); v: typeof o; w: T<typeof o.a>; }",
+                r#"export interface P { t: __tsdiff_syntax_modifiers<typeof C.t> ; u: __tsdiff_syntax_modifiers<(typeof o.a)> ; v: typeof o; w: T<typeof o.a>; }"#,
+            ),
+            (
+                "export type T = { get g(): typeof C.t; set s(v: typeof C.t); get h(): C; };",
+                r#"export type T = { get g(): __tsdiff_syntax_modifiers<typeof C.t> ; set s(v: __tsdiff_syntax_modifiers<typeof C.t> ); get h(): C; };"#,
+            ),
         ];
         for (code, expected) in cases {
             let prepared =
@@ -1463,6 +1504,15 @@ mod tests {
         );
         // Elsewhere, as in `P['a']`, it's its type.
         assert_eq!(decoded(&modifiers_marker(&["static"], string)), string);
+        // One that names none, around the marker of the member a `typeof`
+        // names, keeps that member's modifiers off the property.
+        assert_eq!(
+            decoded(&property(
+                &modifiers_marker(&[], &modifiers_marker(&["static"], string)),
+                ""
+            )),
+            property(string, "")
+        );
     }
 
     #[test]
@@ -1600,15 +1650,11 @@ mod tests {
         ] {
             assert_eq!(decoded(json), json);
         }
-        // A modifiers marker that names no modifier, or another word.
+        // A modifiers marker that names another word.
         let string = r#"{"type":"string"}"#;
-        for marker in [
-            modifiers_marker(&[], string),
-            modifiers_marker(&["abstract"], string),
-        ] {
-            assert_eq!(decoded(&marker), marker);
-            let property = format!(r#"{{"type":"property","name":"a","value":{marker}}}"#);
-            assert_eq!(decoded(&property), property);
-        }
+        let marker = modifiers_marker(&["abstract"], string);
+        assert_eq!(decoded(&marker), marker);
+        let property = format!(r#"{{"type":"property","name":"a","value":{marker}}}"#);
+        assert_eq!(decoded(&property), property);
     }
 }

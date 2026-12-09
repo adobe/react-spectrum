@@ -1,7 +1,7 @@
 //! Changes the report must get right. Each test name starts with its id in
 //! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u39) for a case the review doesn't have;
-//! tests without an id come from the review's code-reading items.
+//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41) for a case the review doesn't
+//! have; tests without an id come from the review's code-reading items.
 //!
 //! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
 //! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
@@ -3904,6 +3904,132 @@ fn u39_typeof_a_static_member_is_its_type() {
     assert_eq!(
         json["exports"]["P"]["properties"]["t"]["value"],
         json!({ "type": "string", "value": "c" })
+    );
+}
+
+/// `typeof C.x` is the type of `x`, not its modifiers, so a member of that
+/// type, wherever a member's type is, has only its own modifiers (U41).
+#[test]
+fn u41_a_member_of_type_typeof_another_has_only_its_own_modifiers() {
+    let src = |t: &str| {
+        format!(
+            "export declare class C {{ static readonly type: {t}; }}\n\
+             declare const o: {{ readonly a: {t} }};\n\
+             export interface P {{ t: typeof C.type; u: typeof o.a; p: (typeof C.type); \
+             readonly r: typeof C.type; get g(): typeof C.type; set s(v: typeof o.a); }}\n\
+             export interface I {{ [k: string]: typeof C.type; }}\n\
+             export type L = {{ t: typeof o.a; get g(): typeof C.type }};\n\
+             export declare class K {{\n\
+             \x20 x: typeof C.type;\n\
+             \x20 static z: typeof o.a;\n\
+             \x20 get g(): typeof C.type;\n\
+             \x20 set s(v: typeof C.type);\n\
+             }}"
+        )
+    };
+    assert_api_diff!(
+        base: &src("'c'"),
+        branch: &src("'d'"),
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  static readonly type: 'c'
+    +  static readonly type: 'd'
+     }
+    ```
+
+    #### @test/pkg:I
+    ```diff
+     I {
+    -  [k: string]: 'c'
+    +  [k: string]: 'd'
+     }
+    ```
+
+    #### @test/pkg:K
+    ```diff
+     K {
+    -  g: 'c'
+    -  s: 'c'
+    -  x: 'c'
+    -  static z: 'c'
+    +  g: 'd'
+    +  s: 'd'
+    +  x: 'd'
+    +  static z: 'd'
+     }
+    ```
+
+    #### @test/pkg:L
+    ```diff
+     L {
+       L: {
+    -  g: 'c'
+    -  t: 'c'
+    +  g: 'd'
+    +  t: 'd'
+     }
+     }
+    ```
+
+    #### @test/pkg:P
+    ```diff
+     P {
+    -  g: 'c'
+    -  p: 'c'
+    -  readonly r: 'c'
+    -  s: 'c'
+    -  t: 'c'
+    -  u: 'c'
+    +  g: 'd'
+    +  p: 'd'
+    +  readonly r: 'd'
+    +  s: 'd'
+    +  t: 'd'
+    +  u: 'd'
+     }
+    ```
+
+    #### @test/pkg:o
+    ```diff
+     o {
+    -  readonly a: 'c'
+    +  readonly a: 'd'
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// `typeof a.b.c` is the name `a.b.c`, not `c`'s type, where the member `b`
+/// has modifiers or is of type `typeof` a member: ts-doc can't see `b`'s type
+/// through the marker tsdiff puts it in (U41). So a change to `c`'s type is
+/// reported only where `a` is exported.
+#[test]
+fn u41_typeof_through_a_marked_member_is_its_name() {
+    let json = api_value(&[(
+        ENTRY,
+        "declare const o: { readonly a: { c: 1 } };\n\
+         declare const p: { a: { c: 1 } };\n\
+         declare const q: { b: typeof p.a };\n\
+         export interface P { x: typeof o.a.c; y: typeof p.a.c; z: typeof q.b.c; }",
+    )]);
+    let properties = &json["exports"]["P"]["properties"];
+    assert_eq!(
+        properties["x"]["value"],
+        json!({ "type": "identifier", "name": "o.a.c" })
+    );
+    assert_eq!(
+        properties["y"]["value"],
+        json!({ "type": "number", "value": 1 })
+    );
+    assert_eq!(
+        properties["z"]["value"],
+        json!({ "type": "identifier", "name": "q.b.c" })
     );
 }
 
