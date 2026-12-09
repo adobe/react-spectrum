@@ -841,6 +841,19 @@ fn u25_script_with_import_types_is_left_alone() {
     assert_eq!(names, ["S"]);
 }
 
+/// A non-exported `import X = N.Q` alias stays local, as in TypeScript.
+#[test]
+fn u25_import_equals_alias_stays_local() {
+    let names = export_names(&[(
+        ENTRY,
+        "import { A } from 'a';\n\
+         declare namespace N { interface Q { a: A; } }\n\
+         import X = N.Q;\n\
+         interface R { x: X; }",
+    )]);
+    assert_eq!(names, ["R"]);
+}
+
 /// Whether `report` has a `sign` (`-` or `+`) line that contains every one of
 /// `parts`, ignoring case.
 fn has_diff_line(report: &str, sign: char, parts: &[&str]) -> bool {

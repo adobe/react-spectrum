@@ -1,0 +1,38 @@
+---
+source: tests/fixtures.rs
+description: "The branch adds a property to @fixture/b's Style, which @fixture/a's AProps uses. @fixture/b exports Style with `export *` from a file that has an import and no export statements, so TypeScript exports the file's declarations without `export` (U25). The report shows the change under @fixture/b, and again under Referenced types with AProps as a dependent."
+input_file: tests/fixtures/implicit-export-star.txtar
+---
+base (local): @fixture/a, @fixture/b
+branch (local): @fixture/a, @fixture/b
+
+
+### @fixture/b
+
+#### @fixture/b:Style
+```diff
+ Style {
++  color?: string
+   theme: Theme
+ }
+```
+-----------------------------------
+
+
+### Referenced types
+
+#### @fixture/b:Style
+```diff
+ Style {
++  color?: string
+   theme: Theme
+ }
+```
+<details>
+  <summary>it changed (1 export in 1 package)</summary>
+   <ul>
+     <li>@fixture/a: AProps</li>
+   </ul>
+</details>
+
+-----------------------------------

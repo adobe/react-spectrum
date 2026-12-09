@@ -822,7 +822,8 @@ mod tests {
                     "implicit.d.ts",
                     "import { X } from './x';\ninterface I {}\ndeclare const c: number, d: X;\n\
                      declare function f(): void;\ndeclare class K {}\ntype T = 1;\n\
-                     declare enum E {}\ndeclare namespace N {}\nexport interface S {}\n\
+                     declare enum E {}\ndeclare namespace N {}\nimport L = N;\n\
+                     export interface S {}\n\
                      declare global { interface G {} }\ndeclare module 'm' { interface M {} }"
                 ),
                 ("x.d.ts", "export interface X {}"),
