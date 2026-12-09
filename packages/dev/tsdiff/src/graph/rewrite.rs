@@ -1472,10 +1472,14 @@ impl Edits {
     }
 
     /// Removes the edits within `range` of `code`, except insertions at its
-    /// end, and returns that range's text with them applied.
+    /// end other than a syntax marker's, and returns that range's text with
+    /// them applied. A marker at the end closes one that opens within, since
+    /// none wraps a const's whole type.
     fn take_within(&mut self, code: &str, range: std::ops::Range<usize>) -> String {
         let (within, others) = std::mem::take(&mut self.0).into_iter().partition(|edit| {
-            range.start <= edit.lo && edit.lo < range.end && edit.hi <= range.end
+            range.start <= edit.lo
+                && (edit.lo < range.end || edit.order == Order::Wrap)
+                && edit.hi <= range.end
         });
         self.0 = others;
         let mut within = Edits(within);
@@ -2037,6 +2041,20 @@ mod tests {
                 ("k", 7)
             ]
             .map(|(name, n)| (name.into(), format!("__tsdiff_ref_{n}")))
+        );
+    }
+
+    #[test]
+    fn a_marker_closing_at_the_end_of_a_consts_type_moves_into_its_alias() {
+        let prepared = rewrite(
+            "/** Docs. */\n\
+             export declare const c: 1 extends 1 ? 1 : (x: unknown) => x is string;",
+        );
+        assert_eq!(
+            prepared.code,
+            "type __tsdiff_ref_0 = 1 extends 1 ? 1 : (x: unknown) => __tsdiff_syntax_is<\"x\", string> ;\n\
+             /** Docs. */\n\
+             export declare const c: __tsdiff_ref_0;"
         );
     }
 
