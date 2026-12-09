@@ -571,6 +571,41 @@ fn u39_static_and_instance_members_of_the_same_name_collide() {
     assert_eq!(properties["type"]["value"], json!({ "type": "number" }));
 }
 
+/// U39: an interface extending a class, and `Omit` of a class, get its static
+/// members, which TypeScript leaves out of its instance type: the packager
+/// merges and filters a class's members by key alone (`merge_interface` and
+/// `filter_keys`, `packager/merge.rs` ~14 and ~79). tsdiff keys a static
+/// member `static <name>`, so `Omit` never names one, but it keeps them.
+#[test]
+fn u39_a_classs_static_members_are_in_its_instance_type() {
+    let api = raw(&[(
+        ENTRY,
+        "export declare class C { static s(): void; n: 2; }\n\
+         export type O = Omit<C, 'n'>;\n\
+         export interface I extends C { i: 3; }",
+    )]);
+    let omitted = &api["links"]["/index.d.ts:O"]["value"]["base"]["properties"];
+    assert_eq!(
+        omitted
+            .as_object()
+            .expect("properties")
+            .keys()
+            .collect::<Vec<_>>(),
+        ["s"]
+    );
+    assert_eq!(omitted["s"]["static"], true);
+    let extending = &api["exports"]["I"]["properties"];
+    assert_eq!(
+        extending
+            .as_object()
+            .expect("properties")
+            .keys()
+            .collect::<Vec<_>>(),
+        ["i", "n", "s"]
+    );
+    assert_eq!(extending["s"]["static"], true);
+}
+
 /// U40: a JSDoc comment that follows a `{`, `;` or `}` on its line is dropped
 /// with its tags: swc stores it as that token's trailing comment, and ts-doc
 /// reads only a declaration's leading comments (`parse_jsdoc`, `jsdoc.rs`
