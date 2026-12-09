@@ -18,7 +18,7 @@ use crate::ts_doc_adapter::TS_DOC_REV;
 /// The extraction schema. Bump it whenever extraction can write different
 /// `api.json` text for the same declarations, except through a ts-doc bump,
 /// which `tsDoc` records. See the README.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// An `api.json`'s `meta` member.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

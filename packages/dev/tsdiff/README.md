@@ -500,7 +500,7 @@ it. The rest reports on the package (see
 
 ```json
 "meta": {
-  "schema": 1,
+  "schema": 2,
   "tsDoc": "c43d66804a32068fc9e28ca88c576cdd684ae220",
   "health": { "exports": 12, "anyExports": 0, "unsupported": {} },
   "droppedExports": []
