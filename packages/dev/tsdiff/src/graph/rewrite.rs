@@ -45,6 +45,14 @@
 //! their last signature, as do a class's static and instance methods of the
 //! same name.
 //!
+//! ts-doc keys an index signature by its parameter's name, so it replaces a
+//! member, or another index signature, of that name. Each index signature's
+//! parameter gets a reserved name, and [`restore_index_signatures`] keys it
+//! by its key type in brackets, as `[string]` (`static [string]` for a static
+//! one), and gives the parameter its name back. Index signatures in a
+//! namespace or `declare global`, and parameters with escaped names, keep
+//! theirs.
+//!
 //! ts-doc merges the members of an interface's bases into it and drops their
 //! names, so each interface that extends another gets a member naming its
 //! bases, `{name}: [A, B.C];`: each base, without type arguments, and each
@@ -71,9 +79,9 @@ use swc_core::common::{
 use swc_core::ecma::ast::{
     Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Lit, MethodKind, Module, ModuleDecl,
     ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat, PropName, Stmt, Str,
-    TsEntityName, TsFnParam, TsImportType, TsInterfaceBody, TsInterfaceDecl, TsModuleDecl, TsType,
-    TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, UnaryExpr,
-    UnaryOp,
+    TsEntityName, TsFnParam, TsImportType, TsIndexSignature, TsInterfaceBody, TsInterfaceDecl,
+    TsModuleDecl, TsType, TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery, TsTypeQueryExpr,
+    TsTypeRef, UnaryExpr, UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
@@ -91,6 +99,7 @@ const IMPORT_PREFIX: &str = "__tsdiff_import_";
 const REF_PREFIX: &str = "__tsdiff_ref_";
 const OVERLOAD_PREFIX: &str = "__tsdiff_overload_";
 const BASES_PREFIX: &str = "__tsdiff_bases_";
+const INDEX_PREFIX: &str = "__tsdiff_index_";
 
 /// A declaration file's text, ready for `ts_doc::parse`.
 #[derive(Debug)]
@@ -110,6 +119,9 @@ pub struct Prepared {
     pub syntax_prefix: Option<String>,
     /// The overload signatures the rewrite renamed, for [`fold_overloads`].
     pub overloads: Overloads,
+    /// The index signatures whose parameter the rewrite renamed, for
+    /// [`restore_index_signatures`].
+    pub index_signatures: Vec<RenamedIndex>,
     /// The names of the members that name an interface's bases.
     pub bases: Vec<String>,
     pub warnings: Vec<String>,
@@ -150,6 +162,17 @@ pub struct RenamedMember {
     pub target: Atom,
     /// A class constructor, which ts-doc gives a `void` return type.
     pub constructor: bool,
+}
+
+/// An index signature whose parameter the rewrite renamed.
+#[derive(Debug)]
+pub struct RenamedIndex {
+    pub name: Atom,
+    /// The parameter's name in the file.
+    pub original: Atom,
+    /// The signature's key after parsing: its key type's text in brackets,
+    /// after `static ` for a static one.
+    pub key: Atom,
 }
 
 /// Validates a declaration file and rewrites it for ts-doc, as the module
@@ -209,6 +232,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         }
     }
     let overloads = overloads(&module, &implicit, code, &file, &mut edits);
+    let index_signatures = index_signatures(&module, code, &file, &mut edits);
     let bases = base_members(&module, asset, code, &file, &mut edits);
     // Last, because it moves the edits within a const's type into its alias.
     let (helpers, specifier_consts) = ref_aliases(
@@ -230,6 +254,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
             export_access,
             syntax_prefix,
             overloads,
+            index_signatures,
             bases,
             warnings,
         });
@@ -250,6 +275,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         export_access,
         syntax_prefix,
         overloads,
+        index_signatures,
         bases,
         warnings,
     })
@@ -927,6 +953,9 @@ impl MemberOverloads<'_, '_> {
                     self.keyed(&setter.key, false, MemberKind::Other)
                 }
                 TsTypeElement::TsIndexSignature(index) => {
+                    if renamed_param(index, self.code, self.file).is_some() {
+                        continue;
+                    }
                     let Some(TsFnParam::Ident(param)) = index.params.first() else {
                         return None;
                     };
@@ -1005,6 +1034,9 @@ impl MemberOverloads<'_, '_> {
                     self.class_keyed(&property.key, prop_name(&property.key), MemberKind::Other)
                 }
                 ClassMember::TsIndexSignature(index) => {
+                    if renamed_param(index, self.code, self.file).is_some() {
+                        continue;
+                    }
                     let Some(TsFnParam::Ident(param)) = index.params.first() else {
                         return None;
                     };
@@ -1312,6 +1344,105 @@ pub(super) fn name_overloads(exports: &mut IndexMap<Atom, Rc<Node>>) {
                 *name = Some(export.clone());
             }
         }
+    }
+}
+
+/// Renames each index signature's parameter, as the module docs describe,
+/// and returns what [`restore_index_signatures`] needs to key them by their
+/// key types.
+fn index_signatures(
+    module: &Module,
+    code: &str,
+    file: &SourceFile,
+    edits: &mut Edits,
+) -> Vec<RenamedIndex> {
+    let mut visitor = IndexSignatures {
+        code,
+        file,
+        names: Names::new(code, INDEX_PREFIX),
+        edits,
+        renamed: Vec::new(),
+    };
+    module.visit_with(&mut visitor);
+    visitor.renamed
+}
+
+struct IndexSignatures<'a, 'b> {
+    code: &'a str,
+    file: &'b SourceFile,
+    names: Names<'a>,
+    edits: &'b mut Edits,
+    renamed: Vec<RenamedIndex>,
+}
+
+impl Visit for IndexSignatures<'_, '_> {
+    fn visit_ts_index_signature(&mut self, index: &TsIndexSignature) {
+        if let Some((range, key)) = renamed_param(index, self.code, self.file) {
+            let original = Atom::from(&self.code[range.clone()]);
+            let name = self.names.next("");
+            self.edits.replace(range, &name);
+            let key = offset(self.file, key.span_lo())..offset(self.file, key.span_hi());
+            let key = &self.code[key];
+            let key = if index.is_static {
+                format!("static [{key}]")
+            } else {
+                format!("[{key}]")
+            };
+            self.renamed.push(RenamedIndex {
+                name: name.into(),
+                original,
+                key: key.into(),
+            });
+        }
+        index.visit_children_with(self);
+    }
+
+    fn visit_ts_module_decl(&mut self, _: &TsModuleDecl) {}
+}
+
+/// The range of the name of an index signature's parameter, and its key
+/// type, when the rewrite renames the parameter: when it's a plain name with
+/// a type.
+fn renamed_param<'a>(
+    index: &'a TsIndexSignature,
+    code: &str,
+    file: &SourceFile,
+) -> Option<(std::ops::Range<usize>, &'a TsType)> {
+    let Some(TsFnParam::Ident(param)) = index.params.first() else {
+        return None;
+    };
+    let key = &param.type_ann.as_ref()?.type_ann;
+    // swc's span of the name covers its type too.
+    let lo = offset(file, param.id.span.lo);
+    let range = lo..lo + param.id.sym.len();
+    (code.get(range.clone()) == Some(param.id.sym.as_str())).then_some((range, key))
+}
+
+/// Keys each index signature that [`prepare`] renamed by its key type, and
+/// gives its parameter back its name.
+pub fn restore_index_signatures(api: &mut API, renamed: &[RenamedIndex]) {
+    if renamed.is_empty() {
+        return;
+    }
+    let renamed: HashMap<&Atom, &RenamedIndex> =
+        renamed.iter().map(|index| (&index.name, index)).collect();
+    for ty in &mut api.types {
+        let (Type::Interface { properties, .. } | Type::Object { properties, .. }) = ty else {
+            continue;
+        };
+        if !properties.keys().any(|key| renamed.contains_key(key)) {
+            continue;
+        }
+        *properties = std::mem::take(properties)
+            .into_iter()
+            .map(|(key, mut property)| match renamed.get(&key) {
+                Some(index) => {
+                    property.name = index.original.clone();
+                    (index.key.clone(), property)
+                }
+                None => (key, property),
+            })
+            .collect();
     }
 }
 
@@ -2324,8 +2455,6 @@ mod tests {
                     export interface I {\n\
                     \x20 n: () => void;\n\
                     \x20 n(a: string): void;\n\
-                    \x20 [k: string]: unknown;\n\
-                    \x20 k(a: string): void;\n\
                     }\n\
                     export declare namespace N {\n\
                     \x20 function h(a: string): void;\n\
@@ -2340,6 +2469,62 @@ mod tests {
         assert_eq!(prepared.code, code);
         assert!(prepared.overloads.sets.is_empty());
         assert!(prepared.overloads.members.is_empty());
+    }
+
+    /// Every index signature's parameter is renamed, unless it's in a
+    /// namespace or its name is escaped, and a method named like it can
+    /// then be renamed.
+    #[test]
+    fn index_signature_parameters_are_renamed() {
+        let prepared = rewrite(
+            "export interface I {\n\
+             \x20 [k: string]: unknown;\n\
+             \x20 [key: `a${string}`]: 2;\n\
+             \x20 k(a: string): void;\n\
+             \x20 k(a: number): void;\n\
+             }\n\
+             export declare class C { static [k: string]: number; }\n\
+             export type T = { [\\u006b: string]: unknown };\n\
+             export declare namespace N {\n\
+             \x20 interface J { [k: string]: unknown; }\n\
+             }",
+        );
+        assert_eq!(
+            prepared.code,
+            "export interface I {\n\
+             \x20 [__tsdiff_index_0: string]: unknown;\n\
+             \x20 [__tsdiff_index_1: `a${string}`]: 2;\n\
+             \x20 __tsdiff_overload_0(a: string): void;\n\
+             \x20 k(a: number): void;\n\
+             }\n\
+             export declare class C { static [__tsdiff_index_2: string]: \
+             __tsdiff_syntax_modifiers<\"static\", number> ; }\n\
+             export type T = { [\\u006b: string]: unknown };\n\
+             export declare namespace N {\n\
+             \x20 interface J { [k: string]: unknown; }\n\
+             }"
+        );
+        let renamed: Vec<(&str, &str, &str)> = prepared
+            .index_signatures
+            .iter()
+            .map(|index| {
+                (
+                    index.name.as_str(),
+                    index.original.as_str(),
+                    index.key.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            renamed,
+            [
+                ("__tsdiff_index_0", "k", "[string]"),
+                ("__tsdiff_index_1", "key", "[`a${string}`]"),
+                ("__tsdiff_index_2", "k", "static [string]"),
+            ]
+        );
+        assert_eq!(prepared.overloads.members.len(), 1);
+        assert_eq!(prepared.overloads.members[0].target, "k");
     }
 
     #[test]

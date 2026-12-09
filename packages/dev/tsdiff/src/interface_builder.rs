@@ -662,6 +662,7 @@ fn add_property(
     match prop {
         TypeNode::Property {
             name,
+            index_type,
             value,
             optional,
             default,
@@ -674,10 +675,14 @@ fn add_property(
             // Set depth to 2 to match property indentation ("  ") so inline objects nest correctly
             let saved_depth = ctx.depth;
             ctx.depth = 2;
+            let key = match index_type {
+                Some(index_type) => format!("[{name}: {}]", render_type(index_type, ctx)),
+                None => name.clone(),
+            };
             let rendered = render_type(value, ctx);
             ctx.depth = saved_depth;
             out.insert(
-                name.clone(),
+                key,
                 PropertyData {
                     optional: *optional,
                     default_val: format_json_default(default),

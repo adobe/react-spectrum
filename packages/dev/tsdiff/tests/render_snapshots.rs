@@ -69,7 +69,7 @@ const CASES: &[(&str, &str)] = &[
         r#"{
           "exports": {"baseStyleProps": {"type":"interface","name":"baseStyleProps","extends":[],"typeParameters":[],
             "properties": {
-              "key": {"type":"property","name":"key","optional":false,
+              "[string]": {"type":"property","name":"key","optional":false,
                 "indexType":{"type":"string"},
                 "value":{"type":"tuple","elements":[
                   {"type":"identifier","name":"StyleName"},

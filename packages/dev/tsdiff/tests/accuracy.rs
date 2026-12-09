@@ -3519,6 +3519,135 @@ fn u6_u31_a_propertys_modifiers_are_keys() {
     }
 }
 
+/// An index signature renders with its key type and modifiers, so a change
+/// to its key type is reported (U38).
+#[test]
+fn u38_an_index_signatures_key_type_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface I { [k: string]: number; }\n\
+               export declare class C { static readonly [k: string]: number; }",
+        branch: "export interface I { [k: number]: number; }\n\
+                 export declare class C { static readonly [k: number]: number; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  static readonly [k: string]: number
+    +  static readonly [k: number]: number
+     }
+    ```
+
+    #### @test/pkg:I
+    ```diff
+     I {
+    -  [k: string]: number
+    +  [k: number]: number
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// Renaming an index signature's parameter is reported, as renaming a
+/// function's parameter is, though neither changes the type (U38).
+#[test]
+fn u38_an_index_signatures_parameter_rename_is_reported() {
+    assert_api_diff!(
+        base: "export interface I { [k: string]: number; }",
+        branch: "export interface I { [key: string]: number; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:I
+    ```diff
+     I {
+    -  [k: string]: number
+    +  [key: string]: number
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// Index signatures with different key types, a member named like their
+/// parameter, and a base's index signature are all kept, in an interface and
+/// in an object type, and an index signature doesn't stop a method named
+/// like its parameter from keeping its overloads (U38).
+#[test]
+fn u38_index_signatures_are_keyed_by_their_key_type() {
+    assert_api_diff!(
+        base: "export interface B { [k: string]: unknown; }",
+        branch: "export interface B { [k: string]: unknown; }\n\
+                 export interface I { [k: string]: unknown; [k: number]: 1; k: 2; o: { [k: string]: unknown; [k: number]: 1; k: 2 }; }\n\
+                 export interface D extends B { k: 1; }\n\
+                 export interface M { [k: string]: unknown; k(a: string): void; k(a: number): void; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:D
+    ```diff
+    +D {
+    +
+    +  [k: string]: unknown
+    +  k: 1
+    +}
+    ```
+
+    #### @test/pkg:I
+    ```diff
+    +I {
+    +
+    +  [k: number]: 1
+    +  [k: string]: unknown
+    +  k: 2
+    +  o: {
+    +    [k: number]: 1
+    +    [k: string]: unknown
+    +    k: 2
+    +  }
+    +}
+    ```
+
+    #### @test/pkg:M
+    ```diff
+    +M {
+    +
+    +  [k: string]: unknown
+    +  k: (a: string) => void
+    +  k: (a: number) => void
+    +}
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// `api.json` keys an index signature by its key type, after `static` for a
+/// static one, and gives it its parameter's name (U38).
+#[test]
+fn u38_an_index_signatures_key_is_its_key_type() {
+    let json = api_value(&[(
+        ENTRY,
+        "export interface I { [k: string]: number; k: 1; [key: `a${string}`]: 2; }\n\
+         export declare class C { static [k: string]: number; [k: string]: string; }",
+    )]);
+    let keys = |export: &str| -> Vec<String> {
+        let properties = json["exports"][export]["properties"].as_object().unwrap();
+        let mut keys: Vec<String> = properties.keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    assert_eq!(keys("I"), ["[`a${string}`]", "[string]", "k"]);
+    assert_eq!(keys("C"), ["[string]", "static [string]"]);
+    let index = &json["exports"]["I"]["properties"]["[string]"];
+    assert_eq!(index["name"], "k");
+    assert_eq!(index["indexType"], json!({ "type": "string" }));
+}
+
 /// ts-doc replaces the props alias of a component it recognizes itself (a
 /// `JSX.Element` return) by the alias's value, which drops its id (U18). The
 /// component must still be "changed by" an alias, as it is by an interface.

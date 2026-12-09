@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U35–U37), and starts with its id in the tsdiff accuracy review,
+//! U25–U31, U35–U38), and starts with its id in the tsdiff accuracy review,
 //! or with the gap's id if the review has none.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -530,4 +530,23 @@ fn u36_negative_number_init_is_any() {
         "export declare const a = -1;",
         "export declare const a = -2;",
     );
+}
+
+/// U38: ts-doc keys an index signature by its parameter's name
+/// (`ToProperty for TsIndexSignature`, `property.rs` ~194), so it collides
+/// with a member or another index signature of that name, or loses to one in
+/// a derived interface. So tsdiff renames each index signature's parameter
+/// before ts-doc parses it, and keys it by its key type after
+/// (`graph::rewrite`).
+#[test]
+fn u38_index_signatures_are_keyed_by_their_parameter() {
+    let api = raw(&[(
+        ENTRY,
+        "export interface P { [k: string]: unknown; [k: number]: 1; }",
+    )]);
+    let properties = api["exports"]["P"]["properties"]
+        .as_object()
+        .expect("properties");
+    assert_eq!(properties.keys().collect::<Vec<_>>(), ["k"]);
+    assert_eq!(properties["k"]["indexType"], json!({ "type": "number" }));
 }

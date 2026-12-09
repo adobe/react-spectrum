@@ -30,7 +30,7 @@ Props {
 === index-signature-interface ===
 baseStyleProps {
 
-  key: [StyleName, StyleHandler]
+  [key: string]: [StyleName, StyleHandler]
 }
 
 === method-vs-function-valued-property ===

@@ -856,7 +856,7 @@ mod tests {
         let cases = [
             (
                 "export interface I { readonly a: string; b: number; readonly [k: string]: string; }",
-                r#"export interface I { readonly a: __tsdiff_syntax_modifiers<"readonly", string> ; b: number; readonly [k: string]: __tsdiff_syntax_modifiers<"readonly", string> ; }"#,
+                r#"export interface I { readonly a: __tsdiff_syntax_modifiers<"readonly", string> ; b: number; readonly [__tsdiff_index_0: string]: __tsdiff_syntax_modifiers<"readonly", string> ; }"#,
             ),
             (
                 "export type T = { readonly a?: bigint };",
@@ -865,7 +865,7 @@ mod tests {
             (
                 "export declare class C { static a: string; static readonly b: number; \
                  readonly c?: T; static [k: string]: unknown; }",
-                r#"export declare class C { static a: __tsdiff_syntax_modifiers<"static", string> ; static readonly b: __tsdiff_syntax_modifiers<"static", "readonly", number> ; readonly c?: __tsdiff_syntax_modifiers<"readonly", T> ; static [k: string]: __tsdiff_syntax_modifiers<"static", unknown> ; }"#,
+                r#"export declare class C { static a: __tsdiff_syntax_modifiers<"static", string> ; static readonly b: __tsdiff_syntax_modifiers<"static", "readonly", number> ; readonly c?: __tsdiff_syntax_modifiers<"readonly", T> ; static [__tsdiff_index_0: string]: __tsdiff_syntax_modifiers<"static", unknown> ; }"#,
             ),
             // Accessors are properties of their type, and the initializers
             // ts-doc reads as `any` are `any`.

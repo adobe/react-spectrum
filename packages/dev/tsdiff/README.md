@@ -388,6 +388,10 @@ left out like any other deprecated item. Overloads of an
 split across merged declarations keep only their last signature (U14 in
 [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)).
 
+An index signature shows its parameter and key type, as
+`[key: string]: Value`. A change to its key type is reported, and so is
+renaming its parameter, which TypeScript ignores.
+
 With `--ci`, each diff is fenced as a `diff` code block and the
 `it changed` list is a collapsible `<details>` element, for posting as a PR
 comment.
