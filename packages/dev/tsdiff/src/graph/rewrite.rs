@@ -17,8 +17,8 @@
 //! type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
-//! module), and `export default x` and `export = x` become `export {…}` (the
-//! `export_assignments` module).
+//! module), and `export default x` and `export = x` become `export {…}`, with
+//! the access their JSDoc gives the export (the `export_assignments` module).
 //!
 //! Every edit is computed from one parse of the original text and applied
 //! together, and the result is parsed again to check it.
@@ -40,7 +40,7 @@ use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
 use swc_core::ecma::visit::{Visit, VisitWith};
 use ts_doc::{Type, API};
 
-use super::export_assignments::export_assignments;
+use super::export_assignments::{export_assignments, Assignment};
 use super::implicit_exports::implicit_exports;
 
 const IMPORT_PREFIX: &str = "__tsdiff_import_";
@@ -54,8 +54,8 @@ pub struct Prepared {
     pub aliases: Vec<(String, String)>,
     /// The aliases the rewrite declared, which ts-doc's output must not show.
     pub helpers: Vec<Helper>,
-    /// `(export, access)` for each `export {…}` specifier whose JSDoc makes
-    /// its export private or protected.
+    /// `(export, access)` for each `export {…}` specifier, or rewritten
+    /// export assignment, whose JSDoc makes its export private or protected.
     pub export_access: Vec<(Atom, Atom)>,
     pub warnings: Vec<String>,
 }
@@ -100,10 +100,13 @@ pub fn prepare(display: &str, code: &str) -> Result<Prepared> {
     for lo in implicit_exports(&module) {
         edits.insert(offset(&file, lo), Order::Export, "export ");
     }
-    for (span, text) in export_assignments(&module) {
+    let mut assignment_access = Vec::new();
+    for Assignment { span, text, access } in export_assignments(&module, &comments) {
         edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
+        assignment_access.extend(access);
     }
-    let export_access = specifier_access(&module, &comments, code, &file);
+    let mut export_access = specifier_access(&module, &comments, code, &file);
+    export_access.extend(assignment_access);
     if edits.is_empty() {
         return Ok(Prepared {
             code: code.to_string(),
@@ -188,7 +191,7 @@ fn specifier_access(
 /// The access that ts-doc reads from JSDoc `comments` (`jsdoc.rs`): the last
 /// `@access <value>`, `@private`, `@deprecated`, `@public` or `@protected`
 /// tag that starts a line.
-fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
+pub(super) fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
     let mut access = None;
     for comment in comments {
         if comment.kind != CommentKind::Block || !comment.text.starts_with('*') {

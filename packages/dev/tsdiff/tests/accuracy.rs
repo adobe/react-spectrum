@@ -1716,3 +1716,21 @@ fn f35b_change_to_an_export_assignment_is_reported() {
         "{report}"
     );
 }
+
+/// A deprecated or `@private` `export default x` or `export = x` is left out
+/// of the API, as a deprecated `export {…}` specifier is, and `x`'s own export
+/// stays (U22, U26).
+#[test]
+fn f35c_deprecating_an_export_assignment_reports_it_as_removed() {
+    for (assignment, export) in [("export default X;", "default"), ("export = X;", "export=")] {
+        for tag in ["@deprecated", "@private"] {
+            let source = |doc: &str| {
+                let named = if export == "default" { "export " } else { "" };
+                format!("{named}declare function X(a: string): void;\n{doc}{assignment}")
+            };
+            let report = diff_dts(&source(""), &source(&format!("/** {tag} */\n")));
+            assert_eq!(headings(&report), [export], "{tag} {assignment}:\n{report}");
+            assert!(!has_sign(&report, '+'), "{tag} {assignment}:\n{report}");
+        }
+    }
+}

@@ -9,30 +9,61 @@
 //!
 //! An assignment of a qualified name, `export = N.x`, stays as it is, and
 //! export coverage reports it.
+//!
+//! As TypeScript does, the assignment's JSDoc applies to the export, so a
+//! deprecated or `@private` assignment hides it. ts-doc ignores the JSDoc of
+//! the `export {…}`, so each rewrite also carries the access the JSDoc gives
+//! the export, as the `rewrite` module reads it for `export {…}` specifiers.
 
+use swc_core::common::comments::{Comments, SingleThreadedComments};
 use swc_core::common::Span;
 use swc_core::ecma::ast::{Expr, Module, ModuleDecl, ModuleItem};
+use swc_core::ecma::atoms::Atom;
 
-/// The `export {…}` that replaces each top-level export assignment of an
-/// identifier in `module`, by the assignment's span.
-pub(super) fn export_assignments(module: &Module) -> Vec<(Span, String)> {
+use super::rewrite::jsdoc_access;
+
+/// The rewrite of an export assignment.
+pub(super) struct Assignment {
+    /// The assignment's span, which `text` replaces.
+    pub span: Span,
+    pub text: String,
+    /// `(export, access)` when the assignment's JSDoc makes its export
+    /// private or protected.
+    pub access: Option<(Atom, Atom)>,
+}
+
+/// The rewrite of each top-level export assignment of an identifier in
+/// `module`.
+pub(super) fn export_assignments(
+    module: &Module,
+    comments: &SingleThreadedComments,
+) -> Vec<Assignment> {
     module
         .body
         .iter()
         .filter_map(|item| {
-            let (span, expr, exported) = match item {
+            // The export's name, and how the specifier spells it.
+            let (span, expr, export, exported) = match item {
                 ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(default)) => {
-                    (default.span, &default.expr, "default")
+                    (default.span, &default.expr, "default", "default")
                 }
                 ModuleItem::ModuleDecl(ModuleDecl::TsExportAssignment(assignment)) => {
-                    (assignment.span, &assignment.expr, "\"export=\"")
+                    (assignment.span, &assignment.expr, "export=", "\"export=\"")
                 }
                 _ => return None,
             };
             let Expr::Ident(ident) = &**expr else {
                 return None;
             };
-            Some((span, format!("export {{ {} as {exported} }};", ident.sym)))
+            let jsdoc = comments.get_leading(span.lo).unwrap_or_default();
+            let access = jsdoc_access(&jsdoc)
+                .filter(|access| access == "private" || access == "protected")
+                .map(|access| (Atom::from(export), access));
+            Some(Assignment {
+                span,
+                text: format!("export {{ {} as {exported} }};", ident.sym),
+                access,
+            })
         })
         .collect()
 }
