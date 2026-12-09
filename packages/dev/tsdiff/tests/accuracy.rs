@@ -2245,3 +2245,96 @@ fn u30_a_class_propertys_other_initializer_reads_as_any() {
         json!({ "type": "any" })
     );
 }
+
+/// A change to a property's `readonly` alone is reported, in an interface
+/// and in an object type (U6).
+#[test]
+fn u6_a_readonly_change_is_reported() {
+    assert_api_diff!(
+        base: "export interface P { readonly a: string; o: { readonly b: number }; }",
+        branch: "export interface P { a: string; o: { b: number }; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:P
+    ```diff
+     P {
+    -  readonly a: string
+    +  a: string
+       o: {
+    -    readonly b: number
+    +    b: number
+       }
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A change to a class member's `static` alone is reported, for a property,
+/// a method and an accessor (U31).
+#[test]
+fn u31_a_static_change_is_reported() {
+    assert_api_diff!(
+        base: "export declare class C { static a: string; static m(): void; static get g(): number; static readonly type = 'c'; }",
+        branch: "export declare class C { a: string; m(): void; get g(): number; static readonly type = 'c'; }",
+        @"
+    ### @test/pkg
+
+    #### @test/pkg:C
+    ```diff
+     C {
+    -  static a: string
+    -  static g: number
+    -  static m: () => void
+    +  a: string
+    +  g: number
+    +  m: () => void
+       static readonly type: 'c'
+     }
+    ```
+    -----------------------------------
+    "
+    );
+}
+
+/// A property has `static` and `readonly` keys only when they're `true`
+/// (U6, U31).
+#[test]
+fn u6_u31_a_propertys_modifiers_are_keys() {
+    let json = api_value(&[(
+        ENTRY,
+        "export interface I { readonly a: string; b: string; }\n\
+         export declare class C { static readonly type = 'c'; static m(): void; d: number; }",
+    )]);
+    assert_eq!(
+        json["exports"]["I"]["properties"]["a"],
+        json!({
+            "type": "property",
+            "name": "a",
+            "indexType": null,
+            "value": { "type": "string" },
+            "optional": false,
+            "default": null,
+            "readonly": true,
+        })
+    );
+    let c = &json["exports"]["C"]["properties"];
+    assert_eq!(
+        c["type"]["value"],
+        json!({ "type": "string", "value": "c" })
+    );
+    assert_eq!(
+        (&c["type"]["static"], &c["type"]["readonly"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(c["m"]["static"], json!(true));
+    for property in [&json["exports"]["I"]["properties"]["b"], &c["d"]] {
+        let keys = property.as_object().unwrap();
+        assert!(
+            !keys.contains_key("static") && !keys.contains_key("readonly"),
+            "{property}"
+        );
+    }
+}

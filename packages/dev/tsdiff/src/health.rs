@@ -374,6 +374,7 @@ pub fn for_each_node<'a>(node: &'a TypeNode, visit: &mut dyn FnMut(&'a TypeNode)
             description: _,
             access: _,
             default: _,
+            modifiers: _,
         } => index_type
             .as_deref()
             .into_iter()

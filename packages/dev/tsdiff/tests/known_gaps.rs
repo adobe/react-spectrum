@@ -437,3 +437,13 @@ fn u30_class_property_initializer_is_lost() {
         "export declare class C { static readonly t = 'b'; }",
     );
 }
+
+/// U31: a property's `static` is dropped: the packager writes `static` for
+/// methods only (`walk_property`, `packager/mod.rs` ~619–640).
+#[test]
+fn u31_static_property_change_is_lost() {
+    assert_same_raw(
+        "export declare class C { static a: string; }",
+        "export declare class C { a: string; }",
+    );
+}

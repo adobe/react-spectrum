@@ -479,6 +479,7 @@ fn render_property(node: &TypeNode, ctx: &mut RenderContext) -> String {
             value,
             optional,
             default,
+            modifiers,
             ..
         } => {
             let name_part = if let Some(idx) = index_type {
@@ -489,7 +490,7 @@ fn render_property(node: &TypeNode, ctx: &mut RenderContext) -> String {
             let opt = if *optional { "?" } else { "" };
             let val = render_type(value, ctx);
             let def = format_default(default);
-            format!("{name_part}{opt}: {val}{def}")
+            format!("{}{name_part}{opt}: {val}{def}", modifiers.prefix())
         }
         TypeNode::Method {
             name,
@@ -804,6 +805,7 @@ mod tests {
                 description: None,
                 access: None,
                 default: None,
+                modifiers: Default::default(),
             },
         );
         let node = TypeNode::Object {

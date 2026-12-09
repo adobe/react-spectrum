@@ -781,6 +781,7 @@ mod tests {
             description: None,
             access: None,
             default: None,
+            modifiers: Default::default(),
         }
     }
 

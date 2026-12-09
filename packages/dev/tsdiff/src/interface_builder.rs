@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use indexmap::IndexMap;
 use serde_json::Value as JsonValue;
 
-use crate::api_json::{ApiJson, TypeNode};
+use crate::api_json::{ApiJson, Modifiers, TypeNode};
 use crate::type_renderer::{link_name, render_type, LinkUses, RenderContext};
 
 /// A single property in a rebuilt interface.
@@ -15,6 +15,7 @@ pub struct PropertyData {
     pub optional: bool,
     pub default_val: Option<String>,
     pub value: String,
+    pub modifiers: Modifiers,
 }
 
 /// A rebuilt interface/function/component export.
@@ -373,6 +374,7 @@ fn rebuild_single(
                                 optional: false,
                                 default_val: None,
                                 value: val,
+                                modifiers: Modifiers::default(),
                             },
                         );
                     }
@@ -414,6 +416,7 @@ fn rebuild_single(
                             optional: *optional,
                             default_val: None,
                             value: render_type(value, ctx),
+                            modifiers: Modifiers::default(),
                         },
                     ));
                 }
@@ -488,6 +491,7 @@ fn rebuild_single(
                             optional: false,
                             default_val: None,
                             value: val,
+                            modifiers: Modifiers::default(),
                         },
                     );
                     RebuiltExport::Interface {
@@ -546,6 +550,7 @@ fn single_entry(key: &str, value: String) -> RebuiltExport {
             optional: false,
             default_val: None,
             value,
+            modifiers: Modifiers::default(),
         },
     );
     RebuiltExport::Interface {
@@ -607,6 +612,7 @@ fn add_property(
                     optional: *optional,
                     default_val: format_json_default(default),
                     value: rendered,
+                    modifiers: prop.modifiers(),
                 },
             );
         }
@@ -631,6 +637,7 @@ fn add_property(
                     optional: *optional,
                     default_val: format_json_default(default),
                     value: rendered,
+                    modifiers: prop.modifiers(),
                 },
             );
         }
@@ -697,7 +704,8 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
         Some(d) => format!(" = {d}"),
         None => String::new(),
     };
-    format!("  {name}{opt}: {}{def}", prop.value)
+    let modifiers = prop.modifiers.prefix();
+    format!("  {modifiers}{name}{opt}: {}{def}", prop.value)
 }
 
 /// Format an entire interface for diffing. The format is:
@@ -764,6 +772,7 @@ mod tests {
             description: None,
             access: access.map(str::to_string),
             default: None,
+            modifiers: Modifiers::default(),
         }
     }
 
@@ -901,6 +910,7 @@ mod tests {
                 access: None,
                 index_type: None,
                 description: None,
+                modifiers: Modifiers::default(),
             },
         );
         let props_iface = TypeNode::Interface {
@@ -1245,6 +1255,7 @@ mod tests {
             optional: false,
             default_val: None,
             value: "string".into(),
+            modifiers: Modifiers::default(),
         };
         assert_eq!(format_prop("name", &prop), "  name: string");
     }
@@ -1255,6 +1266,7 @@ mod tests {
             optional: true,
             default_val: None,
             value: "number".into(),
+            modifiers: Modifiers::default(),
         };
         assert_eq!(format_prop("count", &prop), "  count?: number");
     }
@@ -1265,6 +1277,7 @@ mod tests {
             optional: true,
             default_val: Some("42".into()),
             value: "number".into(),
+            modifiers: Modifiers::default(),
         };
         assert_eq!(format_prop("count", &prop), "  count?: number = 42");
     }
@@ -1280,6 +1293,7 @@ mod tests {
                 optional: true,
                 default_val: None,
                 value: "string".into(),
+                modifiers: Modifiers::default(),
             },
         );
         let export = RebuiltExport::Interface {
@@ -1321,6 +1335,7 @@ mod tests {
                     optional: false,
                     default_val: None,
                     value: "string".into(),
+                    modifiers: Modifiers::default(),
                 },
             );
         }
@@ -1351,6 +1366,7 @@ mod tests {
                         optional: false,
                         default_val: None,
                         value: "number".into(),
+                        modifiers: Modifiers::default(),
                     },
                 );
             }
@@ -1383,6 +1399,7 @@ mod tests {
                 access: None,
                 index_type: None,
                 description: None,
+                modifiers: Modifiers::default(),
             },
         );
         let target = TypeNode::Interface {
@@ -1428,6 +1445,7 @@ mod tests {
                 access: None,
                 index_type: None,
                 description: None,
+                modifiers: Modifiers::default(),
             },
         );
         let node = TypeNode::Object {

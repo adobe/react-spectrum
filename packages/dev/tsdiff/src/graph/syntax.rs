@@ -2,14 +2,14 @@
 //!
 //! ts-doc reads a type predicate, a tuple's optional or rest element,
 //! `bigint`, a bigint literal type and `infer` as `any`, drops a mapped
-//! type's `?` modifier, and reads a type parameter that has a constraint as
-//! the constraint. Before ts-doc parses a file, [`encode`] wraps each in
-//! a reference to a *marker*, a generic type name the file doesn't use, with
-//! the syntax's parts as type arguments: names as string literal types, and
-//! types as they are. ts-doc reads a name it can't resolve as an identifier
-//! and keeps its arguments, so the parts reach its output, and after
-//! packaging [`decode`] turns each marker back into the node tsdiff reads.
-//! With `M_` for the marker prefix:
+//! type's `?` modifier and a property's `static` and `readonly`, and reads a
+//! type parameter that has a constraint as the constraint. Before ts-doc
+//! parses a file, [`encode`] wraps each in a reference to a *marker*, a
+//! generic type name the file doesn't use, with the syntax's parts as type
+//! arguments: names as string literal types, and types as they are. ts-doc
+//! reads a name it can't resolve as an identifier and keeps its arguments, so
+//! the parts reach its output, and after packaging [`decode`] turns each
+//! marker back into the node tsdiff reads. With `M_` for the marker prefix:
 //!
 //! | Syntax | Rewritten as | Decoded as |
 //! | --- | --- | --- |
@@ -24,6 +24,7 @@
 //! | `infer U` | `M_infer<"U", infer U>` | `typeOperator` `infer` of `U` |
 //! | `infer U extends C` | `M_infer<"U", infer U, C>` | `typeOperator` `infer` of type parameter `U extends C` |
 //! | `<T extends C>` | `<T extends M_param<"T", C>>` | type parameter `T extends C` |
+//! | `static readonly x: T` | `static readonly x: M_modifiers<"static", "readonly", T>` | the property's `static` and `readonly` |
 //!
 //! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
 //! marker so that `U` stays declared.
@@ -33,6 +34,12 @@
 //! literal initializer instead. `encode` makes the literal its type:
 //! `x = "a"` becomes `x: "a"`, and `x = -12n` becomes
 //! `x: M_bigint<"-12n">`. Other initializers stay `any`.
+//!
+//! `M_modifiers` wraps the type of a `static` or `readonly` property or index
+//! signature, and of a `static` accessor, which ts-doc reads as a property of
+//! its type. A property with another initializer gets the type ts-doc reads
+//! it as, `any`, for the marker to wrap. Elsewhere, as in `P['a']`, the marker
+//! decodes to its type. ts-doc keeps a method's `static`.
 //!
 //! ts-doc replaces a type parameter's uses in an exported interface, class,
 //! type alias or component. With the constraint in a marker, each use becomes
@@ -54,17 +61,19 @@
 //! What's still lost: a tuple element's label, which ts-doc drops anyway,
 //! the `@returns` description of a function returning a predicate, which
 //! ts-doc only keeps on a type it doesn't rebuild, the `?` of a mapped type
-//! without a type annotation, and the name of a type parameter used in
-//! `Omit` or `Pick`.
+//! without a type annotation, the name of a type parameter used in `Omit` or
+//! `Pick`, and the modifiers of a property with neither a type annotation nor
+//! an initializer.
 
 use std::collections::HashSet;
 
 use swc_core::common::{BytePos, Span, Spanned};
 use swc_core::ecma::ast::{
-    BigInt, Bool, ClassProp, Expr, Lit, Module, ModuleItem, Number, Pat, Str, TruePlusMinus,
-    TsEntityName, TsInferType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsMappedType,
-    TsThisTypeOrIdent, TsTupleElement, TsType, TsTypeParamDecl, TsTypePredicate, TsTypeRef,
-    UnaryExpr, UnaryOp,
+    BigInt, Bool, ClassMethod, ClassProp, Expr, Lit, MethodKind, Module, ModuleItem, Number, Pat,
+    Str, TruePlusMinus, TsEntityName, TsIndexSignature, TsInferType, TsKeywordType,
+    TsKeywordTypeKind, TsLit, TsLitType, TsMappedType, TsPropertySignature, TsThisTypeOrIdent,
+    TsTupleElement, TsType, TsTypeAnn, TsTypeParamDecl, TsTypePredicate, TsTypeRef, UnaryExpr,
+    UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -90,10 +99,11 @@ enum Kind {
     Bigint,
     Infer,
     Param,
+    Modifiers,
 }
 
 impl Kind {
-    const ALL: [Kind; 8] = [
+    const ALL: [Kind; 9] = [
         Kind::Is,
         Kind::Asserts,
         Kind::Optional,
@@ -102,6 +112,7 @@ impl Kind {
         Kind::Bigint,
         Kind::Infer,
         Kind::Param,
+        Kind::Modifiers,
     ];
 
     fn name(self) -> &'static str {
@@ -114,6 +125,7 @@ impl Kind {
             Kind::Bigint => "bigint",
             Kind::Infer => "infer",
             Kind::Param => "param",
+            Kind::Modifiers => "modifiers",
         }
     }
 
@@ -203,6 +215,37 @@ impl Encoder<'_> {
         ty.visit_with(self);
         self.insert(ty.span_hi(), CLOSE);
     }
+
+    /// Visits a member whose type is `ty`, wrapping `ty` in a modifiers
+    /// marker if the member has `modifiers`.
+    fn member<N: VisitWith<Self>>(
+        &mut self,
+        member: &N,
+        ty: Option<&TsTypeAnn>,
+        modifiers: &[&str],
+    ) {
+        match ty {
+            Some(ann) if !modifiers.is_empty() => {
+                let ty = &*ann.type_ann;
+                self.insert(ty.span_lo(), self.open(Kind::Modifiers, modifiers));
+                member.visit_children_with(self);
+                self.insert(ty.span_hi(), CLOSE);
+            }
+            _ => member.visit_children_with(self),
+        }
+    }
+}
+
+/// A member's modifiers that ts-doc drops, as a modifiers marker names them.
+fn modifiers(is_static: bool, readonly: bool) -> Vec<&'static str> {
+    let mut modifiers = Vec::new();
+    if is_static {
+        modifiers.push("static");
+    }
+    if readonly {
+        modifiers.push("readonly");
+    }
+    modifiers
 }
 
 impl Visit for Encoder<'_> {
@@ -215,15 +258,52 @@ impl Visit for Encoder<'_> {
     }
 
     fn visit_class_prop(&mut self, prop: &ClassProp) {
-        prop.visit_children_with(self);
+        let modifiers = modifiers(prop.is_static, prop.readonly);
         let (None, Some(value)) = (&prop.type_ann, &prop.value) else {
-            return;
+            return self.member(prop, prop.type_ann.as_deref(), &modifiers);
         };
-        if let Some(ty) = self.literal_type(value) {
-            let optional = if prop.is_optional { "?" } else { "" };
-            let text = format!("{optional}: {ty}");
-            self.replace(prop.key.span_hi(), value.span_hi(), text);
-        }
+        // ts-doc reads any other initializer as `any`, so the modifiers wrap
+        // that.
+        let ty = match self.literal_type(value) {
+            Some(ty) => ty,
+            None if !modifiers.is_empty() => "any".to_string(),
+            None => return prop.visit_children_with(self),
+        };
+        let ty = if modifiers.is_empty() {
+            ty
+        } else {
+            format!("{}{ty}{CLOSE}", self.open(Kind::Modifiers, &modifiers))
+        };
+        prop.key.visit_with(self);
+        let optional = if prop.is_optional { "?" } else { "" };
+        let text = format!("{optional}: {ty}");
+        self.replace(prop.key.span_hi(), value.span_hi(), text);
+    }
+
+    fn visit_class_method(&mut self, method: &ClassMethod) {
+        // ts-doc keeps a method's `static`, and reads an accessor as a
+        // property of its type.
+        let ty = match method.kind {
+            MethodKind::Method => None,
+            MethodKind::Getter => method.function.return_type.as_deref(),
+            MethodKind::Setter => method
+                .function
+                .params
+                .first()
+                .and_then(|param| param.pat.as_ident())
+                .and_then(|ident| ident.type_ann.as_deref()),
+        };
+        self.member(method, ty, &modifiers(method.is_static, false));
+    }
+
+    fn visit_ts_property_signature(&mut self, signature: &TsPropertySignature) {
+        let ty = signature.type_ann.as_deref();
+        self.member(signature, ty, &modifiers(false, signature.readonly));
+    }
+
+    fn visit_ts_index_signature(&mut self, signature: &TsIndexSignature) {
+        let modifiers = modifiers(signature.is_static, signature.readonly);
+        self.member(signature, signature.type_ann.as_deref(), &modifiers);
     }
 
     fn visit_ts_type_param_decl(&mut self, decl: &TsTypeParamDecl) {
@@ -397,6 +477,7 @@ pub(super) fn decode(json: &mut Json) {
     match json.get("type").and_then(Json::as_str) {
         Some("typeParameter") => decode_own_constraint(json),
         Some("component") => decode_props(json),
+        Some("property") => decode_modifiers(json),
         _ => {}
     }
     match json {
@@ -470,6 +551,7 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         (Kind::Bigint, [raw]) => identifier(literal(raw)?),
         (Kind::Infer, [name, _]) => operator("infer", identifier(literal(name)?)),
         (Kind::Param, [name, _]) => identifier(literal(name)?),
+        (Kind::Modifiers, args) => modifiers_of(args)?.1.clone(),
         (Kind::Infer, [name, _, constraint]) => {
             let parameter = Json::object([
                 ("type", Json::string("typeParameter")),
@@ -482,6 +564,43 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
         _ => return None,
     };
     Some(node)
+}
+
+/// The modifiers a modifiers marker's arguments name, and their type.
+fn modifiers_of(args: &[Json]) -> Option<(Vec<&'static str>, &Json)> {
+    let (ty, names) = args.split_last()?;
+    let modifiers = names
+        .iter()
+        .map(|name| match literal(name)? {
+            "static" => Some("static"),
+            "readonly" => Some("readonly"),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!modifiers.is_empty()).then_some((modifiers, ty))
+}
+
+/// Unwraps the modifiers marker around a property's type, and sets each
+/// modifier it names on the property.
+fn decode_modifiers(property: &mut Json) {
+    let Some(value) = property.get_mut("value") else {
+        return;
+    };
+    let Some((Kind::Modifiers, args)) = marker(value) else {
+        return;
+    };
+    let Some((modifiers, ty)) = modifiers_of(args) else {
+        return;
+    };
+    let ty = ty.clone();
+    replace(value, ty);
+    let description = property.remove("description");
+    for modifier in modifiers {
+        property.set(modifier, Json::Bool(true));
+    }
+    if let Some(description) = description {
+        property.set("description", description);
+    }
 }
 
 /// Unwraps the marker around a type parameter's own constraint.
@@ -725,9 +844,44 @@ mod tests {
         .unwrap();
         assert_eq!(
             prepared.code,
-            r#"export declare class C { static readonly t: "a"; readonly n: -1; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = K.A; u: 1; }"#
+            r#"export declare class C { static readonly t: __tsdiff_syntax_modifiers<"static", "readonly", "a"> ; readonly n: __tsdiff_syntax_modifiers<"readonly", -1> ; b: true; x: __tsdiff_syntax_bigint<"12n">; y: __tsdiff_syntax_bigint<"-12n">; o?: 'o'; k = K.A; u: 1; }"#
         );
         let code = "export declare enum E { A = \"a\", B = -1 }\nexport declare const c = \"a\";";
+        assert_eq!(prepare("f.d.ts", code).unwrap().syntax_prefix, None);
+    }
+
+    #[test]
+    fn a_members_modifiers_are_wrapped_in_a_marker() {
+        let cases = [
+            (
+                "export interface I { readonly a: string; b: number; readonly [k: string]: string; }",
+                r#"export interface I { readonly a: __tsdiff_syntax_modifiers<"readonly", string> ; b: number; readonly [k: string]: __tsdiff_syntax_modifiers<"readonly", string> ; }"#,
+            ),
+            (
+                "export type T = { readonly a?: bigint };",
+                r#"export type T = { readonly a?: __tsdiff_syntax_modifiers<"readonly", __tsdiff_syntax_bigint>  };"#,
+            ),
+            (
+                "export declare class C { static a: string; static readonly b: number; \
+                 readonly c?: T; static [k: string]: unknown; }",
+                r#"export declare class C { static a: __tsdiff_syntax_modifiers<"static", string> ; static readonly b: __tsdiff_syntax_modifiers<"static", "readonly", number> ; readonly c?: __tsdiff_syntax_modifiers<"readonly", T> ; static [k: string]: __tsdiff_syntax_modifiers<"static", unknown> ; }"#,
+            ),
+            // Accessors are properties of their type, and the initializers
+            // ts-doc reads as `any` are `any`.
+            (
+                "export declare class C { static get g(): string; static set s(v: number); \
+                 get h(): string; static k = K.A; }",
+                r#"export declare class C { static get g(): __tsdiff_syntax_modifiers<"static", string> ; static set s(v: __tsdiff_syntax_modifiers<"static", number> ); get h(): string; static k: __tsdiff_syntax_modifiers<"static", any> ; }"#,
+            ),
+        ];
+        for (code, expected) in cases {
+            let prepared =
+                prepare("f.d.ts", code).unwrap_or_else(|error| panic!("{code}: {error}"));
+            assert_eq!(prepared.code, expected);
+        }
+        // ts-doc keeps a method's `static`, and a member without a type or an
+        // initializer has nothing to wrap.
+        let code = "export declare class C { static m(): void; private static p; }";
         assert_eq!(prepare("f.d.ts", code).unwrap().syntax_prefix, None);
     }
 
@@ -788,6 +942,49 @@ mod tests {
             ),
             r#"{"type":"mapped","typeParameter":{"type":"typeParameter","name":"K"},"typeAnnotation":{"type":"string"},"optional":"+","description":"d"}"#
         );
+    }
+
+    /// The JSON of a modifiers marker naming `modifiers` around `ty`.
+    fn modifiers_marker(modifiers: &[&str], ty: &str) -> String {
+        let mut args: Vec<String> = modifiers
+            .iter()
+            .map(|modifier| format!(r#"{{"type":"string","value":"{modifier}"}}"#))
+            .collect();
+        args.push(ty.to_string());
+        format!(
+            r#"{{"type":"application","base":{{"type":"identifier","name":"__tsdiff_syntax#modifiers"}},"typeParameters":[{}]}}"#,
+            args.join(",")
+        )
+    }
+
+    #[test]
+    fn a_modifiers_marker_decodes_to_its_propertys_modifiers() {
+        let property = |value: &str, rest: &str| {
+            format!(
+                r#"{{"type":"property","name":"a","indexType":null,"value":{value},"optional":false,"default":null{rest}}}"#
+            )
+        };
+        let string = r#"{"type":"string"}"#;
+        assert_eq!(
+            decoded(&property(
+                &modifiers_marker(&["static", "readonly"], string),
+                r#","description":"d""#
+            )),
+            property(
+                string,
+                r#","static":true,"readonly":true,"description":"d""#
+            )
+        );
+        let bigint = r#"{"type":"identifier","name":"__tsdiff_syntax#bigint"}"#;
+        assert_eq!(
+            decoded(&property(&modifiers_marker(&["readonly"], bigint), "")),
+            property(
+                r#"{"type":"identifier","name":"bigint"}"#,
+                r#","readonly":true"#
+            )
+        );
+        // Elsewhere, as in `P['a']`, it's its type.
+        assert_eq!(decoded(&modifiers_marker(&["static"], string)), string);
     }
 
     /// The JSON of marker `param` for type parameter `name` with constraint
@@ -881,6 +1078,16 @@ mod tests {
             r#"{"type":"identifier","name":"__tsdiff_syntax#unknown"}"#,
         ] {
             assert_eq!(decoded(json), json);
+        }
+        // A modifiers marker that names no modifier, or another word.
+        let string = r#"{"type":"string"}"#;
+        for marker in [
+            modifiers_marker(&[], string),
+            modifiers_marker(&["abstract"], string),
+        ] {
+            assert_eq!(decoded(&marker), marker);
+            let property = format!(r#"{{"type":"property","name":"a","value":{marker}}}"#);
+            assert_eq!(decoded(&property), property);
         }
     }
 }

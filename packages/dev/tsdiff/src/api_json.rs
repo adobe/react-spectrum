@@ -266,6 +266,8 @@ pub enum TypeNode {
         access: Option<String>,
         #[serde(default)]
         default: Option<serde_json::Value>,
+        #[serde(flatten)]
+        modifiers: Modifiers,
     },
     Method {
         /// Optional because a computed member key (e.g. `[Symbol.iterator]()`)
@@ -346,6 +348,29 @@ pub const KINDS: &[&str] = &[
     "parameter",
 ];
 
+/// A property's `static` and `readonly`. ts-doc drops them, and extraction
+/// carries them through it (see `graph::syntax`), so a property node has
+/// each key only when it's `true`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub struct Modifiers {
+    #[serde(rename = "static", default)]
+    pub is_static: bool,
+    #[serde(default)]
+    pub readonly: bool,
+}
+
+impl Modifiers {
+    /// The modifiers as they're written before a member's name.
+    pub fn prefix(self) -> &'static str {
+        match (self.is_static, self.readonly) {
+            (false, false) => "",
+            (true, false) => "static ",
+            (false, true) => "readonly ",
+            (true, true) => "static readonly ",
+        }
+    }
+}
+
 /// A mapped type's `readonly` or `?` modifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MappedModifier {
@@ -414,6 +439,18 @@ impl TypeNode {
             | TypeNode::Function { access, .. }
             | TypeNode::Alias { access, .. } => access.as_deref(),
             _ => None,
+        }
+    }
+
+    /// A property's modifiers, or a method's `static`.
+    pub fn modifiers(&self) -> Modifiers {
+        match self {
+            TypeNode::Property { modifiers, .. } => *modifiers,
+            TypeNode::Method { is_static, .. } => Modifiers {
+                is_static: *is_static,
+                readonly: false,
+            },
+            _ => Modifiers::default(),
         }
     }
 }
