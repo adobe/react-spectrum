@@ -381,8 +381,6 @@ The tags are read as ts-doc reads them, which isn't always as TypeScript does
 - The JSDoc of a const typed by a primitive, a union or a generic type such as
   `ForwardRefExoticComponent<P>` is dropped, so deprecating that const isn't
   reported.
-- A const typed by `typeof f` shares `f`'s JSDoc, so deprecating either one
-  removes both (U27).
 
 An overloaded function has a block per signature, in order, and an
 overloaded method a line per signature. A deprecated or private signature is

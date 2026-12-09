@@ -396,7 +396,8 @@ fn f38b_deprecated_interface_hides_its_properties() {
 /// U27: a const typed by an interface takes over the interface's node
 /// (`VarDeclarator::to_type`, `ty.rs` ~597–608). The interface gets the
 /// const's id, so references to it render as the const, and the const's
-/// JSDoc applies to the interface too.
+/// JSDoc applies to the interface too. So tsdiff types the const by a new
+/// alias of the interface instead (`graph::rewrite`).
 #[test]
 fn f39_const_typed_by_an_interface_takes_its_node() {
     let api = raw(&[(
@@ -409,7 +410,8 @@ fn f39_const_typed_by_an_interface_takes_its_node() {
 }
 
 /// U27: a const typed by an alias leaves the alias's id alone, but the
-/// const's JSDoc still applies to the alias.
+/// const's JSDoc still applies to the alias. tsdiff works around this as for
+/// f39.
 #[test]
 fn f39c_const_typed_by_an_alias_gives_it_its_docs() {
     let api = raw(&[(
@@ -442,7 +444,9 @@ fn u28_merged_interface_keeps_only_its_last_declaration() {
 
 /// U27: a const typed by `typeof` a function gets the function's own node
 /// (`VarDeclarator::to_type`, `ty.rs` ~597–608), so the const's JSDoc applies
-/// to the function too: deprecating the const makes both private.
+/// to the function too: deprecating the const makes both private. So tsdiff
+/// types the const by a new alias of `typeof a` instead (`graph::rewrite`),
+/// whose copy of the function takes the const's JSDoc (`graph::synthetic`).
 #[test]
 fn u27_typeof_const_gives_its_function_its_docs() {
     let api = raw(&[(
@@ -451,6 +455,22 @@ fn u27_typeof_const_gives_its_function_its_docs() {
          /** @deprecated */\nexport declare const b: typeof a;",
     )]);
     assert_eq!(api["exports"]["a"]["access"], "private");
+}
+
+/// U27: ts-doc doesn't declare a const typed by a type's name
+/// (`Context::define`, `parse.rs` ~75), so an `export {…}` specifier of one
+/// exports a name it can't resolve. So tsdiff links the export to the alias
+/// it types the const by (`graph::rewrite`).
+#[test]
+fn u27_const_exported_by_a_specifier_is_unresolved() {
+    let api = raw(&[(
+        ENTRY,
+        "export interface I { a: string; }\ndeclare const p: I;\nexport { p };",
+    )]);
+    assert_eq!(
+        api["exports"]["p"],
+        json!({ "type": "identifier", "name": "p" })
+    );
 }
 
 /// U29: ts-doc never reads an export specifier's JSDoc (`visit_named_export`,

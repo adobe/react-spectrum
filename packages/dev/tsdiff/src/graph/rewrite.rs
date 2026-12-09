@@ -8,13 +8,16 @@
 //! is `import("x").JSX.Element` when `JSX` is taken: it becomes plain
 //! `JSX.Element`, the text ts-doc recognizes components by.
 //!
-//! Each const typed by another type's plain name, as in `declare const x: T`
-//! or `declare const x: import("y").T`, is typed by a new alias of `T`
-//! instead: ts-doc would otherwise give an interface, class or component `T`
-//! the const's id and name, and the const's JSDoc. The alias takes the
-//! const's JSDoc, and the graph's `synthetic` module removes it from ts-doc's
-//! output. Only top-level consts are rewritten, and a const named like its
-//! type keeps it.
+//! Each const typed by another type's plain name or by `typeof` a name, as in
+//! `declare const x: T`, `declare const x: import("y").T` or
+//! `declare const x: typeof f`, is typed by a new alias of that type instead:
+//! ts-doc would otherwise give an interface, class, function or component the
+//! const's id and name, and the const's JSDoc. The alias takes the const's
+//! JSDoc, and the graph's `synthetic` module removes it from ts-doc's output.
+//! ts-doc doesn't declare a const typed by a type's name, so
+//! [`link_specifier_consts`] links each `export {…}` specifier of one to its
+//! alias after parsing. Only top-level consts are rewritten, and a const
+//! named like its type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module), `export default x` and `export = x` become `export {…}`, with the
@@ -87,6 +90,9 @@ pub struct Prepared {
     pub aliases: Vec<(String, String)>,
     /// The aliases the rewrite declared, which ts-doc's output must not show.
     pub helpers: Vec<Helper>,
+    /// `(const, alias)` for each const typed by one of [`Prepared::helpers`]
+    /// that isn't declared with `export`, for [`link_specifier_consts`].
+    pub specifier_consts: Vec<(Atom, String)>,
     /// `(export, access)` for each `export {…}` specifier, or rewritten
     /// export assignment, whose JSDoc makes its export private or protected.
     pub export_access: Vec<(Atom, Atom)>,
@@ -170,7 +176,8 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     );
     let mut edits = Edits::default();
     let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
-    let helpers = ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
+    let (helpers, specifier_consts) =
+        ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
     let implicit = implicit_exports(&module);
     for &lo in &implicit {
         edits.insert(offset(&file, lo), Order::Export, "export ");
@@ -202,6 +209,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
             code: code.to_string(),
             aliases,
             helpers,
+            specifier_consts,
             export_access,
             syntax_prefix,
             overloads,
@@ -221,6 +229,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         code,
         aliases,
         helpers,
+        specifier_consts,
         export_access,
         syntax_prefix,
         overloads,
@@ -406,23 +415,25 @@ fn import_types(
 }
 
 /// Declares an alias for each top-level const typed by another type's plain
-/// name, possibly parenthesized, and types the const by the alias. Returns
-/// the aliases. Runs after [`import_types`], whose binding an
-/// `import("x").A` alias refers to.
+/// name or by `typeof` a name, possibly parenthesized, and types the const by
+/// the alias. Returns the aliases, and `(const, alias)` for each const that
+/// isn't declared with `export`. Runs after [`import_types`], whose binding
+/// an `import("x").A` alias refers to.
 fn ref_aliases(
     module: &Module,
     comments: &SingleThreadedComments,
     idents: &HashSet<Atom>,
     file: &SourceFile,
     edits: &mut Edits,
-) -> Vec<Helper> {
+) -> (Vec<Helper>, Vec<(Atom, String)>) {
     let mut helpers = Vec::new();
+    let mut unexported = Vec::new();
     let mut prefix = None;
     for item in &module.body {
-        let (lo, var) = match item {
-            ModuleItem::Stmt(Stmt::Decl(Decl::Var(var))) => (var.span.lo, var),
+        let (lo, var, exported) = match item {
+            ModuleItem::Stmt(Stmt::Decl(Decl::Var(var))) => (var.span.lo, var, false),
             ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) => match &export.decl {
-                Decl::Var(var) => (export.span.lo, var),
+                Decl::Var(var) => (export.span.lo, var, true),
                 _ => continue,
             },
             _ => continue,
@@ -440,8 +451,11 @@ fn ref_aliases(
                 continue;
             };
             let value = match named(&annotation.type_ann) {
-                Some(Named::Local(name)) if name.sym == binding.id.sym => continue,
+                Some(Named::Local(name) | Named::Query(name)) if name.sym == binding.id.sym => {
+                    continue
+                }
                 Some(Named::Local(name)) => name.sym.to_string(),
+                Some(Named::Query(name)) => format!("typeof {}", name.sym),
                 Some(Named::Import(span)) => {
                     match edits.take_replacement(offset(file, span.lo)..offset(file, span.hi)) {
                         Some(binding) => binding,
@@ -459,19 +473,24 @@ fn ref_aliases(
             );
             let span = annotation.type_ann.span();
             edits.replace(offset(file, span.lo)..offset(file, span.hi), &helper);
+            if !exported {
+                unexported.push((binding.id.sym.clone(), helper.clone()));
+            }
             helpers.push(Helper {
                 name: helper,
                 keeps_description: true,
             });
         }
     }
-    helpers
+    (helpers, unexported)
 }
 
 /// A type's plain name, without type arguments.
 enum Named<'a> {
     /// A name in scope.
     Local(&'a Ident),
+    /// `typeof` a name in scope.
+    Query(&'a Ident),
     /// `import("x").A`, which [`import_types`] replaces from this span.
     Import(Span),
 }
@@ -485,6 +504,11 @@ fn named(ty: &TsType) -> Option<Named<'_>> {
             type_params: None,
             ..
         }) => Some(Named::Local(name)),
+        TsType::TsTypeQuery(TsTypeQuery {
+            expr_name: TsTypeQueryExpr::TsEntityName(TsEntityName::Ident(name)),
+            type_args: None,
+            ..
+        }) => Some(Named::Query(name)),
         TsType::TsImportType(TsImportType {
             span,
             qualifier: Some(TsEntityName::Ident(_)),
@@ -1321,6 +1345,37 @@ pub fn restore_aliases(api: &mut API, aliases: &[(String, String)]) {
     }
 }
 
+/// Points each `export {…}` specifier of a const in `consts`, `(const,
+/// alias)` from [`Prepared::specifier_consts`], at the alias [`prepare`]
+/// typed the const by, in the file ts-doc parsed at `parse_path`. ts-doc
+/// doesn't declare a const typed by another type's name, so it reads such a
+/// specifier as an identifier it can't resolve.
+pub fn link_specifier_consts(api: &mut API, parse_path: &str, consts: &[(Atom, String)]) {
+    if consts.is_empty() {
+        return;
+    }
+    let consts: HashMap<String, &Atom> = consts
+        .iter()
+        .map(|(name, alias)| (format!("{parse_path}:{alias}"), name))
+        .collect();
+    let aliases: HashMap<&Atom, TypeId> = api
+        .types
+        .iter()
+        .enumerate()
+        .filter_map(|(index, ty)| match ty {
+            Type::Alias { id, .. } => Some((*consts.get(&**id)?, TypeId(index as u32))),
+            _ => None,
+        })
+        .collect();
+    for slot in api.exports.values_mut() {
+        if let Type::Identifier { name } = &api.types[slot.0 as usize] {
+            if let Some(&alias) = aliases.get(name) {
+                *slot = alias;
+            }
+        }
+    }
+}
+
 fn parse(display: &str, code: &str) -> Result<(Lrc<SourceFile>, Module, SingleThreadedComments)> {
     let map = SourceMap::default();
     let file = map.new_source_file(
@@ -1706,11 +1761,40 @@ mod tests {
     }
 
     #[test]
+    fn consts_typed_by_typeof_a_name_are_typed_by_an_alias() {
+        let prepared = rewrite(
+            "declare function f(): void;\n\
+             /** Docs. */\n\
+             export declare const a: typeof f, b: (typeof f);\n\
+             declare const c: typeof f;\n\
+             export { c as d };",
+        );
+        assert_eq!(
+            prepared.code,
+            "declare function f(): void;\n\
+             type __tsdiff_ref_0 = typeof f;\n\
+             type __tsdiff_ref_1 = typeof f;\n\
+             /** Docs. */\n\
+             export declare const a: __tsdiff_ref_0, b: __tsdiff_ref_1;\n\
+             type __tsdiff_ref_2 = typeof f;\n\
+             declare const c: __tsdiff_ref_2;\n\
+             export { c as d };"
+        );
+        assert_eq!(prepared.helpers.len(), 3);
+        assert_eq!(
+            prepared.specifier_consts,
+            [("c".into(), "__tsdiff_ref_2".into())]
+        );
+    }
+
+    #[test]
     fn other_consts_keep_their_types() {
         let code = "import * as NS from './ns';\n\
                     interface I {}\n\
                     declare const x: string;\n\
-                    export declare const q: typeof x;\n\
+                    export declare const q: typeof NS.x;\n\
+                    export declare const r: typeof x<string>;\n\
+                    export declare const s: typeof s;\n\
                     export declare const n: NS.Options;\n\
                     export declare const g: Array<I>;\n\
                     export declare const u: I | undefined;\n\

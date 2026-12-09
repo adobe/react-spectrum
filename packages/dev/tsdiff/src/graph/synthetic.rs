@@ -5,8 +5,9 @@
 //! JSDoc of the const it was declared for, so an export that linked to it
 //! also takes its access and, unless the rewrite says otherwise, its
 //! description. An export whose node has no `access` field gets one next to
-//! the node's own fields. ts-doc reads `typeof x` as `x`, so a const typed by
-//! `typeof x` is packaged as `x` is, and takes them too.
+//! the node's own fields. ts-doc reads `typeof f` as `f`, so a `typeof f`
+//! alias's value is a copy of `f`'s node, which takes the export's name, and
+//! the const's description and access instead of `f`'s.
 //!
 //! Each member that names an interface's bases is removed wherever ts-doc
 //! put it: in the interface, in each interface that ts-doc merged it into,
@@ -21,6 +22,8 @@ use indexmap::IndexMap;
 use serde::{Serialize, Serializer};
 use swc_core::ecma::atoms::Atom;
 use ts_doc::{Node, NodeKind, PackageOutput};
+
+use super::rewrite::name_overloads;
 
 /// The child nodes of `$kind`, a `&NodeKind` or a `&mut NodeKind`. `$iter`
 /// and `$values` are the methods that borrow an `Option` and a map's values
@@ -201,6 +204,7 @@ impl Packaged {
         });
         packaged.links = links;
         packaged.inline_aliases(&aliases);
+        name_overloads(&mut packaged.exports);
         packaged.strip_bases(bases);
         packaged
     }
@@ -219,9 +223,9 @@ impl Packaged {
                 continue;
             };
             *node = alias.value.clone();
-            if alias.description.is_some() {
-                Rc::make_mut(node).description = alias.description.clone();
-            }
+            let own = Rc::make_mut(node);
+            make_own(own, name);
+            own.description = alias.description.clone();
             if let Some(access) = &alias.access {
                 set_access(&mut self.access, name, node, access);
             }
@@ -249,6 +253,35 @@ impl Packaged {
                 set_access(&mut self.access, name, node, access);
             }
         }
+    }
+}
+
+/// Makes an alias's value the export `name`'s own. A `typeof` alias's value
+/// is a copy of its target's node, so this names it after the export, as
+/// ts-doc's packager names each export's node, and clears the target's
+/// description and access, and those of each signature of an overloaded
+/// function, which [`name_overloads`] then names after the export.
+fn make_own(node: &mut Node, name: &Atom) {
+    node.description = None;
+    if let Some(access) = access_mut(&mut node.kind) {
+        *access = None;
+    }
+    match &mut node.kind {
+        NodeKind::Function { name: own, .. } | NodeKind::Component { name: own, .. } => {
+            *own = Some(name.clone());
+        }
+        NodeKind::Intersection { types } => {
+            for signature in types {
+                if let NodeKind::Function { .. } | NodeKind::Component { .. } = signature.kind {
+                    let signature = Rc::make_mut(signature);
+                    signature.description = None;
+                    if let Some(access) = access_mut(&mut signature.kind) {
+                        *access = None;
+                    }
+                }
+            }
+        }
+        _ => {}
     }
 }
 

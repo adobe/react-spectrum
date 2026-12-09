@@ -57,8 +57,10 @@
 //! TypeScript does (the `rewrite` module):
 //!
 //! - `import("x").Y` types become imports, so ts-doc follows them.
-//! - A top-level const typed by another type's plain name is typed by a new
-//!   alias of it, so the const's id, name and JSDoc stay off that type.
+//! - A top-level const typed by another type's plain name, or by `typeof` a
+//!   name, is typed by a new alias of it, so the const's id, name and JSDoc
+//!   stay off that declaration. ts-doc doesn't declare such a const, so each
+//!   `export {…}` specifier of one is linked to its alias after parsing.
 //!   [`TsdiffGraph::package`] removes the aliases again (the `synthetic`
 //!   module).
 //! - In a module without export declarations or assignments, every top-level
@@ -248,8 +250,7 @@ impl TsdiffGraph {
     /// ts-doc's output for the graph, without the aliases and members the
     /// rewrite declared, and with the access of export specifiers' JSDoc.
     pub fn package(&self) -> Packaged {
-        let mut output = ts_doc::package(self);
-        rewrite::name_overloads(&mut output.exports);
+        let output = ts_doc::package(self);
         let mut packaged = Packaged::new(output, &self.helpers, &self.bases);
         packaged.set_export_access(&self.export_access);
         packaged
@@ -334,6 +335,7 @@ impl Loader {
             syntax::canonicalize(&mut api, prefix);
         }
         rewrite::fold_overloads(&mut api, &parse_path, &prepared.overloads);
+        rewrite::link_specifier_consts(&mut api, &parse_path, &prepared.specifier_consts);
         namespaces::add_dependencies(&mut api);
 
         let mut resolutions = HashMap::new();

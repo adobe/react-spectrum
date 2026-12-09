@@ -2069,29 +2069,41 @@ fn u26_deprecated_is_read_as_typescript_reads_it() {
 }
 
 /// Deprecating a const typed by `typeof` a function removes only the const,
-/// and deprecating the function removes only the function (U26). ts-doc
-/// gives the const the function's own node, so either one's JSDoc applies to
-/// both.
+/// and deprecating the function removes only the function (U26), as each
+/// keeps its own JSDoc (U27). So does deprecating every signature of an
+/// overloaded function, a component or a class.
 #[test]
-#[ignore = "upstream-workarounds: U27 (typeof)"]
 fn u26_deprecating_a_typeof_const_or_its_function_removes_only_it() {
-    let src = |a: &str, b: &str| {
-        format!(
-            "{a}export declare function a(x: string): void;\n\
-             {b}export declare const b: typeof a;"
-        )
-    };
-    let deprecated = "/** @deprecated */\n";
-    for (branch, removed) in [(src("", deprecated), "b"), (src(deprecated, ""), "a")] {
-        let report = diff_dts(&src("", ""), &branch);
-        assert_eq!(headings(&report), [removed], "{report}");
-    }
+    let wrong: Vec<String> = [
+        "{a}export declare function a(x: string): void;",
+        "{a}export declare function a(x: string): void;\n\
+         {a}export declare function a(x: number): string;",
+        "{a}export declare function a(props: { x: string }): JSX.Element;",
+        "{a}export declare class a { x: string; }",
+    ]
+    .iter()
+    .flat_map(|target| {
+        let src = |a: &str, b: &str| {
+            format!(
+                "{}\n{b}export declare const b: typeof a;",
+                target.replace("{a}", a)
+            )
+        };
+        let deprecated = "/** @deprecated */\n";
+        [(src("", deprecated), "b"), (src(deprecated, ""), "a")]
+            .into_iter()
+            .filter_map(move |(branch, removed)| {
+                let report = diff_dts(&src("", ""), &branch);
+                (headings(&report) != [removed]).then(|| format!("{branch}\n{report}"))
+            })
+    })
+    .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Deprecating a const that `export {…}` exports removes only the const, not
-/// the interface or alias it's typed by (U26). Today it isn't reported.
+/// the interface or alias it's typed by (U26).
 #[test]
-#[ignore = "upstream-workarounds: U27 (export specifier)"]
 fn u26_deprecating_a_const_exported_by_a_specifier_removes_only_it() {
     let wrong: Vec<String> = [
         "interface Options { a: string; }",
@@ -2230,9 +2242,9 @@ fn u27_an_alias_keeps_its_own_description() {
     assert_eq!(json["exports"]["defaults"]["description"], "The defaults.");
 }
 
-/// Consts typed by anything but another type's plain name are packaged as
-/// ts-doc packages them, and so are those typed by an alias without JSDoc
-/// (U27).
+/// Consts typed by anything but another type's plain name or `typeof` a name
+/// are packaged as ts-doc packages them, and so are those typed by an alias
+/// without JSDoc (U27).
 #[test]
 fn u27_other_consts_are_unchanged() {
     let source = "export type Fn = (a: string) => void;\n\
@@ -2324,9 +2336,9 @@ fn helper_names_never_replace_the_inputs() {
 
 /// The rewrite's edits land at the right offsets in files with a BOM, CRLF
 /// line endings and non-ASCII text: U12's `import()` bindings, U27's aliases
-/// for each declarator, U25's implicit exports (never of an alias) and U29's
-/// specifier JSDoc, whose `@deprecated` makes the consts private (U26). The
-/// consts exported by specifier don't link to their types yet (U27).
+/// for each declarator, which also link the consts exported by specifier to
+/// their types, U25's implicit exports (never of an alias) and U29's
+/// specifier JSDoc, whose `@deprecated` makes the consts private (U26).
 #[test]
 fn edits_compose_in_files_with_a_bom_crlf_and_non_ascii_text() {
     let crlf = |text: &str| format!("\u{feff}{}", text.replace('\n', "\r\n"));
@@ -2371,18 +2383,27 @@ fn edits_compose_in_files_with_a_bom_crlf_and_non_ascii_text() {
         exports["x"],
         json!({ "type": "link", "id": "@test/pkg:I", "description": "日本語の説明" })
     );
-    for (name, target) in [("x", "I"), ("d", "I"), ("y", "X"), ("e", "X")] {
+    for (name, target) in [
+        ("x", "I"),
+        ("d", "I"),
+        ("y", "X"),
+        ("e", "X"),
+        ("p", "I"),
+        ("oldP", "I"),
+        ("q", "X"),
+    ] {
         assert_eq!(exports[name]["id"], format!("@test/pkg:{target}"), "{name}");
     }
     assert_eq!(exports["z"]["type"], "number");
 }
 
-/// A const typed by `typeof` a class, function or component, as TypeScript
-/// declares `export const Old = New`, leaves the target alone, as one typed
-/// by an interface's name does (U27): making the const private doesn't change
-/// the class, and each keeps its own id, description and access.
+/// A const typed by `typeof` a class, function, overloaded function or
+/// component, as TypeScript declares `export const Old = New`, leaves the
+/// target alone, as one typed by an interface's name does (U27): making the
+/// const private doesn't change the class, each target keeps its own id,
+/// description and access, and each const has its own description and
+/// access, with every signature.
 #[test]
-#[ignore = "upstream-workarounds: U27 (typeof)"]
 fn u27_a_const_typed_by_typeof_doesnt_take_over_its_target() {
     let class = "export declare class K { k: string; }";
     let report = diff_dts(
@@ -2395,22 +2416,37 @@ fn u27_a_const_typed_by_typeof_doesnt_take_over_its_target() {
         "/** K. */\nexport declare class K { k: string; }\n\
          /** f. */\nexport declare function f(a: string): void;\n\
          /** B. */\nexport declare function B(props: { a: string }): JSX.Element;\n\
+         /** o. */\nexport declare function o(a: string): void;\n\
+         /** o. */\nexport declare function o(a: number): string;\n\
          /**\n * An alias.\n * @private\n */\n\
-         export declare const k: typeof K, g: typeof f, C: typeof B;",
+         export declare const k: typeof K, g: typeof f, C: typeof B, p: typeof o;",
     )]);
+    let exports = &json["exports"];
     for name in ["K", "f", "B"] {
-        let export = &json["exports"][name];
+        let export = &exports[name];
         assert_eq!(export["id"], format!("@test/pkg:{name}"), "{name}");
         assert_eq!(export["description"], format!("{name}."), "{name}");
         assert!(export["access"].is_null(), "{name}: {export}");
     }
+    for name in ["k", "g", "C", "p"] {
+        assert_eq!(exports[name]["description"], "An alias.", "{name}");
+        assert_eq!(exports[name]["access"], "private", "{name}");
+    }
+    let signatures = |name: &str| exports[name]["types"].as_array().unwrap().clone();
+    for (o, p) in signatures("o").iter().zip(&signatures("p")) {
+        assert_eq!(o["description"], "o.");
+        assert!(o["access"].is_null() && p["access"].is_null(), "{p}");
+        assert!(p["description"].is_null(), "{p}");
+        assert_eq!((&o["name"], &p["name"]), (&json!("o"), &json!("p")));
+        assert_eq!(o["parameters"], p["parameters"]);
+    }
+    assert_eq!(signatures("p").len(), 2);
 }
 
 /// A const typed by an interface and exported by `export {…}`, renamed or
 /// not, links to it as one exported by its declaration does, so a change to
 /// the interface is reported (U27).
 #[test]
-#[ignore = "upstream-workarounds: U27 (export specifier)"]
 fn u27_a_const_exported_by_specifier_links_to_its_interface() {
     let source = |a: &str| {
         format!(
