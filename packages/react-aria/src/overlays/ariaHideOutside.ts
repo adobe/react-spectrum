@@ -71,6 +71,20 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     addVisibleNode(target);
   }
 
+  let refreshVisibleAncestors = () => {
+    visibleAncestors.clear();
+    for (let node of visibleNodes) {
+      let parent = getParentElement(node);
+      while (parent) {
+        visibleAncestors.add(parent);
+        if (parent === root) {
+          break;
+        }
+        parent = getParentElement(parent);
+      }
+    }
+  };
+
   let isInsideVisibleOrHidden = (node: Node) => {
     let element = node instanceof windowObj.Element ? node : getParentElement(node);
     while (element) {
@@ -126,6 +140,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     )) {
       addVisibleNode(element);
     }
+    refreshVisibleAncestors();
 
     let acceptNode = (node: Element) => {
       // Skip this node and its children if it is one of the target nodes, or a live announcer.
