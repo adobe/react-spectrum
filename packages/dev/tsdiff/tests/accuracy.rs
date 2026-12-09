@@ -3808,3 +3808,43 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
         );
     }
 }
+
+/// A declaration exported under its own name keeps it when it's also exported
+/// renamed, as by `export type { B as Alias }` or by `export default B`, which
+/// tsdiff rewrites as `export { B as default }`, whatever the order of the
+/// exports (U34). So adding the renamed export reports only that export,
+/// reordering the exports reports nothing, and a change to B is reported
+/// under B.
+#[test]
+#[ignore = "ts-doc bump: U34"]
+fn u34_declaration_exported_renamed_keeps_its_own_name() {
+    let p = "export interface P { b: B; }\n";
+    let with_export = |export: &str| format!("export type B = {{ x: string }};\n{export}{p}");
+    for (export, name) in [
+        ("export type { B as Alias };\n", "Alias"),
+        ("export default B;\n", "default"),
+    ] {
+        let report = diff_dts(&with_export(""), &with_export(export));
+        assert!(
+            report.contains(&format!("#### @test/pkg:{name}\n")),
+            "{report}"
+        );
+        assert!(
+            has_diff_line(&report, '+', &[&format!("{name}: B")]),
+            "{report}"
+        );
+        assert!(!report.contains("#### @test/pkg:B\n"), "{report}");
+    }
+
+    let order =
+        |exports: &str| format!("type B = {{ x: string }};\nexport type {{ {exports} }};\n{p}");
+    let report = diff_dts(&order("B, B as Alias"), &order("B as Alias, B"));
+    assert!(report.is_empty(), "{report}");
+
+    let source =
+        |ty: &str| format!("type B = {{ x: {ty} }};\nexport type {{ B as Alias, B }};\n{p}");
+    let report = diff_dts(&source("string"), &source("number"));
+    assert!(report.contains("#### @test/pkg:B\n"), "{report}");
+    assert!(has_diff_line(&report, '+', &["x: number"]), "{report}");
+    assert!(report.contains("<li>@test/pkg: Alias, P</li>"), "{report}");
+}

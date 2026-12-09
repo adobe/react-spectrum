@@ -550,3 +550,28 @@ fn u38_index_signatures_are_keyed_by_their_parameter() {
     assert_eq!(properties.keys().collect::<Vec<_>>(), ["k"]);
     assert_eq!(properties["k"]["indexType"], json!({ "type": "number" }));
 }
+
+/// U34: a local `export { B as Alias }` names B's declaration `Alias`
+/// (`visit_named_export`, `parse.rs` ~298), even when B is exported under its
+/// own name too, so the last of the two exports names it.
+#[test]
+fn u34_renamed_export_renames_a_declaration_exported_under_its_own_name() {
+    let api = raw(&[(
+        ENTRY,
+        "export type B = { x: string };\nexport type { B as Alias };",
+    )]);
+    assert_eq!(api["links"]["/index.d.ts:B"]["name"], "Alias");
+}
+
+/// U34: of the names a declaration is exported under, if none is its own, the
+/// last names it (`visit_named_export`, `parse.rs` ~298). The report shows
+/// the export of that name as the declaration and the others as references to
+/// it, so reordering the exports, or adding one after them, reports a change.
+#[test]
+fn u34_last_of_several_renamed_exports_names_a_declaration() {
+    let api = raw(&[(
+        ENTRY,
+        "type B = { x: string };\nexport type { B as X, B as Y };",
+    )]);
+    assert_eq!(api["links"]["/index.d.ts:B"]["name"], "Y");
+}
