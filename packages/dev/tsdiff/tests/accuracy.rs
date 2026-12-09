@@ -156,6 +156,27 @@ fn f05_string_literal_quotes_are_unambiguous() {
     );
 }
 
+/// `object` excludes primitives and `{}` doesn't, so they must read
+/// differently, as a property's type and as a type parameter's constraint.
+#[test]
+fn changing_object_to_an_empty_object_type_is_reported() {
+    let report = diff_dts(
+        "export interface P { v: object }",
+        "export interface P { v: {} }",
+    );
+    assert!(has_diff_line(&report, '-', &["v: object"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["v: {}"]), "{report}");
+    let report = diff_dts(
+        "export interface P<T extends object> { v: T }",
+        "export interface P<T extends {}> { v: T }",
+    );
+    assert!(
+        has_diff_line(&report, '-', &["T extends object"]),
+        "{report}"
+    );
+    assert!(has_diff_line(&report, '+', &["T extends {}"]), "{report}");
+}
+
 #[test]
 fn f06_union_member_reorder_is_not_reported() {
     assert_no_api_diff!(
@@ -3211,7 +3232,7 @@ fn f08_generic_to_concrete_property_change_is_reported() {
         "export interface P<T extends object> { v: object; }",
     );
     assert!(has_diff_line(&report, '-', &["v: T"]), "{report}");
-    assert!(has_diff_line(&report, '+', &["v: {}"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["v: object"]), "{report}");
 }
 
 /// A type parameter with a default keeps its name, and so does a default
@@ -3319,7 +3340,7 @@ fn u9_a_generic_components_props_keep_the_parameters_name() {
         "{report}"
     );
     assert!(
-        has_diff_line(&report, '+', &["items: Iterable<{}>"]),
+        has_diff_line(&report, '+', &["items: Iterable<object>"]),
         "{report}"
     );
 }

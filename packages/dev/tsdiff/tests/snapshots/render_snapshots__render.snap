@@ -72,7 +72,7 @@ Props {
 === object-with-null-properties ===
 Opaque {
 
-  Opaque: {}
+  Opaque: object
 }
 
 === multiple-extends-with-type-arguments ===

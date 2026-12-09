@@ -158,7 +158,7 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         }
         TypeNode::Object {
             properties: None, ..
-        } => "{}".into(),
+        } => "object".into(),
 
         // ── Generics / type-level ───────────────────────────────────
         TypeNode::Application {
@@ -804,14 +804,16 @@ mod tests {
         assert_eq!(render(&node), "[string, number]");
     }
 
+    /// ts-doc writes the `object` keyword with no property list and `{}` with
+    /// an empty one.
     #[test]
-    fn test_empty_object() {
+    fn test_object_keyword_and_empty_object() {
         assert_eq!(
             render(&TypeNode::Object {
                 properties: None,
                 exact: false
             }),
-            "{}"
+            "object"
         );
         assert_eq!(
             render(&TypeNode::Object {
