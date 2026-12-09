@@ -12,12 +12,15 @@
 //! `declare const x: T`, `declare const x: import("y").T` or
 //! `declare const x: typeof f`, is typed by a new alias of that type instead:
 //! ts-doc would otherwise give an interface, class, function or component the
-//! const's id and name, and the const's JSDoc. The alias takes the const's
-//! JSDoc, and the graph's `synthetic` module removes it from ts-doc's output.
-//! ts-doc doesn't declare a const typed by a type's name, so
-//! [`link_specifier_consts`] links each `export {…}` specifier of one to its
-//! alias after parsing. Only top-level consts are rewritten, and a const
-//! named like its type keeps it.
+//! const's id and name, and the const's JSDoc. ts-doc also drops the JSDoc of
+//! a const typed by anything but a function, constructor or object type, and
+//! of one initialized by a literal, so such a const with JSDoc gets an alias
+//! too. So does a const initialized by a negative number, which ts-doc reads
+//! as `any`. The alias takes the const's JSDoc, and the graph's `synthetic`
+//! module removes it from ts-doc's output. ts-doc doesn't declare a const
+//! typed by a type's name, so [`link_specifier_consts`] links each
+//! `export {…}` specifier of one to its alias after parsing. Only top-level
+//! consts are rewritten, and a const named like its type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module), `export default x` and `export = x` become `export {…}`, with the
@@ -64,7 +67,8 @@ use swc_core::ecma::ast::{
     Class, ClassMember, Decl, ExportSpecifier, Expr, Ident, Lit, MethodKind, Module, ModuleDecl,
     ModuleExportName, ModuleItem, NamedExport, ParamOrTsParamProp, Pat, PropName, Stmt, Str,
     TsEntityName, TsFnParam, TsImportType, TsInterfaceBody, TsInterfaceDecl, TsModuleDecl, TsType,
-    TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery, TsTypeQueryExpr, TsTypeRef,
+    TsTypeElement, TsTypeLit, TsTypeParam, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, UnaryExpr,
+    UnaryOp,
 };
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
@@ -90,8 +94,8 @@ pub struct Prepared {
     pub aliases: Vec<(String, String)>,
     /// The aliases the rewrite declared, which ts-doc's output must not show.
     pub helpers: Vec<Helper>,
-    /// `(const, alias)` for each const typed by one of [`Prepared::helpers`]
-    /// that isn't declared with `export`, for [`link_specifier_consts`].
+    /// `(const, alias)` for each const typed by one of [`Prepared::helpers`],
+    /// for [`link_specifier_consts`].
     pub specifier_consts: Vec<(Atom, String)>,
     /// `(export, access)` for each `export {…}` specifier, or rewritten
     /// export assignment, whose JSDoc makes its export private or protected.
@@ -176,8 +180,6 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     );
     let mut edits = Edits::default();
     let (header, aliases) = import_types(collector.sites, &collector.idents, &file, &mut edits);
-    let (helpers, specifier_consts) =
-        ref_aliases(&module, &comments, &collector.idents, &file, &mut edits);
     let implicit = implicit_exports(&module);
     for &lo in &implicit {
         edits.insert(offset(&file, lo), Order::Export, "export ");
@@ -202,6 +204,15 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     }
     let overloads = overloads(&module, &implicit, code, &file, &mut edits);
     let bases = base_members(&module, asset, code, &file, &mut edits);
+    // Last, because it moves the edits within a const's type into its alias.
+    let (helpers, specifier_consts) = ref_aliases(
+        &module,
+        &comments,
+        &collector.idents,
+        code,
+        &file,
+        &mut edits,
+    );
     let mut export_access = specifier_access(&module, &comments, code, &file);
     export_access.extend(assignment_access);
     if edits.is_empty() {
@@ -299,7 +310,7 @@ fn specifier_access(
 pub(super) fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
     let mut access = None;
     for comment in comments {
-        if comment.kind != CommentKind::Block || !comment.text.starts_with('*') {
+        if !is_jsdoc(comment) {
             continue;
         }
         let lines: Vec<&str> = comment.text.lines().map(strip_comment_prefix).collect();
@@ -325,6 +336,19 @@ pub(super) fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
         }
     }
     access
+}
+
+/// Whether ts-doc reads `comment` as JSDoc: a block comment starting with
+/// `/**`.
+fn is_jsdoc(comment: &Comment) -> bool {
+    comment.kind == CommentKind::Block && comment.text.starts_with('*')
+}
+
+/// Whether ts-doc reads JSDoc for the node at `pos`.
+fn has_jsdoc(comments: &SingleThreadedComments, pos: BytePos) -> bool {
+    comments
+        .get_leading(pos)
+        .is_some_and(|leading| leading.iter().any(is_jsdoc))
 }
 
 fn strip_comment_prefix(line: &str) -> &str {
@@ -416,24 +440,28 @@ fn import_types(
 
 /// Declares an alias for each top-level const typed by another type's plain
 /// name or by `typeof` a name, possibly parenthesized, and types the const by
-/// the alias. Returns the aliases, and `(const, alias)` for each const that
-/// isn't declared with `export`. Runs after [`import_types`], whose binding
-/// an `import("x").A` alias refers to.
+/// the alias. So does a const with JSDoc that ts-doc would drop, because the
+/// const is typed by anything but a function, constructor or object type, or
+/// initialized by a literal: its alias is of its type, with the edits within
+/// it. So does a const initialized by a negative number. Returns the aliases,
+/// and `(const, alias)` for each const. Runs after the other edits: an
+/// `import("x").A` alias refers to [`import_types`]'s binding.
 fn ref_aliases(
     module: &Module,
     comments: &SingleThreadedComments,
     idents: &HashSet<Atom>,
+    code: &str,
     file: &SourceFile,
     edits: &mut Edits,
 ) -> (Vec<Helper>, Vec<(Atom, String)>) {
     let mut helpers = Vec::new();
-    let mut unexported = Vec::new();
+    let mut consts = Vec::new();
     let mut prefix = None;
     for item in &module.body {
-        let (lo, var, exported) = match item {
-            ModuleItem::Stmt(Stmt::Decl(Decl::Var(var))) => (var.span.lo, var, false),
+        let (lo, var) = match item {
+            ModuleItem::Stmt(Stmt::Decl(Decl::Var(var))) => (var.span.lo, var),
             ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) => match &export.decl {
-                Decl::Var(var) => (export.span.lo, var, true),
+                Decl::Var(var) => (export.span.lo, var),
                 _ => continue,
             },
             _ => continue,
@@ -447,22 +475,45 @@ fn ref_aliases(
             let Pat::Ident(binding) = &declarator.name else {
                 continue;
             };
-            let Some(annotation) = &binding.type_ann else {
-                continue;
-            };
-            let value = match named(&annotation.type_ann) {
-                Some(Named::Local(name) | Named::Query(name)) if name.sym == binding.id.sym => {
-                    continue
-                }
-                Some(Named::Local(name)) => name.sym.to_string(),
-                Some(Named::Query(name)) => format!("typeof {}", name.sym),
-                Some(Named::Import(span)) => {
-                    match edits.take_replacement(offset(file, span.lo)..offset(file, span.hi)) {
-                        Some(binding) => binding,
+            let documented = has_jsdoc(comments, lo) || has_jsdoc(comments, declarator.span.lo);
+            // The range the alias's name replaces, what precedes the name
+            // there, and the alias's type.
+            let (range, before, value) = match (&binding.type_ann, &declarator.init) {
+                (Some(annotation), _) => {
+                    let span = annotation.type_ann.span();
+                    let range = offset(file, span.lo)..offset(file, span.hi);
+                    let value = match named(&annotation.type_ann) {
+                        Some(Named::Local(name) | Named::Query(name))
+                            if name.sym == binding.id.sym =>
+                        {
+                            continue
+                        }
+                        Some(Named::Local(name)) => name.sym.to_string(),
+                        Some(Named::Query(name)) => format!("typeof {}", name.sym),
+                        Some(Named::Import(span)) => {
+                            match edits
+                                .take_replacement(offset(file, span.lo)..offset(file, span.hi))
+                            {
+                                Some(binding) => binding,
+                                None => continue,
+                            }
+                        }
+                        None if documented && !keeps_jsdoc(&annotation.type_ann) => {
+                            edits.take_within(code, range.clone())
+                        }
                         None => continue,
-                    }
+                    };
+                    (range, "", value)
                 }
-                None => continue,
+                (None, Some(init))
+                    if (documented && is_literal_type(init)) || is_negative(init) =>
+                {
+                    let span = init.span();
+                    let value = code[offset(file, span.lo)..offset(file, span.hi)].to_string();
+                    let range = offset(file, binding.id.span.hi)..offset(file, span.hi);
+                    (range, ": ", value)
+                }
+                (None, _) => continue,
             };
             let prefix = prefix.get_or_insert_with(|| reserved_prefix(REF_PREFIX, idents.iter()));
             let helper = format!("{prefix}{}", helpers.len());
@@ -471,18 +522,45 @@ fn ref_aliases(
                 Order::Alias,
                 format!("type {helper} = {value};\n"),
             );
-            let span = annotation.type_ann.span();
-            edits.replace(offset(file, span.lo)..offset(file, span.hi), &helper);
-            if !exported {
-                unexported.push((binding.id.sym.clone(), helper.clone()));
-            }
+            edits.replace(range, format!("{before}{helper}"));
+            consts.push((binding.id.sym.clone(), helper.clone()));
             helpers.push(Helper {
                 name: helper,
                 keeps_description: true,
             });
         }
     }
-    (helpers, unexported)
+    (helpers, consts)
+}
+
+/// Whether ts-doc keeps the JSDoc of a const typed by `ty`: a function,
+/// constructor or object type, possibly parenthesized.
+fn keeps_jsdoc(ty: &TsType) -> bool {
+    match ty {
+        TsType::TsParenthesizedType(inner) => keeps_jsdoc(&inner.type_ann),
+        TsType::TsFnOrConstructorType(_) | TsType::TsTypeLit(_) => true,
+        _ => false,
+    }
+}
+
+/// Whether ts-doc reads `init` as the type its text is: a string, number,
+/// bigint, boolean, `null` or template literal.
+fn is_literal_type(init: &Expr) -> bool {
+    match init {
+        Expr::Lit(Lit::Str(_) | Lit::Num(_) | Lit::Bool(_) | Lit::BigInt(_) | Lit::Null(_)) => true,
+        Expr::Tpl(tpl) => tpl.exprs.is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether `init` is a negative number, which ts-doc reads as `any` but as a
+/// type reads as the number.
+fn is_negative(init: &Expr) -> bool {
+    matches!(
+        init,
+        Expr::Unary(UnaryExpr { op: UnaryOp::Minus, arg, .. })
+            if matches!(**arg, Expr::Lit(Lit::Num(_) | Lit::BigInt(_)))
+    )
 }
 
 /// A type's plain name, without type arguments.
@@ -1288,6 +1366,21 @@ impl Edits {
         Some(self.0.remove(index).text)
     }
 
+    /// Removes the edits within `range` of `code`, except insertions at its
+    /// end, and returns that range's text with them applied.
+    fn take_within(&mut self, code: &str, range: std::ops::Range<usize>) -> String {
+        let (within, others) = std::mem::take(&mut self.0).into_iter().partition(|edit| {
+            range.start <= edit.lo && edit.lo < range.end && edit.hi <= range.end
+        });
+        self.0 = others;
+        let mut within = Edits(within);
+        for edit in &mut within.0 {
+            edit.lo -= range.start;
+            edit.hi -= range.start;
+        }
+        within.apply(&code[range])
+    }
+
     fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -1729,7 +1822,7 @@ mod tests {
             "import { R } from './r';\n\
              interface I {}\n\
              /** Docs. */\n\
-             export declare const a: I, b: (R), c: string;\n\
+             export declare const a: I, b: (R);\n\
              // Line.\n\
              declare let l: I;\n\
              declare var v: import(\"./x\").Foo;",
@@ -1742,7 +1835,7 @@ mod tests {
              type __tsdiff_ref_0 = I;\n\
              type __tsdiff_ref_1 = R;\n\
              /** Docs. */\n\
-             export declare const a: __tsdiff_ref_0, b: __tsdiff_ref_1, c: string;\n\
+             export declare const a: __tsdiff_ref_0, b: __tsdiff_ref_1;\n\
              type __tsdiff_ref_2 = I;\n\
              // Line.\n\
              export declare let l: __tsdiff_ref_2;\n\
@@ -1783,7 +1876,62 @@ mod tests {
         assert_eq!(prepared.helpers.len(), 3);
         assert_eq!(
             prepared.specifier_consts,
-            [("c".into(), "__tsdiff_ref_2".into())]
+            [("a", 0), ("b", 1), ("c", 2)]
+                .map(|(name, n)| (name.into(), format!("__tsdiff_ref_{n}")))
+        );
+    }
+
+    #[test]
+    fn documented_consts_of_other_types_are_typed_by_an_alias() {
+        let prepared = rewrite(
+            "declare function o(): void;\n\
+             declare function o(x: string): void;\n\
+             /** Docs. */\n\
+             export declare const a: import(\"./x\").Foo<string> | { f(): void; f(x: string): void }, \
+             b: () => void, c: ({});\n\
+             export declare const d: string, /** Docs. */ e: string[];\n\
+             /** @private */\n\
+             declare const f = \"x\", g = -1, h: string;\n\
+             export { f, o };\n\
+             /** Docs. */\n\
+             export declare const i = 1, j = -1, k: string | number",
+        );
+        assert_eq!(
+            prepared.code,
+            "import type { Foo } from \"./x\";\n\
+             declare function __tsdiff_overload_0(): void;\n\
+             declare function o(x: string): void;\n\
+             type __tsdiff_ref_0 = Foo<string> | { __tsdiff_overload_2(): void; f(x: string): void };\n\
+             /** Docs. */\n\
+             export declare const a: __tsdiff_ref_0, b: () => void, c: ({});\n\
+             type __tsdiff_ref_1 = string[];\n\
+             export declare const d: string, /** Docs. */ e: __tsdiff_ref_1;\n\
+             type __tsdiff_ref_2 = \"x\";\n\
+             type __tsdiff_ref_3 = -1;\n\
+             type __tsdiff_ref_4 = string;\n\
+             /** @private */\n\
+             declare const f: __tsdiff_ref_2, g: __tsdiff_ref_3, h: __tsdiff_ref_4;\n\
+             export { f, o };\n\
+             type __tsdiff_ref_5 = 1;\n\
+             type __tsdiff_ref_6 = -1;\n\
+             type __tsdiff_ref_7 = string | number;\n\
+             /** Docs. */\n\
+             export declare const i: __tsdiff_ref_5, j: __tsdiff_ref_6, k: __tsdiff_ref_7\n\
+             type __tsdiff_overload_s1 = [typeof __tsdiff_overload_0, typeof o];"
+        );
+        assert_eq!(
+            prepared.specifier_consts,
+            [
+                ("a", 0),
+                ("e", 1),
+                ("f", 2),
+                ("g", 3),
+                ("h", 4),
+                ("i", 5),
+                ("j", 6),
+                ("k", 7)
+            ]
+            .map(|(name, n)| (name.into(), format!("__tsdiff_ref_{n}")))
         );
     }
 

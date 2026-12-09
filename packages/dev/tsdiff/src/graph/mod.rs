@@ -59,10 +59,11 @@
 //! - `import("x").Y` types become imports, so ts-doc follows them.
 //! - A top-level const typed by another type's plain name, or by `typeof` a
 //!   name, is typed by a new alias of it, so the const's id, name and JSDoc
-//!   stay off that declaration. ts-doc doesn't declare such a const, so each
-//!   `export {…}` specifier of one is linked to its alias after parsing.
-//!   [`TsdiffGraph::package`] removes the aliases again (the `synthetic`
-//!   module).
+//!   stay off that declaration. So is a const with JSDoc that ts-doc would
+//!   drop, as for a union or a literal, so the JSDoc stays on the const.
+//!   ts-doc doesn't declare such a const, so each `export {…}` specifier of
+//!   one is linked to its alias after parsing. [`TsdiffGraph::package`]
+//!   removes the aliases again (the `synthetic` module).
 //! - In a module without export declarations or assignments, every top-level
 //!   declaration is exported, as in TypeScript, so it gets `export` (the
 //!   `implicit_exports` module).

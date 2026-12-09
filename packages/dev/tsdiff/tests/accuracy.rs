@@ -2033,12 +2033,6 @@ fn u26_deprecated_is_read_as_typescript_reads_it() {
             true,
         ),
         (
-            "d-const-primitive",
-            "export declare const a: string;".to_string(),
-            "/** @deprecated */\nexport declare const a: string;".to_string(),
-            true,
-        ),
-        (
             "c-public-member",
             "export declare class C {\n  public a: string;\n}".to_string(),
             "export declare class C {\n  /** @deprecated */\n  public a: string;\n}".to_string(),
@@ -2466,6 +2460,164 @@ fn u27_a_const_exported_by_specifier_links_to_its_interface() {
     }
     let report = diff_dts(&source("string"), &source("number"));
     assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+}
+
+/// Consts of the types whose JSDoc ts-doc drops, for the U33 tests: the
+/// declaration, and the declaration changed. Each declares or exports `a`.
+const U33_CONSTS: [(&str, &str); 17] = [
+    (
+        "export declare const a: string;",
+        "export declare const a: number;",
+    ),
+    (
+        "export declare const a: 'x' | 'y';",
+        "export declare const a: 'x' | 'z';",
+    ),
+    (
+        "export declare const a: typeof f | typeof g;",
+        "export declare const a: typeof f;",
+    ),
+    (
+        "export declare const a: Box<string>;",
+        "export declare const a: Box<number>;",
+    ),
+    (
+        "export declare const a: string[];",
+        "export declare const a: number[];",
+    ),
+    (
+        "export declare const a: [string, number];",
+        "export declare const a: [string, string];",
+    ),
+    (
+        "export declare const a: Box<string> & { b: string };",
+        "export declare const a: Box<string> & { b: number };",
+    ),
+    (
+        "export declare const a: keyof Item;",
+        "export declare const a: keyof Box<string>;",
+    ),
+    (
+        "export declare const a: Item['b'];",
+        "export declare const a: Box<string>['v'];",
+    ),
+    (
+        "export declare const a: Intl.NumberFormatOptions;",
+        "export declare const a: Intl.DateTimeFormatOptions;",
+    ),
+    (
+        "export declare const a = \"x\";",
+        "export declare const a = \"y\";",
+    ),
+    ("export declare const a = 1;", "export declare const a = 2;"),
+    (
+        "export declare const a = `x`;",
+        "export declare const a = `y`;",
+    ),
+    (
+        "export declare const a = true;",
+        "export declare const a = false;",
+    ),
+    (
+        "export declare const a = -1;",
+        "export declare const a = -2;",
+    ),
+    (
+        "export declare const a: unique symbol;",
+        "export declare const a: symbol;",
+    ),
+    (
+        "declare const a: string | null;\nexport { a };",
+        "declare const a: number | null;\nexport { a };",
+    ),
+];
+
+/// The U33 const `decl`, with the JSDoc `doc`, after the declarations it uses.
+fn u33_source(doc: &str, decl: &str) -> String {
+    format!(
+        "declare function f(): string;\ndeclare function g(): number;\n\
+         export interface Box<T> {{ v: T; }}\nexport interface Item {{ b: string; }}\n\
+         {doc}{decl}"
+    )
+}
+
+/// A const of any type keeps its JSDoc, even where ts-doc drops it: so
+/// deprecating or making one private reports it as removed, un-deprecating
+/// it reports it as added, and a change to it is reported unless it's
+/// deprecated (U33).
+#[test]
+fn u33_a_const_of_any_type_keeps_its_jsdoc() {
+    let mut wrong = Vec::new();
+    for (decl, changed) in U33_CONSTS {
+        for tag in ["@deprecated", "@private"] {
+            let doc = format!("/** {tag} */\n");
+            let removed = diff_dts(&u33_source("", decl), &u33_source(&doc, decl));
+            if headings(&removed) != ["a"] || has_sign(&removed, '+') {
+                wrong.push(format!("{tag} {decl}:\n{removed}"));
+            }
+            let hidden = diff_dts(&u33_source(&doc, decl), &u33_source(&doc, changed));
+            if !hidden.is_empty() {
+                wrong.push(format!("{tag} {decl} changed:\n{hidden}"));
+            }
+        }
+        let added = diff_dts(
+            &u33_source("/** @deprecated */\n", decl),
+            &u33_source("", decl),
+        );
+        if headings(&added) != ["a"] || has_sign(&added, '-') {
+            wrong.push(format!("un-deprecated {decl}:\n{added}"));
+        }
+        let doc = "/** The a. */\n";
+        let report = diff_dts(&u33_source(doc, decl), &u33_source(doc, changed));
+        if headings(&report) != ["a"] {
+            wrong.push(format!("{decl} changed:\n{report}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A const whose JSDoc ts-doc drops gains the JSDoc's description, and
+/// otherwise has the type ts-doc gives it (U33).
+#[test]
+fn u33_a_const_gains_only_its_description() {
+    for (decl, _) in U33_CONSTS {
+        let plain = api_value(&[(ENTRY, &u33_source("", decl))]);
+        let mut documented = api_value(&[(ENTRY, &u33_source("/** The a. */\n", decl))]);
+        let description = documented["exports"]["a"]
+            .as_object_mut()
+            .and_then(|a| a.remove("description"));
+        assert_eq!(description, Some(json!("The a.")), "{decl}");
+        assert_eq!(documented, plain, "{decl}");
+    }
+}
+
+/// A const initialized by a negative number has that number's type, which
+/// ts-doc would read as `any` (U33).
+#[test]
+fn u33_a_const_initialized_by_a_negative_number_has_its_type() {
+    let report = diff_dts(
+        "export declare const a = -1;",
+        "export declare const a = -2;",
+    );
+    assert!(has_diff_line(&report, '+', &["a: -2"]), "{report}");
+}
+
+/// A const exported by its declaration and by `export {…}` has its type
+/// under each name, whether it's typed by an interface's name (U27) or by a
+/// type whose JSDoc ts-doc drops (U33).
+#[test]
+fn u33_a_const_exported_twice_has_its_type_under_each_name() {
+    for decl in [
+        "export declare const a: Item;",
+        "/** The a. */\nexport declare const a: Box<string>;",
+    ] {
+        let json = api_value(&[(
+            ENTRY,
+            &u33_source("", &format!("{decl}\nexport {{ a as b }};")),
+        )]);
+        let exports = &json["exports"];
+        assert_eq!(exports["b"], exports["a"], "{decl}: {exports}");
+    }
 }
 
 /// The declarations of an interface in one scope merge, so a change to an

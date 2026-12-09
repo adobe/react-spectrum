@@ -1,6 +1,6 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
 //! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U29, U32, U34), and starts with its id in the tsdiff accuracy review,
+//! U25–U29, U32–U34), and starts with its id in the tsdiff accuracy review,
 //! or with the gap's id if the review has none.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
@@ -501,5 +501,33 @@ fn u31_static_property_change_is_lost() {
     assert_same_raw(
         "export declare class C { static a: string; }",
         "export declare class C { a: string; }",
+    );
+}
+
+/// U33: ts-doc keeps JSDoc only on a function, component, alias, interface
+/// or object type (`Type::add_docs`, `ty.rs` ~274), so a const typed by
+/// anything else, such as a primitive, a union or a generic like
+/// `ForwardRefExoticComponent<P>`, or initialized by a literal, loses its
+/// JSDoc. So tsdiff types such a const by a new alias of its type
+/// (`graph::rewrite`).
+#[test]
+fn u33_const_jsdoc_is_dropped() {
+    for decl in [
+        "export declare const a: string | null;",
+        "export declare const a: Set<string>;",
+        "export declare const a = 1;",
+    ] {
+        assert_same_raw(decl, &format!("/** @deprecated */\n{decl}"));
+    }
+}
+
+/// U33: ts-doc reads a const initialized by a negative number as `any`
+/// (`Expr::to_type`, `ty.rs` ~712), so tsdiff types it by an alias of the
+/// number too.
+#[test]
+fn u33_negative_number_init_is_any() {
+    assert_same_raw(
+        "export declare const a = -1;",
+        "export declare const a = -2;",
     );
 }

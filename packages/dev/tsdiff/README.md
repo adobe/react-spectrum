@@ -378,9 +378,8 @@ The tags are read as ts-doc reads them, which isn't always as TypeScript does
 - A tag counts only at the start of a JSDoc line, even inside a code fence,
   and a later `@public` cancels it.
 - A deprecated class member declared `public` stays.
-- The JSDoc of a const typed by a primitive, a union or a generic type such as
-  `ForwardRefExoticComponent<P>` is dropped, so deprecating that const isn't
-  reported.
+- The JSDoc of a const initialized by an enum member is dropped, so
+  deprecating that const isn't reported (U33).
 
 An overloaded function has a block per signature, in order, and an
 overloaded method a line per signature. A deprecated or private signature is
