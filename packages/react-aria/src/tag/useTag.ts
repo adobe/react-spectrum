@@ -32,6 +32,8 @@ export interface TagAria extends SelectableItemStates {
   rowProps: DOMAttributes;
   /** Props for the tag cell element. */
   gridCellProps: DOMAttributes;
+  /** Props for the tag description element. */
+  descriptionProps: DOMAttributes;
   /** Props for the tag remove button. */
   removeButtonProps: AriaButtonProps;
   /** Whether the tag can be removed. */
@@ -60,16 +62,13 @@ export function useTag<T>(
   let buttonId = useId();
 
   let {onRemove} = hookData.get(state) || {};
-  let {rowProps, gridCellProps, ...states} = useGridListItem(
+  let {rowProps, gridCellProps, descriptionProps, ...states} = useGridListItem(
     {
       node: item
     },
     state,
     ref
   );
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  let {descriptionProps: _, ...stateWithoutDescription} = states;
 
   let isDisabled = state.disabledKeys.has(item.key) || item.props.isDisabled;
   let {keyboardProps} = useKeyboard({
@@ -110,8 +109,11 @@ export function useTag<T>(
     tabIndex = 0;
   }
 
-  let domProps = filterDOMProps(item.props);
+  let domProps = filterDOMProps(item.props, {labelable: true});
   let linkProps = useSyntheticLinkProps(item.props);
+  let ariaDescribedBy =
+    [domProps['aria-describedby'], descProps['aria-describedby']].filter(Boolean).join(' ') ||
+    undefined;
   let {focusableProps} = useFocusable(
     {
       ...item.props,
@@ -131,13 +133,14 @@ export function useTag<T>(
     rowProps: mergeProps(focusableProps, rowProps, domProps, linkProps, {
       tabIndex,
       ...(onRemove ? keyboardProps : {}),
-      'aria-describedby': descProps['aria-describedby']
+      'aria-describedby': ariaDescribedBy
     }),
     gridCellProps: mergeProps(gridCellProps, {
       'aria-errormessage': props['aria-errormessage'],
       'aria-label': props['aria-label']
     }),
-    ...stateWithoutDescription,
+    ...states,
+    descriptionProps,
     allowsRemoving: !!onRemove
   };
 }

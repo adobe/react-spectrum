@@ -16,6 +16,7 @@ import {ButtonContext} from './Button';
 import {
   ClassNameOrFunction,
   ContextValue,
+  DEFAULT_SLOT,
   dom,
   DOMProps,
   DOMRenderProps,
@@ -359,7 +360,7 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
       }
     }, [item.textValue]);
 
-    let DOMProps = filterDOMProps(props as any, {global: true});
+    let DOMProps = filterDOMProps(props as any, {global: true, labelable: true});
     delete DOMProps.id;
     delete DOMProps.onClick;
 
@@ -391,6 +392,15 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
                 }
               ],
               [CollectionRendererContext, DefaultCollectionRenderer],
+              [
+                TextContext,
+                {
+                  slots: {
+                    [DEFAULT_SLOT]: {},
+                    description: states.descriptionProps
+                  }
+                }
+              ],
               [SelectionIndicatorContext, {isSelected: states.isSelected}]
             ]}>
             {renderProps.children}

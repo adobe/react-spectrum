@@ -164,6 +164,49 @@ describe('TagGroup', () => {
     ).toBe('Description Error');
   });
 
+  it('keeps a tag description and merges it with the remove hint', async () => {
+    let {getAllByRole} = render(
+      <TagGroup onRemove={() => {}}>
+        <Label>Test</Label>
+        <TagList>
+          <Tag id="cat" textValue="Cat" aria-describedby="status-1">
+            Cat
+          </Tag>
+        </TagList>
+      </TagGroup>
+    );
+
+    let tag = getAllByRole('row')[0];
+    expect(tag).toHaveAttribute('aria-describedby', 'status-1');
+
+    await user.tab();
+    act(() => jest.runAllTimers());
+
+    expect(tag.getAttribute('aria-describedby')).toContain('status-1');
+  });
+
+  it('links a description slot inside a tag to the row', () => {
+    let {getAllByRole} = render(
+      <TagGroup>
+        <Label>Test</Label>
+        <TagList>
+          <Tag id="cat" textValue="Cat">
+            Cat
+            <Text slot="description">Over 25 MB</Text>
+          </Tag>
+        </TagList>
+      </TagGroup>
+    );
+
+    let tag = getAllByRole('row')[0];
+    let labelledBy = tag.getAttribute('aria-labelledby').split(' ');
+    let description = labelledBy
+      .map(id => document.getElementById(id))
+      .find(element => element?.textContent === 'Over 25 MB');
+
+    expect(description).toBeTruthy();
+  });
+
   it('should support hover', async () => {
     let onHoverStart = jest.fn();
     let onHoverChange = jest.fn();
