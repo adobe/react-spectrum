@@ -3170,6 +3170,47 @@ fn f14a_bigint_change_is_reported() {
     assert!(has_diff_line(&report, '+', &["l: -12n"]), "{report}");
 }
 
+/// A const initialized by a bigint, also a negative one, has its type, as a
+/// class property has (U30), whether or not it's documented, and a
+/// documented one keeps its JSDoc (U7).
+#[test]
+fn u7_a_const_initialized_by_a_bigint_has_its_type() {
+    for (doc, base, branch) in [
+        ("", "12n", "13n"),
+        ("/** Doc. */\n", "12n", "13n"),
+        ("", "-12n", "-13n"),
+    ] {
+        let src = |init: &str| format!("{doc}export declare const big = {init};");
+        let report = diff_dts(&src(base), &src(branch));
+        assert!(
+            has_diff_line(&report, '-', &[&format!("big: {base}")]),
+            "{report}"
+        );
+        assert!(
+            has_diff_line(&report, '+', &[&format!("big: {branch}")]),
+            "{report}"
+        );
+    }
+    let json = api_value(&[(ENTRY, "/** Doc. */\nexport declare const big = 12n;")]);
+    assert_eq!(json["exports"]["big"]["description"], "Doc.", "{json}");
+}
+
+/// Deprecating a const of a bigint type reports it as removed (D13), whether
+/// its type comes from its initializer or its annotation.
+#[test]
+fn u7_deprecating_a_bigint_const_reports_it_as_removed() {
+    for declaration in ["big = 12n", "big: 12n", "big: bigint"] {
+        let removed = diff_dts(
+            &format!("export declare const {declaration};"),
+            &format!("/** @deprecated */\nexport declare const {declaration};"),
+        );
+        assert!(
+            headings(&removed) == ["big"] && !has_sign(&removed, '+'),
+            "{declaration}: {removed}"
+        );
+    }
+}
+
 /// A change to an `infer` constraint is reported (U8).
 #[test]
 fn f14b_infer_constraint_change_is_reported() {

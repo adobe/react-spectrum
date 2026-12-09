@@ -33,7 +33,8 @@
 //! and a declaration file gives a `readonly` property of a literal type a
 //! literal initializer instead. `encode` makes the literal its type:
 //! `x = "a"` becomes `x: "a"`, and `x = -12n` becomes
-//! `x: M_bigint<"-12n">`. Other initializers stay `any`.
+//! `x: M_bigint<"-12n">`. Other initializers stay `any`. A const initialized
+//! by a bigint is typed by an alias of its marker (the `rewrite` module).
 //!
 //! `M_modifiers` wraps the type of a `static` or `readonly` property or index
 //! signature, and of a `static` accessor, which ts-doc reads as a property of
@@ -179,36 +180,6 @@ impl Encoder<'_> {
         self.edits.push((Span::new(lo, hi), text.into()));
     }
 
-    /// The literal type of literal `value`: a string, number, boolean or
-    /// bigint, or a negative number or bigint.
-    fn literal_type(&self, value: &Expr) -> Option<String> {
-        let (sign, lit) = match value {
-            Expr::Lit(lit) => ("", lit),
-            Expr::Unary(UnaryExpr {
-                op: UnaryOp::Minus,
-                arg,
-                ..
-            }) => match &**arg {
-                Expr::Lit(lit @ (Lit::Num(_) | Lit::BigInt(_))) => ("-", lit),
-                _ => return None,
-            },
-            _ => return None,
-        };
-        match lit {
-            Lit::Str(Str { raw: Some(raw), .. }) | Lit::Num(Number { raw: Some(raw), .. }) => {
-                Some(format!("{sign}{raw}"))
-            }
-            Lit::Bool(Bool { value, .. }) => Some(value.to_string()),
-            Lit::BigInt(BigInt { raw: Some(raw), .. }) => Some(format!(
-                "{}{}<{}>",
-                self.prefix,
-                Kind::Bigint.name(),
-                quote(&format!("{sign}{raw}"))
-            )),
-            _ => None,
-        }
-    }
-
     /// Makes `ty` the last type argument of a marker that `open` starts.
     fn wrap(&mut self, ty: &TsType, open: String) {
         self.insert(ty.span_lo(), open);
@@ -233,6 +204,36 @@ impl Encoder<'_> {
             }
             _ => member.visit_children_with(self),
         }
+    }
+}
+
+/// The literal type of literal `value`: a string, number, boolean or
+/// bigint, or a negative number or bigint. A bigint's is in a marker that
+/// starts with `prefix`, as ts-doc reads a bigint literal type as `any`.
+pub(super) fn literal_type(prefix: &str, value: &Expr) -> Option<String> {
+    let (sign, lit) = match value {
+        Expr::Lit(lit) => ("", lit),
+        Expr::Unary(UnaryExpr {
+            op: UnaryOp::Minus,
+            arg,
+            ..
+        }) => match &**arg {
+            Expr::Lit(lit @ (Lit::Num(_) | Lit::BigInt(_))) => ("-", lit),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match lit {
+        Lit::Str(Str { raw: Some(raw), .. }) | Lit::Num(Number { raw: Some(raw), .. }) => {
+            Some(format!("{sign}{raw}"))
+        }
+        Lit::Bool(Bool { value, .. }) => Some(value.to_string()),
+        Lit::BigInt(BigInt { raw: Some(raw), .. }) => Some(format!(
+            "{prefix}{}<{}>",
+            Kind::Bigint.name(),
+            quote(&format!("{sign}{raw}"))
+        )),
+        _ => None,
     }
 }
 
@@ -264,7 +265,7 @@ impl Visit for Encoder<'_> {
         };
         // ts-doc reads any other initializer as `any`, so the modifiers wrap
         // that.
-        let ty = match self.literal_type(value) {
+        let ty = match literal_type(self.prefix, value) {
             Some(ty) => ty,
             None if !modifiers.is_empty() => "any".to_string(),
             None => return prop.visit_children_with(self),
@@ -469,8 +470,8 @@ pub(super) fn canonicalize(api: &mut API, prefix: &str) {
 }
 
 /// Turns each marker in serialized ts-doc output back into the node it
-/// stands for, as the module docs describe. A marker's description moves to
-/// the node.
+/// stands for, as the module docs describe. A marker's description and
+/// access move to the node.
 pub(super) fn decode(json: &mut Json) {
     // These unwrap a parameter marker before its children decode it to the
     // parameter's name.
@@ -684,12 +685,14 @@ fn decode_mapped(mapped: &mut Json) {
     }
 }
 
-/// Replaces a marker with `node`, moving its description to the end of
-/// `node`, where ts-doc writes descriptions.
+/// Replaces a marker with `node`, moving its description and its access to
+/// the end of `node`, where they're serialized.
 fn replace(marker: &mut Json, mut node: Json) {
-    if let Some(description) = marker.remove("description") {
-        node.remove("description");
-        node.set("description", description);
+    for field in ["description", "access"] {
+        if let Some(value) = marker.remove(field) {
+            node.remove(field);
+            node.set(field, value);
+        }
     }
     *marker = node;
 }

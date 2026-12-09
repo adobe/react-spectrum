@@ -15,14 +15,15 @@
 //! const's id and name, and the const's JSDoc. ts-doc also drops the JSDoc of
 //! a const typed by anything but a function, constructor or object type, and
 //! of one initialized by a literal, so such a const with JSDoc gets an alias
-//! too. So does a const initialized by a negative number, which ts-doc reads
-//! as `any`. The alias takes the const's JSDoc, and the graph's `synthetic`
-//! module removes it from ts-doc's output. ts-doc doesn't declare a const
-//! typed by a type's name, as each of these consts now is, so each `typeof`
-//! that ts-doc reads as one of them becomes its alias: ts-doc scopes names by
-//! swc's resolver, and so does the rewrite. [`link_specifier_consts`] links
-//! each `export {…}` specifier of one to its alias after parsing. Only
-//! top-level consts are rewritten, and a const named like its type keeps it.
+//! too. So does a const initialized by a negative number or a bigint, which
+//! ts-doc reads as `any`; a bigint's alias is of its `syntax` marker. The
+//! alias takes the const's JSDoc, and the graph's `synthetic` module removes
+//! it from ts-doc's output. ts-doc doesn't declare a const typed by a type's
+//! name, as each of these consts now is, so each `typeof` that ts-doc reads as
+//! one of them becomes its alias: ts-doc scopes names by swc's resolver, and
+//! so does the rewrite. [`link_specifier_consts`] links each `export {…}`
+//! specifier of one to its alias after parsing. Only top-level consts are
+//! rewritten, and a const named like its type keeps it.
 //!
 //! Implicitly exported declarations get `export` (the `implicit_exports`
 //! module), `export default x` and `export = x` become `export {…}`, with the
@@ -222,7 +223,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
     }
     let markers = syntax::encode(&module, &syntax_prefix);
-    let syntax_prefix = (!markers.is_empty()).then_some(syntax_prefix);
+    let mut marked = !markers.is_empty();
     for (span, text) in markers {
         let lo = offset(&file, span.lo);
         if span.lo == span.hi {
@@ -239,10 +240,13 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         &module,
         &comments,
         &collector.idents,
+        &syntax_prefix,
+        &mut marked,
         code,
         &file,
         &mut edits,
     );
+    let syntax_prefix = marked.then_some(syntax_prefix);
     let mut export_access = specifier_access(&module, &comments, code, &file);
     export_access.extend(assignment_access);
     if edits.is_empty() {
@@ -475,15 +479,20 @@ fn import_types(
 /// the alias. So does a const with JSDoc that ts-doc would drop, because the
 /// const is typed by anything but a function, constructor or object type, or
 /// initialized by a literal: its alias is of its type, with the edits within
-/// it. So does a const initialized by a negative number. ts-doc doesn't
-/// declare a const typed by an alias, so each `typeof` that ts-doc reads as
-/// one of these consts becomes its alias (see [`const_queries`]). Returns the
-/// aliases, and `(const, alias)` for each const. Runs after the other edits:
-/// an `import("x").A` alias refers to [`import_types`]'s binding.
+/// it. So does a const initialized by a negative number or a bigint, which
+/// ts-doc reads as `any`: a bigint's alias is of a syntax marker that starts
+/// with `syntax_prefix`, which sets `marked`. ts-doc doesn't declare a const
+/// typed by an alias, so each `typeof` that ts-doc reads as one of these
+/// consts becomes its alias (see [`const_queries`]). Returns the aliases, and
+/// `(const, alias)` for each const. Runs after the other edits: an
+/// `import("x").A` alias refers to [`import_types`]'s binding.
+#[allow(clippy::too_many_arguments)]
 fn ref_aliases(
     module: &Module,
     comments: &SingleThreadedComments,
     idents: &HashSet<Atom>,
+    syntax_prefix: &str,
+    marked: &mut bool,
     code: &str,
     file: &SourceFile,
     edits: &mut Edits,
@@ -554,10 +563,18 @@ fn ref_aliases(
                     (range, "", value)
                 }
                 (None, Some(init))
-                    if (documented && is_literal_type(init)) || is_negative(init) =>
+                    if (documented && is_literal_type(init))
+                        || is_negative(init)
+                        || is_bigint(init) =>
                 {
                     let span = init.span();
-                    let value = code[offset(file, span.lo)..offset(file, span.hi)].to_string();
+                    let value = match syntax::literal_type(syntax_prefix, init) {
+                        Some(marker) if is_bigint(init) => {
+                            *marked = true;
+                            marker
+                        }
+                        _ => code[offset(file, span.lo)..offset(file, span.hi)].to_string(),
+                    };
                     let range = offset(file, binding.id.span.hi)..offset(file, span.hi);
                     (range, ": ", Value::Text(value))
                 }
@@ -692,6 +709,19 @@ fn is_negative(init: &Expr) -> bool {
         Expr::Unary(UnaryExpr { op: UnaryOp::Minus, arg, .. })
             if matches!(**arg, Expr::Lit(Lit::Num(_) | Lit::BigInt(_)))
     )
+}
+
+/// Whether `init` is a bigint, possibly negative, which ts-doc reads as
+/// `any`, as a value and as a type.
+fn is_bigint(init: &Expr) -> bool {
+    match init {
+        Expr::Unary(UnaryExpr {
+            op: UnaryOp::Minus,
+            arg,
+            ..
+        }) => matches!(**arg, Expr::Lit(Lit::BigInt(_))),
+        _ => matches!(init, Expr::Lit(Lit::BigInt(_))),
+    }
 }
 
 /// A type's plain name, without type arguments.
