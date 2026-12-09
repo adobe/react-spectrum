@@ -364,6 +364,7 @@ export function useSelectableCollection(
     if (
       escapeKeyBehavior === 'clearSelection' &&
       !disallowEmptySelection &&
+      !manager.disallowEmptySelection &&
       manager.selectedKeys.size !== 0
     ) {
       manager.clearSelection();

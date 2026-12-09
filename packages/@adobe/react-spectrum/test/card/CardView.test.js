@@ -1049,6 +1049,23 @@ describe('CardView', function () {
 
       expect(within(document.activeElement).getByText('Title 12')).toBeTruthy();
     });
+
+    it('CardView should cycle through matching items on repeated character typeahead', async function () {
+      let tree = render(<DynamicCardView layout={GridLayout} />);
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      let cards = tree.getAllByRole('gridcell');
+      await user.click(cards[0]);
+      expect(document.activeElement).toBe(cards[0]);
+
+      await user.keyboard('t');
+      expect(within(document.activeElement).getByText('Title 2')).toBeTruthy();
+
+      await user.keyboard('t');
+      expect(within(document.activeElement).getByText('Title 3')).toBeTruthy();
+    });
   });
 
   describe('selection', function () {

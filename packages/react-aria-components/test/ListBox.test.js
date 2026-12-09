@@ -33,6 +33,7 @@ import {ListLayout} from 'react-stately/useVirtualizerState';
 import {Modal} from '../src/Modal';
 import React, {useEffect, useState} from 'react';
 import {Selection} from 'react-stately/src/selection/Selection';
+import {Separator} from '../src/Separator';
 import {Text} from '../src/Text';
 import {User} from '@react-aria/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -122,6 +123,22 @@ describe('ListBox', () => {
     for (let option of options) {
       expect(option).toHaveAttribute('data-rac');
     }
+  });
+
+  it('should not expose separators as role="separator" inside the listbox', () => {
+    let {getByRole, getAllByRole} = render(
+      <ListBox aria-label="Test">
+        <ListBoxItem id="cat">Cat</ListBoxItem>
+        <Separator />
+        <ListBoxItem id="dog">Dog</ListBoxItem>
+      </ListBox>
+    );
+    let listbox = getByRole('listbox');
+    expect(within(listbox).queryByRole('separator')).toBeNull();
+    let separator = listbox.querySelector('.react-aria-Separator');
+    expect(separator.tagName).toBe('DIV');
+    expect(separator).toHaveAttribute('role', 'presentation');
+    expect(getAllByRole('option')).toHaveLength(2);
   });
 
   it('should render with default classes', () => {

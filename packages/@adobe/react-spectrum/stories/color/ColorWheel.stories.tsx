@@ -24,6 +24,7 @@ export type ColorWheelStory = StoryObj<typeof ColorWheel>;
 export default {
   title: 'ColorWheel',
   component: ColorWheel,
+  excludeStories: ['ControlledHSLRender'],
   args: {
     onChange: action('onChange'),
     onChangeEnd: action('onChangeEnd')
@@ -56,33 +57,31 @@ export const Default: ColorWheelStory = {
 export const Controlled: ColorWheelStory = {
   render: args => (
     <Flex gap={'size-500'} direction="row" alignItems="center">
-      <ControlledHSLRender.render {...args} />
+      <ControlledHSLRender {...args} />
     </Flex>
   )
 };
 
-export const ControlledHSLRender = {
-  render: function ControlledHSLRender(props: SpectrumColorWheelProps): JSX.Element {
-    let {locale} = useLocale();
-    let [color, setColor] = useState(parseColor('hsl(0, 100%, 50%)'));
-    let onChangeEnd = color => {
-      props.onChangeEnd && props.onChangeEnd(color);
-      setColor(color);
-    };
-    let onChange = color => {
-      props.onChange && props.onChange(color);
-      setColor(color);
-    };
-    return (
-      <div style={{display: 'flex', flexDirection: 'column', gap: 4}}>
-        <ColorWheel onChange={onChange} onChangeEnd={onChangeEnd} value={color.toString('hsl')} />
-        <ColorSwatch color={color} size="L" />
-        <div>{color.getColorName(locale)}</div>
-      </div>
-    );
-  }
-};
+export function ControlledHSLRender(props: SpectrumColorWheelProps): JSX.Element {
+  let {locale} = useLocale();
+  let [color, setColor] = useState(parseColor('hsl(0, 100%, 50%)'));
+  let onChangeEnd = color => {
+    props.onChangeEnd && props.onChangeEnd(color);
+    setColor(color);
+  };
+  let onChange = color => {
+    props.onChange && props.onChange(color);
+    setColor(color);
+  };
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 4}}>
+      <ColorWheel onChange={onChange} onChangeEnd={onChangeEnd} value={color.toString('hsl')} />
+      <ColorSwatch color={color} size="L" />
+      <div>{color.getColorName(locale)}</div>
+    </div>
+  );
+}
 
 export const ControlledHSL: StoryObj<typeof ColorWheel> = {
-  render: props => <ControlledHSLRender.render {...props} />
+  render: props => <ControlledHSLRender {...props} />
 };

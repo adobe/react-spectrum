@@ -1,0 +1,166 @@
+<div class="stage-center">
+  <div
+    class="glass-surface"
+    style="
+      width: 684px;
+      height: 444px;
+      border-radius: 36px;
+      padding: 34px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    ">
+    <!-- Top step indicator row -->
+    <div style="display: flex; align-items: center; width: 100%; padding: 0 18px">
+      <!-- Step 1: Completed -->
+      <div
+        class="glass-active glass-circle"
+        data-no-shadow
+        style="
+          width: 52px;
+          height: 52px;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        ">
+        <span class="glass-glyph">
+          <svg width="28" height="28" viewBox="0 0 20 20" fill="currentColor">
+            <path
+              d="M7.86426,15.73438c-.22266,0-.43359-.09863-.57617-.26953l-3.74707-4.49805c-.26562-.31836-.22168-.79199.0957-1.05664.31738-.26562.79004-.22363,1.05664.0957l3.15332,3.78613,7.43945-9.46875c.25586-.32617.72852-.38184,1.05273-.12695.32617.25586.38281.72754.12695,1.05273l-8.01172,10.19824c-.13965.17871-.35254.28418-.5791.28711h-.01074Z" />
+          </svg>
+        </span>
+      </div>
+
+      <!-- Connector 1 -> 2 (completed) -->
+      <div
+        class="glass-active glass-pill"
+        data-no-shadow
+        data-rim="none"
+        style="flex: 1; height: 8px; margin: 0 14px"></div>
+
+      <!-- Step 2: Current -->
+      <div
+        style="
+          position: relative;
+          width: 68px;
+          height: 68px;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        ">
+        <div
+          class="glass-ring glass-circle"
+          style="position: absolute; inset: 0; --ring-width: 3px"></div>
+        <div
+          class="glass-active glass-circle"
+          data-no-shadow
+          style="
+            width: 52px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          ">
+          <div
+            style="
+              width: 16px;
+              height: 16px;
+              border-radius: 50%;
+              background: var(--glyph-color);
+            "></div>
+        </div>
+      </div>
+
+      <!-- Connector 2 -> 3 (upcoming) -->
+      <div
+        class="glass-divider"
+        style="flex: 1; height: 6px; border-radius: 99px; margin: 0 14px"></div>
+
+      <!-- Step 3: Upcoming -->
+      <div
+        class="glass-panel glass-circle"
+        data-no-shadow
+        style="width: 52px; height: 52px; flex-shrink: 0"></div>
+    </div>
+
+    <!-- Active step content panel -->
+    <div
+      class="glass-panel"
+      data-no-shadow
+      style="
+        flex: 1;
+        border-radius: 22px;
+        padding: 26px 28px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 20px;
+      ">
+      <div class="glass-muted glass-pill" style="width: 220px; height: 24px"></div>
+      <div class="glass-surface glass-pill" data-no-shadow style="width: 100%; height: 48px"></div>
+      <div class="glass-surface glass-pill" data-no-shadow style="width: 78%; height: 48px"></div>
+    </div>
+
+    <!-- Bottom navigation buttons -->
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <div
+        class="glass-panel glass-pill"
+        data-no-shadow
+        style="
+          width: 148px;
+          height: 56px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+        ">
+        <span class="glass-glyph-light">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            style="transform: scaleX(-1)">
+            <path
+              d="m7.75,16.46484c-.1875,0-.37402-.06934-.51953-.20996-.29883-.28711-.30859-.76172-.02051-1.05957l4.99902-5.19727-4.98633-5.18359c-.28809-.29785-.27832-.77246.02051-1.05957.2959-.28711.77344-.2793,1.05957.02051l5.4873,5.70312c.28027.29004.28027.74902,0,1.03906l-5.5,5.7168c-.14648.15332-.34375.23047-.54004.23047Z" />
+          </svg>
+        </span>
+        <div
+          style="
+            width: 54px;
+            height: 12px;
+            border-radius: 99px;
+            background: var(--glyph-light-color);
+          "></div>
+      </div>
+
+      <div
+        class="glass-active glass-pill"
+        data-no-shadow
+        style="
+          width: 164px;
+          height: 56px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+        ">
+        <div
+          style="
+            width: 64px;
+            height: 12px;
+            border-radius: 99px;
+            background: var(--glyph-color);
+          "></div>
+        <span class="glass-glyph">
+          <svg width="24" height="24" viewBox="0 0 20 20" fill="currentColor">
+            <path
+              d="m7.75,16.46484c-.1875,0-.37402-.06934-.51953-.20996-.29883-.28711-.30859-.76172-.02051-1.05957l4.99902-5.19727-4.98633-5.18359c-.28809-.29785-.27832-.77246.02051-1.05957.2959-.28711.77344-.2793,1.05957.02051l5.4873,5.70312c.28027.29004.28027.74902,0,1.03906l-5.5,5.7168c-.14648.15332-.34375.23047-.54004.23047Z" />
+          </svg>
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
