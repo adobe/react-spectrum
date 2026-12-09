@@ -1436,8 +1436,14 @@ fn merge_member(
     }
     let visible =
         |property: &Property| !matches!(property.access.as_deref(), Some("private" | "protected"));
+    // `typeof` of the member has already read the last signature's node, so
+    // that node becomes the intersection, as `fold_set` does for a function.
+    let (&target, rest) = types.split_last()?;
+    let copy = api.add_type(api.types[target.0 as usize].clone());
+    api.types[target.0 as usize] = Type::Intersection {
+        types: rest.iter().copied().chain([copy]).collect(),
+    };
     let mut merged = last.clone();
-    merged.value = api.add_type(Type::Intersection { types });
     if !visible(last) && members.iter().any(|(property, _)| visible(property)) {
         merged.access = None;
     }

@@ -5007,3 +5007,33 @@ fn u34_declaration_exported_only_renamed_takes_its_first_name() {
         ["Y", "X", "P"]
     );
 }
+
+/// `typeof C.m` of an overloaded method is every signature, as `typeof g` of
+/// an overloaded function is, so a change to any of them is reported where
+/// it's used. ts-doc resolves `typeof C.m` to the node of the last
+/// signature's type while parsing (U41), so `merge_member` folds the
+/// signatures into that node, as `fold_set` does for a function.
+#[test]
+fn u14_u41_typeof_an_overloaded_method_has_every_signature() {
+    let src = |t: &str| {
+        format!(
+            "export declare class C {{ static m(a: {t}): void; static m(a: number): void; }}\n\
+             export interface I {{ sm: typeof C.m; }}\n\
+             export declare const k: typeof C.m;"
+        )
+    };
+    let json = api_value(&[(ENTRY, &src("string"))]);
+    for value in [
+        &json["exports"]["k"],
+        &json["exports"]["I"]["properties"]["sm"]["value"],
+    ] {
+        assert_eq!(value["type"], "intersection", "{value}");
+        assert_eq!(value["types"].as_array().map(Vec::len), Some(2), "{value}");
+    }
+    let report = diff_dts(&src("string"), &src("boolean"));
+    assert!(
+        has_diff_line(&report, '-', &["  sm: ", "a: string"])
+            && has_diff_line(&report, '+', &["  sm: ", "a: boolean"]),
+        "{report}"
+    );
+}
