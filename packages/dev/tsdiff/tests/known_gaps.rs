@@ -1,9 +1,11 @@
 //! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23, U25–U27), and
-//! starts with its id in the tsdiff accuracy review.
+//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
+//! U25–U28), and starts with its id in the tsdiff accuracy review, or with the
+//! gap's id if the review has none.
 //!
 //! When a ts-doc bump closes a gap, its test fails: move the case to
-//! `accuracy.rs` as a test of the report.
+//! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one,
+//! ignored as "ts-doc bump: <gap>", delete the tripwire and un-ignore it.
 
 mod common;
 
@@ -376,4 +378,23 @@ fn f39c_const_typed_by_an_alias_gives_it_its_docs() {
     let options = &api["links"]["/index.d.ts:Options"];
     assert_eq!(options["name"], "Options");
     assert_eq!(options["access"], "private");
+}
+
+/// U28: the declarations of an interface in one scope merge, but ts-doc keeps
+/// only the last (`Context::define`, `parse.rs`), losing the earlier ones'
+/// members and bases.
+#[test]
+fn u28_merged_interface_keeps_only_its_last_declaration() {
+    let api = raw(&[(
+        ENTRY,
+        "interface Q { q: string; }\n\
+         export interface P extends Q { a?: string; }\n\
+         export interface P { b?: string; }",
+    )]);
+    let members: Vec<&String> = api["exports"]["P"]["properties"]
+        .as_object()
+        .expect("properties")
+        .keys()
+        .collect();
+    assert_eq!(members, ["b"]);
 }

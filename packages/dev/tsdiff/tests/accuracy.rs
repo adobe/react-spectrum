@@ -1,15 +1,18 @@
 //! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f27, f37–f39c); tests without an id
-//! come from the review's code-reading items.
+//! the tsdiff accuracy review (f01–f27, f37–f39c), or with the ts-doc gap's
+//! id (u25–u28) for a gap found later; tests without an id come from the
+//! review's code-reading items.
 //!
-//! `#[ignore]`d tests are known tsdiff bugs; the reason names the work item
-//! that fixes the bug and removes the attribute. Run them with
+//! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
+//! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
+//! a ts-doc fix that tsdiff's pin doesn't include yet. Run them with
 //! `cargo test --test accuracy -- --ignored`.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c) are tripwires
-//! in `known_gaps.rs`; the tests here for f37–f39c check tsdiff's workarounds
-//! for U25–U27. f20 is the `f20-symmetry` fixture. Diagnostics for the
-//! exports dropped in f15 and f18 belong to `export-coverage`.
+//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, U28) are
+//! tripwires in `known_gaps.rs`; the tests here for f37–f39c check tsdiff's
+//! workarounds for U25–U27. f20 is the `f20-symmetry` fixture. f15's syntax
+//! errors fail extraction, and `export-coverage` reports the enum exports
+//! dropped in f18.
 
 #[macro_use]
 mod common;
@@ -1103,4 +1106,23 @@ fn u27_a_const_exported_by_specifier_links_to_its_interface() {
     }
     let report = diff_dts(&source("string"), &source("number"));
     assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
+}
+
+/// The declarations of an interface in one scope merge, so a change to an
+/// earlier one or to its base is reported (U28).
+#[test]
+#[ignore = "ts-doc bump: U28"]
+fn u28_change_to_an_earlier_declaration_of_a_merged_interface_is_reported() {
+    let source = |ty: &str| {
+        format!(
+            "interface Q {{ q: {ty}; }}\n\
+             export interface P extends Q {{ a?: {ty}; }}\n\
+             export interface P {{ b?: string; }}\n\
+             export {{}};"
+        )
+    };
+    let report = diff_dts(&source("string"), &source("number"));
+    for member in ["a?: number", "q: number"] {
+        assert!(has_diff_line(&report, '+', &[member]), "{report}");
+    }
 }
