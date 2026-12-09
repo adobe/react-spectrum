@@ -504,7 +504,7 @@ function extractDecoderAndVisualTokens(s2Dir) {
     }
     addCssValueMapping('aspectRatio', '1/1', 'square');
     addCssValueMapping('aspectRatio', '16/9', 'video');
-    addCssValueMapping('-webkit-tap-highlight-color', 'rgba(0,0,0)', 'true');
+    addCssValueMapping('-webkit-tap-highlight-color', 'rgba(0,0,0,0)', 'true');
   }
 
   if (propertiesJson) {
@@ -606,6 +606,19 @@ function extractDecoderAndVisualTokens(s2Dir) {
       }
       if (themeMod?.fontWeight) {
         collectThemeConditionsAndValues(themeMod.fontWeight, 'fontWeight');
+      }
+    }
+
+    // Hash theme token CSS values absent from `properties.json` (e.g. `backgroundColor: 'layer-1'`)
+    // so they decode directly instead of falling through as opaque arbitrary hashes.
+    for (let [cssProp, valueMap] of Object.entries(cssValueToTokens)) {
+      let existing = propertiesJson.values?.[cssProp];
+      if (!existing) continue;
+      for (let cssVal of Object.keys(valueMap)) {
+        if (!(cssVal in existing)) {
+          if (!invValues[cssProp]) invValues[cssProp] = {};
+          invValues[cssProp][s2ArbitrarySelector(cssVal)] = cssVal;
+        }
       }
     }
 

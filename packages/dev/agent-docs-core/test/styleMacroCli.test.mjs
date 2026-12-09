@@ -85,6 +85,16 @@ test('s2AssetExtractor extracts decoder tables and visual token metadata', async
   );
   assert.ok(Object.keys(decoder.cssValueToTokens).length > 10);
   assert.ok(Object.keys(decoder.baseColorCssValueToTokens || {}).length > 50);
+  assert.ok(
+    decoder.cssValueToTokens['-webkit-tap-highlight-color']?.['rgba(0,0,0,0)']?.includes('true'),
+    'disableTapHighlight should map rgba(0,0,0,0) -> true'
+  );
+  assert.ok(
+    Object.values(decoder.values.backgroundColor || {}).some(v =>
+      decoder.cssValueToTokens.backgroundColor?.[v]?.includes('layer-1')
+    ),
+    'Unindexed theme tokens such as layer-1 should be hashed into decoder.values'
+  );
 
   assert.ok(visualTokens.baseColors.length > 50);
   assert.ok((visualTokens.semanticColors.backgroundColor || []).length > 10);
@@ -156,10 +166,25 @@ test('spectrum tokens --match supports color, light+dark pair, radii, spacing, a
   // 6. Invalid flag combination (--match combined with --match-light) exits with INVALID_ARGS (2)
   const bad = spawn('tokens', '--match', '#3B63FB', '--match-light', '#FFFFFF', '--json');
   assert.equal(bad.status, 2);
+
+  // 7. Unknown --property exits with INVALID_ARGS (2) instead of silently ignoring it
+  const badProp = spawn('tokens', '--match', '16px', '--property', 'bogusProp', '--json');
+  assert.equal(badProp.status, 2);
+
+  // 8. Malformed dot-only numeric inputs exit with INVALID_ARGS (2) instead of producing NaN
+  for (const malformed of ['.', 'rgb(., ., .)', './700']) {
+    const res = spawn('tokens', '--match', malformed, '--json');
+    assert.equal(res.status, 2, `Expected status 2 for malformed --match '${malformed}'`);
+  }
+
+  // 9. Negative numeric --match value parses without needing `--match=...` syntax
+  const neg = JSON.parse(run('tokens', '--match', '-16px', '--property', 'margin', '--json'));
+  assert.equal(neg.matchKind, 'spacing');
+  assert.ok(neg.semanticMatches.length > 0);
 });
 
 test('spectrum style inspect evaluates inline expressions, --props, --overrides, and file:line', t => {
-  const {run} = makeCliRunner(t, 's2');
+  const {run, spawn} = makeCliRunner(t, 's2');
 
   // 1. Inline shorthand expansion + @layer separation
   const inline = JSON.parse(
@@ -181,7 +206,7 @@ test('spectrum style inspect evaluates inline expressions, --props, --overrides,
     'Layer names should not include @layer prelude semicolons'
   );
 
-  // 2. Conditional style with --props + --overrides
+  // 2. Conditional style with --props + --overrides actually replaces overridden properties
   const conditional = JSON.parse(
     run(
       'style',
@@ -197,26 +222,69 @@ test('spectrum style inspect evaluates inline expressions, --props, --overrides,
   assert.deepEqual(conditional.propsApplied, {isSelected: true});
   assert.ok(conditional.mergedClassName);
   assert.notEqual(conditional.mergedClassName, conditional.className);
+  const mergedDecoded = JSON.parse(run('style', 'decode', conditional.mergedClassName, '--json'));
+  assert.equal(
+    mergedDecoded.diagnostics.length,
+    0,
+    `Overridden padding should not leave duplicate classes: ${JSON.stringify(mergedDecoded.diagnostics)}`
+  );
+  assert.ok(
+    mergedDecoded.decoded
+      .filter(d => d.property?.startsWith('padding'))
+      .every(d => d.cssValue === '0.5rem' || d.cssValue === '8px'),
+    'All merged padding classes should reflect the override value (8px / 0.5rem)'
+  );
 
-  // 3. file:line inspection with top-level static const binding
+  // 3. file:line inspection with top-level static const binding, aliased import, and CSS isolation
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-inspect-file-'));
   t.after(() => fs.rmSync(tmpDir, {recursive: true, force: true}));
   const sampleFile = path.join(tmpDir, 'Card.tsx');
   fs.writeFileSync(
     sampleFile,
     [
-      "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
+      "import {style as s, centerPadding} from '@react-spectrum/s2/style' with {type: 'macro'};",
       'const CARD_PAD = 16;',
-      'export const cardClass = style({',
+      "const UNRELATED = s({backgroundColor: 'negative'});",
+      'export const cardClass = s({',
       '  padding: CARD_PAD,',
-      "  backgroundColor: 'layer-2'",
+      "  backgroundColor: 'layer-2',",
+      '  paddingTop: centerPadding()',
       '});'
     ].join('\n')
   );
-  const fromFile = JSON.parse(run('style', 'inspect', `${sampleFile}:4`, '--json'));
+  const fromFile = JSON.parse(run('style', 'inspect', `${sampleFile}:5`, '--json'));
   assert.equal(fromFile.source.kind, 'file');
-  assert.equal(fromFile.source.line, 3);
-  assert.ok(fromFile.className.includes('Tf'));
+  assert.equal(fromFile.source.line, 4);
+  assert.ok(fromFile.className.includes('Qf'), 'paddingBottom: 16 should emit Qf');
+  assert.ok(
+    !fromFile.css.includes('rgb(215, 50, 32)'),
+    'CSS from unrelated top-level style() calls should not leak into inspected CSS'
+  );
+
+  // 4. allowedOverrides 2nd arg and animation shorthand expansion
+  const withAllowed = JSON.parse(
+    run('style', 'inspect', "style({ padding: 16, animation: 'spin' }, ['padding'])", '--json')
+  );
+  assert.ok(withAllowed.expandedShorthands.animation);
+  assert.ok(withAllowed.className.length > 0);
+
+  // 5. Error handling: missing file:line -> NOT_FOUND (3); malformed syntax, non-object --props,
+  //    or invalid --overrides -> INVALID_ARGS (2)
+  assert.equal(spawn('style', 'inspect', 'nonexistent/Missing.tsx:10', '--json').status, 3);
+  assert.equal(spawn('style', 'inspect', '{ padding: 16', '--json').status, 2);
+  assert.equal(spawn('style', 'inspect', '{ padding: 16 }', '--props', 'null', '--json').status, 2);
+  assert.equal(spawn('style', 'inspect', '{ padding: 16 }', '--props', '[]', '--json').status, 2);
+  assert.equal(
+    spawn(
+      'style',
+      'inspect',
+      '{ padding: 16 }',
+      '--overrides',
+      "{ padding: 'not-a-token' }",
+      '--json'
+    ).status,
+    2
+  );
 });
 
 test('spectrum style decode decodes atomic classes, postfixes, --css lookup, leading-hyphen args, and collisions', t => {
@@ -298,6 +366,83 @@ test('spectrum style decode decodes atomic classes, postfixes, --css lookup, lea
     ),
     'Should flag g7-1_9_0 and g9-1_9_0 colliding on backgroundColor in layer _.a'
   );
+
+  // 3. Typed custom property (`iconStyle`), `self()` intermediary, arbitrary hashed value,
+  //    `layer-1` theme token, and cross-version legacy numeric postfixes
+  const iconInspected = JSON.parse(
+    run('style', 'inspect', "iconStyle({color: 'positive'})", '--json')
+  );
+  const iconDecoded = JSON.parse(run('style', 'decode', iconInspected.className, '--json'));
+  const iconPrimary = iconDecoded.decoded.find(d => d.customProperty === '--iconPrimary');
+  assert.ok(iconPrimary, 'Should decode --iconPrimary from iconStyle');
+  assert.deepEqual(iconPrimary.conditions, []);
+  assert.ok(
+    iconPrimary.tokens.includes('positive'),
+    `Expected positive token for --iconPrimary, got: ${JSON.stringify(iconPrimary)}`
+  );
+
+  const selfInspected = JSON.parse(
+    run(
+      'style',
+      'inspect',
+      "{ marginStart: 16, paddingStart: 'calc(self(marginStart) * 2)' }",
+      '--json'
+    )
+  );
+  const selfDecoded = JSON.parse(run('style', 'decode', selfInspected.className, '--json'));
+  const selfVar = selfDecoded.decoded.find(d => d.customProperty === '--I');
+  assert.ok(selfVar, `Expected self() intermediary --I in ${JSON.stringify(selfDecoded.decoded)}`);
+  assert.equal(selfVar.property, 'marginInlineStart');
+  assert.equal(selfVar.cssValue, '1rem');
+  assert.ok(selfVar.tokens.includes('16'));
+  assert.deepEqual(selfVar.conditions, []);
+
+  const customPropInspected = JSON.parse(
+    run(
+      'style',
+      'inspect',
+      "{ '--myColor': { type: 'backgroundColor', value: { default: 'layer-2', sm: 'accent' } } }",
+      '--json'
+    )
+  );
+  const customPropDecoded = JSON.parse(
+    run('style', 'decode', customPropInspected.className, '--json')
+  );
+  const customPropConditional = customPropDecoded.decoded.find(
+    d => d.customProperty && d.conditions.includes('@media (min-width: 40rem)')
+  );
+  assert.ok(
+    customPropConditional,
+    `Expected conditional arbitrary custom property entry in ${JSON.stringify(customPropDecoded.decoded)}`
+  );
+  assert.equal(customPropConditional.property, 'backgroundColor');
+  assert.ok(customPropConditional.tokens.includes('accent'));
+
+  const arbitraryAndLayer1 = JSON.parse(
+    run('style', 'inspect', "{ paddingTop: '[13px]', backgroundColor: 'layer-1' }", '--json')
+  );
+  const arbDecoded = JSON.parse(run('style', 'decode', arbitraryAndLayer1.className, '--json'));
+  const padTop = arbDecoded.decoded.find(d => d.property === 'paddingTop');
+  assert.ok(padTop);
+  assert.deepEqual(
+    padTop.conditions,
+    [],
+    `Hashed arbitrary value should not hallucinate conditions: ${JSON.stringify(padTop)}`
+  );
+  assert.equal(padTop.layer, '_.a');
+  const layer1 = arbDecoded.decoded.find(d => d.property === 'backgroundColor');
+  assert.ok(layer1);
+  assert.ok(layer1.tokens.includes('layer-1'));
+  assert.deepEqual(layer1.conditions, []);
+
+  // Cross-version legacy numeric postfixes (e.g. `18` from S2 1.8.0 decoded against 1.9.0)
+  const crossVer = JSON.parse(run('style', 'decode', 'g018', 'ga18', '--json'));
+  const g018 = crossVer.decoded.find(d => d.className === 'g018');
+  const ga18 = crossVer.decoded.find(d => d.className === 'ga18');
+  assert.equal(g018.property, 'backgroundColor');
+  assert.ok(g018.cssValue !== null, 'g018 should strip postfix 18 and decode value 0');
+  assert.equal(ga18.property, 'backgroundColor');
+  assert.deepEqual(ga18.conditions, [], 'ga18 should strip postfix 18 instead of 8');
 });
 
 test('spectrum check detects all 8 static macro rules, respects filters/exit codes, and supports --changed', t => {
@@ -400,31 +545,102 @@ test('spectrum check detects all 8 static macro rules, respects filters/exit cod
   assert.ok(oneRuleRes.diagnostics.length === 1);
   assert.equal(oneRuleRes.diagnostics[0].rule, 'macro/missing-import-attribute');
 
-  // 5. --changed in a temporary git repository inspects only changed/untracked files
+  // 5. --changed in a temporary git repository inspects only changed/untracked files within --cwd
+  //    (handles renames, spaces, subdirectory scoping, and clean relative paths on macOS /var symlinks)
   const gitRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-check-git-'));
   t.after(() => fs.rmSync(gitRepo, {recursive: true, force: true}));
   execFileSync('git', ['init', '-q'], {cwd: gitRepo});
   execFileSync('git', ['config', 'user.email', 'test@example.com'], {cwd: gitRepo});
   execFileSync('git', ['config', 'user.name', 'Test'], {cwd: gitRepo});
+  fs.mkdirSync(path.join(gitRepo, 'pkg-a'), {recursive: true});
+  fs.mkdirSync(path.join(gitRepo, 'pkg-b'), {recursive: true});
   fs.writeFileSync(
     path.join(gitRepo, 'CommittedBad.tsx'),
     "import {style} from '@react-spectrum/s2/style';\nexport const x = style({padding: 8});\n"
   );
   execFileSync('git', ['add', '.'], {cwd: gitRepo});
   execFileSync('git', ['commit', '-q', '-m', 'init'], {cwd: gitRepo});
-  // Add an untracked clean file; CommittedBad.tsx is unchanged so --changed must skip it
-  // Also verifies check works without any workspace node_modules (uses bundled oxc-parser)
+  // Add an untracked bad file in pkg-a and a clean file with spaces in pkg-b
   fs.writeFileSync(
-    path.join(gitRepo, 'NewClean.tsx'),
+    path.join(gitRepo, 'pkg-a', 'BadA.tsx'),
+    "import {style} from '@react-spectrum/s2/style';\nexport const a = style({padding: 8});\n"
+  );
+  fs.writeFileSync(
+    path.join(gitRepo, 'pkg-b', 'Clean File.tsx'),
     "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};\nexport const y = style({padding: 8});\n"
   );
-  const changedClean = spawn('check', '--changed', '--cwd', gitRepo, '--json');
-  assert.equal(changedClean.status, 0, changedClean.stderr);
-  const changedCleanJson = JSON.parse(changedClean.stdout);
-  assert.equal(changedCleanJson.filesChecked, 1);
-  assert.equal(changedCleanJson.errorCount, 0);
+  // Running --changed from pkg-b should only inspect pkg-b (not pkg-a/BadA.tsx)
+  const changedSubdir = spawn('check', '--changed', '--cwd', path.join(gitRepo, 'pkg-b'), '--json');
+  assert.equal(changedSubdir.status, 0, changedSubdir.stderr);
+  const changedSubdirJson = JSON.parse(changedSubdir.stdout);
+  assert.equal(changedSubdirJson.filesChecked, 1);
+  assert.equal(changedSubdirJson.errorCount, 0);
 
-  // 6. react-aria CLI rejects S2-only style and check commands
+  // Running --changed from repo root with explicit path `pkg-a` inspects only pkg-a with clean relative path
+  const changedFiltered = spawn('check', '--changed', 'pkg-a', '--cwd', gitRepo, '--json');
+  assert.equal(changedFiltered.status, 6);
+  const changedFilteredJson = JSON.parse(changedFiltered.stdout);
+  assert.equal(changedFilteredJson.filesChecked, 1);
+  assert.equal(changedFilteredJson.diagnostics[0].file, path.join('pkg-a', 'BadA.tsx'));
+
+  // 6. Macro-imported object member access/calls, lexical shadowing, no duplicate S2 spread diagnostic,
+  //    and parse-error warning surfacing
+  const edgeCasesFile = path.join(tmpDir, 'EdgeCases.tsx');
+  fs.writeFileSync(
+    edgeCasesFile,
+    [
+      "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
+      "import {tokens, helpers} from './designTokens' with {type: 'macro'};",
+      'export function A() {',
+      '  const s = style({padding: tokens.cardPadding, ...helpers.card()});',
+      '  return <div className={s} />;',
+      '}',
+      'export function B(s: string) {',
+      '  return <div className={`${s} extra`} style={{color: "red"}} />;',
+      '}',
+      'export function C() {',
+      '  const s = "my-custom-class";',
+      '  return <div className={`${s} extra`} style={{color: "red"}} />;',
+      '}'
+    ].join('\n')
+  );
+  const edgeRes = JSON.parse(run('check', edgeCasesFile, '--json'));
+  assert.equal(
+    edgeRes.diagnostics.length,
+    0,
+    `Unexpected diagnostics on valid edge cases: ${JSON.stringify(edgeRes.diagnostics)}`
+  );
+
+  // Unattributed spread of `@react-spectrum/s2/style` helper should only emit missing-import-attribute
+  const s2SpreadFile = path.join(tmpDir, 'S2Spread.tsx');
+  fs.writeFileSync(
+    s2SpreadFile,
+    [
+      "import {style, focusRing} from '@react-spectrum/s2/style';",
+      'export const x = style({...focusRing()});'
+    ].join('\n')
+  );
+  const s2SpreadProc = spawn('check', s2SpreadFile, '--json');
+  assert.equal(s2SpreadProc.status, 6);
+  const s2SpreadRes = JSON.parse(s2SpreadProc.stdout);
+  assert.deepEqual(
+    s2SpreadRes.diagnostics.map(d => d.rule),
+    ['macro/missing-import-attribute']
+  );
+
+  // Syntax error in a file mentioning `@react-spectrum/s2/style` emits a PARSE_ERROR warning
+  const brokenSyntaxFile = path.join(tmpDir, 'BrokenSyntax.tsx');
+  fs.writeFileSync(
+    brokenSyntaxFile,
+    "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};\nexport const x = style({ padding: 16\n"
+  );
+  const brokenRes = JSON.parse(run('check', brokenSyntaxFile, '--json'));
+  assert.ok(
+    brokenRes.warnings.some(w => w.code === 'PARSE_ERROR'),
+    `Expected PARSE_ERROR warning, got: ${JSON.stringify(brokenRes.warnings)}`
+  );
+
+  // 7. react-aria CLI rejects S2-only style and check commands
   const raCli = makeCliRunner(t, 'react-aria');
   assert.equal(raCli.spawn('style', 'decode', 's').status, 2);
   assert.equal(raCli.spawn('check', cleanFile).status, 2);

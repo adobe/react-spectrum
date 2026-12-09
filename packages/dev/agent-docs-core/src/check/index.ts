@@ -25,7 +25,7 @@ import {ALL_CHECK_RULES, checkSourceFile} from './rules.js';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import {loadQueryContext} from '../query/shared.js';
-import {parseSource} from './astParser.js';
+import {offsetToLineCol, parseSource} from './astParser.js';
 import path from 'node:path';
 import {readSliceS2Assets} from '../cache.js';
 
@@ -81,14 +81,31 @@ function walkDirectory(dir: string, out: string[]): void {
   }
 }
 
-function collectGitChangedFiles(cwd: string): string[] {
+function canonicalizePath(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function isPathInside(childPath: string, parentPath: string): boolean {
+  const rel = path.relative(parentPath, childPath);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function collectGitChangedFiles(cwd: string, explicitPaths?: string[]): string[] {
+  const realCwd = canonicalizePath(cwd);
   let repoRoot: string;
   try {
-    repoRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe']
-    }).trim();
+    repoRoot = canonicalizePath(
+      execFileSync('git', ['rev-parse', '--show-toplevel'], {
+        cwd: realCwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe']
+      }).trim()
+    );
   } catch {
     throw new AgentDocsError(
       'ERR_INVALID_ARGS',
@@ -99,7 +116,7 @@ function collectGitChangedFiles(cwd: string): string[] {
 
   let statusOut = '';
   try {
-    statusOut = execFileSync('git', ['status', '--porcelain', '-uall'], {
+    statusOut = execFileSync('git', ['status', '--porcelain', '-z', '-uall'], {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe']
@@ -112,26 +129,42 @@ function collectGitChangedFiles(cwd: string): string[] {
     );
   }
 
+  const filterRoots =
+    explicitPaths && explicitPaths.length > 0
+      ? explicitPaths.map(p => {
+          const abs = path.resolve(realCwd, p);
+          if (!fs.existsSync(abs)) {
+            throw new AgentDocsError(
+              'ERR_NOT_FOUND',
+              `Path not found: '${p}' (resolved to '${abs}').`,
+              EXIT_CODES.NOT_FOUND
+            );
+          }
+          return canonicalizePath(abs);
+        })
+      : [realCwd];
+
   const files: string[] = [];
-  for (const rawLine of statusOut.split(/\r?\n/)) {
-    if (!rawLine || rawLine.length < 4) {
+  const entries = statusOut.split('\0');
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry || entry.length < 4) {
       continue;
     }
-    const statusCode = rawLine.slice(0, 2);
+    const statusCode = entry.slice(0, 2);
+    const relPath = entry.slice(3);
+    // In `-z` porcelain mode, renames and copies emit two NUL-terminated paths:
+    // `XY newPath\0oldPath\0`. Skip the old path record.
+    if (statusCode.includes('R') || statusCode.includes('C')) {
+      i++;
+    }
     if (statusCode.includes('D')) {
       continue;
     }
-    let relPath = rawLine.slice(3).trim();
-    // Handle renames: `old -> new`
-    const arrowIdx = relPath.indexOf(' -> ');
-    if (arrowIdx !== -1) {
-      relPath = relPath.slice(arrowIdx + 4).trim();
+    const absPath = canonicalizePath(path.resolve(repoRoot, relPath));
+    if (!filterRoots.some(root => isPathInside(absPath, root))) {
+      continue;
     }
-    // Unquote git-escaped paths
-    if (relPath.startsWith('"') && relPath.endsWith('"')) {
-      relPath = relPath.slice(1, -1);
-    }
-    const absPath = path.resolve(repoRoot, relPath);
     if (fs.existsSync(absPath) && fs.statSync(absPath).isFile() && isCheckableSourceFile(absPath)) {
       files.push(absPath);
     }
@@ -141,7 +174,7 @@ function collectGitChangedFiles(cwd: string): string[] {
 
 function resolveTargetFiles(cwd: string, paths?: string[], changed?: boolean): string[] {
   if (changed) {
-    return collectGitChangedFiles(cwd);
+    return collectGitChangedFiles(cwd, paths);
   }
   const inputPaths = paths && paths.length > 0 ? paths : ['.'];
   const collected: string[] = [];
@@ -185,37 +218,44 @@ export function formatCheckMarkdown(result: Omit<CheckResult, 'markdown'>): stri
     lines.push(
       `No S2 style macro issues found (${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'} checked).`
     );
-    return lines.join('\n');
-  }
-
-  lines.push(
-    `Checked ${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'}: ${result.errorCount} error(s), ${result.warningCount} warning(s).`
-  );
-  lines.push('');
-
-  const byFile = new Map<string, CheckDiagnostic[]>();
-  for (const d of result.diagnostics) {
-    const list = byFile.get(d.file) || [];
-    list.push(d);
-    byFile.set(d.file, list);
-  }
-
-  for (const [file, diags] of byFile) {
-    lines.push(`### \`${file}\``);
-    for (const d of diags) {
-      lines.push(`- **${d.severity}** \`${d.rule}\` (${d.line}:${d.col}): ${d.message}`);
-      if (d.suggestion) {
-        lines.push(`  - Suggestion: ${d.suggestion}`);
-      }
-    }
+  } else {
+    lines.push(
+      `Checked ${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'}: ${result.errorCount} error(s), ${result.warningCount} warning(s).`
+    );
     lines.push('');
+
+    const byFile = new Map<string, CheckDiagnostic[]>();
+    for (const d of result.diagnostics) {
+      const list = byFile.get(d.file) || [];
+      list.push(d);
+      byFile.set(d.file, list);
+    }
+
+    for (const [file, diags] of byFile) {
+      lines.push(`### \`${file}\``);
+      for (const d of diags) {
+        lines.push(`- **${d.severity}** \`${d.rule}\` (${d.line}:${d.col}): ${d.message}`);
+        if (d.suggestion) {
+          lines.push(`  - Suggestion: ${d.suggestion}`);
+        }
+      }
+      lines.push('');
+    }
+  }
+
+  if (result.warnings.length > 0) {
+    lines.push('');
+    lines.push('### Warnings');
+    for (const w of result.warnings) {
+      lines.push(`- \`${w.code}\`: ${w.message}`);
+    }
   }
 
   return lines.join('\n').trimEnd();
 }
 
 export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise<CheckResult> {
-  const cwd = path.resolve(options.cwd || process.cwd());
+  const cwd = canonicalizePath(options.cwd || process.cwd());
 
   if (options.rule) {
     const validIds = ALL_CHECK_RULES.map(r => r.id);
@@ -258,8 +298,23 @@ export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise
       continue;
     }
 
-    const {program, lineStarts} = parseSource(absFile, text);
-    const displayPath = path.relative(cwd, absFile) || absFile;
+    const {program, lineStarts, errors} = parseSource(absFile, text);
+    const displayPath = path.relative(cwd, canonicalizePath(absFile)) || absFile;
+    if (errors.length > 0) {
+      const firstErr = errors[0];
+      const loc =
+        firstErr.offset !== null ? offsetToLineCol(lineStarts, firstErr.offset) : {line: 1, col: 1};
+      warnings.push({
+        code: 'PARSE_ERROR',
+        message: `Syntax error in '${displayPath}' (${loc.line}:${loc.col}): ${firstErr.message} (check results for this file may be incomplete).`,
+        details: {
+          file: displayPath,
+          line: loc.line,
+          col: loc.col,
+          errorCount: errors.length
+        }
+      });
+    }
     const fileDiags = checkSourceFile(program, lineStarts, text, displayPath, s2Assets);
     allDiagnostics.push(...fileDiags);
   }

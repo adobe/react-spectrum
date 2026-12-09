@@ -285,6 +285,26 @@ export async function runAgentDocsCli(
         normalizedArgv = flagTokens;
         extractedDecodeClasses = classTokens;
       }
+      // Normalize `--match -16px` (negative numeric values) into `--match=-16px` so Node's
+      // `parseArgs` does not reject the negative value as an unknown short option.
+      const normalizedWithNegativeMatch: string[] = [];
+      for (let i = 0; i < normalizedArgv.length; i++) {
+        const tok = normalizedArgv[i];
+        if (tok === '--') {
+          normalizedWithNegativeMatch.push(...normalizedArgv.slice(i));
+          break;
+        }
+        if (
+          tok === '--match' &&
+          i + 1 < normalizedArgv.length &&
+          /^-(?:\d+\.?\d*|\.\d+)/.test(normalizedArgv[i + 1])
+        ) {
+          normalizedWithNegativeMatch.push(`--match=${normalizedArgv[++i]}`);
+        } else {
+          normalizedWithNegativeMatch.push(tok);
+        }
+      }
+      normalizedArgv = normalizedWithNegativeMatch;
     }
 
     const parsed = parseArgs({

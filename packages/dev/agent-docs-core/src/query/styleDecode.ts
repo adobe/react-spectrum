@@ -266,10 +266,132 @@ function lookupTokensForValue(
 
 interface AtomicDecodeAttempt {
   property: string;
+  valueProperty?: string;
   customProperty: string | null;
   conditions: string[];
   cssValue: string | null;
   valueMatched: boolean;
+}
+
+const UNTYPED_INTERNAL_CUSTOM_PROPERTIES = new Set([
+  '--translateX',
+  '--translateY',
+  '--scaleX',
+  '--scaleY',
+  '--fs',
+  '--s2-container-bg'
+]);
+
+function matchExactConditionsAndValue(
+  rest: string,
+  valueMap: Record<string, string>,
+  decoder: S2StyleMacroDecoderData,
+  hashedCondEntries: Array<[string, string]>
+): {conditions: string[]; cssValue: string} | null {
+  let best: {conditions: string[]; cssValue: string} | null = null;
+
+  const search = (pos: number, conds: string[]): void => {
+    if (best && conds.length >= best.conditions.length) {
+      return;
+    }
+    const remaining = rest.slice(pos);
+    if (!remaining) {
+      return;
+    }
+    if (remaining in valueMap) {
+      best = {conditions: conds, cssValue: valueMap[remaining]};
+      return;
+    }
+    for (const [hashCode, prelude] of hashedCondEntries) {
+      if (remaining.startsWith(hashCode) && remaining.length > hashCode.length) {
+        search(pos + hashCode.length, [...conds, prelude]);
+      }
+    }
+    const seg = readEncodedSegment(rest, pos);
+    if (seg.segment && seg.nextIndex < rest.length && seg.segment in decoder.conditions) {
+      search(seg.nextIndex, [...conds, decoder.conditions[seg.segment]]);
+    }
+  };
+
+  search(0, []);
+  return best;
+}
+
+function matchExactConditionsTypedValue(
+  rest: string,
+  decoder: S2StyleMacroDecoderData,
+  hashedCondEntries: Array<[string, string]>,
+  requiredPropCode?: string
+): {conditions: string[]; valueProperty: string; cssValue: string} | null {
+  let best: {conditions: string[]; valueProperty: string; cssValue: string} | null = null;
+
+  const search = (pos: number, conds: string[]): void => {
+    if (best && conds.length >= best.conditions.length) {
+      return;
+    }
+    const remaining = rest.slice(pos);
+    if (!remaining) {
+      return;
+    }
+
+    // Try matching <shortCSSPropertyName><valueCode> at this position
+    const propSeg = readEncodedSegment(rest, pos);
+    if (
+      propSeg.segment &&
+      !propSeg.segment.startsWith('-') &&
+      propSeg.nextIndex < rest.length &&
+      (!requiredPropCode || propSeg.segment === requiredPropCode)
+    ) {
+      const targetCssProp = decoder.properties[propSeg.segment];
+      const targetValues = targetCssProp ? decoder.values[targetCssProp] : undefined;
+      const valCode = rest.slice(propSeg.nextIndex);
+      if (targetCssProp && targetValues && valCode in targetValues) {
+        best = {
+          conditions: conds,
+          valueProperty: targetCssProp,
+          cssValue: targetValues[valCode]
+        };
+        return;
+      }
+    }
+
+    for (const [hashCode, prelude] of hashedCondEntries) {
+      if (remaining.startsWith(hashCode) && remaining.length > hashCode.length) {
+        search(pos + hashCode.length, [...conds, prelude]);
+      }
+    }
+    const seg = readEncodedSegment(rest, pos);
+    if (seg.segment && seg.nextIndex < rest.length && seg.segment in decoder.conditions) {
+      search(seg.nextIndex, [...conds, decoder.conditions[seg.segment]]);
+    }
+  };
+
+  search(0, []);
+  return best;
+}
+
+function peelHashedConditionsOnly(
+  rest: string,
+  hashedCondEntries: Array<[string, string]>
+): string[] {
+  const conditions: string[] = [];
+  let pos = 0;
+  while (pos < rest.length) {
+    const remaining = rest.slice(pos);
+    let matchedHashed = false;
+    for (const [hashCode, prelude] of hashedCondEntries) {
+      if (remaining.startsWith(hashCode) && remaining.length - hashCode.length >= 4) {
+        conditions.push(prelude);
+        pos += hashCode.length;
+        matchedHashed = true;
+        break;
+      }
+    }
+    if (!matchedHashed) {
+      break;
+    }
+  }
+  return conditions;
 }
 
 function tryDecodeAtomicBody(
@@ -285,125 +407,162 @@ function tryDecodeAtomicBody(
     return null;
   }
 
-  let cssProp: string | null = null;
-  let customProperty: string | null = null;
-  let restOffset = first.nextIndex;
-
-  if (first.segment.startsWith('-') && first.segment.endsWith('-')) {
-    // 1. Known custom property from theme (e.g. `-_6BNtrc-` -> `--fs`)
-    if (decoder.customProperties?.[first.segment]) {
-      cssProp = decoder.customProperties[first.segment];
-      customProperty = cssProp;
-    } else {
-      // 2. self() intermediary `-<propCode>_-` or arbitrary custom property `-<hash>-`
-      const selfMatch = /^-(.+)_-$/.exec(first.segment);
-      if (selfMatch && decoder.properties[selfMatch[1]]) {
-        cssProp = decoder.properties[selfMatch[1]];
-        customProperty = `--${selfMatch[1]}`;
-      } else {
-        customProperty = first.segment;
-        // Next segment may be shortCSSPropertyName(cssProperty)
-        const nextSeg = readEncodedSegment(body, restOffset);
-        if (nextSeg.segment && decoder.properties[nextSeg.segment]) {
-          cssProp = decoder.properties[nextSeg.segment];
-          restOffset = nextSeg.nextIndex;
-        } else {
-          return null;
-        }
-      }
-    }
-  } else {
-    cssProp = decoder.properties[first.segment] || null;
-  }
-
-  if (!cssProp) {
-    return null;
-  }
-
-  const rest = body.slice(restOffset);
+  const rest = body.slice(first.nextIndex);
   if (!rest) {
     return null;
   }
 
-  const valueMap = decoder.values[cssProp] || {};
   const hashedCondEntries = Object.entries(decoder.hashedConditions || {}).sort(
     (a, b) => b[0].length - a[0].length
   );
 
-  // Case A: Exact match via backtracking over hashed multi-char conditions + short condition codes
-  // ending with an exact key in `valueMap`.
-  const matchExact = (
-    pos: number,
-    conds: string[]
-  ): {conditions: string[]; cssValue: string} | null => {
-    const remaining = rest.slice(pos);
-    if (!remaining) {
-      return null;
-    }
-    if (remaining in valueMap) {
-      return {conditions: conds, cssValue: valueMap[remaining]};
-    }
-    // Try multi-char hashed conditions first (longest prefix first)
-    for (const [hashCode, prelude] of hashedCondEntries) {
-      if (remaining.startsWith(hashCode) && remaining.length > hashCode.length) {
-        const res = matchExact(pos + hashCode.length, [...conds, prelude]);
-        if (res) {
-          return res;
+  if (first.segment.startsWith('-') && first.segment.endsWith('-')) {
+    // 1. Known custom property from theme (e.g. `-_6BNtrc-` -> `--fs`, `-_8sjo0b-` -> `--iconPrimary`)
+    const knownCustomProp = decoder.customProperties?.[first.segment];
+    if (knownCustomProp) {
+      const untypedValueMap = decoder.values[knownCustomProp] || {};
+      const untypedMatch = matchExactConditionsAndValue(
+        rest,
+        untypedValueMap,
+        decoder,
+        hashedCondEntries
+      );
+      const typedMatch = matchExactConditionsTypedValue(rest, decoder, hashedCondEntries);
+
+      const preferUntyped = UNTYPED_INTERNAL_CUSTOM_PROPERTIES.has(knownCustomProp);
+      if (preferUntyped) {
+        if (untypedMatch) {
+          return {
+            property: knownCustomProp,
+            customProperty: knownCustomProp,
+            conditions: untypedMatch.conditions,
+            cssValue: untypedMatch.cssValue,
+            valueMatched: true
+          };
+        }
+        if (typedMatch) {
+          return {
+            property: knownCustomProp,
+            valueProperty: typedMatch.valueProperty,
+            customProperty: knownCustomProp,
+            conditions: typedMatch.conditions,
+            cssValue: typedMatch.cssValue,
+            valueMatched: true
+          };
+        }
+      } else {
+        // Typed custom properties (like `--iconPrimary: {type: 'fill', value: ...}`) emit
+        // `<conditions><shortCSSPropertyName><value>`; prefer typed when it needs fewer conditions.
+        if (
+          typedMatch &&
+          (!untypedMatch || typedMatch.conditions.length < untypedMatch.conditions.length)
+        ) {
+          return {
+            property: knownCustomProp,
+            valueProperty: typedMatch.valueProperty,
+            customProperty: knownCustomProp,
+            conditions: typedMatch.conditions,
+            cssValue: typedMatch.cssValue,
+            valueMatched: true
+          };
+        }
+        if (untypedMatch) {
+          return {
+            property: knownCustomProp,
+            customProperty: knownCustomProp,
+            conditions: untypedMatch.conditions,
+            cssValue: untypedMatch.cssValue,
+            valueMatched: true
+          };
         }
       }
+
+      return {
+        property: knownCustomProp,
+        customProperty: knownCustomProp,
+        conditions: peelHashedConditionsOnly(rest, hashedCondEntries),
+        cssValue: null,
+        valueMatched: false
+      };
     }
-    // Try single encoded condition segment from properties.json
-    const seg = readEncodedSegment(rest, pos);
-    if (seg.segment && seg.nextIndex < rest.length && seg.segment in decoder.conditions) {
-      const res = matchExact(seg.nextIndex, [...conds, decoder.conditions[seg.segment]]);
-      if (res) {
-        return res;
+
+    // 2. self() intermediary `-<propCode>_-` (always emits `<conditions><propCode><value>`)
+    const selfMatch = /^-(.+)_-$/.exec(first.segment);
+    if (selfMatch && decoder.properties[selfMatch[1]]) {
+      const propCode = selfMatch[1];
+      const cssProp = decoder.properties[propCode];
+      const customProperty = `--${propCode}`;
+      const typedMatch = matchExactConditionsTypedValue(rest, decoder, hashedCondEntries, propCode);
+      if (typedMatch) {
+        return {
+          property: cssProp,
+          customProperty,
+          conditions: typedMatch.conditions,
+          cssValue: typedMatch.cssValue,
+          valueMatched: true
+        };
       }
+      return {
+        property: cssProp,
+        customProperty,
+        conditions: peelHashedConditionsOnly(rest, hashedCondEntries),
+        cssValue: null,
+        valueMatched: false
+      };
+    }
+
+    // 3. Arbitrary custom property `-<hash>-<conditions><propCode><value>`
+    const typedMatch = matchExactConditionsTypedValue(rest, decoder, hashedCondEntries);
+    if (typedMatch) {
+      return {
+        property: typedMatch.valueProperty,
+        customProperty: first.segment,
+        conditions: typedMatch.conditions,
+        cssValue: typedMatch.cssValue,
+        valueMatched: true
+      };
+    }
+    const leadingProp = readEncodedSegment(rest, 0);
+    if (
+      leadingProp.segment &&
+      !leadingProp.segment.startsWith('-') &&
+      leadingProp.nextIndex < rest.length &&
+      decoder.properties[leadingProp.segment]
+    ) {
+      return {
+        property: decoder.properties[leadingProp.segment],
+        customProperty: first.segment,
+        conditions: [],
+        cssValue: null,
+        valueMatched: false
+      };
     }
     return null;
-  };
+  }
 
-  const exact = matchExact(0, []);
+  // 4. Regular CSS property `<propCode><conditions><value>`
+  const cssProp = decoder.properties[first.segment] || null;
+  if (!cssProp) {
+    return null;
+  }
+
+  const valueMap = decoder.values[cssProp] || {};
+  const exact = matchExactConditionsAndValue(rest, valueMap, decoder, hashedCondEntries);
   if (exact) {
     return {
       property: cssProp,
-      customProperty,
+      customProperty: null,
       conditions: exact.conditions,
       cssValue: exact.cssValue,
       valueMatched: true
     };
   }
 
-  // Case B: Hashed arbitrary value (multi-char base62 hash at end after 0+ condition prefixes)
-  const conditions: string[] = [];
-  let pos = 0;
-  while (pos < rest.length) {
-    const remaining = rest.slice(pos);
-    let matchedHashed = false;
-    for (const [hashCode, prelude] of hashedCondEntries) {
-      if (remaining.startsWith(hashCode) && remaining.length - hashCode.length >= 4) {
-        conditions.push(prelude);
-        pos += hashCode.length;
-        matchedHashed = true;
-        break;
-      }
-    }
-    if (matchedHashed) {
-      continue;
-    }
-    const seg = readEncodedSegment(rest, pos);
-    // Only peel a short condition code when enough characters remain for a hashed arbitrary value
-    if (seg.segment && rest.length - seg.nextIndex >= 4 && seg.segment in decoder.conditions) {
-      conditions.push(decoder.conditions[seg.segment]);
-      pos = seg.nextIndex;
-      continue;
-    }
-    break;
-  }
+  // Hashed arbitrary value: do not greedily strip single-char condition codes from the hash.
   return {
     property: cssProp,
-    customProperty,
-    conditions,
+    customProperty: null,
+    conditions: peelHashedConditionsOnly(rest, hashedCondEntries),
     cssValue: null,
     valueMatched: false
   };
@@ -461,17 +620,17 @@ export function decodeSingleClass(
   }
 
   // 3. Build candidate bodies by stripping version postfixes (PR #11104 `-1_9_0`, exact legacy, or trailing digits)
-  const candidates: string[] = [];
+  const primaryCandidates: string[] = [];
   if (versionPostfixes.newPostfix && cls.endsWith(versionPostfixes.newPostfix)) {
-    candidates.push(cls.slice(0, -versionPostfixes.newPostfix.length));
+    primaryCandidates.push(cls.slice(0, -versionPostfixes.newPostfix.length));
   }
   const genericNewPostfixMatch = /^(.+)(-\d+_\d+(?:_[a-zA-Z0-9_-]+)?)$/.exec(cls);
-  if (genericNewPostfixMatch && !candidates.includes(genericNewPostfixMatch[1])) {
-    candidates.push(genericNewPostfixMatch[1]);
+  if (genericNewPostfixMatch && !primaryCandidates.includes(genericNewPostfixMatch[1])) {
+    primaryCandidates.push(genericNewPostfixMatch[1]);
   }
   // Try exact body (NODE_ENV=test / no postfix)
-  if (!candidates.includes(cls)) {
-    candidates.push(cls);
+  if (!primaryCandidates.includes(cls)) {
+    primaryCandidates.push(cls);
   }
   // Try exact legacy postfix (e.g. `19` for 1.9.0)
   if (
@@ -480,23 +639,15 @@ export function decodeSingleClass(
     cls.length > versionPostfixes.legacyPostfix.length + 1
   ) {
     const stripped = cls.slice(0, -versionPostfixes.legacyPostfix.length);
-    if (!candidates.includes(stripped)) {
-      candidates.push(stripped);
-    }
-  }
-  // Try generic legacy numeric postfix (e.g., `19`, `110`, `112` when pasted from another version)
-  const trailingDigitsMatch = /^(.+?)(\d{1,4})$/.exec(cls);
-  if (trailingDigitsMatch && trailingDigitsMatch[1].length >= 2) {
-    const stripped = trailingDigitsMatch[1];
-    if (!candidates.includes(stripped)) {
-      candidates.push(stripped);
+    if (!primaryCandidates.includes(stripped)) {
+      primaryCandidates.push(stripped);
     }
   }
 
   let bestMatched: AtomicDecodeAttempt | null = null;
   let fallbackHashed: AtomicDecodeAttempt | null = null;
 
-  for (const body of candidates) {
+  for (const body of primaryCandidates) {
     const attempt = tryDecodeAtomicBody(body, decoder);
     if (!attempt) {
       continue;
@@ -510,11 +661,41 @@ export function decodeSingleClass(
     }
   }
 
+  // Fallback for legacy numeric postfixes from a different S2 version (e.g. `g018`, `ga18`, `g0112`).
+  // Try stripping 2, 3, 4, then 1 trailing digits (up to trailing digit count) and pick the match
+  // with the fewest conditions so e.g. `ga18` strips `18` (`ga`, 0 conds) instead of `8` (`ga1`, 1 cond).
+  if (!bestMatched) {
+    const trailingDigits = /(\d+)$/.exec(cls)?.[1];
+    if (trailingDigits) {
+      const stripLengths = [2, 3, 4, 1].filter(
+        len => len <= trailingDigits.length && cls.length - len >= 2
+      );
+      for (const len of stripLengths) {
+        const stripped = cls.slice(0, -len);
+        if (primaryCandidates.includes(stripped)) {
+          continue;
+        }
+        const attempt = tryDecodeAtomicBody(stripped, decoder);
+        if (!attempt) {
+          continue;
+        }
+        if (attempt.valueMatched) {
+          if (!bestMatched || attempt.conditions.length < bestMatched.conditions.length) {
+            bestMatched = attempt;
+          }
+        } else if (!fallbackHashed) {
+          fallbackHashed = attempt;
+        }
+      }
+    }
+  }
+
   const chosen = bestMatched || fallbackHashed;
   const cssEntry = cssLookup?.get(cls);
 
   if (chosen && chosen.valueMatched && chosen.cssValue !== null) {
-    const tokens = lookupTokensForValue(decoder, chosen.property, chosen.cssValue);
+    const tokenLookupProp = chosen.valueProperty || chosen.property;
+    const tokens = lookupTokensForValue(decoder, tokenLookupProp, chosen.cssValue);
     const themeProperty = decoder.cssPropertyToThemeProperty?.[chosen.property] || null;
     const conditions = cssEntry?.conditions.length ? cssEntry.conditions : chosen.conditions;
     const layer = cssEntry?.layer ?? (conditions.length > 0 ? '_.b' : '_.a');

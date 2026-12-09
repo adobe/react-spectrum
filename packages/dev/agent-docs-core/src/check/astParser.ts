@@ -18,9 +18,15 @@ export interface LineCol {
   col: number;
 }
 
+export interface ParseErrorInfo {
+  message: string;
+  offset: number | null;
+}
+
 export interface ParsedSource {
   program: Program;
   lineStarts: number[];
+  errors: ParseErrorInfo[];
 }
 
 function langFromFilePath(filePath: string): 'ts' | 'tsx' | 'jsx' {
@@ -71,11 +77,19 @@ export function parseSource(filePath: string, source: string): ParsedSource {
   });
   return {
     program: result.program,
-    lineStarts: buildLineStarts(source)
+    lineStarts: buildLineStarts(source),
+    errors: result.errors.map(err => ({
+      message: err.message,
+      offset: typeof err.labels?.[0]?.start === 'number' ? err.labels[0].start : null
+    }))
   };
 }
 
-export function walkAst(node: Node, visitor: (node: Node) => boolean | void): void {
+export function walkAst(
+  node: Node,
+  visitor: (node: Node) => boolean | void,
+  onExit?: (node: Node) => void
+): void {
   if (!node || typeof node !== 'object') {
     return;
   }
@@ -83,24 +97,26 @@ export function walkAst(node: Node, visitor: (node: Node) => boolean | void): vo
     return;
   }
   const keys = visitorKeys[node.type];
-  if (!keys) {
-    return;
-  }
-  const record = node as unknown as Record<string, unknown>;
-  for (const key of keys) {
-    const value = record[key];
-    if (!value) {
-      continue;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (item && typeof item === 'object' && 'type' in item) {
-          walkAst(item as Node, visitor);
-        }
+  if (keys) {
+    const record = node as unknown as Record<string, unknown>;
+    for (const key of keys) {
+      const value = record[key];
+      if (!value) {
+        continue;
       }
-    } else if (typeof value === 'object' && 'type' in value) {
-      walkAst(value as Node, visitor);
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item && typeof item === 'object' && 'type' in item) {
+            walkAst(item as Node, visitor, onExit);
+          }
+        }
+      } else if (typeof value === 'object' && 'type' in value) {
+        walkAst(value as Node, visitor, onExit);
+      }
     }
+  }
+  if (onExit) {
+    onExit(node);
   }
 }
 

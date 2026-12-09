@@ -106,7 +106,7 @@ export function parseColorString(input: string): RgbaTuple | null {
 
   // rgb(r, g, b[, a]) or rgb(r g b [/ a])
   const rgbMatch =
-    /^rgba?\(\s*([.\d]+%?)\s*[,\s]\s*([.\d]+%?)\s*[,\s]\s*([.\d]+%?)(?:\s*[,/]\s*([.\d]+%?))?\s*\)$/.exec(
+    /^rgba?\(\s*((?:\d+\.?\d*|\.\d+)%?)\s*[,\s]\s*((?:\d+\.?\d*|\.\d+)%?)\s*[,\s]\s*((?:\d+\.?\d*|\.\d+)%?)(?:\s*[,/]\s*((?:\d+\.?\d*|\.\d+)%?))?\s*\)$/.exec(
       s
     );
   if (rgbMatch) {
@@ -118,28 +118,46 @@ export function parseColorString(input: string): RgbaTuple | null {
       }
       return val.endsWith('%') ? parseFloat(val) / 100 : parseFloat(val);
     };
+    const r = parseChannel(rgbMatch[1]);
+    const g = parseChannel(rgbMatch[2]);
+    const b = parseChannel(rgbMatch[3]);
+    const a = parseAlpha(rgbMatch[4]);
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || !Number.isFinite(a)) {
+      return null;
+    }
     return [
-      Math.max(0, Math.min(255, parseChannel(rgbMatch[1]))),
-      Math.max(0, Math.min(255, parseChannel(rgbMatch[2]))),
-      Math.max(0, Math.min(255, parseChannel(rgbMatch[3]))),
-      Math.max(0, Math.min(1, Number(parseAlpha(rgbMatch[4]).toFixed(3))))
+      Math.max(0, Math.min(255, r)),
+      Math.max(0, Math.min(255, g)),
+      Math.max(0, Math.min(255, b)),
+      Math.max(0, Math.min(1, Number(a.toFixed(3))))
     ];
   }
 
   // hsl(h, s%, l%[, a]) or hsl(h s% l% [/ a])
   const hslMatch =
-    /^hsla?\(\s*(-?[.\d]+)(?:deg)?\s*[,\s]\s*([.\d]+)%\s*[,\s]\s*([.\d]+)%(?:\s*[,/]\s*([.\d]+%?))?\s*\)$/.exec(
+    /^hsla?\(\s*(-?(?:\d+\.?\d*|\.\d+))(?:deg)?\s*[,\s]\s*((?:\d+\.?\d*|\.\d+))%\s*[,\s]\s*((?:\d+\.?\d*|\.\d+))%(?:\s*[,/]\s*((?:\d+\.?\d*|\.\d+)%?))?\s*\)$/.exec(
       s
     );
   if (hslMatch) {
-    const h = (((parseFloat(hslMatch[1]) % 360) + 360) % 360) / 360;
-    const sat = Math.max(0, Math.min(100, parseFloat(hslMatch[2]))) / 100;
-    const l = Math.max(0, Math.min(100, parseFloat(hslMatch[3]))) / 100;
+    const rawH = parseFloat(hslMatch[1]);
+    const rawSat = parseFloat(hslMatch[2]);
+    const rawL = parseFloat(hslMatch[3]);
     const a = hslMatch[4]
       ? hslMatch[4].endsWith('%')
         ? parseFloat(hslMatch[4]) / 100
         : parseFloat(hslMatch[4])
       : 1;
+    if (
+      !Number.isFinite(rawH) ||
+      !Number.isFinite(rawSat) ||
+      !Number.isFinite(rawL) ||
+      !Number.isFinite(a)
+    ) {
+      return null;
+    }
+    const h = (((rawH % 360) + 360) % 360) / 360;
+    const sat = Math.max(0, Math.min(100, rawSat)) / 100;
+    const l = Math.max(0, Math.min(100, rawL)) / 100;
     const hue2rgb = (p: number, q: number, t: number) => {
       let tt = t;
       if (tt < 0) tt += 1;
@@ -237,17 +255,20 @@ export function oklabDeltaE(a: RgbaTuple, b: RgbaTuple): number {
 
 function parseLengthToPx(input: string): number | null {
   const s = input.trim().toLowerCase();
-  const pxMatch = /^(-?[.\d]+)\s*px$/.exec(s);
+  const pxMatch = /^(-?(?:\d+\.?\d*|\.\d+))\s*px$/.exec(s);
   if (pxMatch) {
-    return Number(pxMatch[1]);
+    const val = Number(pxMatch[1]);
+    return Number.isFinite(val) ? val : null;
   }
-  const remMatch = /^(-?[.\d]+)\s*rem$/.exec(s);
+  const remMatch = /^(-?(?:\d+\.?\d*|\.\d+))\s*rem$/.exec(s);
   if (remMatch) {
-    return Math.round(Number(remMatch[1]) * 16 * 1000) / 1000;
+    const val = Number(remMatch[1]);
+    return Number.isFinite(val) ? Math.round(val * 16 * 1000) / 1000 : null;
   }
-  const bareMatch = /^(-?[.\d]+)$/.exec(s);
+  const bareMatch = /^(-?(?:\d+\.?\d*|\.\d+))$/.exec(s);
   if (bareMatch) {
-    return Number(bareMatch[1]);
+    const val = Number(bareMatch[1]);
+    return Number.isFinite(val) ? val : null;
   }
   return null;
 }
@@ -268,9 +289,12 @@ function parseFontQuery(input: string): ParsedFontQuery | null {
   let roleHint: string | undefined;
 
   // Match "14px/700", "14/700", "16px bold", "20px", "700", "heading 20px"
-  const slashMatch = /^([.\d]+)\s*(px|rem)?\s*\/\s*([a-z0-9-]+)$/.exec(s);
+  const slashMatch = /^((?:\d+\.?\d*|\.\d+))\s*(px|rem)?\s*\/\s*([a-z0-9-]+)$/.exec(s);
   if (slashMatch) {
     const val = Number(slashMatch[1]);
+    if (!Number.isFinite(val)) {
+      return null;
+    }
     fontSizePx = slashMatch[2] === 'rem' ? Math.round(val * 16) : val;
     const rhs = slashMatch[3];
     if (FONT_WEIGHT_WORDS[rhs]) {
@@ -697,6 +721,13 @@ export async function matchTokens(options: MatchTokensOptions): Promise<TokenMat
   }
 
   const propClassification = classifyPropertyKind(propertyFilter);
+  if (propertyFilter && !propClassification) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Unsupported --property '${propertyFilter}' for token matching. Supported properties: backgroundColor, color, borderColor, outlineColor, fill, stroke, borderRadius, borderWidth, padding, margin, gap, inset, font, boxShadow.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
   let matchKind: TokenMatchResult['matchKind'];
   let semanticMatches: TokenMatchCandidate[] = [];
   let paletteMatches: TokenMatchCandidate[] = [];
@@ -785,7 +816,7 @@ export async function matchTokens(options: MatchTokensOptions): Promise<TokenMat
       semanticMatches = matchShadowTokens(visualTokens, raw, limit);
     } else {
       // Auto-detect when --property is omitted
-      const isFontSlash = /^[.\d]+\s*(px|rem)?\s*\/\s*[a-z0-9-]+$/i.test(raw.trim());
+      const isFontSlash = /^(?:\d+\.?\d*|\.\d+)\s*(px|rem)?\s*\/\s*[a-z0-9-]+$/i.test(raw.trim());
       if (isFontSlash) {
         const parsedFont = parseFontQuery(raw)!;
         matchKind = 'font';

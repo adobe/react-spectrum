@@ -133,6 +133,12 @@ function computeExpandedShorthands(
         transitionDuration: 150,
         transitionTimingFunction: 'default'
       };
+    } else if (key === 'animation' && typeof value === 'string') {
+      expanded[key] = {
+        animation: value,
+        animationDuration: 150,
+        animationTimingFunction: 'default'
+      };
     }
   }
   return expanded;
@@ -354,8 +360,10 @@ function loadInstalledS2Style(cwd: string): LoadedS2StylePackage {
     'colorMix',
     'fontRelative',
     'edgeToText',
+    'centerPadding',
     'focusRing',
-    'linearGradient'
+    'linearGradient',
+    'setColorScheme'
   ];
   const helpers: Record<string, (...args: any[]) => any> = {};
   for (const name of helperNames) {
@@ -475,9 +483,22 @@ function evaluateStaticAst(
     const callee = unwrapExpression(node.callee);
     const calleeName = callee.type === 'Identifier' ? callee.name : null;
     if (calleeName && helpers[calleeName]) {
-      const args = node.arguments.map(a =>
-        evaluateStaticAst(a.type === 'SpreadElement' ? a.argument : a, scope, helpers, macroCtx)
-      );
+      const args: unknown[] = [];
+      for (const a of node.arguments) {
+        if (a.type === 'SpreadElement') {
+          const spreadVal = evaluateStaticAst(a.argument, scope, helpers, macroCtx);
+          if (!Array.isArray(spreadVal)) {
+            throw new AgentDocsError(
+              'ERR_INVALID_ARGS',
+              `Spread argument to '${calleeName}()' did not evaluate to an array.`,
+              EXIT_CODES.INVALID_ARGS
+            );
+          }
+          args.push(...spreadVal);
+        } else {
+          args.push(evaluateStaticAst(a, scope, helpers, macroCtx));
+        }
+      }
       return helpers[calleeName].apply(macroCtx, args);
     }
     throw new AgentDocsError(
@@ -526,8 +547,16 @@ function collectTopLevelStaticScope(
 function parseInlineStyleExpression(exprText: string): {
   macroName: 'style' | 'iconStyle';
   argNode: Node;
+  allowedOverridesNode?: Node;
 } {
-  const {program} = parseSource('__inline__.tsx', `const __expr = (${exprText});`);
+  const {program, errors} = parseSource('__inline__.tsx', `const __expr = (${exprText});`);
+  if (errors.length > 0) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Could not parse style expression '${exprText}': ${errors[0].message}`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
   let initNode: Node | undefined;
   const firstStmt = program.body[0];
   if (firstStmt?.type === 'VariableDeclaration') {
@@ -549,23 +578,62 @@ function parseInlineStyleExpression(exprText: string): {
     const callee = unwrapExpression(initNode.callee);
     if (callee.type === 'Identifier' && (callee.name === 'style' || callee.name === 'iconStyle')) {
       const firstArg = initNode.arguments[0];
+      const secondArg = initNode.arguments[1];
       return {
         macroName: callee.name,
-        argNode: firstArg.type === 'SpreadElement' ? firstArg.argument : firstArg
+        argNode: firstArg.type === 'SpreadElement' ? firstArg.argument : firstArg,
+        ...(secondArg && secondArg.type !== 'SpreadElement'
+          ? {allowedOverridesNode: secondArg}
+          : {})
       };
     }
   }
   return {macroName: 'style', argNode: initNode};
 }
 
+function collectStyleMacroAliases(program: Program): {
+  localToMacro: Map<string, 'style' | 'iconStyle'>;
+  namespaceLocals: Set<string>;
+} {
+  const localToMacro = new Map<string, 'style' | 'iconStyle'>([
+    ['style', 'style'],
+    ['iconStyle', 'iconStyle']
+  ]);
+  const namespaceLocals = new Set<string>();
+  for (const stmt of program.body) {
+    if (stmt.type !== 'ImportDeclaration' || stmt.source.value !== '@react-spectrum/s2/style') {
+      continue;
+    }
+    for (const spec of stmt.specifiers) {
+      if (spec.type === 'ImportNamespaceSpecifier') {
+        namespaceLocals.add(spec.local.name);
+      } else if (spec.type === 'ImportSpecifier') {
+        const imported =
+          spec.imported.type === 'Identifier' ? spec.imported.name : String(spec.imported.value);
+        if (imported === 'style' || imported === 'iconStyle') {
+          localToMacro.set(spec.local.name, imported);
+        }
+      }
+    }
+  }
+  return {localToMacro, namespaceLocals};
+}
+
 function findMacroCallAtLine(
   program: Program,
   lineStarts: number[],
   targetLine: number
-): {macroName: 'style' | 'iconStyle'; argNode: Node; callLine: number} | null {
+): {
+  macroName: 'style' | 'iconStyle';
+  argNode: Node;
+  allowedOverridesNode?: Node;
+  callLine: number;
+} | null {
+  const {localToMacro, namespaceLocals} = collectStyleMacroAliases(program);
   const matches: Array<{
     macroName: 'style' | 'iconStyle';
     argNode: Node;
+    allowedOverridesNode?: Node;
     startLine: number;
     endLine: number;
   }> = [];
@@ -573,14 +641,29 @@ function findMacroCallAtLine(
   walkAst(program, node => {
     if (node.type === 'CallExpression' && node.arguments.length >= 1) {
       const callee = unwrapExpression(node.callee);
-      if (
-        callee.type === 'Identifier' &&
-        (callee.name === 'style' || callee.name === 'iconStyle')
-      ) {
+      let resolvedMacro: 'style' | 'iconStyle' | null = null;
+      if (callee.type === 'Identifier' && localToMacro.has(callee.name)) {
+        resolvedMacro = localToMacro.get(callee.name)!;
+      } else if (callee.type === 'MemberExpression' && !callee.computed) {
+        const obj = unwrapExpression(callee.object);
+        const prop = getStaticPropertyName(callee.property, false);
+        if (
+          obj.type === 'Identifier' &&
+          namespaceLocals.has(obj.name) &&
+          (prop === 'style' || prop === 'iconStyle')
+        ) {
+          resolvedMacro = prop;
+        }
+      }
+      if (resolvedMacro) {
         const firstArg = node.arguments[0];
+        const secondArg = node.arguments[1];
         matches.push({
-          macroName: callee.name,
+          macroName: resolvedMacro,
           argNode: firstArg.type === 'SpreadElement' ? firstArg.argument : firstArg,
+          ...(secondArg && secondArg.type !== 'SpreadElement'
+            ? {allowedOverridesNode: secondArg}
+            : {}),
           startLine: offsetToLineCol(lineStarts, node.start).line,
           endLine: offsetToLineCol(lineStarts, node.end).line
         });
@@ -596,6 +679,9 @@ function findMacroCallAtLine(
     return {
       macroName: containing[0].macroName,
       argNode: containing[0].argNode,
+      ...(containing[0].allowedOverridesNode
+        ? {allowedOverridesNode: containing[0].allowedOverridesNode}
+        : {}),
       callLine: containing[0].startLine
     };
   }
@@ -624,45 +710,54 @@ function groupCssByLayers(cssText: string): StyleInspectLayer[] {
   return Array.from(layers.entries()).map(([layer, rules]) => ({layer, rules}));
 }
 
+function parseAtomicStyleString(str: string): Map<string, string> {
+  const properties = new Map<string, string>();
+  let i = 0;
+  while (i < str.length) {
+    while (i < str.length && str[i] === ' ') i++;
+    if (i >= str.length) break;
+    const start = i;
+    if (str[i] === '-') {
+      while (i < str.length && str[i] !== ' ') {
+        i++;
+        if (str[i] === '-') {
+          i++;
+          break;
+        }
+      }
+    } else {
+      while (i < str.length) {
+        if (str[i] === '_') i++;
+        else {
+          i++;
+          break;
+        }
+      }
+    }
+    const propEnd = i;
+    while (i < str.length && str[i] !== ' ') i++;
+    const prop = str.slice(start, propEnd);
+    const token = str.slice(start, i);
+    if (prop.startsWith('-macro-') || prop.startsWith('-css-')) {
+      properties.set(token, ' ' + token);
+    } else {
+      properties.set(prop, (properties.get(prop) || '') + ' ' + token);
+    }
+  }
+  return properties;
+}
+
 /**
- * Fallback atomic merge matching S2's `mergeStyles` when runtime `dist/main.cjs` isn't built.
+ * Fallback atomic merge matching S2's `mergeStyles`
+ * (`packages/@react-spectrum/s2/style/runtime.ts`) when runtime `dist/main.cjs` isn't built: later
+ * style arguments replace earlier entries per property.
  */
 function fallbackMergeStyles(...styles: Array<string | null | undefined>): string {
   const map = new Map<string, string>();
   for (const s of styles) {
     if (!s) continue;
-    const str = String(s);
-    let i = 0;
-    while (i < str.length) {
-      while (i < str.length && str[i] === ' ') i++;
-      if (i >= str.length) break;
-      const start = i;
-      if (str[i] === '-') {
-        while (i < str.length && str[i] !== ' ') {
-          i++;
-          if (str[i] === '-') {
-            i++;
-            break;
-          }
-        }
-      } else {
-        while (i < str.length) {
-          if (str[i] === '_') i++;
-          else {
-            i++;
-            break;
-          }
-        }
-      }
-      const propEnd = i;
-      while (i < str.length && str[i] !== ' ') i++;
-      const prop = str.slice(start, propEnd);
-      const token = str.slice(start, i);
-      if (prop.startsWith('-macro-') || prop.startsWith('-css-')) {
-        map.set(token, ' ' + token);
-      } else {
-        map.set(prop, (map.get(prop) || '') + ' ' + token);
-      }
+    for (const [k, v] of parseAtomicStyleString(String(s))) {
+      map.set(k, v);
     }
   }
   return Array.from(map.values()).join('');
@@ -733,9 +828,10 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
 
   let parsedProps: Record<string, unknown> | undefined;
   if (options.props !== undefined) {
+    let rawParsed: unknown;
     if (typeof options.props === 'string') {
       try {
-        parsedProps = JSON.parse(options.props);
+        rawParsed = JSON.parse(options.props);
       } catch (err) {
         throw new AgentDocsError(
           'ERR_INVALID_ARGS',
@@ -744,8 +840,16 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
         );
       }
     } else {
-      parsedProps = options.props;
+      rawParsed = options.props;
     }
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        '--props must be a JSON object (e.g. \'{"isSelected": true}\').',
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
+    parsedProps = rawParsed as Record<string, unknown>;
   }
 
   const collectedCss: string[] = [];
@@ -756,14 +860,21 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
       }
     }
   };
+  const noopMacroCtx = {addAsset() {}};
 
   let source: StyleInspectResult['source'];
   let evaluatedStyle: unknown;
+  let evaluatedAllowedOverrides: unknown;
   let macroName: 'style' | 'iconStyle' = 'style';
 
   // Detect file:line target
   const fileLineMatch = /^(.+):(\d+)$/.exec(rawTarget);
   const resolvedCandidateFile = fileLineMatch ? path.resolve(cwd, fileLineMatch[1]) : null;
+  const looksLikeFileTarget = Boolean(
+    fileLineMatch &&
+    !/^[({[]/.test(fileLineMatch[1]) &&
+    (/[\\/]/.test(fileLineMatch[1]) || /\.[a-zA-Z0-9]+$/.test(fileLineMatch[1]))
+  );
   if (
     fileLineMatch &&
     resolvedCandidateFile &&
@@ -772,28 +883,51 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
   ) {
     const lineNum = Number(fileLineMatch[2]);
     const fileText = fs.readFileSync(resolvedCandidateFile, 'utf8');
-    const {program, lineStarts} = parseSource(resolvedCandidateFile, fileText);
+    const {program, lineStarts, errors} = parseSource(resolvedCandidateFile, fileText);
     const found = findMacroCallAtLine(program, lineStarts, lineNum);
     if (!found) {
+      const parseHint = errors.length > 0 ? ` (file has syntax error: ${errors[0].message})` : '';
       throw new AgentDocsError(
         'ERR_NOT_FOUND',
-        `No style(...) or iconStyle(...) call found at ${fileLineMatch[1]}:${lineNum}.`,
+        `No style(...) or iconStyle(...) call found at ${fileLineMatch[1]}:${lineNum}${parseHint}.`,
         EXIT_CODES.NOT_FOUND
       );
     }
     macroName = found.macroName;
-    const scope = collectTopLevelStaticScope(program, s2.helpers, macroCtx);
+    const scope = collectTopLevelStaticScope(program, s2.helpers, noopMacroCtx);
     evaluatedStyle = evaluateStaticAst(found.argNode, scope, s2.helpers, macroCtx);
+    if (found.allowedOverridesNode) {
+      evaluatedAllowedOverrides = evaluateStaticAst(
+        found.allowedOverridesNode,
+        scope,
+        s2.helpers,
+        noopMacroCtx
+      );
+    }
     source = {
       kind: 'file',
       file: path.relative(cwd, resolvedCandidateFile) || resolvedCandidateFile,
       line: found.callLine,
       macroName
     };
+  } else if (looksLikeFileTarget && fileLineMatch && resolvedCandidateFile) {
+    throw new AgentDocsError(
+      'ERR_NOT_FOUND',
+      `File not found: '${fileLineMatch[1]}' (resolved to '${resolvedCandidateFile}').`,
+      EXIT_CODES.NOT_FOUND
+    );
   } else {
     const parsed = parseInlineStyleExpression(rawTarget);
     macroName = parsed.macroName;
     evaluatedStyle = evaluateStaticAst(parsed.argNode, new Map(), s2.helpers, macroCtx);
+    if (parsed.allowedOverridesNode) {
+      evaluatedAllowedOverrides = evaluateStaticAst(
+        parsed.allowedOverridesNode,
+        new Map(),
+        s2.helpers,
+        noopMacroCtx
+      );
+    }
     source = {
       kind: 'inline',
       expression: rawTarget,
@@ -810,11 +944,28 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
   }
 
   const inputStyle = evaluatedStyle as Record<string, unknown>;
+  let allowedOverrides: readonly string[] | undefined;
+  if (evaluatedAllowedOverrides !== undefined) {
+    if (
+      !Array.isArray(evaluatedAllowedOverrides) ||
+      !evaluatedAllowedOverrides.every(v => typeof v === 'string')
+    ) {
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        'Second argument (allowedOverrides) to style() must evaluate to an array of property names.',
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
+    allowedOverrides = evaluatedAllowedOverrides;
+  }
   const macroFn = macroName === 'iconStyle' && s2.iconStyle ? s2.iconStyle : s2.style;
 
   let macroOutput: any;
   try {
-    macroOutput = macroFn.call(macroCtx, inputStyle);
+    macroOutput =
+      allowedOverrides !== undefined
+        ? macroFn.call(macroCtx, inputStyle, allowedOverrides)
+        : macroFn.call(macroCtx, inputStyle);
   } catch (err) {
     throw new AgentDocsError(
       'ERR_INVALID_ARGS',
@@ -834,12 +985,11 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
   let overridesApplied: Record<string, unknown> | undefined;
   if (options.overrides) {
     const parsedOverride = parseInlineStyleExpression(options.overrides);
-    const overrideCssCtx = {addAsset() {}};
     const evaluatedOverrides = evaluateStaticAst(
       parsedOverride.argNode,
       new Map(),
       s2.helpers,
-      overrideCssCtx
+      noopMacroCtx
     );
     if (
       !evaluatedOverrides ||
@@ -853,7 +1003,16 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
       );
     }
     overridesApplied = evaluatedOverrides as Record<string, unknown>;
-    const overrideOut = s2.style.call(overrideCssCtx, overridesApplied);
+    let overrideOut: any;
+    try {
+      overrideOut = s2.style.call(noopMacroCtx, overridesApplied);
+    } catch (err) {
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        `S2 style() override macro failed: ${err instanceof Error ? err.message : String(err)}`,
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
     const overrideClass =
       typeof overrideOut === 'function'
         ? String(overrideOut(parsedProps || {}))
