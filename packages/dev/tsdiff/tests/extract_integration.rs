@@ -244,17 +244,15 @@ async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
     );
 }
 
-/// U25 (f37).
+/// U25 (f37): extraction exports what TypeScript exports implicitly, so
+/// export coverage finds nothing missing.
 #[tokio::test]
-async fn an_implicit_export_missing_from_api_json_is_listed() {
+async fn implicit_exports_are_not_listed() {
     let dropped = dropped_exports(&[(
         "index.d.ts",
         "export interface S { s: string; }\ninterface T { t: string; }",
     )]);
-    assert_eq!(
-        dropped.await,
-        json!([{"name": "T", "reason": "implicitExport"}])
-    );
+    assert_eq!(dropped.await, json!([]));
 }
 
 /// Forms ts-doc extracts, including an exported namespace import, which it
