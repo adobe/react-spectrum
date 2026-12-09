@@ -960,4 +960,130 @@ describe('style-macro', () => {
     let {css} = testStyle({transformOrigin: 'top left'});
     expect(css).toContain('transform-origin: top left;');
   });
+
+  it('should attach call-site location to compile-time errors', () => {
+    expect(() =>
+      style.call({addAsset() {}, loc: {filePath: 'Button.tsx', line: 12, col: 4}}, {paddingLeft: 8})
+    ).toThrow('Unknown property paddingLeft. Did you mean "paddingStart"? (at Button.tsx:12:4)');
+  });
+
+  it('should suggest aliases and closest matches for unknown properties', () => {
+    expect(() => testStyle({paddingLeft: 8})).toThrow(
+      'Unknown property paddingLeft. Did you mean "paddingStart"?'
+    );
+    expect(() => testStyle({marginRight: 8})).toThrow(
+      'Unknown property marginRight. Did you mean "marginEnd"?'
+    );
+    expect(() => testStyle({backgrundColor: 'gray-100'})).toThrow(
+      'Unknown property backgrundColor. Did you mean "backgroundColor"?'
+    );
+    expect(() => testStyle({color: 'gray-800'}, ['paddingLeft'])).toThrow(
+      'Invalid property paddingLeft in allowedOverrides. Did you mean "paddingStart"?'
+    );
+    expect(() => testStyle({width: 'calc(100% - self(paddingLeft))'})).toThrow(
+      'self(paddingLeft) is invalid. paddingLeft is not a known property. Did you mean "paddingStart"?'
+    );
+    expect(() => testStyle({'--bad': 'gray-100'})).toThrow(
+      "Invalid value for custom property --bad. Expected {type: '<themeProperty>', value: ...}."
+    );
+
+    // Custom theme without physical `left` suggests `insetStart`, and verifies aliases against active theme.
+    let logicalThemeStyle = createTheme({
+      properties: {
+        insetStart: {0: '0px', 8: '8px'}
+      },
+      conditions: {},
+      shorthands: {}
+    });
+    expect(() => logicalThemeStyle.call({addAsset() {}}, {left: 8})).toThrow(
+      'Unknown property left. Did you mean "insetStart"?'
+    );
+    expect(() => logicalThemeStyle.call({addAsset() {}}, {paddingLeft: 8})).not.toThrow(
+      'paddingStart'
+    );
+
+    // Unrelated strings should not produce noisy suggestions.
+    expect(() => testStyle({bogus: 'x'})).not.toThrow('Did you mean');
+    expect(() => testStyle({toString: 'x'})).not.toThrow('Did you mean');
+  });
+
+  it('should suggest aliases, numeric tokens, and closest matches for invalid values and colors', () => {
+    expect(() => testStyle({alignItems: 'flex-start'})).toThrow(
+      'Invalid style value: flex-start for property "alignItems". Did you mean "start"?'
+    );
+    expect(() => testStyle({borderRadius: '100%'})).toThrow(
+      'Invalid style value: 100% for property "borderStartStartRadius". Did you mean "full"?'
+    );
+    expect(() => testStyle({borderRadius: 'md'})).toThrow(
+      'Invalid style value: md for property "borderStartStartRadius". Did you mean "default"?'
+    );
+    expect(() => testStyle({padding: '16px'})).toThrow(
+      'Invalid style value: 16px for property "paddingTop". Use numeric 16 (or "[16px]" for an arbitrary CSS value).'
+    );
+    expect(() => testStyle({width: '16px'})).toThrow(
+      'Invalid style value: 16px for property "width". Use numeric 16 (or "[16px]" for an arbitrary CSS value).'
+    );
+    expect(() => testStyle({backgroundColor: 'blu-900'})).toThrow(
+      'Invalid color blu-900 for property "backgroundColor". Did you mean "blue-900"? Use "[...]" for an arbitrary CSS color.'
+    );
+    expect(() => testStyle({backgroundColor: 'gray-800:hover'})).toThrow(
+      'Invalid color state ":hover" in "gray-800:hover" for property "backgroundColor". Did you mean "gray-800:hovered"? Valid states are :hovered, :pressed, and :focused.'
+    );
+    expect(() => testStyle({backgroundColor: 'gray-800/abc'})).toThrow(
+      'Invalid opacity "abc" in color "gray-800/abc" for property "backgroundColor".'
+    );
+    expect(() => color('blu-900')).toThrow(
+      'Invalid color blu-900. Did you mean "blue-900"? Use "[...]" for an arbitrary CSS color.'
+    );
+  });
+
+  it('should reject bare non-boolean runtime keys in conditionalToRules', () => {
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          hovered: 'gray-200'
+        }
+      })
+    ).toThrow(
+      'Invalid condition "hovered" for property "backgroundColor". Bare conditional values require a CSS condition, boolean condition (e.g. "isHovered"), or a variant map (e.g. {hovered: {value: ...}}). Did you mean "isHovered" or ":hover"?'
+    );
+
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          forcedColor: 'Highlight'
+        }
+      })
+    ).toThrow('Invalid condition "forcedColor" for property "backgroundColor".');
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          forcedColor: 'Highlight'
+        }
+      })
+    ).toThrow('Did you mean "forcedColors"?');
+
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          variant: undefined
+        }
+      })
+    ).not.toThrow();
+
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          variant: {
+            primary: 'accent'
+          }
+        }
+      })
+    ).not.toThrow();
+  });
 });

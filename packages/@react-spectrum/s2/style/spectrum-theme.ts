@@ -42,6 +42,7 @@ import {
   weirdColorToken
 } from './tokens' with {type: 'macro'};
 import type * as CSS from 'csstype';
+import {formatInvalidColorState, suggestValue} from './diagnostics';
 
 interface MacroContext {
   addAsset(asset: {type: string; content: string}): void;
@@ -197,7 +198,7 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
   }
 
   toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
-    let [colorWithOpacity, state] = value.split(':');
+    let [colorWithOpacity, state, ...extra] = value.split(':');
     let [color, opacity] = colorWithOpacity.split('/');
     let token: string | ColorToken | ColorRef | undefined = Object.prototype.hasOwnProperty.call(
       this.mapping,
@@ -206,7 +207,25 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
       ? this.mapping[color]
       : undefined;
     if (!token) {
-      throw new Error('Invalid color ' + value);
+      let hint = suggestValue(color, Object.keys(this.mapping), {
+        allowArbitrary: true,
+        arbitraryLabel: 'CSS color'
+      });
+      throw new Error(`Invalid color ${value} for property "${this.property}".${hint}`);
+    }
+
+    if (opacity != null && opacity !== '' && !/^\d+(?:\.\d+)?$/.test(opacity)) {
+      throw new Error(
+        `Invalid opacity "${opacity}" in color "${value}" for property "${this.property}". Expected a numeric percentage (e.g. "${color}/50").`
+      );
+    }
+
+    if (
+      extra.length > 0 ||
+      (state !== undefined && state !== 'hovered' && state !== 'pressed' && state !== 'focused')
+    ) {
+      let fullState = [state, ...extra].join(':');
+      throw new Error(formatInvalidColorState(value, colorWithOpacity, fullState, this.property));
     }
 
     if (state === 'hovered' || state === 'pressed' || state === 'focused') {
@@ -283,7 +302,11 @@ export function color(value: SpectrumColor): string {
     ? baseColors[colorValue]
     : undefined;
   if (!token) {
-    throw new Error('Invalid color ' + value);
+    let hint = suggestValue(colorValue, Object.keys(baseColors), {
+      allowArbitrary: true,
+      arbitraryLabel: 'CSS color'
+    });
+    throw new Error(`Invalid color ${value}.${hint}`);
   }
   return colorTokenToString(resolveColorToken(token), opacity);
 }
