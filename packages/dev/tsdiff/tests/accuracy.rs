@@ -4297,3 +4297,65 @@ fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
         assert!(!i.contains(r#""name":"a""#), "{declaration}: {i}");
     }
 }
+
+/// A type alias exported only under other names takes the first of them in
+/// code-point order, whatever the order of the exports, by a specifier or by
+/// `export default B` (U34, which tsdiff works around by exporting the alias
+/// under that name again, last). So reordering the exports reports nothing,
+/// adding a later name reports only that export, and a change to the alias is
+/// reported under its first name, which lists the others among the exports
+/// the change affects. `api.json` has the same exports, in the same order.
+#[test]
+fn u34_declaration_exported_only_renamed_takes_its_first_name() {
+    let source = |ty: &str, exports: &str| {
+        format!("type B = {{ x: {ty} }};\n{exports}export interface P {{ b: B; }}\n")
+    };
+    for (base, branch) in [
+        (
+            "export type { B as X, B as Y };\n",
+            "export type { B as Y, B as X };\n",
+        ),
+        (
+            "export default B;\nexport type { B as Alias };\n",
+            "export type { B as Alias };\nexport default B;\n",
+        ),
+    ] {
+        let report = diff_dts(&source("string", base), &source("string", branch));
+        assert!(report.is_empty(), "{report}");
+    }
+
+    let report = diff_dts(
+        &source("string", "export type { B as X, B as Y };\n"),
+        &source("string", "export type { B as X, B as Y, B as Z };\n"),
+    );
+    assert!(report.contains("#### @test/pkg:Z\n"), "{report}");
+    for name in ["X", "Y", "P"] {
+        assert!(
+            !report.contains(&format!("#### @test/pkg:{name}\n")),
+            "{report}"
+        );
+    }
+
+    let exports = "export type { B as X, B as Y };\n";
+    let report = diff_dts(&source("string", exports), &source("number", exports));
+    assert!(report.contains("#### @test/pkg:X\n"), "{report}");
+    assert!(!report.contains("#### @test/pkg:Y\n"), "{report}");
+    assert!(has_diff_line(&report, '+', &["x: number"]), "{report}");
+    assert!(report.contains("<li>@test/pkg: P, Y</li>"), "{report}");
+
+    let exports = |exports: &str| -> Vec<String> {
+        api(&[(ENTRY, &source("string", exports))])
+            .exports
+            .keys()
+            .cloned()
+            .collect()
+    };
+    assert_eq!(
+        exports("export type { B as X, B as Y };\n"),
+        ["X", "Y", "P"]
+    );
+    assert_eq!(
+        exports("export type { B as Y, B as X };\n"),
+        ["Y", "X", "P"]
+    );
+}

@@ -1,4 +1,4 @@
-//! Type aliases exported under their own name and renamed (U34).
+//! Type aliases exported renamed (U34).
 //!
 //! ts-doc names a declaration after each local `export {…}` specifier that
 //! exports it, so the last of them names it, even when the declaration is
@@ -14,20 +14,28 @@
 //! its own. ts-doc keeps an export where it first exported it, so `api.json`
 //! has the same exports, in the same order.
 //!
+//! An alias exported only under other names, as by `export { B as X, B as Y }`,
+//! takes the last of them: the report shows its body under `Y` and `X` as a
+//! reference, `X: B`, so reordering the exports, or adding one after them,
+//! reports a change. [`own_name_exports`] exports such an alias again under
+//! the first of its names in code-point order, so the name doesn't depend on
+//! the order of the exports. Adding or removing that first name still reports
+//! the other names as changed, and a change to the alias is reported under
+//! that name alone.
+//!
 //! Only a type alias that no other top-level statement declares or imports
 //! is exported again. ts-doc's renaming doesn't change how the report shows
 //! an interface, class or function, or an enum, which the `enums` module
 //! rewrites as an interface. Exporting an enum that module leaves alone
 //! again would add it, as ts-doc leaves it out, and exporting a const, or a
 //! name with more than one declaration, again can change what ts-doc exports
-//! under the name. An alias exported only under other names keeps the last
-//! of them.
+//! under the name.
 //!
 //! The declarations that U25 exports implicitly are never renamed too: a
 //! file with `export {…}`, `export default B` or `export = B` exports only
 //! what it marks.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use swc_core::ecma::ast::{
     Decl, DefaultDecl, ExportDecl, ExportSpecifier, ImportSpecifier, Module, ModuleDecl,
@@ -38,14 +46,15 @@ use swc_core::ecma::atoms::Atom;
 use super::export_assignments::assigned_ident;
 
 /// The `export {…}` to append to `code`, the text of `module`, that exports
-/// each type alias the module docs describe under its own name again, in
-/// declaration order, or `None` if there's no such alias. It starts on a new
-/// line, since a declaration file often ends with a `//# sourceMappingURL`
-/// comment and no newline.
+/// each type alias the module docs describe again, under its own name or its
+/// first, in declaration order, or `None` if there's no such alias. It starts
+/// on a new line, since a declaration file often ends with a
+/// `//# sourceMappingURL` comment and no newline.
 pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
     let mut declarations = HashMap::<&Atom, usize>::new();
     let mut own_name = HashSet::new();
-    let mut renamed = HashSet::new();
+    // The names other than its own that each declaration is exported under.
+    let mut renamed = HashMap::<&Atom, BTreeSet<String>>::new();
     for item in &module.body {
         for name in declared_names(item) {
             *declarations.entry(name).or_default() += 1;
@@ -65,23 +74,31 @@ pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
                     let ModuleExportName::Ident(orig) = &specifier.orig else {
                         continue;
                     };
-                    let exported = specifier.exported.as_ref().map(ModuleExportName::atom);
-                    if exported.is_none_or(|exported| *exported == orig.sym) {
-                        own_name.insert(&orig.sym);
-                    } else {
-                        renamed.insert(&orig.sym);
+                    match specifier.exported.as_ref().map(ModuleExportName::atom) {
+                        Some(exported) if *exported != orig.sym => {
+                            renamed
+                                .entry(&orig.sym)
+                                .or_default()
+                                .insert(exported.to_string());
+                        }
+                        _ => {
+                            own_name.insert(&orig.sym);
+                        }
                     }
                 }
             }
             _ => {
-                if let Some((_, ident, _)) = assigned_ident(item) {
-                    renamed.insert(&ident.sym);
+                if let Some((_, ident, export)) = assigned_ident(item) {
+                    renamed
+                        .entry(&ident.sym)
+                        .or_default()
+                        .insert(export.to_string());
                 }
             }
         }
     }
 
-    let names: Vec<&str> = module
+    let names: Vec<String> = module
         .body
         .iter()
         .filter_map(|item| match item {
@@ -92,8 +109,19 @@ pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
             })) => Some(&alias.id.sym),
             _ => None,
         })
-        .filter(|name| declarations[name] == 1 && own_name.contains(name) && renamed.contains(name))
-        .map(|name| name.as_str())
+        .filter(|name| declarations[name] == 1)
+        .filter_map(|name| {
+            let renamed = renamed.get(name)?;
+            if own_name.contains(name) {
+                Some(name.to_string())
+            } else if renamed.len() > 1 {
+                renamed
+                    .first()
+                    .map(|first| format!("{name} as {}", spelled(first)))
+            } else {
+                None
+            }
+        })
         .collect();
     if names.is_empty() {
         return None;
@@ -104,6 +132,21 @@ pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
     } else {
         format!("\n{export}")
     })
+}
+
+/// How an `export {…}` specifier spells the export name `name`: as is if it's
+/// an identifier, or else as a string.
+fn spelled(name: &str) -> String {
+    let mut chars = name.chars();
+    let identifier = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+    if identifier {
+        name.to_string()
+    } else {
+        serde_json::Value::from(name).to_string()
+    }
 }
 
 /// The names a top-level item declares, or imports.
@@ -188,6 +231,37 @@ mod tests {
     }
 
     #[test]
+    fn an_alias_exported_only_under_several_names_is_exported_again_under_the_first() {
+        for code in [
+            "type B = { x: string };\nexport { B as Y, B as X };\n",
+            "type B = { x: string };\nexport type { B as X };\nexport { B as Y };\n",
+        ] {
+            assert_eq!(rewrite(code), format!("{code}export {{ B as X }};\n"));
+        }
+        // In code-point order, spelled as a string unless it's an identifier.
+        assert_eq!(
+            rewrite("type B = 1;\nexport { B as c, B as \"a-b\" };\n"),
+            "type B = 1;\nexport { B as c, B as \"a-b\" };\nexport { B as \"a-b\" };\n"
+        );
+        assert_eq!(
+            rewrite("type B = 1;\nexport { B as \"b-c\", B as \"b\" };\n"),
+            "type B = 1;\nexport { B as \"b-c\", B as \"b\" };\nexport { B as b };\n"
+        );
+        // A name an export assignment gives.
+        assert_eq!(
+            rewrite("type B = 1;\nexport { B as x };\nexport default B;\n"),
+            "type B = 1;\nexport { B as x };\nexport { B as default };\n\
+             export { B as default };\n"
+        );
+        // Next to an alias exported under its own name, in declaration order.
+        assert_eq!(
+            rewrite("type C = 1;\nexport type B = 2;\nexport { C as Y, B as A, C as X };\n"),
+            "type C = 1;\nexport type B = 2;\nexport { C as Y, B as A, C as X };\n\
+             export { C as X, B };\n"
+        );
+    }
+
+    #[test]
     fn the_export_goes_on_a_new_line() {
         assert_eq!(
             rewrite("export type B = 1;\nexport { B as A };\n//# sourceMappingURL=f.d.ts.map"),
@@ -205,8 +279,9 @@ mod tests {
     #[test]
     fn other_exports_are_left_alone() {
         for code in [
-            // Exported only renamed.
-            "type B = 1;\nexport { B as X, B as Y };\n",
+            // Exported only under one other name, or under one more than once.
+            "type B = 1;\nexport { B as X };\n",
+            "type B = 1;\nexport { B as X };\nexport { B as X };\n",
             // Not a type alias.
             "export interface B {}\nexport { B as A };\n",
             "export declare class B {}\nexport { B as A };\n",

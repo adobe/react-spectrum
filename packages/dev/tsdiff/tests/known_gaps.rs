@@ -568,9 +568,10 @@ fn u34_renamed_export_renames_a_declaration_exported_under_its_own_name() {
 }
 
 /// U34: of the names a declaration is exported under, if none is its own, the
-/// last names it (`visit_named_export`, `parse.rs` ~298). The report shows
-/// the export of that name as the declaration and the others as references to
-/// it, so reordering the exports, or adding one after them, reports a change.
+/// last names it (`visit_named_export`, `parse.rs` ~298). Worked around in
+/// tsdiff, which exports such a type alias again under the first of those
+/// names in code-point order, last (`graph::own_name_exports`); this pins
+/// ts-doc's own behavior.
 #[test]
 fn u34_last_of_several_renamed_exports_names_a_declaration() {
     let api = raw(&[(

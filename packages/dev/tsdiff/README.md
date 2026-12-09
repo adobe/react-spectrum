@@ -477,7 +477,9 @@ type of the file's exports. In a file without export statements, each
 declaration is marked `export`, since TypeScript exports it anyway. A type
 alias that's exported both under its own name and renamed is exported under
 its own name again, at the end of its file, since ts-doc names a declaration
-after its last export.
+after its last export. One that's exported only under several other names is
+exported again under the first of them in code-point order, so the name it
+takes doesn't depend on the order of its exports.
 
 What ts-doc doesn't extract yet, and the limits of each workaround, are listed
 in [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
