@@ -1,7 +1,0 @@
----
-source: tests/fixtures.rs
-description: "@fixture/main extends a type from @fixture/dep, which ships both its `source` and built declarations. Installed (published) and workspace-linked (local), both flows must read the declarations, so identical packages show no change."
-input_file: tests/fixtures/f20-symmetry.txtar
----
-base (published): @fixture/dep, @fixture/main
-branch (local): @fixture/dep, @fixture/main
