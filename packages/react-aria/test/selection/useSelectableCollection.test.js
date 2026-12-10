@@ -82,6 +82,31 @@ describe('useSelectableCollection', () => {
     expect(options[0]).not.toHaveAttribute('aria-selected');
   });
 
+  it('does not throw when re-rendering an empty collection with autoFocus many times', () => {
+    let {getAllByRole, rerender} = render(
+      <List autoFocus="first" />
+    );
+
+    // Re-rendering repeatedly mimics the commits that happen on every
+    // keystroke in a ComboBox with an empty collection. Before the fix,
+    // the autoFocus effect scheduled a focus update on every commit, and
+    // React threw 'Maximum update depth exceeded' after 50 commits.
+    for (let i = 0; i < 60; i++) {
+      rerender(
+        <List autoFocus="first" />
+      );
+    }
+
+    // Items arriving later should still be auto-focused.
+    rerender(
+      <List autoFocus="first">
+        <Item>Paco de Lucia</Item>
+        <Item>Vicente Amigo</Item>
+      </List>
+    );
+    expect(document.activeElement).toBe(getAllByRole('option')[0]);
+  });
+
   it('can navigate without replacing the selection in multiple selection selectOnFocus', async () => {
     let {getAllByRole} = render(
       <List selectionMode="multiple" selectionBehavior="replace">
@@ -161,6 +186,7 @@ describe('useSelectableCollection', () => {
   }]}
   `('always uses toggle for $type', ({prepare, actions: [start, end]}) => {
     prepare();
+
     it('uses toggle mode when the interaction is touch', () => {
       simulateMobile(700);
       let {getAllByRole} = render(
@@ -221,7 +247,6 @@ describe('useSelectableCollection', () => {
       expect(document.activeElement).toBe(
         within(firstList).getByRole('option', {name: 'Gerardo Nunez'})
       );
-
       expect(onSelectionChange1).not.toHaveBeenCalled();
       expect(onSelectionChange2).not.toHaveBeenCalled();
     });
