@@ -11,6 +11,7 @@
  */
 
 import {control, getAllowedOverrides, staticColor} from '../../src/style-utils';
+import {createTheme} from '../style-macro';
 import {focusRing, style, type StyleString} from '../index';
 
 export function validUntypedStyles() {
@@ -244,6 +245,60 @@ export function invalidUntypedStyles() {
     display: 'flex',
     // @ts-expect-error unknown top-level property
     paddingLeft: 16
+  });
+  style({
+    // @ts-expect-error unknown top-level property without alias hint
+    notAProp: 123
+  });
+  style({
+    // @ts-expect-error unknown numeric top-level property
+    0: 'foo'
+  });
+  style({
+    // @ts-expect-error unknown top-level property with conditional object value
+    marginLeft: {
+      default: 8,
+      isHovered: 16
+    }
+  });
+
+  // Verify exact error-message literal types for known aliases, unknown keys, and custom themes
+  style({
+    paddingLeft: "Unknown style property 'paddingLeft'. Did you mean 'paddingStart'?",
+    borderStartStartRadius:
+      "Unknown style property 'borderStartStartRadius'. Did you mean 'borderTopStartRadius'?",
+    background: "Unknown style property 'background'. Did you mean 'backgroundColor'?",
+    notAProp: "Unknown style property 'notAProp'",
+    0: "Unknown style property '0'",
+    '--my-bg': {
+      type: 'backgroundColor',
+      value: 'gray-100',
+      extra: "Unknown custom property option 'extra'. Expected 'type' or 'value'."
+    }
+  });
+  style({
+    // @ts-expect-error alias key must include Did you mean suggestion
+    paddingLeft: "Unknown style property 'paddingLeft'"
+  });
+
+  const minimalTheme = createTheme({
+    properties: {
+      color: ['red', 'blue'] as const
+    },
+    shorthands: {},
+    conditions: {}
+  });
+  minimalTheme({
+    // @ts-expect-error unknown property on custom theme
+    paddingLeft: 16
+  });
+  minimalTheme({
+    // Does not suggest 'paddingStart' because minimalTheme does not define it
+    paddingLeft: "Unknown style property 'paddingLeft'"
+  });
+  minimalTheme({
+    // @ts-expect-error must not suggest a property absent from the theme
+    paddingLeft: "Unknown style property 'paddingLeft'. Did you mean 'paddingStart'?"
   });
 
   // Custom properties: invalid type, invalid nested value, excess keys

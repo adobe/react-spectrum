@@ -253,6 +253,110 @@ type ValidateUnknownConditions<Actual, V extends Value, C extends string> = {
     : V;
 };
 
+// Flat O(1) lookup table for common physical/logical CSS property aliases and shorthands
+// that map to Spectrum style macro property names.
+interface PropertyAliasHints {
+  // Padding
+  paddingLeft: 'paddingStart';
+  paddingRight: 'paddingEnd';
+  paddingInline: 'paddingX';
+  paddingInlineStart: 'paddingStart';
+  paddingInlineEnd: 'paddingEnd';
+  paddingBlock: 'paddingY';
+  paddingBlockStart: 'paddingTop';
+  paddingBlockEnd: 'paddingBottom';
+  // Margin
+  marginLeft: 'marginStart';
+  marginRight: 'marginEnd';
+  marginInline: 'marginX';
+  marginInlineStart: 'marginStart';
+  marginInlineEnd: 'marginEnd';
+  marginBlock: 'marginY';
+  marginBlockStart: 'marginTop';
+  marginBlockEnd: 'marginBottom';
+  // Scroll padding
+  scrollPaddingLeft: 'scrollPaddingStart';
+  scrollPaddingRight: 'scrollPaddingEnd';
+  scrollPaddingInline: 'scrollPaddingX';
+  scrollPaddingInlineStart: 'scrollPaddingStart';
+  scrollPaddingInlineEnd: 'scrollPaddingEnd';
+  scrollPaddingBlock: 'scrollPaddingY';
+  scrollPaddingBlockStart: 'scrollPaddingTop';
+  scrollPaddingBlockEnd: 'scrollPaddingBottom';
+  // Scroll margin
+  scrollMarginLeft: 'scrollMarginStart';
+  scrollMarginRight: 'scrollMarginEnd';
+  scrollMarginInline: 'scrollMarginX';
+  scrollMarginInlineStart: 'scrollMarginStart';
+  scrollMarginInlineEnd: 'scrollMarginEnd';
+  scrollMarginBlock: 'scrollMarginY';
+  scrollMarginBlockStart: 'scrollMarginTop';
+  scrollMarginBlockEnd: 'scrollMarginBottom';
+  // Border width
+  borderLeftWidth: 'borderStartWidth';
+  borderRightWidth: 'borderEndWidth';
+  borderInlineWidth: 'borderXWidth';
+  borderInlineStartWidth: 'borderStartWidth';
+  borderInlineEndWidth: 'borderEndWidth';
+  borderBlockWidth: 'borderYWidth';
+  borderBlockStartWidth: 'borderTopWidth';
+  borderBlockEndWidth: 'borderBottomWidth';
+  // Border radius
+  borderTopLeftRadius: 'borderTopStartRadius';
+  borderTopRightRadius: 'borderTopEndRadius';
+  borderBottomLeftRadius: 'borderBottomStartRadius';
+  borderBottomRightRadius: 'borderBottomEndRadius';
+  borderStartStartRadius: 'borderTopStartRadius';
+  borderStartEndRadius: 'borderTopEndRadius';
+  borderEndStartRadius: 'borderBottomStartRadius';
+  borderEndEndRadius: 'borderBottomEndRadius';
+  borderLeftRadius: 'borderStartRadius';
+  borderRightRadius: 'borderEndRadius';
+  // Inset
+  insetInline: 'insetX';
+  insetInlineStart: 'insetStart';
+  insetInlineEnd: 'insetEnd';
+  insetBlock: 'insetY';
+  insetBlockStart: 'top';
+  insetBlockEnd: 'bottom';
+  start: 'insetStart';
+  end: 'insetEnd';
+  // Sizing & overflow
+  inlineSize: 'width';
+  blockSize: 'height';
+  minInlineSize: 'minWidth';
+  maxInlineSize: 'maxWidth';
+  minBlockSize: 'minHeight';
+  maxBlockSize: 'maxHeight';
+  overflowInline: 'overflowX';
+  overflowBlock: 'overflowY';
+  overscrollBehaviorInline: 'overscrollBehaviorX';
+  overscrollBehaviorBlock: 'overscrollBehaviorY';
+  // Common CSS & shorthand aliases
+  background: 'backgroundColor';
+  bg: 'backgroundColor';
+  bgColor: 'backgroundColor';
+  transitionProperty: 'transition';
+  animationName: 'animation';
+  gridGap: 'gap';
+  gridRowGap: 'rowGap';
+  gridColumnGap: 'columnGap';
+  wordWrap: 'overflowWrap';
+  textDecorationLine: 'textDecoration';
+  shadow: 'boxShadow';
+  rounded: 'borderRadius';
+  WebkitLineClamp: 'lineClamp';
+  webkitLineClamp: 'lineClamp';
+}
+
+type UnknownPropertyError<K extends PropertyKey, T> = K extends keyof PropertyAliasHints
+  ? PropertyAliasHints[K] extends keyof T
+    ? `Unknown style property '${K & string}'. Did you mean '${PropertyAliasHints[K]}'?`
+    : `Unknown style property '${K & string}'`
+  : K extends string | number
+    ? `Unknown style property '${K}'`
+    : never;
+
 type ValidateCustomProp<Actual, T extends ThemeProperties<Theme>, C extends string> = 0 extends 1 &
   Actual
   ? any
@@ -265,7 +369,9 @@ type ValidateCustomProp<Actual, T extends ThemeProperties<Theme>, C extends stri
               ? any
               : number extends K
                 ? any
-                : never;
+                : K extends string | number
+                  ? `Unknown custom property option '${K}'. Expected 'type' or 'value'.`
+                  : never;
           }
         : {type: keyof T; value: any}
       : {type: keyof T; value: any};
@@ -279,7 +385,7 @@ type ValidateStyle<S, T extends ThemeProperties<Theme>, C extends string> = {
     ? any
     : number extends K
       ? any
-      : never;
+      : UnknownPropertyError<K, T>;
 };
 
 // These types are used to recursively extract all runtime conditions/variants in case an
