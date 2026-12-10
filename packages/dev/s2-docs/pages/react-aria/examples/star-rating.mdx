@@ -1,0 +1,158 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'star rating',
+  'rating',
+  'stars',
+  'half stars',
+  'review',
+  'slider',
+  'useHover',
+  'useKeyboard',
+  'useFocusRing',
+  'LiveAnnouncer'
+];
+export const description = 'An accessible star rating slider with half-star increments, pointer hover preview, click-and-drag scrubbing, and keyboard shortcuts.';
+
+# Star Rating
+
+<PageDescription>An accessible star rating [Slider](../Slider) with half-star increments, hover preview, click-and-drag scrubbing, and keyboard shortcuts.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/star-rating/StarRating.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/star-rating/StarRating.css']} type="vanilla" expanded
+"use client";
+import React, {useState} from 'react';
+import {RotateCcw} from 'lucide-react';
+import {Button} from 'vanilla-starter/Button';
+import {Switch} from 'vanilla-starter/Switch';
+import {StarRating} from './star-rating/StarRating';
+
+function getSentiment(rating: number): string {
+  if (rating <= 0) {
+    return 'No rating';
+  }
+  if (rating <= 1.5) {
+    return 'Poor';
+  }
+  if (rating <= 2.5) {
+    return 'Fair';
+  }
+  if (rating <= 3.5) {
+    return 'Good';
+  }
+  if (rating <= 4.5) {
+    return 'Very good';
+  }
+  return 'Excellent';
+}
+
+export default function ProductReviewCard() {
+  let [overall, setOverall] = useState(3.5);
+  let [hoverOverall, setHoverOverall] = useState<number | null>(null);
+  let [design, setDesign] = useState(4.5);
+  let [performance, setPerformance] = useState(4);
+  let [allowHalf, setAllowHalf] = useState(true);
+
+  let handleAllowHalfChange = (nextAllowHalf: boolean) => {
+    setAllowHalf(nextAllowHalf);
+    if (!nextAllowHalf) {
+      setOverall(v => Math.round(v));
+      setDesign(v => Math.round(v));
+      setPerformance(v => Math.round(v));
+    }
+  };
+
+  let handleClear = () => {
+    setOverall(0);
+    setDesign(0);
+    setPerformance(0);
+  };
+
+  let hasAnyRating = overall > 0 || design > 0 || performance > 0;
+  let displayedOverall = hoverOverall ?? overall;
+  let isPreviewing = hoverOverall != null && hoverOverall !== overall;
+
+  return (
+    <div className="review-card" role="region" aria-label="Product review">
+      <div className="review-card-header">
+        <div className="review-card-title-group">
+          <h3 className="review-card-title">Rate this app</h3>
+          <span className="review-card-subtitle">Click, drag, or use arrow &amp; number keys</span>
+        </div>
+        <Button
+          variant="secondary"
+          isDisabled={!hasAnyRating}
+          onPress={handleClear}>
+          <RotateCcw size={14} aria-hidden="true" />
+          <span>Clear</span>
+        </Button>
+      </div>
+
+      <div className="review-card-primary inset">
+        <div className="review-card-primary-row">
+          <StarRating
+            label="Overall rating"
+            size="lg"
+            value={overall}
+            onChange={setOverall}
+            onHoverChange={setHoverOverall}
+            allowHalf={allowHalf} />
+          <span
+            className="review-sentiment"
+            data-empty={displayedOverall === 0 || undefined}
+            data-preview={isPreviewing || undefined}>
+            {getSentiment(displayedOverall)}
+          </span>
+        </div>
+      </div>
+
+      <div className="review-card-subratings">
+        <div className="review-subrating-slot inset">
+          <StarRating
+            label="Design"
+            size="sm"
+            value={design}
+            onChange={setDesign}
+            allowHalf={allowHalf} />
+        </div>
+        <div className="review-subrating-slot inset">
+          <StarRating
+            label="Performance"
+            size="sm"
+            value={performance}
+            onChange={setPerformance}
+            allowHalf={allowHalf} />
+        </div>
+      </div>
+
+      <div className="review-card-footer">
+        <Switch isSelected={allowHalf} onChange={handleAllowHalfChange}>
+          Allow half stars
+        </Switch>
+        <span className="review-card-hint">
+          Keys: ←/→ · 0–5 · Home/End · Backspace
+        </span>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/Slider',
+    'react-aria/useHover',
+    'react-aria/useKeyboard',
+    'react-aria/useFocusRing',
+    'react-aria/LiveAnnouncer'
+  ]} />

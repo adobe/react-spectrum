@@ -21,6 +21,8 @@ import photosDark from 'url:../pages/react-aria/examples/photos-dark.png?as=avif
 import reorderableTabs from 'url:../pages/react-aria/examples/reorderable-tabs.png?as=avif&quality=50';
 import reorderableTabsDark from 'url:../pages/react-aria/examples/reorderable-tabs-dark.png?as=avif&quality=50';
 import rippleButton from 'url:../pages/react-aria/examples/ripple-button.png?as=avif&quality=50';
+import scrubbableNumberField from 'url:../pages/react-aria/examples/scrubbable-number-field.png?as=avif&quality=50';
+import scrubbableNumberFieldDark from 'url:../pages/react-aria/examples/scrubbable-number-field-dark.png?as=avif&quality=50';
 import seatMap from 'url:../pages/react-aria/examples/seat-map.png?as=avif&quality=50';
 import seatMapDark from 'url:../pages/react-aria/examples/seat-map-dark.png?as=avif&quality=50';
 import {size, style} from '@react-spectrum/s2/style' with {type: 'macro'};
@@ -28,6 +30,8 @@ import splitPane from 'url:../pages/react-aria/examples/split-pane.png?as=avif&q
 import splitPaneDark from 'url:../pages/react-aria/examples/split-pane-dark.png?as=avif&quality=50';
 import spreadsheet from 'url:../pages/react-aria/examples/spreadsheet.png?as=avif&quality=50';
 import spreadsheetDark from 'url:../pages/react-aria/examples/spreadsheet-dark.png?as=avif&quality=50';
+import starRating from 'url:../pages/react-aria/examples/star-rating.png?as=avif&quality=50';
+import starRatingDark from 'url:../pages/react-aria/examples/star-rating-dark.png?as=avif&quality=50';
 import swipeableTabs from 'url:../pages/react-aria/examples//swipeable-tabs.png?as=avif&quality=50';
 import swipeableTabsDark from 'url:../pages/react-aria/examples//swipeable-tabs-dark.png?as=avif&quality=50';
 import timelineEditor from 'url:../pages/react-aria/examples/timeline-editor.png?as=avif&quality=50';
@@ -45,9 +49,11 @@ export const images: Record<string, [string, string]> = {
   crud: [crud, crudDark],
   'reorderable-tabs': [reorderableTabs, reorderableTabsDark],
   'ripple-button': [rippleButton, rippleButton],
+  'scrubbable-number-field': [scrubbableNumberField, scrubbableNumberFieldDark],
   'seat-map': [seatMap, seatMapDark],
   'split-pane': [splitPane, splitPaneDark],
   spreadsheet: [spreadsheet, spreadsheetDark],
+  'star-rating': [starRating, starRatingDark],
   'swipeable-tabs': [swipeableTabs, swipeableTabsDark],
   'timeline-editor': [timelineEditor, timelineEditorDark]
 };
