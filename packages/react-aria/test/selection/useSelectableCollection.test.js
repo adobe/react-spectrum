@@ -83,18 +83,14 @@ describe('useSelectableCollection', () => {
   });
 
   it('does not throw when re-rendering an empty collection with autoFocus many times', () => {
-    let {getAllByRole, rerender} = render(
-      <List autoFocus="first" />
-    );
+    let {getAllByRole, rerender} = render(<List autoFocus="first" />);
 
     // Re-rendering repeatedly mimics the commits that happen on every
     // keystroke in a ComboBox with an empty collection. Before the fix,
     // the autoFocus effect scheduled a focus update on every commit, and
     // React threw 'Maximum update depth exceeded' after 50 commits.
     for (let i = 0; i < 60; i++) {
-      rerender(
-        <List autoFocus="first" />
-      );
+      rerender(<List autoFocus="first" />);
     }
 
     // Items arriving later should still be auto-focused.
