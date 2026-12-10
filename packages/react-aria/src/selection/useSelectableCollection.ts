@@ -633,8 +633,8 @@ export function useSelectableCollection(
         }
       }
 
-      manager.setFocused(true);
-      manager.setFocusedKey(focusedKey);
+      if (!manager.isFocused) { manager.setFocused(true); }
+      if (manager.focusedKey !== focusedKey) { manager.setFocusedKey(focusedKey); }
 
       if (
         focusedKey != null &&
