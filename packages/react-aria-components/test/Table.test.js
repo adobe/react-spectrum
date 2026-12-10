@@ -767,10 +767,16 @@ describe('Table', () => {
     });
 
     let checkboxes = getAllByRole('checkbox');
-    await user.click(checkboxes[1]);
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(checkboxes[1]);
+
+    await user.keyboard(' ');
     expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
 
-    act(() => checkboxes[3].focus());
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(document.activeElement).toBe(checkboxes[3]);
+
     await user.keyboard('{Shift>} {/Shift}');
     expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
   });
