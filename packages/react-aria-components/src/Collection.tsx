@@ -287,6 +287,10 @@ export function renderAfterDropIndicators(
 export const CollectionRendererContext =
   createContext<CollectionRenderer>(DefaultCollectionRenderer);
 
+export const ScrollViewSizeContext = createContext<
+  ((size: {width: number; height: number}) => void) | null
+>(null);
+
 type PersistedKeysReturnValue = Set<Key> | null;
 export function usePersistedKeys(focusedKey: Key | null): PersistedKeysReturnValue {
   return useMemo(() => (focusedKey != null ? new Set([focusedKey]) : null), [focusedKey]);

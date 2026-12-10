@@ -242,6 +242,7 @@ export function useScrollView(
   }, []);
 
   let isUpdatingSize = useRef(false);
+  let lastContentSize = useRef<Size | null>(null);
   let updateSize = useCallback(
     (flush: typeof flushSync) => {
       let dom = ref.current;
@@ -254,12 +255,12 @@ export function useScrollView(
       isUpdatingSize.current = true;
 
       let isTestEnv = process.env.NODE_ENV === 'test' && !process.env.VIRT_ON;
-      let isClientWidthMocked = Object.getOwnPropertyNames(window.HTMLElement.prototype).includes(
-        'clientWidth'
-      );
-      let isClientHeightMocked = Object.getOwnPropertyNames(window.HTMLElement.prototype).includes(
-        'clientHeight'
-      );
+      let isClientWidthMocked =
+        isTestEnv &&
+        Object.getOwnPropertyNames(window.HTMLElement.prototype).includes('clientWidth');
+      let isClientHeightMocked =
+        isTestEnv &&
+        Object.getOwnPropertyNames(window.HTMLElement.prototype).includes('clientHeight');
       let clientWidth = dom.clientWidth;
       let clientHeight = dom.clientHeight;
       let w = isTestEnv && !isClientWidthMocked ? Infinity : clientWidth;
@@ -275,6 +276,7 @@ export function useScrollView(
       }
 
       if (state.size.width !== w || state.size.height !== h || viewportSizeChanged) {
+        let prevContentSize = lastContentSize.current;
         state.size = new Size(w, h);
         flush(() => {
           updateVisibleRect();
@@ -286,7 +288,19 @@ export function useScrollView(
         // adjusted space. In very specific cases this might result in the scrollbars disappearing
         // again, resulting in extra padding. We stop after a maximum of two layout passes to avoid
         // an infinite loop. This matches how browsers behavior with native CSS grid layout.
-        if ((!isTestEnv && clientWidth !== dom.clientWidth) || clientHeight !== dom.clientHeight) {
+        let nextContentSize = lastContentSize.current;
+        let mayHaveToggledScrollbar =
+          !prevContentSize ||
+          !nextContentSize ||
+          (prevContentSize.width !== nextContentSize.width &&
+            Math.min(prevContentSize.width, nextContentSize.width) <= w + 20) ||
+          (prevContentSize.height !== nextContentSize.height &&
+            Math.min(prevContentSize.height, nextContentSize.height) <= h + 20);
+        if (
+          !isTestEnv &&
+          mayHaveToggledScrollbar &&
+          (clientWidth !== dom.clientWidth || clientHeight !== dom.clientHeight)
+        ) {
           state.size = new Size(dom.clientWidth, dom.clientHeight);
           flush(() => {
             updateVisibleRect();
@@ -315,15 +329,22 @@ export function useScrollView(
   }, [state]);
 
   // Update visible rect when the content size changes, in case scrollbars need to appear or disappear.
-  let lastContentSize = useRef<Size | null>(null);
-  let [update, setUpdate] = useState({});
+  let isMicrotaskQueued = useRef(false);
+  let [update, setUpdate] = useState<object | null>(null);
   // We only contain a call to setState in here for testing environments.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (
+    let prevContentSize = lastContentSize.current;
+    let shouldUpdateSize =
       !isUpdatingSize.current &&
-      (lastContentSize.current == null || !contentSize.equals(lastContentSize.current))
-    ) {
+      (prevContentSize == null ||
+        state.size.width === 0 ||
+        state.size.height === 0 ||
+        (prevContentSize.width !== contentSize.width &&
+          Math.min(prevContentSize.width, contentSize.width) <= state.size.width + 20) ||
+        (prevContentSize.height !== contentSize.height &&
+          Math.min(prevContentSize.height, contentSize.height) <= state.size.height + 20));
+    if (shouldUpdateSize) {
       // React doesn't allow flushSync inside effects, so queue a microtask.
       // We also need to wait until all refs are set (e.g. when passing a ref down from a parent).
       // If we are in an `act` environment, update immediately without a microtask so you don't need
@@ -342,8 +363,12 @@ export function useScrollView(
         setUpdate({});
         lastContentSize.current = contentSize;
         return;
-      } else {
-        queueMicrotask(() => updateSizeEvent(flushSync));
+      } else if (!isMicrotaskQueued.current) {
+        isMicrotaskQueued.current = true;
+        queueMicrotask(() => {
+          isMicrotaskQueued.current = false;
+          updateSizeEvent(flushSync);
+        });
       }
     }
 
@@ -352,7 +377,9 @@ export function useScrollView(
 
   // Will only run in tests, needs to be in separate effect so it is properly run in the next render in strict mode.
   useLayoutEffect(() => {
-    updateSizeEvent(fn => fn());
+    if (update) {
+      updateSizeEvent(fn => fn());
+    }
   }, [update]);
 
   let onResize = useCallback(() => {
