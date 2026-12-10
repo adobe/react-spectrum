@@ -186,7 +186,6 @@ describe('useSelectableCollection', () => {
   }]}
   `('always uses toggle for $type', ({prepare, actions: [start, end]}) => {
     prepare();
-
     it('uses toggle mode when the interaction is touch', () => {
       simulateMobile(700);
       let {getAllByRole} = render(
@@ -247,6 +246,7 @@ describe('useSelectableCollection', () => {
       expect(document.activeElement).toBe(
         within(firstList).getByRole('option', {name: 'Gerardo Nunez'})
       );
+
       expect(onSelectionChange1).not.toHaveBeenCalled();
       expect(onSelectionChange2).not.toHaveBeenCalled();
     });
