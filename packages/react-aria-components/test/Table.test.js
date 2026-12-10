@@ -41,6 +41,7 @@ import {Checkbox, CheckboxButton, CheckboxField} from '../src/Checkbox';
 import {Collection} from 'react-aria/Collection';
 import {composeStories} from '@storybook/react';
 import {DataTransfer, DragEvent} from 'react-aria/test/dnd/mocks';
+import {destroyAnnouncer} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {Dialog, DialogTrigger} from '../src/Dialog';
 import {DropIndicator, useDragAndDrop} from '../src/useDragAndDrop';
 import {Label} from '../src/Label';
@@ -1249,6 +1250,45 @@ describe('Table', () => {
     let tableTester = testUtilUser.createTester('Table', {root: getByRole('grid')});
     await tableTester.triggerRowAction({row: 0});
     expect(onAction).toHaveBeenCalled();
+  });
+
+  it('should only announce the sort when it changes', async () => {
+    let Example = () => {
+      let [sortDescriptor, setSortDescriptor] = useState({column: 'name', direction: 'ascending'});
+      return (
+        <Table aria-label="Files" sortDescriptor={sortDescriptor} onSortChange={setSortDescriptor}>
+          <TableHeader>
+            <Column id="name" isRowHeader allowsSorting>
+              Name
+            </Column>
+            <Column id="type" allowsSorting>
+              Type
+            </Column>
+          </TableHeader>
+          <TableBody>
+            <Row id="1">
+              <Cell>Games</Cell>
+              <Cell>Folder</Cell>
+            </Row>
+          </TableBody>
+        </Table>
+      );
+    };
+
+    // Start without announcements left over from other tests.
+    destroyAnnouncer();
+    let getAnnouncement = () =>
+      document.querySelector('[data-live-announcer] [aria-live=assertive]')?.lastChild?.textContent;
+
+    let {getByRole} = render(<Example />);
+    expect(getAnnouncement()).toBeUndefined();
+
+    let tableTester = testUtilUser.createTester('Table', {root: getByRole('grid')});
+    await tableTester.toggleSort({column: 0});
+    expect(getAnnouncement()).toBe('sorted by column Name in descending order');
+
+    await tableTester.toggleSort({column: 1});
+    expect(getAnnouncement()).toBe('sorted by column Type in ascending order');
   });
 
   it('should support sorting', async () => {

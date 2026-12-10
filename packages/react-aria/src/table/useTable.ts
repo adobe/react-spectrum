@@ -135,12 +135,14 @@ export function useTable<T>(
 
   let descriptionProps = useDescription(sortDescription);
 
-  // Only announce after initial render, tabbing to the table will tell you the initial sort info already
+  // Only announce after initial render, tabbing to the table will tell you the initial sort info already.
+  // Depend on the sort itself rather than its description, which also changes when columns are added
+  // to the collection after the initial render.
   useUpdateEffect(() => {
     if (sortDescription) {
       announce(sortDescription, 'assertive', 500);
     }
-  }, [sortDescription]);
+  }, [sortDirection, column]);
 
   return {
     gridProps: mergeProps(gridProps, descriptionProps, {
