@@ -45,6 +45,7 @@ try {
       'Modal',
       'getting-started',
       'collections',
+      'rac:styling',
       'Button/useButton',
       'ListBox/useListBox',
       'react-stately:useListData',
@@ -55,7 +56,11 @@ try {
       'internationalized/number/NumberFormatter',
       'useNumberFormatter',
       's2:guide/implementation-guidance',
-      's2:guide/component-decision-tree'
+      's2:guide/component-decision-tree',
+      's2:guide/figma-to-s2',
+      's2:guide/creating-custom-components',
+      's2:guide/test-utils-guidance',
+      'rac:guide/test-utils-guidance'
     ]
   });
   updateSnapshotsIndex(snapshotSource, [snapshot], {markAsLatest: true});

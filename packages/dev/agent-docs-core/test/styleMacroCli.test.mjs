@@ -649,7 +649,7 @@ test('spectrum check detects all 8 static macro rules, respects filters/exit cod
   assert.equal(raCli.spawn('check', cleanFile).status, 2);
 });
 
-test('MCP S2 server supports search_s2_tokens match, decode_s2_styles, and inspect_s2_style', async t => {
+test('MCP S2 server supports search_s2_tokens match, decode_s2_styles, inspect_s2_style, and check_s2_styles', async t => {
   const {Client} = await import('@modelcontextprotocol/sdk/client/index.js');
   const {StdioClientTransport} = await import('@modelcontextprotocol/sdk/client/stdio.js');
 
@@ -696,6 +696,31 @@ test('MCP S2 server supports search_s2_tokens match, decode_s2_styles, and inspe
     assert.ok(!decodeRes.isError, decodeRes.content?.[0]?.text);
     assert.match(decodeRes.content[0].text, /backgroundColor/);
     assert.match(decodeRes.content[0].text, /Duplicate property/);
+
+    // 4. check_s2_styles
+    const checkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-mcp-check-'));
+    t.after(() => fs.rmSync(checkDir, {recursive: true, force: true}));
+    const badStyleFile = path.join(checkDir, 'Bad.tsx');
+    fs.writeFileSync(
+      badStyleFile,
+      [
+        "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
+        'export const cls = style({paddingLeft: 16});'
+      ].join('\n')
+    );
+    const checkRes = await client.callTool({
+      name: 'check_s2_styles',
+      arguments: {paths: [badStyleFile], format: 'json'}
+    });
+    assert.ok(!checkRes.isError, checkRes.content?.[0]?.text);
+    const checkJson = JSON.parse(checkRes.content[0].text);
+    assert.equal(checkJson.filesChecked, 1);
+    assert.ok(
+      checkJson.diagnostics.some(
+        d => d.rule === 'macro/unknown-property' && d.suggestion?.includes('paddingStart')
+      ),
+      `Expected macro/unknown-property for paddingLeft, got: ${JSON.stringify(checkJson.diagnostics)}`
+    );
   } finally {
     await client.close();
   }

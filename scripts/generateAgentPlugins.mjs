@@ -133,8 +133,10 @@ export async function generateAllAgentPlugins({
   coreSkillsOutRoot = path.join(REPO_ROOT, 'packages/dev/agent-docs-core/skills')
 } = {}) {
   const {EVERGREEN_SKILL_METADATA, getEvergreenSkillMarkdown} = await loadSkillsContentModule();
-  const s2SkillMd = getEvergreenSkillMarkdown('s2');
-  const racSkillMd = getEvergreenSkillMarkdown('rac');
+  const s2CliSkillMd = getEvergreenSkillMarkdown('s2', 'cli');
+  const racCliSkillMd = getEvergreenSkillMarkdown('rac', 'cli');
+  const s2McpSkillMd = getEvergreenSkillMarkdown('s2', 'mcp');
+  const racMcpSkillMd = getEvergreenSkillMarkdown('rac', 'mcp');
 
   const s2CliVersion = readPkgVersion('packages/dev/cli/s2/package.json');
   const racCliVersion = readPkgVersion('packages/dev/cli/react-aria/package.json');
@@ -144,11 +146,11 @@ export async function generateAllAgentPlugins({
   // 1. Canonical evergreen SKILL.md files in `packages/dev/agent-docs-core/skills/`
   writeTextFile(
     path.join(coreSkillsOutRoot, EVERGREEN_SKILL_METADATA.s2.name, 'SKILL.md'),
-    s2SkillMd
+    s2CliSkillMd
   );
   writeTextFile(
     path.join(coreSkillsOutRoot, EVERGREEN_SKILL_METADATA.rac.name, 'SKILL.md'),
-    racSkillMd
+    racCliSkillMd
   );
 
   // 2. Four separated plugin bundles (2 lightweight CLI-only + 2 optional MCP-enabled)
@@ -160,7 +162,7 @@ export async function generateAllAgentPlugins({
       description:
         'Version-matched React Spectrum S2 documentation, APIs, tokens, and icons via @react-spectrum/cli (lightweight skill, no background MCP server).',
       skillName: EVERGREEN_SKILL_METADATA.s2.name,
-      skillMarkdown: s2SkillMd,
+      skillMarkdown: s2CliSkillMd,
       homepage: 'https://react-spectrum.adobe.com',
       keywords: ['react-spectrum', 'spectrum-2', 'adobe', 'design-system', 'react', 'cli'],
       mcpServer: null
@@ -172,7 +174,7 @@ export async function generateAllAgentPlugins({
       description:
         'Version-matched React Aria Components, hooks, React Stately, and @internationalized/* documentation and APIs via @react-aria/cli (lightweight skill, no background MCP server).',
       skillName: EVERGREEN_SKILL_METADATA.rac.name,
-      skillMarkdown: racSkillMd,
+      skillMarkdown: racCliSkillMd,
       homepage: 'https://react-aria.adobe.com',
       keywords: ['react-aria', 'accessibility', 'adobe', 'aria', 'react', 'cli'],
       mcpServer: null
@@ -184,7 +186,7 @@ export async function generateAllAgentPlugins({
       description:
         'Optional MCP-enabled bundle for React Spectrum S2 (@react-spectrum/mcp + evergreen skill) for clients without shell execution.',
       skillName: EVERGREEN_SKILL_METADATA.s2.name,
-      skillMarkdown: s2SkillMd,
+      skillMarkdown: s2McpSkillMd,
       homepage: 'https://react-spectrum.adobe.com',
       keywords: ['react-spectrum', 'spectrum-2', 'adobe', 'mcp', 'design-system'],
       mcpServer: {
@@ -200,7 +202,7 @@ export async function generateAllAgentPlugins({
       description:
         'Optional MCP-enabled bundle for React Aria (@react-aria/mcp + evergreen skill) for clients without shell execution.',
       skillName: EVERGREEN_SKILL_METADATA.rac.name,
-      skillMarkdown: racSkillMd,
+      skillMarkdown: racMcpSkillMd,
       homepage: 'https://react-aria.adobe.com',
       keywords: ['react-aria', 'accessibility', 'adobe', 'mcp', 'aria'],
       mcpServer: {

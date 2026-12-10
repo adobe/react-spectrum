@@ -33,6 +33,7 @@ import {
   ReadOutputOptions,
   ResolutionState,
   resolveWorkspace,
+  runMacroCheck,
   searchDocs,
   SectionFilter
 } from '../../../agent-docs-core/src/index.js';
@@ -432,7 +433,7 @@ export async function createAgentDocsMcpServer(
         {
           uri: uri.href,
           mimeType: 'text/markdown',
-          text: getEvergreenSkillMarkdown(brand)
+          text: getEvergreenSkillMarkdown(brand, 'mcp')
         }
       ]
     })
@@ -946,6 +947,61 @@ export async function createAgentDocsMcpServer(
           });
           return toolSuccessText(
             args.format === 'json' ? formatQueryJson(res, args.includeResolution) : res.markdown
+          );
+        } catch (err) {
+          return toolErrorResult(err);
+        }
+      }
+    );
+
+    server.registerTool(
+      'check_s2_styles',
+      {
+        title: 'Check Spectrum 2 style macro usage',
+        description:
+          'Statically checks TypeScript/JavaScript source files for S2 style macro errors (missing `with {type: "macro"}`, unknown properties, invalid tokens/conditions, non-static arguments, concatenated styles, inline style conflicts, and arbitrary values with exact tokens).',
+        inputSchema: {
+          paths: z
+            .array(z.string().min(1))
+            .optional()
+            .describe(
+              'Optional file or directory paths to check (relative to workspace cwd or absolute). Defaults to the workspace cwd when omitted and changed is false.'
+            ),
+          changed: z
+            .boolean()
+            .optional()
+            .describe('When true, check only git-modified and untracked files in the workspace.'),
+          rule: z
+            .string()
+            .optional()
+            .describe('Optional rule ID filter (e.g. "macro/invalid-value").'),
+          severity: z
+            .enum(['error', 'warning'])
+            .optional()
+            .describe('Optional minimum severity filter: "error" or "warning".'),
+          format: FORMAT_ENUM.optional().describe('Output format: "markdown" (default) or "json".'),
+          ...commonContextSchema
+        },
+        annotations: {readOnlyHint: true}
+      },
+      async args => {
+        try {
+          const queryOpts = await resolveMcpQueryOptions(
+            server,
+            rootsCache,
+            defaultLibrary,
+            options.defaultCwd,
+            args
+          );
+          const res = await runMacroCheck({
+            ...queryOpts,
+            paths: args.paths,
+            changed: args.changed,
+            rule: args.rule,
+            severity: args.severity
+          });
+          return toolSuccessText(
+            args.format === 'json' ? JSON.stringify(res, null, 2) + '\n' : res.markdown + '\n'
           );
         } catch (err) {
           return toolErrorResult(err);

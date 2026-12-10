@@ -734,6 +734,71 @@ export function parseMdxIntoStructuredDoc({
   };
 }
 
+const KNOWN_GUIDE_SLUGS = new Set([
+  'implementation-guidance',
+  'component-decision-tree',
+  'creating-custom-components',
+  'figma-to-s2',
+  'test-utils-guidance'
+]);
+
+function rewriteGuideTemplateLinks(markdown, library) {
+  return markdown.replace(/\]\(([^)]+)\)/g, (full, rawTarget) => {
+    let target = rawTarget.trim();
+    if (target.startsWith('{{guidesBase}}')) {
+      let rest = target.slice('{{guidesBase}}'.length);
+      let [filePart, hashPart] = rest.split('#');
+      let name = filePart.replace(/\.mdx?$/i, '');
+      let hash = hashPart ? `#${hashPart}` : '';
+      let prefix = KNOWN_GUIDE_SLUGS.has(name) ? `${library}:guide/${name}` : `${library}:${name}`;
+      return `](${prefix}${hash})`;
+    }
+    if (target.startsWith('{{componentsBase}}')) {
+      let rest = target.slice('{{componentsBase}}'.length);
+      let [filePart, hashPart] = rest.split('#');
+      let name = filePart.replace(/\.mdx?$/i, '');
+      let hash = hashPart ? `#${hashPart}` : '';
+      return `](${library}:${name}${hash})`;
+    }
+    if (target.startsWith('{{testingBase}}')) {
+      let rest = target.slice('{{testingBase}}'.length);
+      let [filePart, hashPart] = rest.split('#');
+      let name = filePart.replace(/\/testing\.mdx?$/i, '').replace(/\.mdx?$/i, '');
+      let hash = hashPart ? `#${hashPart}` : '';
+      return `](${library}:${name}${hash})`;
+    }
+    return full;
+  });
+}
+
+function humanizeGuideFallbackTitle(fallbackTitle) {
+  if (!fallbackTitle || !fallbackTitle.includes('/')) {
+    return fallbackTitle;
+  }
+  const base = fallbackTitle.replace(/^(?:guide|migration|audit)\//, '');
+  const specialWords = new Map([
+    ['s2', 'S2'],
+    ['rac', 'RAC'],
+    ['aria', 'ARIA'],
+    ['api', 'API'],
+    ['css', 'CSS'],
+    ['to', 'to'],
+    ['and', 'and'],
+    ['of', 'of']
+  ]);
+  return base
+    .split(/[-_/]+/)
+    .filter(Boolean)
+    .map((word, idx) => {
+      const lower = word.toLowerCase();
+      if (specialWords.has(lower) && (idx > 0 || !['to', 'and', 'of'].includes(lower))) {
+        return specialWords.get(lower);
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+}
+
 export function createMarkdownGuideEntry({
   id,
   slug,
@@ -746,9 +811,12 @@ export function createMarkdownGuideEntry({
   sourceUrl,
   schemaVersion = 1
 }) {
-  let clean = rawMarkdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
+  let clean = rewriteGuideTemplateLinks(
+    rawMarkdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim(),
+    library
+  );
   let {title, sections} = splitMarkdownIntoHeadingSections(clean, {
-    defaultTitle: fallbackTitle,
+    defaultTitle: humanizeGuideFallbackTitle(fallbackTitle),
     firstH1Only: true,
     categoryForHeading: heading =>
       kind === 'guide' ? 'guide' : classifyHeadingCategory(heading, slug)
@@ -758,7 +826,14 @@ export function createMarkdownGuideEntry({
     sections[0]?.markdown
       .split(/\n\n/)
       .map(s => s.trim())
-      .find(s => s && !s.startsWith('```') && !s.startsWith('|') && !s.startsWith('-'))
+      .find(
+        s =>
+          s &&
+          !s.startsWith('#') &&
+          !s.startsWith('```') &&
+          !s.startsWith('|') &&
+          !s.startsWith('-')
+      )
       ?.replace(/\s+/g, ' ')
       .slice(0, 260) || `${title} (${packageName}@${packageVersion})`;
 

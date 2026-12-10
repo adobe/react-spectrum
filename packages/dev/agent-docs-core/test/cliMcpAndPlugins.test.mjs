@@ -1047,6 +1047,7 @@ test('MCP v2 servers support roots/list workspace discovery, reusable resolution
     const {tools} = await client.listTools();
     const toolNames = new Set(tools.map(t => t.name));
     assert.deepEqual([...toolNames].sort(), [
+      'check_s2_styles',
       'decode_s2_styles',
       'get_component_api',
       'inspect_s2_style',
@@ -1237,11 +1238,13 @@ test('MCP v2 servers support roots/list workspace discovery, reusable resolution
       'Expected roots cache invalidation after list_changed notification'
     );
 
-    // 4. `SEP-2640` evergreen skill resource (`skills://react-spectrum-s2/SKILL.md`)
+    // 4. `SEP-2640` evergreen skill resource (`skills://react-spectrum-s2/SKILL.md`) serves MCP-first variant
     const {resources} = await client.listResources();
     assert.ok(resources.some(r => r.uri === 'skills://react-spectrum-s2/SKILL.md'));
     const skillResource = await client.readResource({uri: 'skills://react-spectrum-s2/SKILL.md'});
     assert.ok(skillResource.contents[0].text.includes('name: "react-spectrum-s2"'));
+    assert.ok(skillResource.contents[0].text.includes('(MCP)'));
+    assert.ok(skillResource.contents[0].text.includes('check_s2_styles'));
   } finally {
     try {
       await client.close();
@@ -1999,4 +2002,66 @@ test('CLI fixes: tokens limit & ranking, Button a11y constraints, doc link rewri
       return true;
     }
   );
+});
+
+test('Evergreen SKILL.md variants (CLI vs MCP) and extracted guides include task triggers, MCP-first tools, and resolved links', async t => {
+  const s2CliSkill = fs.readFileSync(
+    path.join(REPO_ROOT, 'plugins/react-spectrum/skills/react-spectrum-s2/SKILL.md'),
+    'utf8'
+  );
+  const s2McpSkill = fs.readFileSync(
+    path.join(REPO_ROOT, 'plugins/react-spectrum-mcp/skills/react-spectrum-s2/SKILL.md'),
+    'utf8'
+  );
+  const racCliSkill = fs.readFileSync(
+    path.join(REPO_ROOT, 'plugins/react-aria/skills/react-aria/SKILL.md'),
+    'utf8'
+  );
+  const racMcpSkill = fs.readFileSync(
+    path.join(REPO_ROOT, 'plugins/react-aria-mcp/skills/react-aria/SKILL.md'),
+    'utf8'
+  );
+
+  // S2 CLI and MCP skills point to conditional task-specific guides and offline .d.ts fallback
+  for (const skill of [s2CliSkill, s2McpSkill]) {
+    assert.match(skill, /s2:guide\/figma-to-s2/);
+    assert.match(skill, /s2:guide\/creating-custom-components/);
+    assert.match(skill, /s2:guide\/test-utils-guidance/);
+    assert.match(skill, /\.d\.ts/);
+    assert.doesNotMatch(skill, /follow returned guidance verbatim/i);
+  }
+
+  // RAC skills point to rac:styling and rac:guide/test-utils-guidance instead of calling rac:collections a decision guide
+  for (const skill of [racCliSkill, racMcpSkill]) {
+    assert.match(skill, /rac:styling/);
+    assert.match(skill, /rac:guide\/test-utils-guidance/);
+    assert.doesNotMatch(skill, /decision guide.*rac:collections|rac:collections.*decision guide/i);
+    assert.match(skill, /\.d\.ts/);
+  }
+
+  // CLI skills mention --cwd only once in guidance instead of repeating it on every example command
+  assert.equal([...s2CliSkill.matchAll(/--cwd <app-dir>/g)].length, 1);
+  assert.equal([...racCliSkill.matchAll(/--cwd <app-dir>/g)].length, 1);
+
+  // MCP plugin bundles get MCP-first skills (no shell command code fences, include check_s2_styles on S2)
+  assert.match(s2McpSkill, /check_s2_styles/);
+  assert.doesNotMatch(s2McpSkill, /```sh/);
+  assert.doesNotMatch(racMcpSkill, /```sh/);
+  assert.doesNotMatch(racMcpSkill, /check_s2_styles/);
+
+  // Extracted guides humanize missing-H1 titles and rewrite {{guidesBase}} / {{componentsBase}} / {{testingBase}}
+  const run = currentCli(t);
+  const guideList = JSON.parse(run('list', '--kind', 'guide', '--json'));
+  const implGuide = guideList.entries.find(e => e.id === 's2:guide/implementation-guidance');
+  assert.equal(implGuide?.title, 'Implementation Guidance');
+  for (const entry of guideList.entries) {
+    assert.doesNotMatch(
+      entry.description || '',
+      /\{\{(guidesBase|componentsBase|testingBase)\}\}/,
+      `Guide catalog description leaked template variable in ${entry.id}: ${entry.description}`
+    );
+  }
+  const customCompMd = run('read', 's2:guide/creating-custom-components');
+  assert.doesNotMatch(customCompMd, /\{\{(guidesBase|componentsBase|testingBase)\}\}/);
+  assert.match(customCompMd, /s2:styling/);
 });
