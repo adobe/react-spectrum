@@ -55,7 +55,7 @@ export function useTableSelectionCheckbox<T>(
       // onChange does not receive the event, so track whether the triggering
       // press had the shift key held in order to support range selection.
       onPressUp: e => {
-        isShiftClick.current = e.shiftKey && e.pointerType !== 'keyboard';
+        isShiftClick.current = e.shiftKey;
       },
       onChange: () => {
         let shouldExtend =

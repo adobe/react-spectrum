@@ -760,6 +760,21 @@ describe('Table', () => {
     expect(new Set(onSelectionChange.mock.calls[3][0])).toEqual(new Set(['1', '2', '3']));
   });
 
+  it('should support range selection with shift+space on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    act(() => checkboxes[3].focus());
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
   it('should extend checkbox selection when selectedKeys is controlled', async () => {
     let onSelectionChange = jest.fn();
     function ControlledTable() {
