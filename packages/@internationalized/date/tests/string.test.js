@@ -104,6 +104,42 @@ describe('string conversion', function () {
       expect(date).toEqual(expected);
     });
 
+    it.each([
+      ['0000-01-01', 1],
+      ['-000001-01-01', 2],
+      ['-000002-01-01', 3],
+      ['-009998-01-01', 9999]
+    ])('should round-trip a BC date (%s)', function (value, year) {
+      let date = parseDate(value);
+      let expected = new CalendarDate('BC', year, 1, 1);
+      expect(date).toEqual(expected);
+      expect(date.toString()).toBe(value);
+    });
+
+    it.each([
+      ['0001-01-01', 1],
+      ['9999-01-01', 9999]
+    ])('should round-trip an AD date at the year bounds (%s)', function (value, year) {
+      let date = parseDate(value);
+      let expected = new CalendarDate('AD', year, 1, 1);
+      expect(date).toEqual(expected);
+      expect(date.toString()).toBe(value);
+    });
+
+    it.each(['-009999-01-01', '-010000-01-01', '+010000-01-01'])(
+      'should error if the year is outside the supported eras (%s)',
+      function (value) {
+        expect(() => parseDate(value)).toThrow();
+      }
+    );
+
+    it.each(['-000001-00-01', '-000001-01-00', '-000001-01-32'])(
+      'should error if BC date components are out of range (%s)',
+      function (value) {
+        expect(() => parseDate(value)).toThrow();
+      }
+    );
+
     it('should error if date is not padded', function () {
       expect(() => parseDate('128-02-03')).toThrow();
       expect(() => parseDate('2020-2-03')).toThrow();
