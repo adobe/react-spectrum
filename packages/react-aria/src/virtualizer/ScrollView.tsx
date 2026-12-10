@@ -329,17 +329,27 @@ export function useScrollView(
   }, [state]);
 
   // Update visible rect when the content size changes, in case scrollbars need to appear or disappear.
+  let isActEnv =
+    // @ts-ignore
+    typeof IS_REACT_ACT_ENVIRONMENT === 'boolean'
+      ? // @ts-ignore
+        IS_REACT_ACT_ENVIRONMENT
+      : typeof jest !== 'undefined';
   let isMicrotaskQueued = useRef(false);
-  let [update, setUpdate] = useState<object | null>(null);
+  let [update, setUpdate] = useState<object | null>(isActEnv ? {} : null);
   // We only contain a call to setState in here for testing environments.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
+    let dom = ref.current;
     let prevContentSize = lastContentSize.current;
+    let isZeroSizedReveal =
+      dom != null &&
+      ((state.size.width === 0 && dom.clientWidth > 0) ||
+        (state.size.height === 0 && dom.clientHeight > 0));
     let shouldUpdateSize =
       !isUpdatingSize.current &&
       (prevContentSize == null ||
-        state.size.width === 0 ||
-        state.size.height === 0 ||
+        isZeroSizedReveal ||
         (prevContentSize.width !== contentSize.width &&
           Math.min(prevContentSize.width, contentSize.width) <= state.size.width + 20) ||
         (prevContentSize.height !== contentSize.height &&
@@ -351,13 +361,7 @@ export function useScrollView(
       // to mock timers in tests. In this case, the update is synchronous already.
       // IS_REACT_ACT_ENVIRONMENT is used by React 18. Previous versions checked for the `jest` global.
       // https://github.com/reactwg/react-18/discussions/102
-      if (
-        // @ts-ignore
-        typeof IS_REACT_ACT_ENVIRONMENT === 'boolean'
-          ? // @ts-ignore
-            IS_REACT_ACT_ENVIRONMENT
-          : typeof jest !== 'undefined'
-      ) {
+      if (isActEnv) {
         // This is so we update size in a separate render but within the same act. Needs to be setState instead of refs
         // due to strict mode.
         setUpdate({});

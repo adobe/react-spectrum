@@ -1832,6 +1832,160 @@ describe('Table', () => {
     ]);
   });
 
+  it('should batch ResizableTableContainer width updates with Virtualizer when revealed from 0x0', () => {
+    let items = [];
+    for (let i = 0; i < 30; i++) {
+      items.push({id: i, foo: 'Foo ' + i, bar: 'Bar ' + i});
+    }
+
+    let width = 0;
+    let height = 0;
+    jest.spyOn(window.HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    jest
+      .spyOn(window.HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(() => height);
+
+    let observers = [];
+    let OriginalResizeObserver = window.ResizeObserver;
+    window.ResizeObserver = class MockResizeObserver {
+      constructor(callback) {
+        this.callback = callback;
+        this.elements = [];
+        observers.push(this);
+      }
+      observe(el) {
+        this.elements.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+      trigger() {
+        this.callback(
+          this.elements.map(target => ({target})),
+          this
+        );
+      }
+    };
+
+    try {
+      let cellRenderCount = 0;
+      let TrackedContent = ({children}) => {
+        cellRenderCount++;
+        return <span>{children}</span>;
+      };
+
+      let renderTable = () => (
+        <ResizableTableContainer>
+          <Virtualizer layout={TableLayout} layoutOptions={{rowHeight: 25}}>
+            <Table aria-label="Test">
+              <TableHeader>
+                <Column isRowHeader>Foo</Column>
+                <Column>Bar</Column>
+              </TableHeader>
+              <TableBody items={items}>
+                {item => (
+                  <Row>
+                    <Cell>
+                      <TrackedContent>{item.foo}</TrackedContent>
+                    </Cell>
+                    <Cell>{item.bar}</Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </Virtualizer>
+        </ResizableTableContainer>
+      );
+
+      let {getAllByRole, queryAllByRole, rerender} = render(renderTable());
+
+      // Re-rendering while still 0x0 should not infinite loop or render body rows.
+      rerender(renderTable());
+      expect(queryAllByRole('row').length).toBeLessThanOrEqual(1);
+      expect(cellRenderCount).toBe(0);
+
+      // Reveal container: ScrollView's ResizeObserver (child) runs before ResizableTableContainer's (parent).
+      width = 400;
+      height = 100;
+      expect(observers.length).toBeGreaterThanOrEqual(2);
+
+      act(() => {
+        observers[0].trigger();
+      });
+
+      // Visible rows and column widths should already be updated from the single ScrollView flush.
+      let rows = getAllByRole('row');
+      expect(rows.length).toBeGreaterThan(1);
+      let headers = getAllByRole('columnheader');
+      expect(headers[0].style.width).toBe('200px');
+      expect(headers[1].style.width).toBe('200px');
+
+      let countAfterScrollViewResize = cellRenderCount;
+      expect(countAfterScrollViewResize).toBeGreaterThan(0);
+
+      // Firing ResizableTableContainer's own ResizeObserver should not cause a second render of all rows.
+      act(() => {
+        for (let i = 1; i < observers.length; i++) {
+          observers[i].trigger();
+        }
+      });
+
+      expect(cellRenderCount).toBe(countAfterScrollViewResize);
+    } finally {
+      window.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
+  it('should remeasure Virtualizer immediately when revealed from 0x0 on rerender', () => {
+    let items = [];
+    for (let i = 0; i < 30; i++) {
+      items.push({id: i, foo: 'Foo ' + i, bar: 'Bar ' + i});
+    }
+
+    let width = 0;
+    let height = 0;
+    jest.spyOn(window.HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    jest
+      .spyOn(window.HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(() => height);
+
+    let renderTable = visible => (
+      <div style={{display: visible ? 'block' : 'none'}}>
+        <ResizableTableContainer>
+          <Virtualizer layout={TableLayout} layoutOptions={{rowHeight: 25}}>
+            <Table aria-label="Test">
+              <TableHeader>
+                <Column isRowHeader>Foo</Column>
+                <Column>Bar</Column>
+              </TableHeader>
+              <TableBody items={items}>
+                {item => (
+                  <Row>
+                    <Cell>{item.foo}</Cell>
+                    <Cell>{item.bar}</Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </Virtualizer>
+        </ResizableTableContainer>
+      </div>
+    );
+
+    let {getAllByRole, queryAllByRole, rerender} = render(renderTable(false));
+    expect(queryAllByRole('row', {hidden: true}).length).toBeLessThanOrEqual(1);
+
+    // Reveal container without waiting for ResizeObserver.
+    width = 400;
+    height = 100;
+    rerender(renderTable(true));
+
+    let rows = getAllByRole('row');
+    expect(rows.length).toBeGreaterThan(1);
+    let headers = getAllByRole('columnheader');
+    expect(headers[0].style.width).toBe('200px');
+    expect(headers[1].style.width).toBe('200px');
+  });
+
   it('should support nested collections with colliding keys', async () => {
     let {container} = render(<EditableTable />);
 
