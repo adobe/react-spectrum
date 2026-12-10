@@ -25,6 +25,8 @@ module.exports = {
     '\\.(css|styl)$': 'identity-obj-proxy'
   },
 
+  modulePathIgnorePatterns: ['<rootDir>/packages/dev/tsdiff/'],
+
   resolver: '<rootDir>/lib/jestResolver.js',
 
   // Run tests from one or more projects
