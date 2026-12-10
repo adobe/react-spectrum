@@ -28,6 +28,26 @@ import path from 'node:path';
 export interface QueryTokensOptions extends CommonQueryOptions {
   query?: string;
   propertyFilter?: string;
+  limit?: number;
+}
+
+function rankTokenPropertyName(propName: string, needles: string[]): number {
+  if (needles.length === 0) {
+    return 3;
+  }
+  const lower = propName.toLowerCase();
+  let best = 3;
+  for (const needle of needles) {
+    if (lower === needle) {
+      return 0;
+    }
+    if (lower.startsWith(needle)) {
+      best = Math.min(best, 1);
+    } else if (lower.includes(needle)) {
+      best = Math.min(best, 2);
+    }
+  }
+  return best;
 }
 
 export async function queryTokens(options: QueryTokensOptions = {}): Promise<TokensDocsResult> {
@@ -104,10 +124,29 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
     }
   }
 
+  const rankNeedles = propNeedle ? [propNeedle] : queryWords;
+  matchedProps.sort((a, b) => {
+    const rankDiff =
+      rankTokenPropertyName(a.property, rankNeedles) -
+      rankTokenPropertyName(b.property, rankNeedles);
+    if (rankDiff !== 0) {
+      return rankDiff;
+    }
+    if (a.property.length !== b.property.length) {
+      return a.property.length - b.property.length;
+    }
+    return a.property.localeCompare(b.property);
+  });
+
+  const totalMatchedProperties = matchedProps.length;
+  const limitedProps =
+    options.limit !== undefined ? matchedProps.slice(0, options.limit) : matchedProps;
+
   return {
     apiVersion: API_VERSION,
     query: options.query || null,
     propertyFilter: options.propertyFilter || null,
+    totalMatchedProperties,
     provenance: {
       packageName: s2Prov.packageName,
       packageVersion: s2Prov.packageVersion,
@@ -117,13 +156,15 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
     snapshots: collectEnvelopeSnapshots(index, [s2Prov.snapshotId]),
     resolution,
     warnings: warningsForPackages(resolution, [s2Prov.packageName]),
-    properties: matchedProps,
+    properties: limitedProps,
     markdown: formatTokensMarkdown({
       packageName: s2Prov.packageName,
       packageVersion: s2Prov.packageVersion,
       query: options.query,
       propertyFilter: options.propertyFilter,
-      properties: matchedProps
+      properties: limitedProps,
+      totalMatchedProperties,
+      limit: options.limit
     })
   };
 }

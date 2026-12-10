@@ -52,6 +52,7 @@ export const CLI_PARSE_ARGS_OPTIONS = {
   'events-only': {type: 'boolean'},
   'render-props': {type: 'boolean'},
   'include-deprecated': {type: 'boolean'},
+  'include-docs': {type: 'boolean'},
   property: {type: 'string'},
   match: {type: 'string'},
   'match-light': {type: 'string'},
@@ -60,6 +61,7 @@ export const CLI_PARSE_ARGS_OPTIONS = {
   css: {type: 'string'},
   props: {type: 'string'},
   overrides: {type: 'string'},
+  full: {type: 'boolean'},
   changed: {type: 'boolean'},
   rule: {type: 'string'},
   severity: {type: 'string'},
@@ -144,6 +146,10 @@ export const CLI_FLAG_DESCRIPTIONS: Record<CliFlagName, {syntax: string; descrip
     syntax: '--include-deprecated',
     description: 'Include @deprecated props, events, and render props'
   },
+  'include-docs': {
+    syntax: '--include-docs',
+    description: 'Include documentation-only and import-only changes in catalog diffs'
+  },
   from: {
     syntax: '--from <spec>',
     description: 'Base version spec for diff (repeatable; default: workspace)'
@@ -189,6 +195,10 @@ export const CLI_FLAG_DESCRIPTIONS: Record<CliFlagName, {syntax: string; descrip
     syntax: '--overrides <expr>',
     description:
       'Optional override style object expression to preview mergeStyles() in style inspect'
+  },
+  full: {
+    syntax: '--full',
+    description: 'Show full CSS output without collapsing repetitive :lang() font-family rules'
   },
   changed: {
     syntax: '--changed',
@@ -375,11 +385,12 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
     summary:
       'Compare catalog entries or component APIs between two versions (defaults to workspace vs. latest).',
     usage: cli =>
-      `${cli} diff [id...] [--from spec] [--to spec] [--library s2|rac|react-aria|react-stately|internationalized] [--json]`,
+      `${cli} diff [id...] [--from spec] [--to spec] [--library s2|rac|react-aria|react-stately|internationalized] [--include-docs] [--json]`,
     allowedFlags: [
       'from',
       'to',
       'library',
+      'include-docs',
       'cwd',
       'strict-version',
       'allow-latest',
@@ -430,8 +441,8 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
     summary:
       'Decode compiled S2 atomic class names or inspect expanded CSS, layers, and shorthands for a style() expression.',
     usage: cli =>
-      `${cli} style <decode <className...> [--css file] | inspect <expr-or-file:line> [--props json] [--overrides expr]> [--json]`,
-    allowedFlags: ['css', 'props', 'overrides', ...COMMON_COMMAND_FLAGS],
+      `${cli} style <decode <className...> [--css file] | inspect <expr-or-file:line> [--props json] [--overrides expr] [--full]> [--json]`,
+    allowedFlags: ['css', 'props', 'overrides', 'full', ...COMMON_COMMAND_FLAGS],
     acceptsPositionals: true,
     examples: cli => [
       `${cli} style decode "sd g7"`,

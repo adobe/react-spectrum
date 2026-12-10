@@ -44,6 +44,7 @@ export interface DiffDocsOptions extends CommonQueryOptions {
   fromVersion?: string;
   toVersion?: string;
   library?: LibraryId;
+  includeDocs?: boolean;
 }
 
 interface DiffableMember {
@@ -542,6 +543,7 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
   const removedEntries: DiffCatalogEntrySummary[] = [];
   const changedEntries: DiffCatalogChangedSummary[] = [];
   let unchangedCount = 0;
+  let docsOnlyChangedCount = 0;
 
   for (const [id, toInfo] of toCatalog) {
     const fromInfo = fromCatalog.get(id);
@@ -590,6 +592,16 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
 
     if (entryDiff.status !== 'changed') {
       unchangedCount++;
+      continue;
+    }
+
+    const hasApiChanges =
+      entryDiff.exports.added.length > 0 ||
+      entryDiff.exports.removed.length > 0 ||
+      entryDiff.exports.changed.length > 0;
+
+    if (!hasApiChanges && !options.includeDocs) {
+      docsOnlyChangedCount++;
       continue;
     }
 
@@ -662,7 +674,8 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
       addedEntries,
       removedEntries,
       changedEntries,
-      unchangedCount
+      unchangedCount,
+      docsOnlyChangedCount
     },
     entryDiffs: []
   };

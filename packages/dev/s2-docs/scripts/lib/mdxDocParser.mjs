@@ -25,6 +25,59 @@ const LICENSE_COMMENT_REGEX = /\{\/\*\s*Copyright[\s\S]*?\*\/\}\s*/m;
 const MID_FILE_FRONTMATTER_REGEX = /(?:^|\n)---\r?\n([\s\S]*?)\r?\n---(?=\r?\n|$)/m;
 const HIGHLIGHT_COMMENT_REGEX =
   /\s*\{\/\*-\s*(?:begin|end)\s+(?:highlight|collapse)\s*-\*\/\}|\s*\/\*-\s*(?:begin|end)\s+(?:highlight|collapse)\s*-\*\//g;
+const STATELY_HOOK_SLUGS = new Set(['useAsyncList', 'useListData', 'useTreeData']);
+
+function rewriteDocHrefToCliId(rawHref, currentLibrary, currentSlug) {
+  if (!rawHref || /^(?:https?:|mailto:|tel:|\/\/|#)/i.test(rawHref)) {
+    return rawHref;
+  }
+
+  let hashIdx = rawHref.indexOf('#');
+  let hash = hashIdx >= 0 ? rawHref.slice(hashIdx) : '';
+  let beforeHash = hashIdx >= 0 ? rawHref.slice(0, hashIdx) : rawHref;
+  let queryIdx = beforeHash.indexOf('?');
+  let pathPart = (queryIdx >= 0 ? beforeHash.slice(0, queryIdx) : beforeHash).trim();
+  if (!pathPart) {
+    return rawHref;
+  }
+
+  let targetLibrary = currentLibrary;
+  let explicitPrefixMatch = pathPart.match(
+    /^(s2|rac|react-aria|react-stately|internationalized):(.*)$/i
+  );
+  if (explicitPrefixMatch) {
+    let prefix = explicitPrefixMatch[1].toLowerCase();
+    pathPart = explicitPrefixMatch[2].replace(/^\/+/, '');
+    if (!pathPart) {
+      return prefix === 'react-aria' ? 'rac:getting-started' : `${prefix}:getting-started`;
+    }
+    targetLibrary = prefix === 'react-aria' ? 'rac' : prefix;
+  }
+
+  pathPart = pathPart.replace(/\.(?:html|mdx?)$/i, '');
+
+  if (
+    /^(?:blog|releases)(?:\/|$)/i.test(pathPart) ||
+    /\.(?:png|jpe?g|gif|svg|webp|avif|pdf|css|js|ts|tsx|json)$/i.test(pathPart)
+  ) {
+    return rawHref;
+  }
+
+  let resolvedSlug = pathPart.replace(/^\/+/, '');
+  if (pathPart.startsWith('./') || pathPart.startsWith('../')) {
+    let baseDir = path.posix.dirname(currentSlug);
+    resolvedSlug = path.posix
+      .normalize(baseDir === '.' ? pathPart : path.posix.join(baseDir, pathPart))
+      .replace(/^\.\//, '');
+  }
+
+  let leaf = path.posix.basename(resolvedSlug);
+  if ((targetLibrary === 'rac' || targetLibrary === 'react-aria') && /^use[A-Z]/.test(leaf)) {
+    targetLibrary = STATELY_HOOK_SLUGS.has(leaf) ? 'react-stately' : 'react-aria';
+  }
+
+  return `${targetLibrary}:${resolvedSlug}${hash}`;
+}
 
 export function parseSimpleYamlFrontmatter(yamlBlock) {
   let meta = {keywords: [], category: null, type: null};
@@ -358,6 +411,11 @@ export function parseMdxIntoStructuredDoc({
         return;
       }
 
+      if (node.type === 'link' && typeof node.url === 'string') {
+        node.url = rewriteDocHrefToCliId(node.url, library, slug);
+        return;
+      }
+
       if (node.type === 'code') {
         let codeVal = (node.value || '').replace(HIGHLIGHT_COMMENT_REGEX, '').trim();
         let metaStr = node.meta || '';
@@ -514,16 +572,12 @@ export function parseMdxIntoStructuredDoc({
       .replace(/^export\s+.*$/gm, '')
       .replace(HIGHLIGHT_COMMENT_REGEX, '')
       .replace(/<[A-Z][\w.]*(?:\s[^>]*)?\/>/g, '')
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, text, href) => {
+        let rewritten = rewriteDocHrefToCliId(href, library, slug);
+        return rewritten === href ? full : `[${text}](${rewritten})`;
+      })
       .trim();
   }
-
-  // Convert relative `.html` links to doc IDs
-  mdText = mdText.replace(/\[([^\]]+)\]\(([^)]+\.html(?:#[^)]*)?)\)/g, (full, text, href) => {
-    if (href.startsWith('http') || href.startsWith('//')) {
-      return full;
-    }
-    return `[${text}](${href.replace(/\.html/, '')})`;
-  });
 
   let {title: pageTitle, sections} = splitMarkdownIntoHeadingSections(mdText, {
     defaultTitle: baseSlug,
@@ -572,7 +626,10 @@ export function parseMdxIntoStructuredDoc({
   }
 
   // Extract canonical import statements from code examples in this targetRoot MDX (version-accurate!),
-  // falling back to `supportsSubpathExports` inspection of targetRoot's package.json!
+  // filtering component/hook pages to their own documented exports (dropping unrelated example imports
+  // like Avatar in ComboBox and local aliases like `Button as RACButton`), falling back to
+  // `supportsSubpathExports` inspection of targetRoot's package.json!
+  let allowedExportNames = new Set(exportsIR.map(e => e.name));
   let importsBySource = new Map();
   let bindingSources = new Map();
   let importStmtRe =
@@ -592,17 +649,20 @@ export function parseMdxIntoStructuredDoc({
       if (!match) {
         continue;
       }
-      let [, typeOnly, imported, alias] = match;
-      let local = alias || imported;
-      let owner = bindingSources.get(local);
+      let [, typeOnly, imported] = match;
+      if (allowedExportNames.size > 0 && !withClause && !allowedExportNames.has(imported)) {
+        continue;
+      }
+      let canonicalBinding = `${typeOnly ? 'type ' : ''}${imported}`;
+      let owner = bindingSources.get(imported);
       if (owner && owner !== sourceKey) {
         continue;
       }
-      let previous = entry.bindings.get(local);
-      if (!previous || (!typeOnly && previous === `type ${binding}`)) {
-        entry.bindings.set(local, binding);
+      let previous = entry.bindings.get(imported);
+      if (!previous || (!typeOnly && previous === `type ${canonicalBinding}`)) {
+        entry.bindings.set(imported, canonicalBinding);
       }
-      bindingSources.set(local, sourceKey);
+      bindingSources.set(imported, sourceKey);
     }
     if (entry.bindings.size > 0) {
       importsBySource.set(sourceKey, entry);

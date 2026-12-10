@@ -230,8 +230,12 @@ export function formatFollowUpFlags(
   resolution: ResolutionState
 ): string {
   const source = options.snapshotSource;
+  const explicitCwd =
+    options.cwd && path.resolve(options.cwd) !== path.resolve(process.cwd())
+      ? resolution.cwd
+      : undefined;
   const values = {
-    '--cwd': resolution.cwd,
+    '--cwd': explicitCwd,
     '--version': options.versionOverride,
     '--snapshot': options.snapshotOverride,
     '--cache-dir': options.cacheDir ? path.resolve(options.cacheDir) : undefined,

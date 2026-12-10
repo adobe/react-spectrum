@@ -136,12 +136,31 @@ function selectReadChunks(
   return {chunks: chunks.filter(chunk => selected.has(chunk))};
 }
 
+function summaryDuplicatesFirstChunk(summary: string, chunks: ReadChunk[]): boolean {
+  if (chunks.length === 0 || !('section' in chunks[0])) {
+    return false;
+  }
+  const firstPara = chunks[0].section.markdown
+    .split(/\n\n/)
+    .map(s => s.trim())
+    .find(
+      s =>
+        s && !s.startsWith('#') && !s.startsWith('```') && !s.startsWith('|') && !s.startsWith('-')
+    );
+  if (!firstPara) {
+    return false;
+  }
+  const normSummary = summary.replace(/\s+/g, ' ').trim();
+  const normFirstPara = firstPara.replace(/\s+/g, ' ').trim();
+  return normSummary.length > 0 && normFirstPara.startsWith(normSummary);
+}
+
 function renderReadEntry(entry: CatalogEntryIR, chunks: ReadChunk[]): string {
   const lines = [
     `# ${entry.title} (\`${entry.id}\`)`,
     `Package: \`${entry.packageName}@${entry.packageVersion}\``
   ];
-  if (entry.summary) {
+  if (entry.summary && !summaryDuplicatesFirstChunk(entry.summary, chunks)) {
     lines.push('', entry.summary);
   }
   if (entry.imports.length > 0) {

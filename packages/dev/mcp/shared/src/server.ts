@@ -795,7 +795,8 @@ export async function createAgentDocsMcpServer(
           const res = await queryTokens({
             ...queryOpts,
             query: args.query,
-            propertyFilter: args.property
+            propertyFilter: args.property,
+            limit: args.limit
           });
           return toolSuccessText(
             args.format === 'json' ? formatQueryJson(res, args.includeResolution) : res.markdown

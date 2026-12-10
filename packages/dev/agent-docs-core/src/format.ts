@@ -28,7 +28,7 @@ import {
   TokensDocsResult
 } from './types.js';
 
-function formatWarningsBanner(warnings: DocWarning[]): string {
+export function formatWarningsBanner(warnings: DocWarning[]): string {
   if (!warnings || warnings.length === 0) {
     return '';
   }
@@ -397,14 +397,25 @@ export function formatDiffMarkdown(result: DiffDocsResult): string {
   lines.push('');
 
   if (result.mode === 'catalog' && result.catalogDiff) {
-    const {addedEntries, removedEntries, changedEntries, unchangedCount} = result.catalogDiff;
+    const {addedEntries, removedEntries, changedEntries, unchangedCount, docsOnlyChangedCount} =
+      result.catalogDiff;
     if (addedEntries.length === 0 && removedEntries.length === 0 && changedEntries.length === 0) {
-      lines.push(`_No differences found across ${unchangedCount} entry/entries._`);
+      if (docsOnlyChangedCount > 0) {
+        lines.push(
+          `_No API differences found across ${unchangedCount + docsOnlyChangedCount} entry/entries (${docsOnlyChangedCount} had documentation/import-only changes; pass \`--include-docs\` to list them)._`
+        );
+      } else {
+        lines.push(`_No differences found across ${unchangedCount} entry/entries._`);
+      }
       return lines.join('\n') + '\n';
     }
 
+    const docsOnlyNote =
+      docsOnlyChangedCount > 0
+        ? `, ${docsOnlyChangedCount} docs-only (pass \`--include-docs\` to include)`
+        : '';
     lines.push(
-      `Summary: **${addedEntries.length} added**, **${removedEntries.length} removed**, **${changedEntries.length} changed**, ${unchangedCount} unchanged.`
+      `Summary: **${addedEntries.length} added**, **${removedEntries.length} removed**, **${changedEntries.length} changed**, ${unchangedCount} unchanged${docsOnlyNote}.`
     );
     lines.push('');
 
@@ -734,6 +745,8 @@ export function formatTokensMarkdown(params: {
   query?: string;
   propertyFilter?: string;
   properties: TokensDocsResult['properties'];
+  totalMatchedProperties?: number;
+  limit?: number;
 }): string {
   const mdLines: string[] = [
     `# S2 Style Macro Tokens (\`${params.packageName}@${params.packageVersion}\`)`,
@@ -749,8 +762,10 @@ export function formatTokensMarkdown(params: {
       `_No style macro properties or values matched ${searched || 'this request'}. Search by a property name (\`backgroundColor\`) or a value (\`blue\`)._`
     );
   }
-  const MAX_RENDERED_PROPS = 25;
-  for (const p of params.properties.slice(0, MAX_RENDERED_PROPS)) {
+  const maxRendered = params.limit ?? 25;
+  const rendered = params.properties.slice(0, maxRendered);
+  const totalMatched = params.totalMatchedProperties ?? params.properties.length;
+  for (const p of rendered) {
     const countLabel =
       p.matchingValueCount < p.totalValueCount
         ? `${p.matchingValueCount} matching of ${p.totalValueCount} allowed values`
@@ -765,9 +780,9 @@ export function formatTokensMarkdown(params: {
     );
     mdLines.push('');
   }
-  if (params.properties.length > MAX_RENDERED_PROPS) {
+  if (totalMatched > rendered.length) {
     mdLines.push(
-      `_Showing ${MAX_RENDERED_PROPS} of ${params.properties.length} matching properties. Narrow results with \`--property <name>\` or a more specific query._`
+      `_Showing ${rendered.length} of ${totalMatched} matching properties. Narrow results with \`--property <name>\`, \`--limit <N>\`, or a more specific query._`
     );
   }
   return mdLines.join('\n').trim() + '\n';

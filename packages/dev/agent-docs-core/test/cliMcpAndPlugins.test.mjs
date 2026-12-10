@@ -195,7 +195,7 @@ test('CLI suggests nearby IDs and ranks results that cover the query intent', t 
   assert.ok(currency.results.some(hit => hit.id === 'internationalized:date/DateFormatter'));
 });
 
-test('CLI surfaces complete summaries and consolidates example imports', t => {
+test('CLI surfaces complete summaries and consolidates canonical component imports', t => {
   const run = currentCli(t);
   const actionMenu = JSON.parse(run('read', 's2:ActionMenu', '--json')).results[0].entry;
   assert.equal(
@@ -207,7 +207,15 @@ test('CLI surfaces complete summaries and consolidates example imports', t => {
   assert.equal(comboImports.length, 1);
   assert.equal([...comboImports[0].matchAll(/\bComboBoxItem\b/g)].length, 1);
   assert.match(comboImports[0], /ComboBoxSection/);
-  assert.ok(combo.imports.some(line => line.includes('@react-spectrum/s2/Avatar')));
+  assert.ok(
+    !combo.imports.some(line => line.includes('@react-spectrum/s2/Avatar')),
+    'Should not leak unrelated example imports like Avatar into ComboBox imports'
+  );
+  const racButton = JSON.parse(run('read', 'rac:Button', '--json')).results[0].entry;
+  assert.ok(
+    !racButton.imports.some(line => line.includes(' as ')),
+    'Should strip local example aliases like `Button as RACButton`'
+  );
 });
 
 test('CLI reads the full ComboBox documentation by default and with --sections all', t => {
@@ -572,12 +580,14 @@ test('CLI search states shared follow-up flags once in Markdown', t => {
   const run = currentCli(t);
   const markdown = run('search', 'combobox', '--limit', '3');
   assert.equal(markdown.match(/--version latest/g).length, 1);
-  assert.match(markdown, /Append to every `Next` command below: `--cwd \S+ --version latest`/);
+  assert.match(markdown, /Append to every `Next` command below: `--version latest`/);
+  assert.doesNotMatch(markdown, /--cwd/);
   assert.match(markdown, /Next: `spectrum read s2:ComboBox`/);
 
   const single = run('search', 'combobox', '--limit', '1');
   assert.doesNotMatch(single, /Append to every/);
-  assert.match(single, /Next: `spectrum read s2:ComboBox --cwd \S+ --version latest`/);
+  assert.doesNotMatch(single, /--cwd/);
+  assert.match(single, /Next: `spectrum read s2:ComboBox --version latest`/);
 });
 
 test('CLI follow-up commands preserve version and workspace options', () => {
@@ -1916,4 +1926,77 @@ test('CLI SDK entrypoints export only the curated public API without internal he
   assert.equal(typeof s2Sdk.queryIcons, 'function');
   assert.equal(racSdk.queryTokens, undefined);
   assert.equal(racSdk.queryIcons, undefined);
+});
+
+test('CLI fixes: tokens limit & ranking, Button a11y constraints, doc link rewriting, summary dedupe, S2 search ranking, and unknown-flag errors', t => {
+  const run = currentCli(t);
+
+  // 1. `tokens <query> --limit 5` respects `--limit`
+  const limitedTokens = JSON.parse(run('tokens', 'padding', '--limit', '5', '--json'));
+  assert.equal(limitedTokens.properties.length, 5);
+  assert.ok(limitedTokens.totalMatchedProperties > 5);
+
+  // 2. `tokens --property padding` ranks exact `padding` first
+  const paddingTokens = JSON.parse(run('tokens', '--property', 'padding', '--json'));
+  assert.equal(paddingTokens.properties[0]?.property, 'padding');
+
+  // 3. Button a11y constraints (S2 & RAC) do NOT ask for a child `<Label>`, while rac:ComboBox still does
+  const s2BtnApi = JSON.parse(run('api', 's2:Button', '--json'));
+  const racBtnApi = JSON.parse(run('api', 'rac:Button', '--json'));
+  const racComboApi = JSON.parse(run('api', 'rac:ComboBox', '--json'));
+  assert.ok(
+    !s2BtnApi.exports[0].constraints.some(c => c.description.includes('<Label>')),
+    `s2:Button should not require <Label>: ${JSON.stringify(s2BtnApi.exports[0].constraints)}`
+  );
+  assert.ok(
+    !racBtnApi.exports[0].constraints.some(c => c.description.includes('<Label>')),
+    `rac:Button should not require <Label>: ${JSON.stringify(racBtnApi.exports[0].constraints)}`
+  );
+  assert.ok(
+    racComboApi.exports[0].constraints.some(c => c.description.includes('<Label>')),
+    'rac:ComboBox should still document <Label> constraint'
+  );
+
+  // 4. Relative doc links are rewritten to CLI IDs in `read` output
+  const comboMd = run('read', 's2:ComboBox');
+  assert.doesNotMatch(comboMd, /\]\(collections\?component=ComboBox\)/);
+  assert.match(comboMd, /\]\(s2:collections\)/);
+
+  // 5. `read s2:guide/implementation-guidance` does not duplicate its opening paragraph
+  const guideMd = run('read', 's2:guide/implementation-guidance');
+  const firstSentence = 'Use subpath imports matching the documentation';
+  assert.equal([...guideMd.matchAll(new RegExp(firstSentence, 'g'))].length, 1);
+
+  // 6. S2 search ranks s2:ComboBox ahead of react-stately hooks for S2 queries
+  const searchJson = JSON.parse(run('search', 'ComboBox async loading', '--limit', '5', '--json'));
+  assert.equal(searchJson.results[0]?.id, 's2:ComboBox');
+
+  // 7. Unknown-flag errors have balanced quotes and suggest closest valid flag
+  const s2CliBin = path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/cli/s2/src/index.js');
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        [
+          s2CliBin,
+          'read',
+          's2:Button',
+          '--secton',
+          'api',
+          '--version',
+          'latest',
+          '--snapshot-source',
+          SNAPSHOT_SOURCE,
+          '--offline'
+        ],
+        {cwd: REPO_ROOT, encoding: 'utf8', stdio: 'pipe'}
+      ),
+    err => {
+      assert.equal(err.status, 2);
+      assert.doesNotMatch(err.stderr, /'-- "--/);
+      assert.match(err.stderr, /Unknown option '--secton'/);
+      assert.match(err.stderr, /--section/);
+      return true;
+    }
+  );
 });

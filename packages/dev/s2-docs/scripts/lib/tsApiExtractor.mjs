@@ -315,7 +315,10 @@ function extractTypeParameters(decl) {
   }));
 }
 
-function synthesizeConstraints(props, events, library) {
+const RAC_LABEL_CHILD_COMPONENT_RE = /(?:Field|Picker|Select|ComboBox|Slider|Group)$/;
+const RAC_SELF_LABELED_GROUPS = new Set(['ButtonGroup', 'ToggleButtonGroup']);
+
+function synthesizeConstraints(props, events, library, exportName = '') {
   let propNames = new Set(props.map(p => p.name));
   let eventNames = new Set(events.map(e => e.name));
   let constraints = [];
@@ -346,12 +349,28 @@ function synthesizeConstraints(props, events, library) {
   if (propNames.has('label') || propNames.has('aria-label') || propNames.has('aria-labelledby')) {
     let namingProps = ['label', 'aria-label', 'aria-labelledby'].filter(p => propNames.has(p));
     if (namingProps.length >= 2) {
+      let usesRacLabelChild =
+        library === 'rac' &&
+        !propNames.has('label') &&
+        RAC_LABEL_CHILD_COMPONENT_RE.test(exportName) &&
+        !RAC_SELF_LABELED_GROUPS.has(exportName);
+      let description;
+      if (propNames.has('label')) {
+        description =
+          'Every interactive control requires an accessible name: prefer a visible `label`, or provide `aria-label` / `aria-labelledby` when visually unlabeled.';
+      } else if (usesRacLabelChild) {
+        description =
+          'Provide an accessible name via a child `<Label>`, `aria-label`, or `aria-labelledby`.';
+      } else if (propNames.has('children')) {
+        description =
+          'Provide an accessible name via visible text content (`children`), `aria-label`, or `aria-labelledby`.';
+      } else {
+        description = 'Provide an accessible name via `aria-label` or `aria-labelledby`.';
+      }
       constraints.push({
         kind: 'mutual-exclusion',
         props: namingProps,
-        description: propNames.has('label')
-          ? 'Every interactive control requires an accessible name: prefer a visible `label`, or provide `aria-label` / `aria-labelledby` when visually unlabeled.'
-          : 'Provide an accessible name via a child `<Label>`, `aria-label`, or `aria-labelledby`.'
+        description
       });
     }
   }
@@ -813,7 +832,7 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     return null;
   }
 
-  let constraints = synthesizeConstraints(props, events, library);
+  let constraints = synthesizeConstraints(props, events, library, exportName);
   let result = {
     name: exportName,
     exportKind,

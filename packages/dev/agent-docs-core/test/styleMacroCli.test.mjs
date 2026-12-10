@@ -27,6 +27,9 @@ assert.ok(SNAPSHOT_SOURCE, 'Run yarn test:agent-docs to build binaries and test 
 const S2_BIN = path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/cli/s2/src/index.js');
 const RA_BIN = path.join(REPO_ROOT, 'packages/dev/cli/react-aria/dist/cli/react-aria/src/index.js');
 const S2_MCP_ENTRY = path.join(REPO_ROOT, 'packages/dev/mcp/s2/dist/mcp/s2/src/index.js');
+const corePromise = import(
+  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/agent-docs-core/src/index.js')).href
+);
 
 function makeCliRunner(t, brand = 's2') {
   const bin = brand === 's2' ? S2_BIN : RA_BIN;
@@ -695,5 +698,171 @@ test('MCP S2 server supports search_s2_tokens match, decode_s2_styles, and inspe
     assert.match(decodeRes.content[0].text, /Duplicate property/);
   } finally {
     await client.close();
+  }
+});
+
+test('style inspect strips dev metadata, warns on silent drops, compacts :lang() rules, and formats errors cleanly', async () => {
+  const {inspectStyle} = await corePromise;
+
+  // 1. No dev-only `-macro-static-*` / `loc: undefined:undefined:undefined` noise
+  const basic = await inspectStyle({
+    cwd: REPO_ROOT,
+    target: "{ padding: 16, backgroundColor: 'layer-2' }"
+  });
+  assert.doesNotMatch(basic.css, /-macro-static-|loc":\s*"undefined/);
+  assert.doesNotMatch(basic.className, /-macro-static-/);
+  assert.equal(basic.warnings.length, 0);
+
+  // 2. Silent drop detection for unknown properties and invalid bare conditions
+  const dropped = await inspectStyle({
+    cwd: REPO_ROOT,
+    target: "{ paddingLeft: 16, backgroundColor: { default: 'gray-100', hovered: 'gray-200' } }"
+  });
+  assert.ok(
+    dropped.warnings.some(
+      w =>
+        w.code === 'WARN_SILENT_DROP' &&
+        w.message.includes('paddingLeft') &&
+        w.message.includes('paddingStart')
+    ),
+    `Expected WARN_SILENT_DROP for paddingLeft, got: ${JSON.stringify(dropped.warnings)}`
+  );
+  assert.ok(
+    dropped.warnings.some(
+      w =>
+        w.code === 'WARN_SILENT_DROP' &&
+        w.message.includes('hovered') &&
+        w.message.includes('isHovered')
+    ),
+    `Expected WARN_SILENT_DROP for hovered, got: ${JSON.stringify(dropped.warnings)}`
+  );
+  assert.match(dropped.markdown, /WARN_SILENT_DROP/);
+
+  // 3. Compact `:lang()` font-family output by default, expanded with `full: true`
+  const fontCompact = await inspectStyle({
+    cwd: REPO_ROOT,
+    target: "{ font: 'heading-lg' }"
+  });
+  assert.match(fontCompact.markdown, /:lang\(\.\.\.\) locale font-family rules omitted/);
+  assert.ok(fontCompact.css.includes(':lang('), 'JSON css must stay complete');
+
+  const fontFull = await inspectStyle({
+    cwd: REPO_ROOT,
+    target: "{ font: 'heading-lg' }",
+    full: true
+  });
+  assert.doesNotMatch(fontFull.markdown, /locale font-family rules omitted/);
+  assert.ok(fontFull.markdown.includes(':lang('));
+
+  // 4. Errors do not double the `Error:` prefix
+  await assert.rejects(
+    () =>
+      inspectStyle({
+        cwd: REPO_ROOT,
+        target: '{ padding: nonStaticVar }'
+      }),
+    err => {
+      assert.doesNotMatch(err.message, /failed:\s*Error:/);
+      return true;
+    }
+  );
+});
+
+test('check deduplicates + chains, allows static local consts, emits s2:styling docsId, and validates catalog tokens', async () => {
+  const {runMacroCheck} = await corePromise;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-check-fixes-'));
+  try {
+    const file = path.join(tmpDir, 'Fixture.tsx');
+    fs.writeFileSync(
+      file,
+      `
+import {style, iconStyle} from '@react-spectrum/s2/style' with {type: 'macro'};
+
+const size = 16;
+const horizontalStack = {display: 'flex', gap: 8};
+let mutableSize = 16;
+
+// Valid: local static consts, spreads, opacity colors, variant maps, negative spacing, iconStyle
+const valid = style({
+  ...horizontalStack,
+  padding: size,
+  margin: -8,
+  backgroundColor: {
+    default: 'blue-900/50',
+    variant: {
+      accent: 'blue-900',
+      neutral: 'gray-200'
+    }
+  },
+  '--custom-bg': {type: 'backgroundColor', value: 'gray-100'}
+});
+const validIcon = iconStyle({size: 'M', color: 'accent'});
+
+// Invalid: chained concatenation should report once, mutable let fails non-static-arg,
+// and catalog rules catch unknown property, invalid token values, and bare condition keys.
+const a = style({padding: 8});
+const b = style({margin: 8});
+const joined = a + ' ' + b;
+
+function Bad({prop}: {prop: number}) {
+  const fromLet = style({padding: mutableSize});
+  const fromParam = style({padding: prop});
+  const badCatalog = style({
+    paddingLeft: 16,
+    backgroundColor: {default: 'blue-999', hovered: 'gray-200'},
+    justifyContent: 'flex-start',
+    padding: '16px'
+  });
+  return [valid, validIcon, joined, fromLet, fromParam, badCatalog];
+}
+export default Bad;
+`
+    );
+
+    const res = await runMacroCheck({
+      paths: [file],
+      cwd: REPO_ROOT,
+      snapshotSource: SNAPSHOT_SOURCE,
+      cacheDir: path.join(tmpDir, 'cache'),
+      versionOverride: 'latest'
+    });
+
+    // All diagnostics use valid CLI docsId `s2:styling`
+    assert.ok(res.diagnostics.length > 0);
+    assert.ok(
+      res.diagnostics.every(d => d.docsId === 's2:styling'),
+      `Expected s2:styling docsId, got: ${JSON.stringify(res.diagnostics.map(d => d.docsId))}`
+    );
+
+    // Chained `a + ' ' + b` reports `macro/concatenated-styles` once
+    const concatDiags = res.diagnostics.filter(d => d.rule === 'macro/concatenated-styles');
+    assert.equal(concatDiags.length, 1);
+
+    // Static local consts (`size`, `horizontalStack`) are accepted; `mutableSize` and `prop` are flagged
+    const nonStaticDiags = res.diagnostics.filter(d => d.rule === 'macro/non-static-arg');
+    assert.equal(nonStaticDiags.length, 2, JSON.stringify(nonStaticDiags));
+    assert.ok(nonStaticDiags.some(d => d.message.includes('mutableSize')));
+    assert.ok(nonStaticDiags.some(d => d.message.includes('prop')));
+
+    // Catalog rules catch paddingLeft, blue-999, flex-start, '16px', and hovered
+    const unknownProps = res.diagnostics.filter(d => d.rule === 'macro/unknown-property');
+    assert.equal(unknownProps.length, 1);
+    assert.match(unknownProps[0].message, /paddingLeft/);
+    assert.match(unknownProps[0].suggestion || '', /paddingStart/);
+
+    const invalidConds = res.diagnostics.filter(d => d.rule === 'macro/invalid-condition');
+    assert.equal(invalidConds.length, 1);
+    assert.match(invalidConds[0].message, /hovered/);
+    assert.match(invalidConds[0].suggestion || '', /isHovered/);
+
+    const invalidVals = res.diagnostics.filter(d => d.rule === 'macro/invalid-value');
+    assert.equal(invalidVals.length, 3, JSON.stringify(invalidVals));
+    assert.ok(invalidVals.some(d => d.message.includes('blue-999')));
+    assert.ok(
+      invalidVals.some(d => d.message.includes('flex-start') && /start/.test(d.suggestion || ''))
+    );
+    assert.ok(invalidVals.some(d => d.message.includes('16px') && /16/.test(d.suggestion || '')));
+  } finally {
+    fs.rmSync(tmpDir, {recursive: true, force: true});
   }
 });

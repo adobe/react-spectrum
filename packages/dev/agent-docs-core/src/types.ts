@@ -539,6 +539,7 @@ export interface TokensDocsResult {
   apiVersion: typeof API_VERSION;
   query: string | null;
   propertyFilter: string | null;
+  totalMatchedProperties?: number;
   provenance: {
     packageName: string;
     packageVersion: string;
@@ -717,6 +718,7 @@ export interface DiffCatalogResult {
   removedEntries: DiffCatalogEntrySummary[];
   changedEntries: DiffCatalogChangedSummary[];
   unchangedCount: number;
+  docsOnlyChangedCount: number;
 }
 
 export interface DiffDocsResult {

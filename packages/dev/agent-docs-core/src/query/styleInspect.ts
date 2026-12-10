@@ -20,6 +20,12 @@ import {
   StyleInspectResult
 } from '../types.js';
 import {createRequire} from 'node:module';
+import {
+  formatStateConditionHint,
+  isValidBareConditionKey,
+  PROPERTY_ALIAS_SUGGESTIONS
+} from '../styleHints.js';
+import {formatWarningsBanner} from '../format.js';
 import fs from 'node:fs';
 import {
   getStaticPropertyName,
@@ -36,6 +42,51 @@ export interface InspectStyleOptions extends CommonQueryOptions {
   target: string;
   props?: string | Record<string, unknown>;
   overrides?: string;
+  full?: boolean;
+}
+
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) {
+    return err.message;
+  }
+  if (
+    err &&
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as {message: unknown}).message === 'string'
+  ) {
+    return (err as {message: string}).message;
+  }
+  return String(err).replace(/^Error:\s*/, '');
+}
+
+function runWithProductionNodeEnv<T>(fn: () => T): T {
+  const hadNodeEnv = Object.prototype.hasOwnProperty.call(process.env, 'NODE_ENV');
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    return fn();
+  } finally {
+    if (hadNodeEnv) {
+      process.env.NODE_ENV = prevNodeEnv;
+    } else {
+      delete process.env.NODE_ENV;
+    }
+  }
+}
+
+function stripDevMacroMetadataFromCss(cssText: string): string {
+  return cssText
+    .replace(/\.-macro-static-[^\s{]+\s*\{[^}]*\}\s*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function stripDevMacroClassName(className: string): string {
+  return className
+    .split(/\s+/)
+    .filter(tok => tok && !tok.startsWith('-macro-static-'))
+    .join(' ');
 }
 
 interface LoadedS2StylePackage {
@@ -215,7 +266,7 @@ function transpileMonorepoTypeScript(source: string, filePath: string, cwd: stri
 function loadTsStyleModuleFromSource(s2Root: string, cwd: string): Record<string, any> {
   const entryPath = path.join(s2Root, 'style', 'index.ts');
   const cache = new Map<string, {exports: any}>();
-  const cleanEnv = {...process.env};
+  const cleanEnv: NodeJS.ProcessEnv = {...process.env, NODE_ENV: 'production'};
   delete cleanEnv.DOCS_ENV;
   const sandboxProcess = {...process, env: cleanEnv};
 
@@ -704,7 +755,7 @@ function groupCssByLayers(cssText: string): StyleInspectLayer[] {
     existing.push(body);
     layers.set(layer, existing);
   }
-  if (!matchedAny && cssText.trim()) {
+  if (!matchedAny && cssText.includes('{')) {
     layers.set('(unlayered)', [cssText.trim()]);
   }
   return Array.from(layers.entries()).map(([layer, rules]) => ({layer, rules}));
@@ -763,8 +814,66 @@ function fallbackMergeStyles(...styles: Array<string | null | undefined>): strin
   return Array.from(map.values()).join('');
 }
 
-export function formatStyleInspectMarkdown(result: Omit<StyleInspectResult, 'markdown'>): string {
+function compactLangRulesInCss(rules: string[]): string[] {
+  // Split each rule block into individual CSS statements (matching selector { ... } or nested blocks)
+  const kept: string[] = [];
+  let langCount = 0;
+
+  for (const block of rules) {
+    const pieces = block.split(/\n{2,}/);
+    const outPieces: string[] = [];
+    for (const piece of pieces) {
+      const trimmed = piece.trim();
+      if (!trimmed) {
+        continue;
+      }
+      // Split single-newline separated rules inside a @layer block when each line is a self-contained rule
+      const subLines = trimmed.split('\n');
+      const allSingleLineRules =
+        subLines.length > 1 &&
+        subLines.every(line => {
+          const t = line.trim();
+          return !t || (t.includes('{') && t.endsWith('}'));
+        });
+      if (allSingleLineRules) {
+        for (const line of subLines) {
+          const t = line.trim();
+          if (!t) continue;
+          if (t.includes(':lang(')) {
+            langCount++;
+          } else {
+            outPieces.push(line);
+          }
+        }
+      } else if (trimmed.includes(':lang(') && !trimmed.includes('@layer')) {
+        langCount++;
+      } else {
+        outPieces.push(piece);
+      }
+    }
+    if (outPieces.length > 0) {
+      kept.push(outPieces.join('\n\n'));
+    }
+  }
+
+  if (langCount >= 3) {
+    kept.push(
+      `/* ... ${langCount} :lang(...) locale font-family rules omitted; pass --full or --json to view all */`
+    );
+    return kept;
+  }
+  return rules;
+}
+
+export function formatStyleInspectMarkdown(
+  result: Omit<StyleInspectResult, 'markdown'>,
+  options: {full?: boolean} = {}
+): string {
   const lines: string[] = [];
+  if (result.warnings.length > 0) {
+    lines.push(formatWarningsBanner(result.warnings).trimEnd());
+    lines.push('');
+  }
   const srcLabel =
     result.source.kind === 'file'
       ? `${result.source.file}:${result.source.line}`
@@ -802,14 +911,107 @@ export function formatStyleInspectMarkdown(result: Omit<StyleInspectResult, 'mar
     lines.push('');
     lines.push('Generated CSS by @layer:');
     for (const layer of result.layers) {
+      const displayRules = options.full ? layer.rules : compactLangRulesInCss(layer.rules);
       lines.push(`### \`@layer ${layer.layer}\``);
       lines.push('```css');
-      lines.push(layer.rules.join('\n\n'));
+      lines.push(displayRules.join('\n\n'));
       lines.push('```');
     }
   }
 
   return lines.join('\n');
+}
+
+function probeSilentDrops(
+  macroFn: LoadedS2StylePackage['style'],
+  inputStyle: Record<string, unknown>,
+  s2Version: string
+): DocWarning[] {
+  const warnings: DocWarning[] = [];
+  const probeHasCssRules = (obj: Record<string, unknown>): boolean | 'threw' => {
+    const out: string[] = [];
+    const ctx = {
+      addAsset(asset: {type: string; content: string}) {
+        if (asset?.type === 'css' && typeof asset.content === 'string') {
+          out.push(asset.content);
+        }
+      }
+    };
+    try {
+      runWithProductionNodeEnv(() => macroFn.call(ctx, obj));
+    } catch {
+      return 'threw';
+    }
+    const cleaned = stripDevMacroMetadataFromCss(out.join('\n\n'));
+    return groupCssByLayers(cleaned).length > 0;
+  };
+
+  for (const [key, value] of Object.entries(inputStyle)) {
+    const keyHasRules = probeHasCssRules({[key]: value});
+    if (keyHasRules === 'threw') {
+      continue;
+    }
+
+    if (!keyHasRules) {
+      const alias = PROPERTY_ALIAS_SUGGESTIONS[key];
+      const condHints: string[] = [];
+      if (value && typeof value === 'object' && !Array.isArray(value) && !key.startsWith('--')) {
+        for (const [condKey, condVal] of Object.entries(value as Record<string, unknown>)) {
+          if (
+            condVal !== null &&
+            typeof condVal !== 'object' &&
+            !isValidBareConditionKey(condKey)
+          ) {
+            const stateHint = formatStateConditionHint(condKey);
+            condHints.push(
+              stateHint
+                ? `Condition "${condKey}" is invalid. ${stateHint}`
+                : `Condition "${condKey}" is not a valid bare condition key (use a CSS selector, boolean prop like "isHovered", or a variant map).`
+            );
+          }
+        }
+      }
+      if (alias) {
+        warnings.push({
+          code: 'WARN_SILENT_DROP',
+          message: `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored. Did you mean "${alias}"?`
+        });
+      } else if (condHints.length > 0) {
+        warnings.push({
+          code: 'WARN_SILENT_DROP',
+          message: `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version}. ${condHints.join(' ')}`
+        });
+      } else {
+        warnings.push({
+          code: 'WARN_SILENT_DROP',
+          message: `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored. Check the property name, token value, or condition keys.`
+        });
+      }
+      continue;
+    }
+
+    // Even when a conditional object produced CSS for some keys (e.g. `default`), check if any
+    // non-default bare condition key was silently dropped.
+    if (value && typeof value === 'object' && !Array.isArray(value) && !key.startsWith('--')) {
+      for (const [condKey, condVal] of Object.entries(value as Record<string, unknown>)) {
+        if (condKey === 'default') {
+          continue;
+        }
+        if (condVal !== null && typeof condVal !== 'object' && !isValidBareConditionKey(condKey)) {
+          const branchHasRules = probeHasCssRules({[key]: {[condKey]: condVal}});
+          if (branchHasRules === false) {
+            const stateHint = formatStateConditionHint(condKey);
+            warnings.push({
+              code: 'WARN_SILENT_DROP',
+              message: `Condition "${condKey}" on "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored.${stateHint ? ` ${stateHint}` : ''}`
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return warnings;
 }
 
 export async function inspectStyle(options: InspectStyleOptions): Promise<StyleInspectResult> {
@@ -962,23 +1164,24 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
 
   let macroOutput: any;
   try {
-    macroOutput =
+    macroOutput = runWithProductionNodeEnv(() =>
       allowedOverrides !== undefined
         ? macroFn.call(macroCtx, inputStyle, allowedOverrides)
-        : macroFn.call(macroCtx, inputStyle);
+        : macroFn.call(macroCtx, inputStyle)
+    );
   } catch (err) {
     throw new AgentDocsError(
       'ERR_INVALID_ARGS',
-      `S2 ${macroName}() macro failed: ${err instanceof Error ? err.message : String(err)}`,
+      `S2 ${macroName}() macro failed: ${getErrorMessage(err)}`,
       EXIT_CODES.INVALID_ARGS
     );
   }
 
   let className: string;
   if (typeof macroOutput === 'function') {
-    className = String(macroOutput(parsedProps || {}));
+    className = stripDevMacroClassName(String(macroOutput(parsedProps || {})));
   } else {
-    className = String(macroOutput);
+    className = stripDevMacroClassName(String(macroOutput));
   }
 
   let mergedClassName: string | undefined;
@@ -1005,23 +1208,27 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
     overridesApplied = evaluatedOverrides as Record<string, unknown>;
     let overrideOut: any;
     try {
-      overrideOut = s2.style.call(noopMacroCtx, overridesApplied);
+      overrideOut = runWithProductionNodeEnv(() => s2.style.call(noopMacroCtx, overridesApplied!));
     } catch (err) {
       throw new AgentDocsError(
         'ERR_INVALID_ARGS',
-        `S2 style() override macro failed: ${err instanceof Error ? err.message : String(err)}`,
+        `S2 style() override macro failed: ${getErrorMessage(err)}`,
         EXIT_CODES.INVALID_ARGS
       );
     }
-    const overrideClass =
+    const overrideClass = stripDevMacroClassName(
       typeof overrideOut === 'function'
         ? String(overrideOut(parsedProps || {}))
-        : String(overrideOut);
+        : String(overrideOut)
+    );
     const mergeFn = s2.mergeStyles || fallbackMergeStyles;
-    mergedClassName = mergeFn(className, overrideClass);
+    mergedClassName = stripDevMacroClassName(mergeFn(className, overrideClass));
   }
 
-  const css = collectedCss.join('\n\n').trim();
+  const css = stripDevMacroMetadataFromCss(collectedCss.join('\n\n'));
+  if (Object.keys(inputStyle).length > 0) {
+    warnings.push(...probeSilentDrops(macroFn, inputStyle, s2.version));
+  }
   const layers = groupCssByLayers(css);
   const expandedShorthands = computeExpandedShorthands(inputStyle);
 
@@ -1045,6 +1252,6 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
 
   return {
     ...baseResult,
-    markdown: formatStyleInspectMarkdown(baseResult)
+    markdown: formatStyleInspectMarkdown(baseResult, {full: options.full})
   };
 }

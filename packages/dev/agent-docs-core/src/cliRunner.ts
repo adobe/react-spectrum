@@ -46,6 +46,7 @@ import {
   runMacroCheck,
   searchDocs
 } from './query.js';
+import {editDistance} from './query/shared.js';
 import {fileURLToPath} from 'node:url';
 import {
   formatCacheClearMarkdown,
@@ -132,12 +133,50 @@ function parseIllustrationStyleArg(raw: string | undefined): IllustrationStyleFi
   );
 }
 
-function toAgentDocsError(err: unknown): AgentDocsError {
+function suggestCliFlags(unknownFlag: string): string[] {
+  const bare = unknownFlag.replace(/^-+/, '').toLowerCase();
+  if (!bare) {
+    return [];
+  }
+  const scored: Array<{flag: string; dist: number}> = [];
+  for (const name of Object.keys(CLI_PARSE_ARGS_OPTIONS)) {
+    if (name.length <= 1) {
+      continue;
+    }
+    const dist = editDistance(bare, name.toLowerCase());
+    const maxDist = Math.max(2, Math.floor(name.length / 3));
+    if (dist <= maxDist) {
+      scored.push({flag: `--${name}`, dist});
+    }
+  }
+  scored.sort((a, b) => a.dist - b.dist || a.flag.localeCompare(b.flag));
+  return scored.slice(0, 3).map(s => s.flag);
+}
+
+function toAgentDocsError(err: unknown, cliCommandPrefix: string): AgentDocsError {
   if (err instanceof AgentDocsError) {
     return err;
   }
-  const message = err instanceof Error ? err.message : String(err);
+  const message =
+    err instanceof Error
+      ? err.message
+      : err && typeof err === 'object' && typeof (err as {message?: unknown}).message === 'string'
+        ? (err as {message: string}).message
+        : String(err);
   const nodeCode = (err as {code?: unknown} | null)?.code;
+  if (nodeCode === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
+    const match = /Unknown option '([^']+)'/.exec(message);
+    const badFlag = match?.[1];
+    if (badFlag) {
+      const suggestions = suggestCliFlags(badFlag);
+      return new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        `Unknown option '${badFlag}'. Run '${cliCommandPrefix} --help' to see valid options.`,
+        EXIT_CODES.INVALID_ARGS,
+        suggestions.length > 0 ? {suggestions} : {}
+      );
+    }
+  }
   if (typeof nodeCode === 'string' && nodeCode.startsWith('ERR_PARSE_ARGS')) {
     return new AgentDocsError('ERR_INVALID_ARGS', message, EXIT_CODES.INVALID_ARGS);
   }
@@ -532,7 +571,8 @@ export async function runAgentDocsCli(
           ids: restPositionals,
           fromVersion,
           toVersion,
-          library: parseLibraryArg(parsed.values.library)
+          library: parseLibraryArg(parsed.values.library),
+          includeDocs: Boolean(parsed.values['include-docs'])
         });
         if (wantJson) {
           writeOut(formatDiffJson(result, includeResolution));
@@ -580,10 +620,12 @@ export async function runAgentDocsCli(
           return EXIT_CODES.OK;
         }
         const query = restPositionals.join(' ').trim() || undefined;
+        const limit = parseIntegerArg('--limit', parsed.values.limit, 1, 100);
         const result = await queryTokens({
           ...common,
           query,
-          propertyFilter: parsed.values.property
+          propertyFilter: parsed.values.property,
+          limit
         });
         if (wantJson) {
           writeOut(formatQueryJson(result, includeResolution));
@@ -597,10 +639,14 @@ export async function runAgentDocsCli(
         const action = restPositionals[0];
         const actionArgs = restPositionals.slice(1);
         if (action === 'decode') {
-          if (parsed.values.props !== undefined || parsed.values.overrides !== undefined) {
+          if (
+            parsed.values.props !== undefined ||
+            parsed.values.overrides !== undefined ||
+            parsed.values.full !== undefined
+          ) {
             throw new AgentDocsError(
               'ERR_INVALID_ARGS',
-              `--props and --overrides are only valid for '${cliCommandPrefix} style inspect'.`,
+              `--props, --overrides, and --full are only valid for '${cliCommandPrefix} style inspect'.`,
               EXIT_CODES.INVALID_ARGS
             );
           }
@@ -629,7 +675,8 @@ export async function runAgentDocsCli(
             ...common,
             target,
             props: parsed.values.props,
-            overrides: parsed.values.overrides
+            overrides: parsed.values.overrides,
+            full: Boolean(parsed.values.full)
           });
           if (wantJson) {
             writeOut(JSON.stringify(result, null, 2) + '\n');
@@ -756,7 +803,7 @@ export async function runAgentDocsCli(
         );
     }
   } catch (err) {
-    const agentErr = toAgentDocsError(err);
+    const agentErr = toAgentDocsError(err, cliCommandPrefix);
 
     if (wantJson) {
       writeOut(

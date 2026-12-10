@@ -127,7 +127,7 @@ function scoreSearchRecord(
   }
 
   if (score > 0 && preferredLibrary && rec.library === preferredLibrary) {
-    score += 8;
+    score += 24;
   }
   // Slightly prefer primary component/guide docs over secondary subpages on ties
   if (score > 0 && (rec.kind === 'component' || rec.kind === 'guide')) {

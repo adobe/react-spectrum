@@ -10,7 +10,15 @@
  * governing permissions and limitations under the License.
  */
 
+import {
+  BUILTIN_THEME_CONDITIONS,
+  CSS_VALUE_ALIAS_SUGGESTIONS,
+  formatStateConditionHint,
+  isValidBareConditionKey,
+  PROPERTY_ALIAS_SUGGESTIONS
+} from '../styleHints.js';
 import {CheckDiagnostic, CheckSeverity, ColorRole, S2Assets, VisualScaleEntry} from '../types.js';
+import {editDistance} from '../query/shared.js';
 import {
   getStaticPropertyName,
   hasMacroImportAttribute,
@@ -54,6 +62,23 @@ export const ALL_CHECK_RULES: Array<{
     severity: 'error',
     summary:
       "Spreading an imported helper into `style()` without `with {type: 'macro'}` on its import."
+  },
+  {
+    id: 'macro/unknown-property',
+    severity: 'error',
+    summary:
+      'Using an unknown property name in `style()` that is not in the S2 style macro catalog.'
+  },
+  {
+    id: 'macro/invalid-value',
+    severity: 'error',
+    summary: 'Using a literal value in `style()` that is not a valid token for that S2 property.'
+  },
+  {
+    id: 'macro/invalid-condition',
+    severity: 'error',
+    summary:
+      'Using an invalid bare condition key (such as `hovered` instead of `isHovered` or `:hover`) inside `style()`.'
   },
   {
     id: 'macro/arbitrary-value-has-token',
@@ -430,6 +455,274 @@ function getExpectedFontColor(fontToken: string): string | null {
   }
 }
 
+interface StyleCatalogProperty {
+  values: Set<string>;
+  allowsAnyString: boolean;
+  allowsAnyNumber: boolean;
+  allowsLengthPercentage: boolean;
+  isColorProp: boolean;
+  templatePatterns: RegExp[];
+}
+
+interface StyleCatalogIndex {
+  properties: Map<string, StyleCatalogProperty>;
+  conditions: Set<string>;
+}
+
+const LENGTH_PERCENTAGE_RE =
+  /^-?\d+(?:\.\d+)?(%|vw|svw|dvw|vh|svh|dvh|vmin|svmin|dvmin|vmax|svmax|dvmax|cqw|cqh|cqmin|cqmax|lh|rlh)$/;
+const FRACTION_RE = /^\d+\/\d+$/;
+const CSS_FN_RE =
+  /^(?:calc|self|var|min|max|clamp|fit-content|minmax|repeat|light-dark|color-mix|linear-gradient|radial-gradient|conic-gradient|url|env)\(/i;
+const POSITION_KEYWORD_VALUES = [
+  'bottom',
+  'center',
+  'left',
+  'left bottom',
+  'left top',
+  'right',
+  'right bottom',
+  'right top',
+  'top'
+];
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function compileTemplateValuePattern(val: string): RegExp | null {
+  if (!val.includes('${')) {
+    return null;
+  }
+  const parts = val.split(/(\$\{(?:number|string)\})/g);
+  const regexBody = parts
+    .map(part => {
+      if (part === '${number}') {
+        return '-?\\d+(?:\\.\\d+)?';
+      }
+      if (part === '${string}') {
+        return '.+';
+      }
+      return escapeRegExp(part);
+    })
+    .join('');
+  return new RegExp(`^${regexBody}$`);
+}
+
+function buildStyleCatalogIndex(s2Assets: S2Assets | null): StyleCatalogIndex | null {
+  const categories = s2Assets?.styleMacro?.categories;
+  if (!categories) {
+    return null;
+  }
+  const properties = new Map<string, StyleCatalogProperty>();
+  const conditions = new Set<string>(BUILTIN_THEME_CONDITIONS);
+  const spacingScale = s2Assets?.styleMacro?.spacingScale || {};
+
+  for (const [catName, propsObj] of Object.entries(categories)) {
+    if (catName === 'conditions') {
+      for (const condKey of Object.keys(propsObj)) {
+        conditions.add(condKey);
+      }
+      continue;
+    }
+    for (const [propName, def] of Object.entries(propsObj)) {
+      const rawValues = Array.isArray(def.values) ? def.values.map(String) : [];
+      const additionalTypes = new Set(
+        Array.isArray(def.additionalTypes) ? def.additionalTypes : []
+      );
+      const values = new Set<string>();
+      const templatePatterns: RegExp[] = [];
+
+      for (const v of rawValues) {
+        const re = compileTemplateValuePattern(v);
+        if (re) {
+          templatePatterns.push(re);
+        } else {
+          values.add(v);
+        }
+      }
+
+      if (additionalTypes.has('baseSpacing') && Array.isArray(spacingScale.baseSpacing)) {
+        for (const v of spacingScale.baseSpacing) {
+          values.add(String(v));
+        }
+      }
+      if (additionalTypes.has('negativeSpacing') && Array.isArray(spacingScale.negativeSpacing)) {
+        for (const v of spacingScale.negativeSpacing) {
+          values.add(String(v));
+        }
+      }
+      if (values.has('positionKeywords') || additionalTypes.has('positionKeywords')) {
+        values.delete('positionKeywords');
+        for (const v of POSITION_KEYWORD_VALUES) {
+          values.add(v);
+        }
+      }
+
+      let missingBaseColors = false;
+      if (values.has('baseColors')) {
+        values.delete('baseColors');
+        const baseColors = s2Assets?.styleMacro?.visualTokens?.baseColors || [];
+        if (baseColors.length > 0) {
+          for (const entry of baseColors) {
+            values.add(entry.token);
+          }
+          values.add('transparent');
+          values.add('black');
+          values.add('white');
+        } else {
+          missingBaseColors = true;
+        }
+      }
+      const semanticColors =
+        s2Assets?.styleMacro?.visualTokens?.semanticColors?.[propName as ColorRole];
+      if (Array.isArray(semanticColors)) {
+        for (const entry of semanticColors) {
+          values.add(entry.token);
+        }
+      }
+
+      const allowsAnyString =
+        missingBaseColors ||
+        values.has('string') ||
+        values.has('string[]') ||
+        values.has('color') ||
+        values.has('LinearGradient') ||
+        (values.size === 0 && additionalTypes.size === 0 && templatePatterns.length === 0);
+      const allowsAnyNumber = values.has('number') || additionalTypes.has('number');
+      const allowsLengthPercentage = additionalTypes.has('lengthPercentage');
+
+      properties.set(propName, {
+        values,
+        allowsAnyString,
+        allowsAnyNumber,
+        allowsLengthPercentage,
+        isColorProp: catName === 'color',
+        templatePatterns
+      });
+    }
+  }
+
+  return properties.size > 0 ? {properties, conditions} : null;
+}
+
+function findNearestCandidate(
+  query: string,
+  candidates: Iterable<string>,
+  maxDistance: number
+): string | null {
+  const qLower = query.toLowerCase();
+  let best: string | null = null;
+  let bestDist = maxDistance + 1;
+  for (const cand of candidates) {
+    if (cand === 'string' || cand === 'number' || cand === 'string[]') {
+      continue;
+    }
+    if (Math.abs(cand.length - query.length) > maxDistance) {
+      continue;
+    }
+    const dist = editDistance(qLower, cand.toLowerCase());
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+function validateCatalogValue(
+  propName: string,
+  propDef: StyleCatalogProperty,
+  val: string | number
+): {valid: boolean; suggestion?: string} {
+  if (typeof val === 'number') {
+    if (propDef.allowsAnyNumber || propDef.values.has(String(val))) {
+      return {valid: true};
+    }
+    const numericCandidates = [...propDef.values]
+      .map(v => Number(v))
+      .filter(n => !Number.isNaN(n))
+      .sort((a, b) => Math.abs(a - val) - Math.abs(b - val));
+    if (numericCandidates.length > 0) {
+      return {
+        valid: false,
+        suggestion: `Use a valid spacing/scale number such as \`${numericCandidates[0]}\`, or use \`'[${val}px]'\` / \`size(${val})\` for an arbitrary value.`
+      };
+    }
+    return {
+      valid: false,
+      suggestion: `Run \`tokens --property ${propName}\` to inspect valid values for \`${propName}\`.`
+    };
+  }
+
+  // String literal value
+  if (
+    propDef.allowsAnyString ||
+    propDef.values.has(val) ||
+    (val.startsWith('[') && val.endsWith(']') && val.length > 2) ||
+    val.startsWith('--') ||
+    CSS_FN_RE.test(val)
+  ) {
+    return {valid: true};
+  }
+
+  if (propDef.allowsLengthPercentage && (LENGTH_PERCENTAGE_RE.test(val) || FRACTION_RE.test(val))) {
+    return {valid: true};
+  }
+
+  if (propDef.templatePatterns.some(re => re.test(val))) {
+    return {valid: true};
+  }
+
+  if (propDef.isColorProp) {
+    const slashIdx = val.lastIndexOf('/');
+    if (slashIdx > 0) {
+      const base = val.slice(0, slashIdx);
+      const opacity = val.slice(slashIdx + 1);
+      if (/^\d+(?:\.\d+)?$/.test(opacity) && propDef.values.has(base)) {
+        return {valid: true};
+      }
+    }
+  }
+
+  // Build actionable suggestion
+  const pxMatch = /^(-?\d+(?:\.\d+)?)px$/i.exec(val);
+  if (pxMatch) {
+    const pxNum = Number(pxMatch[1]);
+    if (propDef.allowsAnyNumber || propDef.values.has(String(pxNum))) {
+      return {
+        valid: false,
+        suggestion: `Replace \`'${val}'\` with numeric token \`${pxNum}\` (or \`'[${val}]'\` for an arbitrary CSS value).`
+      };
+    }
+    return {
+      valid: false,
+      suggestion: `Use a Spectrum token or wrap the arbitrary CSS value in brackets: \`'[${val}]'\`.`
+    };
+  }
+
+  const alias = CSS_VALUE_ALIAS_SUGGESTIONS[val];
+  if (alias && propDef.values.has(alias)) {
+    return {
+      valid: false,
+      suggestion: `Did you mean \`'${alias}'\`?`
+    };
+  }
+
+  const nearest = findNearestCandidate(val, propDef.values, 3);
+  if (nearest) {
+    return {
+      valid: false,
+      suggestion: `Did you mean \`'${nearest}'\`? Run \`tokens --property ${propName}\` to list valid tokens.`
+    };
+  }
+
+  return {
+    valid: false,
+    suggestion: `Run \`tokens --property ${propName}\` to inspect valid values for \`${propName}\`.`
+  };
+}
+
 export function checkSourceFile(
   program: Program,
   lineStarts: number[],
@@ -438,10 +731,11 @@ export function checkSourceFile(
   s2Assets: S2Assets | null
 ): CheckDiagnostic[] {
   const diagnostics: CheckDiagnostic[] = [];
+  const styleCatalog = buildStyleCatalogIndex(s2Assets);
 
   // Track imports and macro-bound identifiers
   const importsByLocal = new Map<string, ImportBindingInfo>();
-  const s2MacroFnLocals = new Set<string>();
+  const s2MacroFnLocals = new Map<string, 'style' | 'iconStyle'>();
   const macroImportedLocals = new Set<string>();
   const macroNamespaces = new Set<string>();
 
@@ -451,7 +745,7 @@ export function checkSourceFile(
     rule: string,
     message: string,
     suggestion?: string,
-    docsId = 's2/styling'
+    docsId = 's2:styling'
   ) => {
     const pos = offsetToLineCol(lineStarts, offset);
     diagnostics.push({
@@ -492,7 +786,7 @@ export function checkSourceFile(
         modSpec === S2_STYLE_MODULE &&
         (importedName === 'style' || importedName === 'iconStyle')
       ) {
-        s2MacroFnLocals.add(localName);
+        s2MacroFnLocals.set(localName, importedName);
       }
     };
 
@@ -535,18 +829,24 @@ export function checkSourceFile(
     }
   }
 
-  // Lexically scoped tracking of variables initialized from `style()` / `iconStyle()` / `mergeStyles()`.
-  // Each scope node maps bound identifier names to `true` (style output) or `false` (shadowed/non-style).
-  const scopeByNode = new Map<Node, Map<string, boolean>>();
+  interface ScopeBinding {
+    isStyleOutput: boolean;
+    isStaticConst: boolean;
+  }
 
-  const isMacroCallExpr = (rawExpr: Node): boolean => {
+  // Lexically scoped tracking of:
+  // - variables initialized from `style()` / `iconStyle()` / `mergeStyles()` (`isStyleOutput`)
+  // - local `const` variables whose initializers are statically evaluable (`isStaticConst`)
+  const scopeByNode = new Map<Node, Map<string, ScopeBinding>>();
+
+  const getMacroCallKind = (rawExpr: Node): 'style' | 'iconStyle' | null => {
     const expr = unwrapExpression(rawExpr);
     if (expr.type !== 'CallExpression') {
-      return false;
+      return null;
     }
     const callee = unwrapExpression(expr.callee);
-    if (callee.type === 'Identifier' && s2MacroFnLocals.has(callee.name)) {
-      return true;
+    if (callee.type === 'Identifier') {
+      return s2MacroFnLocals.get(callee.name) ?? null;
     }
     if (callee.type === 'MemberExpression' && !callee.computed) {
       const obj = unwrapExpression(callee.object);
@@ -556,26 +856,36 @@ export function checkSourceFile(
       ) {
         const prop = getStaticPropertyName(callee.property, false);
         if (prop === 'style' || prop === 'iconStyle') {
-          return true;
+          return prop;
         }
       }
     }
-    return false;
+    return null;
   };
 
-  const lookupStyleVarInScopes = (scopes: Array<Map<string, boolean>>, name: string): boolean => {
+  const isMacroCallExpr = (rawExpr: Node): boolean => getMacroCallKind(rawExpr) !== null;
+
+  const lookupBindingInScopes = (
+    scopes: Array<Map<string, ScopeBinding>>,
+    name: string
+  ): ScopeBinding | undefined => {
     for (let i = scopes.length - 1; i >= 0; i--) {
       const map = scopes[i];
       if (map.has(name)) {
         return map.get(name)!;
       }
     }
-    return false;
+    return undefined;
   };
+
+  const lookupStyleVarInScopes = (
+    scopes: Array<Map<string, ScopeBinding>>,
+    name: string
+  ): boolean => Boolean(lookupBindingInScopes(scopes, name)?.isStyleOutput);
 
   const isStyleOutputExprInScopes = (
     rawExpr: Node,
-    scopes: Array<Map<string, boolean>>
+    scopes: Array<Map<string, ScopeBinding>>
   ): boolean => {
     const expr = unwrapExpression(rawExpr);
     if (isMacroCallExpr(expr)) {
@@ -599,17 +909,113 @@ export function checkSourceFile(
     return false;
   };
 
+  const isStaticConstExprInScopes = (
+    rawExpr: Node,
+    scopes: Array<Map<string, ScopeBinding>>
+  ): boolean => {
+    const expr = unwrapExpression(rawExpr);
+    if (expr.type === 'Literal') {
+      return true;
+    }
+    if (expr.type === 'UnaryExpression') {
+      return isStaticConstExprInScopes(expr.argument, scopes);
+    }
+    if (expr.type === 'BinaryExpression' || expr.type === 'LogicalExpression') {
+      return (
+        isStaticConstExprInScopes(expr.left, scopes) &&
+        isStaticConstExprInScopes(expr.right, scopes)
+      );
+    }
+    if (expr.type === 'ConditionalExpression') {
+      return (
+        isStaticConstExprInScopes(expr.test, scopes) &&
+        isStaticConstExprInScopes(expr.consequent, scopes) &&
+        isStaticConstExprInScopes(expr.alternate, scopes)
+      );
+    }
+    if (expr.type === 'TemplateLiteral') {
+      return expr.expressions.every(inner => isStaticConstExprInScopes(inner, scopes));
+    }
+    if (expr.type === 'ArrayExpression') {
+      return expr.elements.every(el => {
+        if (!el) return true;
+        return isStaticConstExprInScopes(el.type === 'SpreadElement' ? el.argument : el, scopes);
+      });
+    }
+    if (expr.type === 'ObjectExpression') {
+      return expr.properties.every(prop => {
+        if (prop.type === 'SpreadElement') {
+          return isStaticConstExprInScopes(prop.argument, scopes);
+        }
+        if (prop.computed && !isStaticConstExprInScopes(prop.key, scopes)) {
+          return false;
+        }
+        return isStaticConstExprInScopes(prop.value, scopes);
+      });
+    }
+    if (expr.type === 'Identifier') {
+      if (expr.name === 'undefined' || macroImportedLocals.has(expr.name)) {
+        return true;
+      }
+      return Boolean(lookupBindingInScopes(scopes, expr.name)?.isStaticConst);
+    }
+    if (expr.type === 'MemberExpression') {
+      const {rootName, computedKeys} = getMemberChainRoot(expr);
+      if (
+        rootName &&
+        (macroNamespaces.has(rootName) ||
+          macroImportedLocals.has(rootName) ||
+          Boolean(lookupBindingInScopes(scopes, rootName)?.isStaticConst))
+      ) {
+        return computedKeys.every(k => isStaticConstExprInScopes(k, scopes));
+      }
+      return false;
+    }
+    if (expr.type === 'CallExpression') {
+      if (isMacroCallExpr(expr)) {
+        return false;
+      }
+      const callee = unwrapExpression(expr.callee);
+      let isAllowedMacroHelper = false;
+      if (callee.type === 'Identifier') {
+        const imp = importsByLocal.get(callee.name);
+        if (imp && imp.hasMacroAttribute) {
+          isAllowedMacroHelper = true;
+        }
+      } else if (callee.type === 'MemberExpression') {
+        const {rootName, computedKeys} = getMemberChainRoot(callee);
+        if (
+          rootName &&
+          (macroNamespaces.has(rootName) || macroImportedLocals.has(rootName)) &&
+          computedKeys.every(k => isStaticConstExprInScopes(k, scopes))
+        ) {
+          isAllowedMacroHelper = true;
+        }
+      }
+      if (!isAllowedMacroHelper) {
+        return false;
+      }
+      return expr.arguments.every(arg =>
+        isStaticConstExprInScopes(arg.type === 'SpreadElement' ? arg.argument : arg, scopes)
+      );
+    }
+    return false;
+  };
+
   // Pre-pass: collect lexically scoped variable bindings across all blocks/functions
-  const buildScopes: Array<{type: string; map: Map<string, boolean>}> = [];
+  const buildScopes: Array<{type: string; map: Map<string, ScopeBinding>}> = [];
   const varDeclKindStack: string[] = [];
   walkAst(
     program,
     node => {
       if (node.type === 'FunctionDeclaration' && node.id && buildScopes.length > 0) {
-        buildScopes[buildScopes.length - 1].map.set(node.id.name, false);
+        buildScopes[buildScopes.length - 1].map.set(node.id.name, {
+          isStyleOutput: false,
+          isStaticConst: false
+        });
       }
       if (SCOPE_NODE_TYPES.has(node.type)) {
-        const map = new Map<string, boolean>();
+        const map = new Map<string, ScopeBinding>();
         scopeByNode.set(node, map);
         buildScopes.push({type: node.type, map});
         if (
@@ -621,14 +1027,14 @@ export function checkSourceFile(
             const names: string[] = [];
             collectPatternNames(param as Node, names);
             for (const name of names) {
-              map.set(name, false);
+              map.set(name, {isStyleOutput: false, isStaticConst: false});
             }
           }
         } else if (node.type === 'CatchClause' && node.param) {
           const names: string[] = [];
           collectPatternNames(node.param as Node, names);
           for (const name of names) {
-            map.set(name, false);
+            map.set(name, {isStyleOutput: false, isStaticConst: false});
           }
         }
       } else if (node.type === 'VariableDeclaration') {
@@ -646,15 +1052,19 @@ export function checkSourceFile(
         }
         const activeMaps = buildScopes.map(s => s.map);
         if (node.id.type === 'Identifier') {
-          targetScope.set(
-            node.id.name,
-            Boolean(node.init && isStyleOutputExprInScopes(node.init, activeMaps))
+          const isStyleOutput = Boolean(
+            node.init && isStyleOutputExprInScopes(node.init, activeMaps)
           );
+          const isStaticConst =
+            declKind === 'const' &&
+            !isStyleOutput &&
+            Boolean(node.init && isStaticConstExprInScopes(node.init, activeMaps));
+          targetScope.set(node.id.name, {isStyleOutput, isStaticConst});
         } else {
           const names: string[] = [];
           collectPatternNames(node.id as Node, names);
           for (const name of names) {
-            targetScope.set(name, false);
+            targetScope.set(name, {isStyleOutput: false, isStaticConst: false});
           }
         }
       }
@@ -668,12 +1078,43 @@ export function checkSourceFile(
     }
   );
 
-  const activeScopes: Array<Map<string, boolean>> = [];
+  const activeScopes: Array<Map<string, ScopeBinding>> = [];
   const isStyleOutputExpr = (rawExpr: Node): boolean =>
     isStyleOutputExprInScopes(rawExpr, activeScopes);
+  const isStaticConstIdentifier = (name: string): boolean =>
+    Boolean(lookupBindingInScopes(activeScopes, name)?.isStaticConst);
 
-  // Helper to check static evaluability inside `style(...)` / `iconStyle(...)`
-  const checkStaticExpr = (rawNode: Node, context: {inSpread?: boolean; propName?: string}) => {
+  interface StaticExprContext {
+    inSpread?: boolean;
+    propName?: string;
+    validateCatalog?: boolean;
+    inStyleRoot?: boolean;
+    inVariantMap?: boolean;
+  }
+
+  const checkCatalogLiteralValue = (propName: string, val: string | number, offset: number) => {
+    if (!styleCatalog || propName.startsWith('--')) {
+      return;
+    }
+    const propDef = styleCatalog.properties.get(propName);
+    if (!propDef) {
+      return;
+    }
+    const res = validateCatalogValue(propName, propDef, val);
+    if (!res.valid) {
+      const displayVal = typeof val === 'string' ? `'${val}'` : String(val);
+      pushDiag(
+        offset,
+        'error',
+        'macro/invalid-value',
+        `Invalid value \`${displayVal}\` for S2 style property \`${propName}\`.`,
+        res.suggestion
+      );
+    }
+  };
+
+  // Helper to check static evaluability & catalog validity inside `style(...)` / `iconStyle(...)`
+  const checkStaticExpr = (rawNode: Node, context: StaticExprContext) => {
     const node = unwrapExpression(rawNode);
 
     // Primitives
@@ -698,12 +1139,33 @@ export function checkSourceFile(
             `Replace \`'${node.value}'\` with \`${tokenMatch.tokenDisplay}\`.`
           );
         }
+      } else if (
+        context.validateCatalog &&
+        context.propName &&
+        (typeof node.value === 'string' || typeof node.value === 'number')
+      ) {
+        checkCatalogLiteralValue(context.propName, node.value, node.start);
       }
       return;
     }
 
     if (node.type === 'UnaryExpression') {
-      checkStaticExpr(node.argument, context);
+      const arg = unwrapExpression(node.argument);
+      if (
+        (node.operator === '-' || node.operator === '+') &&
+        arg.type === 'Literal' &&
+        typeof arg.value === 'number'
+      ) {
+        if (context.validateCatalog && context.propName) {
+          const signedVal = node.operator === '-' ? -arg.value : arg.value;
+          checkCatalogLiteralValue(context.propName, signedVal, node.start);
+        }
+        return;
+      }
+      checkStaticExpr(node.argument, {
+        ...context,
+        validateCatalog: false
+      });
       return;
     }
 
@@ -782,7 +1244,27 @@ export function checkSourceFile(
           checkStaticExpr(prop.argument, {inSpread: true});
         } else if (prop.shorthand) {
           const name = prop.key.type === 'Identifier' ? prop.key.name : '';
-          if (!macroImportedLocals.has(name)) {
+          if (
+            context.validateCatalog &&
+            context.inStyleRoot &&
+            styleCatalog &&
+            name &&
+            !name.startsWith('--') &&
+            !styleCatalog.properties.has(name)
+          ) {
+            const alias = PROPERTY_ALIAS_SUGGESTIONS[name];
+            const nearest = alias || findNearestCandidate(name, styleCatalog.properties.keys(), 2);
+            pushDiag(
+              prop.start,
+              'error',
+              'macro/unknown-property',
+              `Unknown S2 style property \`${name}\`.`,
+              nearest
+                ? `Did you mean \`${nearest}\`?`
+                : 'Run `tokens <query>` to find valid S2 style macro properties.'
+            );
+          }
+          if (!macroImportedLocals.has(name) && !isStaticConstIdentifier(name)) {
             pushDiag(
               prop.start,
               'error',
@@ -796,10 +1278,69 @@ export function checkSourceFile(
             checkStaticExpr(prop.key, {});
           }
           const keyName = getStaticPropertyName(prop.key, prop.computed);
-          const nextPropName = context.propName || keyName;
-          checkStaticExpr(prop.value, {propName: nextPropName});
-
           const propVal = unwrapExpression(prop.value);
+
+          // Top-level property check (`macro/unknown-property`)
+          let isKnownTopLevelProp = true;
+          if (
+            context.validateCatalog &&
+            context.inStyleRoot &&
+            styleCatalog &&
+            keyName &&
+            !keyName.startsWith('--') &&
+            !styleCatalog.properties.has(keyName)
+          ) {
+            isKnownTopLevelProp = false;
+            const alias = PROPERTY_ALIAS_SUGGESTIONS[keyName];
+            const nearest =
+              alias || findNearestCandidate(keyName, styleCatalog.properties.keys(), 2);
+            pushDiag(
+              prop.start,
+              'error',
+              'macro/unknown-property',
+              `Unknown S2 style property \`${keyName}\`.`,
+              nearest
+                ? `Did you mean \`${nearest}\`?`
+                : 'Run `tokens <query>` to find valid S2 style macro properties.'
+            );
+          }
+
+          // Condition key check (`macro/invalid-condition`) inside conditional objects
+          let childInVariantMap = false;
+          if (
+            context.validateCatalog &&
+            context.propName &&
+            !context.propName.startsWith('--') &&
+            keyName
+          ) {
+            const isValidCondKey =
+              (styleCatalog?.conditions.has(keyName) ?? false) || isValidBareConditionKey(keyName);
+            if (!context.inVariantMap) {
+              if (propVal.type === 'ObjectExpression') {
+                // Non-condition key mapping to an object is a variant map (e.g. `variant: {accent: ...}`).
+                childInVariantMap = !isValidCondKey;
+              } else if (!isValidCondKey) {
+                const stateHint = formatStateConditionHint(keyName);
+                pushDiag(
+                  prop.start,
+                  'error',
+                  'macro/invalid-condition',
+                  `Invalid bare condition key \`${keyName}\` for \`${context.propName}\`.`,
+                  stateHint ||
+                    `Use a CSS selector (e.g. \`:hover\`), a boolean prop (e.g. \`isHovered\`), a theme condition (e.g. \`forcedColors\`, \`md\`), or a nested variant map.`
+                );
+              }
+            }
+          }
+
+          const nextPropName = context.propName || keyName;
+          checkStaticExpr(prop.value, {
+            propName: nextPropName,
+            validateCatalog: context.validateCatalog && isKnownTopLevelProp,
+            inStyleRoot: false,
+            inVariantMap: childInVariantMap
+          });
+
           if (!context.propName && keyName === 'font') {
             if (propVal.type === 'Literal' && typeof propVal.value === 'string') {
               fontLiteral = propVal.value;
@@ -873,7 +1414,11 @@ export function checkSourceFile(
     }
 
     if (node.type === 'Identifier') {
-      if (node.name === 'undefined' || macroImportedLocals.has(node.name)) {
+      if (
+        node.name === 'undefined' ||
+        macroImportedLocals.has(node.name) ||
+        isStaticConstIdentifier(node.name)
+      ) {
         return;
       }
       const imp = importsByLocal.get(node.name);
@@ -892,7 +1437,12 @@ export function checkSourceFile(
 
     if (node.type === 'MemberExpression') {
       const {rootName, computedKeys} = getMemberChainRoot(node);
-      if (rootName && (macroNamespaces.has(rootName) || macroImportedLocals.has(rootName))) {
+      if (
+        rootName &&
+        (macroNamespaces.has(rootName) ||
+          macroImportedLocals.has(rootName) ||
+          isStaticConstIdentifier(rootName))
+      ) {
         for (const keyNode of computedKeys) {
           checkStaticExpr(keyNode, {});
         }
@@ -947,7 +1497,19 @@ export function checkSourceFile(
     return staticProps;
   };
 
-  // Pass 2: Walk AST for rules 2–8 with active lexical scope stack
+  const reportedConcatPlusNodes = new Set<Node>();
+  const flattenPlusChain = (bin: Node, operands: Node[]) => {
+    const unwrapped = unwrapExpression(bin);
+    if (unwrapped.type === 'BinaryExpression' && unwrapped.operator === '+') {
+      reportedConcatPlusNodes.add(unwrapped);
+      flattenPlusChain(unwrapped.left, operands);
+      flattenPlusChain(unwrapped.right, operands);
+    } else {
+      operands.push(unwrapped);
+    }
+  };
+
+  // Pass 2: Walk AST for rules 2–11 with active lexical scope stack
   walkAst(
     program,
     node => {
@@ -956,12 +1518,20 @@ export function checkSourceFile(
         activeScopes.push(scopeMap);
       }
 
-      // Rules 2, 5, 6, 7: `style(...)` / `iconStyle(...)` call arguments
-      if (node.type === 'CallExpression' && isMacroCallExpr(node)) {
-        for (const arg of node.arguments) {
-          checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
+      // Rules 2, 5, 6, 7 + catalog rules: `style(...)` / `iconStyle(...)` call arguments
+      if (node.type === 'CallExpression') {
+        const macroKind = getMacroCallKind(node);
+        if (macroKind) {
+          for (let idx = 0; idx < node.arguments.length; idx++) {
+            const arg = node.arguments[idx];
+            const target = arg.type === 'SpreadElement' ? arg.argument : arg;
+            checkStaticExpr(target, {
+              validateCatalog: macroKind === 'style' && idx === 0,
+              inStyleRoot: macroKind === 'style' && idx === 0
+            });
+          }
+          return false;
         }
-        return false;
       }
 
       // Rule 3: `macro/concatenated-styles`
@@ -979,19 +1549,23 @@ export function checkSourceFile(
         }
       }
 
-      // 3b. Binary `+`: `style(...) + ' ' + other`
+      // 3b. Binary `+`: `style(...) + ' ' + other` (flatten chained `+` so each chain reports once)
       if (
         node.type === 'BinaryExpression' &&
         node.operator === '+' &&
-        (isStyleOutputExpr(node.left) || isStyleOutputExpr(node.right))
+        !reportedConcatPlusNodes.has(node)
       ) {
-        pushDiag(
-          node.start,
-          'error',
-          'macro/concatenated-styles',
-          'Concatenating `style()` macro output with `+` breaks atomic CSS layer deduplication.',
-          'Combine conditional styles in a single `style()` call or use `mergeStyles()` from `@react-spectrum/s2`.'
-        );
+        const operands: Node[] = [];
+        flattenPlusChain(node, operands);
+        if (operands.some(op => isStyleOutputExpr(op))) {
+          pushDiag(
+            node.start,
+            'error',
+            'macro/concatenated-styles',
+            'Concatenating `style()` macro output with `+` breaks atomic CSS layer deduplication.',
+            'Combine conditional styles in a single `style()` call or use `mergeStyles()` from `@react-spectrum/s2`.'
+          );
+        }
       }
 
       // 3c. `clsx(...)`, `classnames(...)`, `cn(...)`, `twMerge(...)`, or `[style(...), ...].join(' ')`

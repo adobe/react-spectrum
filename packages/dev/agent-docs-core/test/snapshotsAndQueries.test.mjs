@@ -26,6 +26,7 @@ const {createLocalBucketStorage, publishStagedSnapshots} = await import(
 );
 const {
   diffDocs,
+  formatDiffMarkdown,
   listDocs,
   listVersions,
   loadSnapshotIndex,
@@ -2178,5 +2179,83 @@ test('CLI per-subcommand --help and help <command> render targeted help and reje
     const res = await runCli('rac', args);
     assert.equal(res.code, 2, `Expected exit 2 for react-aria ${args.join(' ')}`);
     assert.match(res.stderr, /Unknown command '(tokens|icons)'/);
+  }
+});
+
+test('diffDocs catalog mode filters docs/import-only churn by default and exposes it with includeDocs', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-diff-docs-only-'));
+  try {
+    const v1Target = path.join(tmp, 'v1');
+    const v2Target = path.join(tmp, 'v2');
+    const snapshots = path.join(tmp, 'snapshots');
+    const cacheDir = path.join(tmp, 'cache');
+
+    createTarget(v1Target, '1.0.0');
+    createTarget(v2Target, '1.1.0');
+    // Only add an extra prose section in v2 (no API changes at all)
+    write(
+      v2Target,
+      'packages/dev/s2-docs/pages/s2/Button.mdx',
+      `${PAGE}\n## Notes\n\nExtra prose section only.\n`
+    );
+
+    const snap1 = await generateSnapshotFromTarget({
+      targetRoot: v1Target,
+      repoRoot: v1Target,
+      outRoot: snapshots,
+      snapshotId: 'snap-docs-v1',
+      sourceCommit: 'v1',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    const snap2 = await generateSnapshotFromTarget({
+      targetRoot: v2Target,
+      repoRoot: v2Target,
+      outRoot: snapshots,
+      snapshotId: 'snap-docs-v2',
+      sourceCommit: 'v2',
+      extractorCommit: 'test',
+      libraries: ['s2']
+    });
+    updateSnapshotsIndex(snapshots, [snap1, snap2], {markAsLatest: true});
+
+    const workspace = path.join(tmp, 'app');
+    write(
+      workspace,
+      'package.json',
+      JSON.stringify({name: 'app', private: true, dependencies: {[PACKAGE]: '1.0.0'}})
+    );
+    write(
+      workspace,
+      `node_modules/${PACKAGE}/package.json`,
+      JSON.stringify({name: PACKAGE, version: '1.0.0'})
+    );
+
+    const apiOnly = await diffDocs({
+      cwd: workspace,
+      from: '1.0.0',
+      to: '1.1.0',
+      snapshotSource: snapshots,
+      cacheDir,
+      defaultLibrary: 's2'
+    });
+    assert.equal(apiOnly.catalogDiff?.changedEntries.length, 0);
+    assert.equal(apiOnly.catalogDiff?.docsOnlyChangedCount, 1);
+    assert.match(formatDiffMarkdown(apiOnly), /--include-docs/);
+
+    const withDocs = await diffDocs({
+      cwd: workspace,
+      from: '1.0.0',
+      to: '1.1.0',
+      includeDocs: true,
+      snapshotSource: snapshots,
+      cacheDir,
+      defaultLibrary: 's2'
+    });
+    assert.equal(withDocs.catalogDiff?.changedEntries.length, 1);
+    assert.equal(withDocs.catalogDiff?.changedEntries[0].id, 's2:Button');
+    assert.equal(withDocs.catalogDiff?.docsOnlyChangedCount, 0);
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
