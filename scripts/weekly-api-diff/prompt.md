@@ -88,7 +88,7 @@ Save this as PREV_PUBLISH.
 
 - If PREV_PUBLISH is non-empty and CURRENT_PUBLISH != PREV_PUBLISH: set NEW_RELEASE=true. Skip delta computation and go directly to Step 7.
 
-Otherwise, compute the delta as the ts diff from **last week's main commit** to the **current main** (both sides extracted with the current tool). Record the current main commit and read the previously recorded one:
+Otherwise, compute the delta as the ts diff from **last week's main commit** to the **current main**. Record the current main commit and read the previously recorded one:
 
 ```bash
 cd $HOME/dev/react-spectrum
@@ -96,7 +96,7 @@ git rev-parse HEAD                                                          # CU
 cat $HOME/dev/react-spectrum-api-snapshots/last-main-hash.txt 2>/dev/null   # PREV_MAIN
 ```
 
-- If PREV_MAIN is empty (first run since switching to commit-based deltas): set WEEKLY_DELTA to "(seeding main hash this run, no delta)".
+- If PREV_MAIN is empty (no recorded baseline yet): set WEEKLY_DELTA to "(seeding main hash this run, no delta)".
 - Else if PREV_MAIN == CURRENT_MAIN (main unchanged since last run): set WEEKLY_DELTA to "" (empty).
 - Else: build last week's main API (with the current config, as in Step 4) and diff the current main against it:
 

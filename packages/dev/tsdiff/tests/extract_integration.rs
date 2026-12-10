@@ -183,8 +183,8 @@ async fn dropped_exports(files: &[(&str, &str)]) -> Value {
     api["meta"]["droppedExports"].clone()
 }
 
-/// U2 (`known_gaps.rs` f18): extraction keeps an enum, whether it's
-/// exported where it's declared or by name.
+/// U2: extraction keeps an enum, whether it's exported where it's declared
+/// or by name.
 #[tokio::test]
 async fn an_enum_is_not_listed() {
     let dropped = dropped_exports(&[(
@@ -208,7 +208,7 @@ async fn an_enum_merged_with_a_namespace_is_listed() {
     assert_eq!(dropped.await, json!([{"name": "E", "reason": "namespace"}]));
 }
 
-/// U16 (f29c).
+/// U16: exported namespace declarations are dropped and listed as `namespace`.
 #[tokio::test]
 async fn a_namespace_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
@@ -219,8 +219,8 @@ async fn a_namespace_missing_from_api_json_is_listed() {
     assert_eq!(dropped.await, json!([{"name": "N", "reason": "namespace"}]));
 }
 
-/// U22 (f35b): extraction exports an assignment of an identifier, but not of
-/// a qualified name. TypeScript names the export `export=`.
+/// U22: extraction exports an assignment of an identifier, but not of a
+/// qualified name. TypeScript names the export `export=`.
 #[tokio::test]
 async fn an_export_assignment_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
@@ -259,8 +259,8 @@ async fn exports_extracted_only_as_a_name_are_listed() {
     );
 }
 
-/// U22 (f35a): extraction exports a default export of an identifier, but
-/// not of a qualified name.
+/// U22: extraction exports a default export of an identifier, but not of a
+/// qualified name.
 #[tokio::test]
 async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
@@ -274,7 +274,8 @@ async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
     );
 }
 
-/// U22 (f35a, f35b).
+/// U22: `export =` and `export default` of an identifier are extracted, not
+/// listed as dropped.
 #[tokio::test]
 async fn export_assignments_of_an_identifier_are_not_listed() {
     for source in [
@@ -286,8 +287,8 @@ async fn export_assignments_of_an_identifier_are_not_listed() {
     }
 }
 
-/// U25 (f37): extraction exports what TypeScript exports implicitly, so
-/// export coverage finds nothing missing.
+/// U25: extraction exports what TypeScript exports implicitly, so export
+/// coverage finds nothing missing.
 #[tokio::test]
 async fn implicit_exports_are_not_listed() {
     let dropped = dropped_exports(&[(
@@ -297,8 +298,8 @@ async fn implicit_exports_are_not_listed() {
     assert_eq!(dropped.await, json!([]));
 }
 
-/// Forms extraction handles, including namespaces (f29a, f29b). A namespace
-/// import of an external module stays a name, like its other imports.
+/// Forms extraction handles, including namespaces. A namespace import of an
+/// external module stays a name, like its other imports.
 #[tokio::test]
 async fn exports_in_api_json_are_not_listed() {
     let dropped = dropped_exports(&[

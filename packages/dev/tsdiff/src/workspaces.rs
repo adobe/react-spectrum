@@ -98,8 +98,8 @@ pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Wor
 /// Ask yarn for its workspace locations. Returns `None` for any repo that
 /// isn't a yarn workspace, or when yarn isn't on PATH — the caller then globs.
 ///
-/// Note we no longer pass `--no-private`: privateness is read from each
-/// manifest so that `include_private` is decided in one place.
+/// Privateness is read from each manifest so that `include_private` is decided
+/// in one place.
 async fn yarn_locations(root: &Path, cfg: &RepoConfig) -> Option<Vec<PathBuf>> {
     if cfg.package_manager != crate::config::PackageManager::Yarn {
         return None;
@@ -386,8 +386,8 @@ mod tests {
 
     #[tokio::test]
     async fn discovery_never_bails_on_a_non_workspace_repo() {
-        // Regression guard for the old yarn-only path, which had to special
-        // case "yarn missing" and "not a yarn project".
+        // Falls back to globbing when yarn is absent or the repo isn't a yarn
+        // workspace.
         let dir = TempDir::new().unwrap();
         fs::write(
             dir.path().join("package.json"),

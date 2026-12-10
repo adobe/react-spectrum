@@ -1,7 +1,7 @@
 //! Enums (U2).
 //!
-//! ts-doc reads neither an enum nor a reference to one, so `api.json` had no
-//! exported enum, and a type that used one read it as a name. Before ts-doc
+//! ts-doc reads neither an enum nor a reference to one, so `api.json` has no
+//! exported enum, and a type that uses one reads it as a name. Before ts-doc
 //! parses a file, [`encode`] rewrites each enum as an interface, which ts-doc
 //! exports, links and resolves `E.A` through like any other. A property in
 //! a marker, which the `syntax` module describes, says that it was an enum

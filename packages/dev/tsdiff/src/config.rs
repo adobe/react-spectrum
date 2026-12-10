@@ -1,10 +1,8 @@
 //! Repo-agnostic configuration.
 //!
-//! Everything that used to be hard-coded for the react-spectrum monorepo —
-//! the `packages/` root, the `packages/dev/**` exclusion, `yarn` as the
-//! package manager, the `dist/types/…` declarations convention, and the React
-//! peer pins — lives here instead, derived from the target repo and
-//! overridable with a JSON config file at its root.
+//! Derives workspace layout, package manager, declarations conventions, and
+//! peer pins from the target repo, with optional overrides via a JSON config
+//! file (`tsdiff.json` or `.tsdiff.json`) at the repo root.
 //!
 //! Zero config is the happy path: workspace globs come from the repo's own
 //! `package.json#workspaces` (or `pnpm-workspace.yaml`) and the package

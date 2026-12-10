@@ -1,14 +1,12 @@
-//! Tripwires for information that ts-doc loses at the pinned rev. Each test
-//! pins today's lossy output, names the ts-doc gap (U1–U9, U14, U16–U23,
-//! U25–U31, U33–U40, U42, U45–U48), and starts with its id in the tsdiff
-//! accuracy review, or with the gap's id if the review has none. U32 has no
-//! tripwire, since it aborts the process: `accuracy.rs` runs its cases in a
-//! child process.
+//! Tripwires for information that `ts-doc` loses at the pinned rev. Each test
+//! pins current lossy output and names the corresponding gap in
+//! `docs/ts-doc-gaps.md`. U32 has no tripwire because it aborts the process;
+//! `accuracy.rs` runs its cases in a child process.
 //!
-//! When a ts-doc bump closes a gap, its test fails: move the case to
-//! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one,
-//! ignored as "ts-doc bump: <gap>", delete the tripwire and un-ignore it.
-//! f38 and f38b instead pin behavior that tsdiff relies on (U26): if one
+//! When a `ts-doc` bump closes a gap, its test fails: move the case to
+//! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one
+//! ignored as `ts-doc bump: <gap>`, delete the tripwire and un-ignore it.
+//! `f38` and `f38b` instead pin behavior that tsdiff relies on (U26): if one
 //! fails, tsdiff must hide deprecated items itself.
 
 mod common;
@@ -727,8 +725,7 @@ fn u45_auto_accessor_is_dropped() {
 
 /// U46: of a class and an interface of the same name, which TypeScript merges,
 /// only the last declaration is kept: `Context::define` (`parse.rs` ~75)
-/// replaces the earlier one, as for U28, whose fix merges only interfaces.
-/// Tripwire only: RSP has none.
+/// replaces the earlier one, as for U28. Tripwire only: RSP has none.
 #[test]
 fn u46_class_merged_with_an_interface_keeps_only_its_last_declaration() {
     let class = "export declare class C { a: string; static s: number; }";

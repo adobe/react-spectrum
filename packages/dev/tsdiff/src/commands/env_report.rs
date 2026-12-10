@@ -480,10 +480,7 @@ fn inspect_workspace_deps(
             continue;
         };
         for (dep_name, _version) in deps {
-            // We only care about deps that *could* be workspace deps — i.e.
-            // packages this repo itself publishes. Membership in the
-            // discovered workspace set replaces the old hard-coded scope list,
-            // which only knew about react-spectrum's scopes.
+            // Only inspect workspace dependencies (packages published by this repo).
             if !workspace_names.contains(dep_name) {
                 continue;
             }

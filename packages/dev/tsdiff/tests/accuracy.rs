@@ -1,20 +1,17 @@
-//! Changes the report must get right. Each test name starts with its id in
-//! the tsdiff accuracy review (f01–f29b, f35a–f39c), or with the ts-doc gap's
-//! id (u2–u9, u14, u16–u19, u22, u25–u39, u41, u43–u45, u48) for a case the
-//! review doesn't have; tests without an id come from the review's
-//! code-reading items.
+//! End-to-end API diff accuracy tests.
 //!
-//! `#[ignore]`d tests are known bugs. The reason names the tsdiff work item
-//! that fixes the bug and removes the attribute, or, as "ts-doc bump: <gap>",
-//! a ts-doc fix that tsdiff's pin doesn't include yet. Run them with
-//! `cargo test --test accuracy -- --ignored`. A `documented divergence`
-//! reason marks a case where tsdiff differs from TypeScript on purpose.
+//! Test names prefixed `u<N>_` correspond to gaps in `docs/ts-doc-gaps.md`;
+//! `f<N>_` prefixes are historical case IDs kept for cross-reference with
+//! `known_gaps.rs`.
 //!
-//! Covered elsewhere: ts-doc's own gaps (f08–f15, f18, f28–f39c, u27–u31,
-//! u33–u40, u42, u45–u48) are tripwires in `known_gaps.rs`; the tests here for
-//! f37–f39c check tsdiff's workarounds for U25–U27. f20 is the `f20-symmetry`
-//! fixture. f15's syntax errors fail extraction, and the u2 tests check
-//! tsdiff's workaround for the enums dropped in f18.
+//! `#[ignore]`d tests use one of two reasons (run with
+//! `cargo test --test accuracy -- --ignored`):
+//! - `ts-doc bump: <gap>` — waiting on an upstream `ts-doc` fix.
+//! - `documented divergence: <gap>` — intentional difference from TypeScript.
+//!
+//! Covered elsewhere: `ts-doc` lossiness tripwires live in `known_gaps.rs`,
+//! and workspace/installed symlink symmetry is tested by the `f20-symmetry`
+//! fixture.
 
 #[macro_use]
 mod common;
@@ -527,7 +524,8 @@ fn f21_referenced_declaration_becoming_exported_is_reported_once() {
     );
 }
 
-/// ts-doc reports the change from f21 in `links`, so tsdiff has what it needs.
+/// ts-doc records changes to unexported referenced interfaces in `links`, so
+/// tsdiff has what it needs.
 #[test]
 fn f21_raw_links_capture_the_change() {
     let base = raw(&[(
@@ -1561,8 +1559,8 @@ fn export_names(files: &[(&str, &str)]) -> Vec<String> {
     api(files).exports.keys().cloned().collect()
 }
 
-/// tsc's probes d and e: `export *` and `export default <expression>` turn
-/// implicit exports off. So do `export {…}` and `export {…} from`.
+/// `export *`, `export default <expression>`, `export {…}`, and
+/// `export {…} from` turn implicit exports off.
 #[test]
 fn u25_export_declarations_turn_implicit_exports_off() {
     for export in [
@@ -1584,7 +1582,7 @@ fn u25_export_declarations_turn_implicit_exports_off() {
     }
 }
 
-/// tsc's probe f: an `export default` declaration keeps implicit exports on.
+/// An `export default` declaration keeps implicit exports on.
 #[test]
 fn u25_export_default_interface_keeps_implicit_exports() {
     assert_eq!(
@@ -3218,7 +3216,7 @@ fn u7_a_const_initialized_by_a_bigint_has_its_type() {
     assert_eq!(json["exports"]["big"]["description"], "Doc.", "{json}");
 }
 
-/// Deprecating a const of a bigint type reports it as removed (D13), whether
+/// Deprecating a const of a bigint type reports it as removed (U26), whether
 /// its type comes from its initializer or its annotation.
 #[test]
 fn u7_deprecating_a_bigint_const_reports_it_as_removed() {
@@ -4390,7 +4388,7 @@ fn u18_inlined_component_props_alias_change_is_annotated() {
 
 /// ts-doc reads a type parameter's constraint and default at each of its
 /// uses, so a parameter its own constraint uses, directly or through another
-/// parameter's constraint or default, overflowed its stack, which aborts the
+/// parameter's constraint or default, overflows its stack, which aborts the
 /// process (U32). The cases run in a child process, so a crash fails only
 /// this test.
 #[test]
@@ -4737,7 +4735,7 @@ fn u2_making_an_enum_const_is_reported() {
 }
 
 /// A deprecated member is left out, as a deprecated property is, so
-/// deprecating it reads as removing it (U2, D13).
+/// deprecating it reads as removing it (U2, U26).
 #[test]
 fn u2_deprecating_a_member_reads_as_removing_it() {
     let report = diff_dts(
@@ -4748,7 +4746,7 @@ fn u2_deprecating_a_member_reads_as_removing_it() {
     assert!(!has_sign(&report, '+'), "{report}");
 }
 
-/// A deprecated enum is left out, as a deprecated interface is (U2, D13).
+/// A deprecated enum is left out, as a deprecated interface is (U2, U26).
 #[test]
 fn u2_deprecating_an_enum_reads_as_removing_it() {
     let report = diff_dts(

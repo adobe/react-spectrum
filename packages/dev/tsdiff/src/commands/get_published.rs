@@ -173,7 +173,7 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     }
     let discover_elapsed = t_discover.elapsed();
 
-    // 2. Install from npm into a temp workspace, or into --install-dir.
+    // 3. Install from npm into a temp workspace, or into --install-dir.
     let tmp;
     let install_dir = match &opts.install_dir {
         Some(dir) => dir.as_path(),
@@ -254,7 +254,7 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     }
     let install_elapsed = t_install.elapsed();
 
-    // 3. Extract each installed package's .d.ts.
+    // 4. Extract each installed package's .d.ts.
     let t_extract = std::time::Instant::now();
     let names: Vec<String> = published.iter().map(|p| p.name.clone()).collect();
     extract_installed(

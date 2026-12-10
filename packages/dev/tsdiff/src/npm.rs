@@ -130,9 +130,7 @@ async fn check_published(
 /// Check which of `names` are published to npm under `tag`, and at which
 /// version. Returns only the packages that are published.
 ///
-/// The caller supplies the names: [`crate::workspaces::discover`] is the
-/// single, config-driven source of truth for a repo's package set, so this
-/// module no longer walks the filesystem itself.
+/// Callers supply the package names from [`crate::workspaces::discover`].
 pub async fn get_published_packages(
     names: Vec<String>,
     concurrency: usize,

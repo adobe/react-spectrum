@@ -1,5 +1,5 @@
 //! Reconstructs a simplified interface representation from the raw [`ApiJson`]
-//! exports. This is the Rust equivalent of `rebuildInterfaces()` in compareAPIs.js.
+//! exports.
 
 use std::collections::VecDeque;
 
@@ -272,19 +272,14 @@ fn is_linked_declaration(key: &str, id: &str, target: &TypeNode) -> bool {
         && declared_name(target).unwrap_or_else(|| link_name(id)) == key
 }
 
-/// Follow a `link` node to the declaration it names.
+/// Follow a `link` node to the declaration it names in `links`.
 ///
-/// The legacy extractor bundled the whole program, so a component's `props`
-/// arrived as a fully inlined `interface` node. ts-doc instead
-/// emits a `link` plus a top-level `links` table, so resolving here restores
-/// the shape the rest of this module expects.
+/// Generic components (`Breadcrumbs<T>`) arrive as
+/// `application(link(BreadcrumbsProps), [T])`; type arguments are dropped so
+/// the props interface's parameters stay symbolic.
 ///
-/// A generic component (`Breadcrumbs<T>`) arrives as
-/// `application(link(BreadcrumbsProps), [T])`; legacy inlined the interface
-/// and left `T` symbolic, so the type arguments are simply dropped.
-///
-/// Only used for component props: links elsewhere intentionally keep
-/// rendering as their bare name, which is what legacy did too.
+/// Only used for component props: links elsewhere intentionally keep rendering
+/// as their bare name.
 fn resolve_props<'a>(
     node: &'a TypeNode,
     links: &'a IndexMap<String, TypeNode>,
@@ -304,9 +299,9 @@ fn resolve_props<'a>(
 /// intersections, and render the `extends` of each interface on the way into
 /// `bases`. Each declaration with an id is recorded in `ctx` as inlined, which
 /// includes the props interface ts-doc inlines itself for a component it
-/// recognizes (a `JSX.Element` return). Returns `false` when the shape carried
-/// no properties we could resolve, so the caller can fall back to rendering it
-/// as a single entry (what legacy did for props it could not see into).
+/// recognizes (a `JSX.Element` return). Returns `false` when the shape carries
+/// no resolvable properties, so the caller can fall back to rendering it as a
+/// single entry.
 fn collect_component_props(
     node: &TypeNode,
     links: &IndexMap<String, TypeNode>,
@@ -348,7 +343,7 @@ fn collect_component_props(
             }
             collect_component_props(value, links, out, bases, ctx, depth + 1)
         }
-        // `Props & StyleProps`: legacy inlined every member.
+        // `Props & StyleProps`: inline every member.
         TypeNode::Intersection { types } => {
             let mut any = false;
             for member in types {
@@ -439,8 +434,7 @@ fn rebuild_single(
                 if !collect_component_props(props_node, links, &mut properties, &mut bases, ctx, 0)
                 {
                     // Props we can't see into (e.g. a link into a package that
-                    // isn't part of this extraction) render as a single entry,
-                    // matching the legacy output for the same situation.
+                    // isn't part of this extraction) render as a single entry.
                     if matches!(
                         props_node,
                         TypeNode::Link { .. } | TypeNode::Identifier { .. }
@@ -787,11 +781,10 @@ fn format_type_params(params: &[TypeNode], ctx: &mut RenderContext) -> Option<St
     if params.is_empty() {
         return None;
     }
-    // Declaration order, NOT sorted. Type parameter position is part of the
-    // API: `AsyncListOptions<T, C>` and `AsyncListOptions<C, T>` are different
-    // types to every caller that passes explicit type arguments. Sorting here
-    // both printed the wrong signature and hid a reordering — a breaking
-    // change — from the diff entirely.
+    // Keep declaration order, not sorted: type parameter position is part of
+    // the API (`AsyncListOptions<T, C>` and `AsyncListOptions<C, T>` differ
+    // for callers passing explicit type arguments), so sorting would print the
+    // wrong signature and hide reorderings from the diff.
     let rendered: Vec<String> = params.iter().map(|p| render_type(p, ctx)).collect();
     Some(format!("<{}>", rendered.join(", ")))
 }

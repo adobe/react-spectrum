@@ -1,7 +1,4 @@
 //! Renders [`TypeNode`] values into human-readable type strings that look like TypeScript.
-//!
-//! This is the single source of truth, replacing the triplicated `processType` functions
-//! in the original JS codebase.
 
 use std::fmt::Write as _;
 

@@ -409,13 +409,10 @@ jobs:
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
-      # Bring in the tsdiff binary persisted by ts-build-binary so we
-      # can extract the branch API immediately after `make build`, while the
-      # freshly-built workspace (with its gitignored subpath stubs at paths
-      # like packages/react-aria/useButton/package.json) is still intact.
-      # Doing it here avoids the Node10 resolution breakage we saw when the
-      # stubs had to cross a persist_to_workspace boundary into a separate
-      # ts-build-branch job.
+      # Attach the tsdiff binary from ts-build-binary so we can extract the
+      # branch API immediately after `make build`, while the freshly-built
+      # workspace (including gitignored subpath stubs like
+      # packages/react-aria/useButton/package.json) is still intact.
       - attach_workspace:
           at: ~/react-spectrum
 
@@ -1110,10 +1107,8 @@ workflows:
       - test-ssr-18:
           requires:
             - install-18
-      # ts-build-binary has to run on every branch (including main) because
-      # test-build now consumes it to extract the branch API. The cost is
-      # small: Cargo caches by Cargo.lock hash, so this is typically a
-      # seconds-long cache hit.
+      # Runs on every branch (including main) because test-build requires it
+      # to extract the branch API. Cached by Cargo.lock hash.
       - ts-build-binary
       - ts-test
       - test-build:

@@ -792,8 +792,8 @@ mod tests {
         assert_eq!(button_output(&taken), plain);
     }
 
-    /// f20: a workspace package's dependencies resolve the same through a
-    /// symlink as from a published install.
+    /// A workspace package's dependencies resolve the same through a symlink
+    /// as from a published install.
     #[cfg(unix)]
     #[test]
     fn workspace_and_published_layouts_give_the_same_output() {

@@ -7,7 +7,7 @@
 //!
 //! It's a second opinion on [`TsdiffGraph`](crate::graph::TsdiffGraph): it
 //! parses the declaration files itself and computes the exports as
-//! TypeScript's checker does, sharing only the graph's [`Resolver`]. It
+//! TypeScript's checker does, sharing only the graph's `Resolver`. It
 //! reads the files from disk, never the graph's rewritten text, so the names
 //! the graph adds never appear.
 //!

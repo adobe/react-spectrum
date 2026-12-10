@@ -11,10 +11,8 @@ tsdiff never installs or builds the repo it reads. It extracts either from the
 published npm packages or from a checkout whose declarations were built ahead of
 time, so build first and then point tsdiff at the result.
 
-It was built for [react-spectrum](https://github.com/adobe/react-spectrum) —
-where it replaces the Node.js scripts (`buildPublishedAPI.js`,
-`buildBranchAPI.js`, `compareAPIs.js`) — and still lives in that monorepo, but
-it has no dependency on it.
+It lives in the [react-spectrum](https://github.com/adobe/react-spectrum)
+monorepo, with no dependency on it.
 
 ## Install
 
@@ -53,8 +51,6 @@ There is no Windows binary yet (see [Releasing](#releasing)).
               │  diffs output   │
               └─────────────────┘
 ```
-
-**Key difference from the old scripts:** type extraction reads the built `.d.ts` files in-process with the `ts-doc` crate instead of requiring a full Parcel build of the source. This makes the published-API path dramatically faster since the `.d.ts` files already exist in the npm package.
 
 ## Prerequisites
 
@@ -127,8 +123,7 @@ optional:
 }
 ```
 
-react-spectrum ships exactly such a file at the repo root, so every command
-below behaves as it always has.
+react-spectrum ships a `tsdiff.json` at the repo root.
 
 ## Usage
 
@@ -178,7 +173,9 @@ tsdiff get-local-api --repo-root .
 Output goes to `dist/branch-api/` by default. tsdiff doesn't run the build
 itself. If a package's declared types entry is missing, or one of its sources is
 newer than that entry, extraction stops and asks you to rebuild. Pass
-`--allow-failures` to report those packages and carry on.
+`--allow-failures` to report those packages and carry on. The freshness check
+only covers packages being extracted, not private or excluded workspace
+dependencies whose built `.d.ts` files extraction may still read.
 
 ### 3. Compare
 
@@ -488,8 +485,7 @@ exported again under the first of them in code-point order, so the name it
 takes doesn't depend on the order of its exports.
 
 What ts-doc doesn't extract yet, and the limits of each workaround, are listed
-in [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md), and the design is in
-[docs/2026-12-05-in-process-ts-doc.md](docs/2026-12-05-in-process-ts-doc.md).
+in [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md).
 
 ## Extractor stamps
 
@@ -587,17 +583,6 @@ appears even when no API changed. A package in one tree only counts as losing
 nothing in the other. Missing exports are compared by name, and only where
 both files list them. `--package` applies to the section, and `--json` leaves
 it out.
-
-## Differences from the original scripts
-
-| Aspect | Old (Node.js) | New (Rust) |
-|--------|---------------|------------|
-| Local/Published API extraction | Parcel build (downloaded source / temp dir) | `ts-doc` crate, in-process, on `.d.ts` |
-| npm queries | `npm view` subprocesses (serial) | HTTP requests (parallel) |
-| Type rendering | 3 copies of `processType()` | Single `render_type()` in Rust |
-| Diff engine | JS `diff` library | Rust `similar` crate |
-| Output modes | Terminal + partial CI markdown | Terminal, CI markdown, JSON |
-| External types | Flattened (HTMLAttributes inlined) | Preserved as `extends` |
 
 ## Testing
 

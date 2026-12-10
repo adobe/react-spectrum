@@ -14,6 +14,7 @@
 //! - `inspect` — Show the resolved config and discovered packages for a repo
 //! - `get-published-api` — Download published packages from npm, extract `.d.ts` API
 //! - `get-local-api` — Extract API from a local build's `.d.ts` files
+//! - `env-report` — Collect environment and package resolution info for CI debugging
 //! - `compare` — Diff two API snapshots and show changes
 //! - `dump-api` — Print the `api.json` extracted from one `.d.ts` entry
 
@@ -219,12 +220,7 @@ enum Commands {
         package: Option<String>,
 
         /// Only compare a specific interface name.
-        // `long = "interface"` is the documented flag (README) and the original
-        // intent; the bare `#[arg(long)]` had derived `--interface-filter` from
-        // the field name, while `name = "interface"` only set the value-name
-        // placeholder (not the flag) — so `--interface` never actually worked.
-        // Keep `--interface-filter` as a hidden alias so the accidental flag
-        // that did work doesn't break for anyone relying on it.
+        // Keep `--interface-filter` as a hidden alias for backwards compatibility.
         #[arg(
             long = "interface",
             alias = "interface-filter",

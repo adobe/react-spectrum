@@ -283,9 +283,8 @@ fn props_wrapped_in_props_without_ref_are_still_reported() {
 #[test]
 fn an_export_with_no_type_tag_does_not_discard_the_rest_of_the_package() {
     // `@react-stately/datepicker` emits `SegmentType` as a bare `{"name":…}`
-    // with no `type` key. This used to abort the whole comparison with
-    // `missing field 'type'`, so every other export in the package went
-    // unchecked — a silent hole rather than a loud failure.
+    // with no `type` key; it must degrade cleanly rather than aborting the
+    // whole comparison and leaving other exports unchecked.
     let base = r#"{
       "exports": {
         "SegmentType": {"name": "SegmentType"},
@@ -624,10 +623,9 @@ fn a_component_whose_props_link_is_missing_degrades_instead_of_crashing() {
 
 #[test]
 fn swapping_two_type_parameters_is_reported_as_a_change() {
-    // Type parameter position is part of the API: `AsyncListOptions<T, C>` and
-    // `AsyncListOptions<C, T>` are different types to every caller passing
-    // explicit type arguments. Rendering them in sorted order printed the
-    // wrong signature *and* made the swap invisible to the diff.
+    // Type parameter position is part of the API (`AsyncListOptions<T, C>` and
+    // `AsyncListOptions<C, T>` differ for callers passing explicit type
+    // arguments), so swapping them must show up as a diff.
     let iface = |first: &str, second: &str| {
         format!(
             r#"{{

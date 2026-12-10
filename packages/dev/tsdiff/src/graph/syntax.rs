@@ -91,7 +91,7 @@
 //!
 //! ts-doc also reads a type parameter's constraint and default at each of
 //! its uses, so a parameter that its own constraint uses, directly or through
-//! the constraints and defaults of other parameters in its list, ran it out
+//! the constraints and defaults of other parameters in its list, runs it out
 //! of stack. Each use on such a cycle becomes `M_param<"T">`, which names no
 //! parameter, so ts-doc reads it as it is. ts-doc can't evaluate
 //! `Omit<T, "a">` of such a use, which decodes to just that. Outside the
@@ -101,11 +101,11 @@
 //!
 //! A file's prefix is [`PREFIX`], with as many more leading underscores as
 //! keep any name the file declares, uses or imports, or gives an enum
-//! member, from starting with it, so none of its names is read as a marker. [`canonicalize`] then renames
-//! the markers in ts-doc's parse of the file to [`SYNTAX_MARKER`] and their
-//! kind, which no TypeScript name can be, so [`decode`] needs no prefix. A
-//! marker that `decode` can't place stays in the output, and extraction
-//! health counts it.
+//! member, from starting with it, so none of its names is read as a marker.
+//! [`canonicalize`] then renames the markers in ts-doc's parse of the file to
+//! [`SYNTAX_MARKER`] and their kind, which no TypeScript name can be, so
+//! [`decode`] needs no prefix. A marker that `decode` can't place stays in the
+//! output, and extraction health counts it.
 //!
 //! What's still lost: a tuple element's label, which ts-doc drops anyway,
 //! the `@returns` description of a function returning a predicate, which

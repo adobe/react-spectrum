@@ -29,8 +29,7 @@ jobs:
 
       - run: yarn --immutable
 
-      # Build the tsdiff binary (the current extractor + differ). ubuntu
-      # runners ship a Rust toolchain, so no separate setup step is needed.
+      # Build tsdiff. Ubuntu runners ship a Rust toolchain, so no setup step is needed.
       - name: Build tsdiff
         run: cd packages/dev/tsdiff && cargo build --release
 
@@ -97,12 +96,8 @@ jobs:
 
           NEW_RELEASE="${NEW_RELEASE:-false}"
 
-          # Week-over-week delta: the ts diff from last week's main commit to the
-          # current main, computed directly with the new tool (both sides are
-          # Rust-extracted). We record main's HEAD in the snapshots repo so we
-          # know where "last week" was. The first run just seeds that hash (no
-          # delta); every run after produces a clean commit-to-commit diff. This
-          # replaces diffing against the (old Node-format) diff text in storage.
+          # Week-over-week delta: diff last week's recorded main commit against
+          # current main. The first run seeds last-main-hash.txt with no delta.
           CURRENT_MAIN=$(git rev-parse HEAD)
           PREV_MAIN=$(cat snapshots/last-main-hash.txt 2>/dev/null || echo "")
 
@@ -140,8 +135,6 @@ jobs:
             echo "Committing diff to snapshots repo"
             cp /tmp/diff-current.md snapshots/diffs/$TODAY.md
             mkdir -p snapshots/deltas
-            # The delta is now the ts diff (last week's main -> current main),
-            # which is already "what changed on main this week" — store it as-is.
             if [ -s /tmp/weekly-delta.txt ]; then
               cp /tmp/weekly-delta.txt snapshots/deltas/$TODAY.md
             fi
