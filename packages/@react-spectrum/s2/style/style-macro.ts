@@ -95,13 +95,14 @@ export class MappedProperty<T extends CSSValue>
     this.mapping = mapping;
   }
 
-  toCSSValue(value: T): PropertyValueDefinition<Value> {
+  toCSSValue(value: T, sourceProperty?: string): PropertyValueDefinition<Value> {
+    let propertyName = sourceProperty || this.property;
     if (Array.isArray(this.mapping)) {
       if (!this.mapping.includes(String(value))) {
         let hint = suggestValue(value, this.mapping, {
           allowNumeric: this instanceof SizingProperty
         });
-        throw new Error(`Invalid style value: ${value} for property "${this.property}".${hint}`);
+        throw new Error(`Invalid style value: ${value} for property "${propertyName}".${hint}`);
       }
       return value;
     } else {
@@ -113,7 +114,7 @@ export class MappedProperty<T extends CSSValue>
         let hint = suggestValue(value, Object.keys(this.mapping), {
           allowNumeric: this instanceof SizingProperty
         });
-        throw new Error(`Invalid style value: ${value} for property "${this.property}".${hint}`);
+        throw new Error(`Invalid style value: ${value} for property "${propertyName}".${hint}`);
       }
       return res;
     }
@@ -125,13 +126,13 @@ export class ColorProperty<C extends string>
   extends MappedProperty<C>
   implements Property<Color<C>>
 {
-  toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
+  toCSSValue(value: Color<C>, sourceProperty?: string): PropertyValueDefinition<Value> {
     if (typeof value !== 'string') {
-      return super.toCSSValue(value);
+      return super.toCSSValue(value, sourceProperty);
     }
     let [color, ...opacityParts] = value.split('/');
-    let resolved = super.toCSSValue(color as C);
-    let opacity = validateColorOpacity(color, opacityParts, value, this.property);
+    let resolved = super.toCSSValue(color as C, sourceProperty);
+    let opacity = validateColorOpacity(color, opacityParts, value, sourceProperty || this.property);
     return mapConditionalValue(resolved, value => {
       return opacity !== undefined ? `rgb(from ${value} r g b / ${opacity}%)` : value;
     });
@@ -168,7 +169,7 @@ export class PercentageProperty<T extends CSSValue>
     super(property, mapping);
   }
 
-  toCSSValue(value: T | LengthPercentage): PropertyValueDefinition<Value> {
+  toCSSValue(value: T | LengthPercentage, sourceProperty?: string): PropertyValueDefinition<Value> {
     if (
       typeof value === 'string' &&
       /^-?\d+(?:\.\d+)?(%|vw|svw|dvw|vh|svh|dvh|vmin|svmin|dvmin|vmax|svmax|dvmax|cqw|cqh|cqmin|cqmax|lh|rlh)$/.test(
@@ -178,7 +179,7 @@ export class PercentageProperty<T extends CSSValue>
       return value;
     }
 
-    return super.toCSSValue(value as T);
+    return super.toCSSValue(value as T, sourceProperty);
   }
 }
 
@@ -197,12 +198,15 @@ export class SizingProperty<T extends CSSValue>
     this.numberToCSS = numberToCSS;
   }
 
-  toCSSValue(value: T | LengthPercentage | number): PropertyValueDefinition<Value> {
+  toCSSValue(
+    value: T | LengthPercentage | number,
+    sourceProperty?: string
+  ): PropertyValueDefinition<Value> {
     if (typeof value === 'number') {
       return value === 0 ? '0px' : this.numberToCSS(value);
     }
 
-    return super.toCSSValue(value);
+    return super.toCSSValue(value, sourceProperty);
   }
 }
 
@@ -227,12 +231,12 @@ export class ExpandedProperty<T extends Value> implements Property<T> {
     }
   }
 
-  toCSSValue(value: T): PropertyValueDefinition<Value> {
+  toCSSValue(value: T, sourceProperty?: string): PropertyValueDefinition<Value> {
     if (!this.mapping) {
       return value;
     }
 
-    return this.mapping.toCSSValue(value);
+    return this.mapping.toCSSValue(value, sourceProperty);
   }
 
   toCSSProperties(
@@ -377,9 +381,7 @@ export function createTheme<T extends Theme>(
       rules.set(key, new GroupRule(value[1]));
     };
 
-    hasConditions = false;
-    for (let key in style) {
-      let value = style[key]!;
+    let compileProperty = (key: string, value: any) => {
       let themeProperty = key;
       values.set(key, value);
 
@@ -423,21 +425,75 @@ export function createTheme<T extends Theme>(
           for (let k in expanded) {
             let v = expanded[k];
             values.set(k, v);
-            setRules(k, compileValue(k, k, v));
+            setRules(k, compileValue(k, k, v, key));
           }
         } else {
           for (let prop of shorthand) {
             values.set(prop, value);
-            setRules(prop, compileValue(prop, prop, value));
+            setRules(prop, compileValue(prop, prop, value, key));
           }
         }
       } else if (Object.prototype.hasOwnProperty.call(theme.properties, themeProperty)) {
-        setRules(key, compileValue(key, themeProperty, value));
+        setRules(key, compileValue(key, themeProperty, value, key));
       } else {
         let validProperties = [...Object.keys(theme.properties), ...Object.keys(theme.shorthands)];
         let hint = suggestProperty(themeProperty, validProperties);
         throw new Error(`Unknown property ${themeProperty}.${hint}`);
       }
+    };
+
+    hasConditions = false;
+    let errors: string[] = [];
+    for (let key in style) {
+      try {
+        compileProperty(key, style[key]!);
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    let allowedOverridesSet = new Set<string>();
+    if (allowedOverrides?.length) {
+      for (let property of allowedOverrides) {
+        let shorthand = Object.prototype.hasOwnProperty.call(theme.shorthands, property)
+          ? theme.shorthands[property]
+          : undefined;
+        let props = Array.isArray(shorthand)
+          ? shorthand
+          : typeof shorthand === 'function'
+            ? Object.keys(shorthand(''))
+            : [property];
+        for (let property of props) {
+          if (property.startsWith('--')) {
+            allowedOverridesSet.add(property);
+            continue;
+          }
+
+          let prop = properties.get(property);
+          if (!prop) {
+            let hint = suggestProperty(property, [
+              ...Object.keys(theme.properties),
+              ...Object.keys(theme.shorthands)
+            ]);
+            errors.push(`Invalid property ${property} in allowedOverrides.${hint}`);
+            continue;
+          }
+          for (let property of prop.cssProperties) {
+            allowedOverridesSet.add(property);
+          }
+        }
+      }
+    }
+
+    if (errors.length > 0) {
+      dependencies.clear();
+      if (errors.length === 1) {
+        throw new Error(errors[0]);
+      }
+      let locText = formatLocation(ctx?.loc);
+      throw new Error(
+        `Found ${errors.length} style errors${locText}:\n${errors.map(e => `- ${e}`).join('\n')}`
+      );
     }
 
     // For properties referenced by self(), rewrite the declarations to assign
@@ -488,41 +544,11 @@ export function createTheme<T extends Theme>(
     // If allowed overrides are provided, generate code to match the input override string and include only allowed classes.
     // Also generate a variable for each overridable property that overlaps with the style definition. If those are defined,
     // the defaults from the style definition are omitted.
-    let allowedOverridesSet = new Set<string>();
     let js =
       process.env.NODE_ENV !== 'production'
         ? 'let rules = " ", currentRules = {};\n'
         : 'let rules = " ";\n';
     if (allowedOverrides?.length) {
-      for (let property of allowedOverrides) {
-        let shorthand = Object.prototype.hasOwnProperty.call(theme.shorthands, property)
-          ? theme.shorthands[property]
-          : undefined;
-        let props = Array.isArray(shorthand)
-          ? shorthand
-          : typeof shorthand === 'function'
-            ? Object.keys(shorthand(''))
-            : [property];
-        for (let property of props) {
-          if (property.startsWith('--')) {
-            allowedOverridesSet.add(property);
-            continue;
-          }
-
-          let prop = properties.get(property);
-          if (!prop) {
-            let hint = suggestProperty(property, [
-              ...Object.keys(theme.properties),
-              ...Object.keys(theme.shorthands)
-            ]);
-            throw new Error(`Invalid property ${property} in allowedOverrides.${hint}`);
-          }
-          for (let property of prop.cssProperties) {
-            allowedOverridesSet.add(property);
-          }
-        }
-      }
-
       let loop = '';
       let overrideVars = new Set<string>();
       let addOverrideVar = (cssProperty: string) => {
@@ -651,7 +677,8 @@ export function createTheme<T extends Theme>(
   function compileValue(
     property: string,
     themeProperty: string,
-    value: StyleValue<Value, Condition<T>, any>
+    value: StyleValue<Value, Condition<T>, any>,
+    sourceProperty?: string
   ) {
     return conditionalToRules(
       value as any,
@@ -659,9 +686,17 @@ export function createTheme<T extends Theme>(
       new Set(),
       new Set(),
       (value, priority, conditions, skipConditions) => {
-        return compileRule(property, themeProperty, value, priority, conditions, skipConditions);
+        return compileRule(
+          property,
+          themeProperty,
+          value,
+          priority,
+          conditions,
+          skipConditions,
+          sourceProperty
+        );
       },
-      property
+      sourceProperty || property
     );
   }
 
@@ -881,14 +916,17 @@ export function createTheme<T extends Theme>(
     value: Value,
     priority: number,
     conditions: Set<string>,
-    skipConditions: Set<string>
+    skipConditions: Set<string>,
+    sourceProperty?: string
   ): [number, Rule[]] {
     let propertyFunction = properties.get(themeProperty);
     if (propertyFunction) {
       // Expand value to conditional CSS values, and then to rules.
       let propertyValue = value;
       let arbitrary = parseArbitraryValue(value);
-      let cssValue = arbitrary ? arbitrary : propertyFunction.toCSSValue(value);
+      let cssValue = arbitrary
+        ? arbitrary
+        : propertyFunction.toCSSValue(value, sourceProperty || property);
       let cssProperties = propertyFunction.toCSSProperties(
         property.startsWith('--') ? property : null,
         cssValue

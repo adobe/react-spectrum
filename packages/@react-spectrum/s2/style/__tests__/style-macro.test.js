@@ -1017,13 +1017,16 @@ describe('style-macro', () => {
       'Invalid style value: flex-start for property "alignItems". Did you mean "start"?'
     );
     expect(() => testStyle({borderRadius: '100%'})).toThrow(
-      'Invalid style value: 100% for property "borderStartStartRadius". Did you mean "full"?'
+      'Invalid style value: 100% for property "borderRadius". Did you mean "full"?'
     );
     expect(() => testStyle({borderRadius: 'md'})).toThrow(
-      'Invalid style value: md for property "borderStartStartRadius". Did you mean "default"?'
+      'Invalid style value: md for property "borderRadius". Did you mean "default"?'
     );
     expect(() => testStyle({padding: '16px'})).toThrow(
-      'Invalid style value: 16px for property "paddingTop". Use numeric 16 (or "[16px]" for an arbitrary CSS value).'
+      'Invalid style value: 16px for property "padding". Use numeric 16 (or "[16px]" for an arbitrary CSS value).'
+    );
+    expect(() => testStyle({font: 'bogus'})).toThrow(
+      'Invalid style value: bogus for property "font".'
     );
     expect(() => testStyle({width: '16px'})).toThrow(
       'Invalid style value: 16px for property "width". Use numeric 16 (or "[16px]" for an arbitrary CSS value).'
@@ -1081,7 +1084,29 @@ describe('style-macro', () => {
         }
       })
     ).toThrow(
-      'Invalid condition "hovered" for property "backgroundColor". Bare conditional values require a CSS condition, boolean condition (e.g. "isHovered"), or a variant map (e.g. {hovered: {value: ...}}). Did you mean "isHovered" or ":hover"?'
+      'Invalid condition "hovered" for property "backgroundColor". Did you mean "isHovered" or ":hover"? Bare conditional values require a CSS condition or boolean condition.'
+    );
+
+    expect(() =>
+      testStyle({
+        backgroundColor: {
+          default: 'gray-100',
+          selected: 'gray-200'
+        }
+      })
+    ).toThrow(
+      'Invalid condition "selected" for property "backgroundColor". Did you mean "isSelected"? Bare conditional values require a CSS condition or boolean condition.'
+    );
+
+    expect(() =>
+      testStyle({
+        padding: {
+          default: 8,
+          hovered: 16
+        }
+      })
+    ).toThrow(
+      'Invalid condition "hovered" for property "padding". Did you mean "isHovered" or ":hover"?'
     );
 
     expect(() =>
@@ -1091,15 +1116,20 @@ describe('style-macro', () => {
           forcedColor: 'Highlight'
         }
       })
-    ).toThrow('Invalid condition "forcedColor" for property "backgroundColor".');
+    ).toThrow(
+      'Invalid condition "forcedColor" for property "backgroundColor". Bare conditional values require a CSS condition, boolean condition (e.g. "isHovered"), or a variant map (e.g. {forcedColor: {primary: ..., secondary: ...}}). Did you mean "forcedColors"?'
+    );
+
     expect(() =>
       testStyle({
         backgroundColor: {
           default: 'gray-100',
-          forcedColor: 'Highlight'
+          variant: 'gray-200'
         }
       })
-    ).toThrow('Did you mean "forcedColors"?');
+    ).toThrow(
+      'Invalid condition "variant" for property "backgroundColor". Bare conditional values require a CSS condition, boolean condition (e.g. "isHovered"), or a variant map (e.g. {variant: {primary: ..., secondary: ...}}).'
+    );
 
     expect(() =>
       testStyle({
@@ -1158,5 +1188,42 @@ describe('style-macro', () => {
         }
       })
     ).not.toThrow();
+  });
+
+  it('should report all compile-time errors in a single pass without duplicating shorthand errors', () => {
+    let err;
+    try {
+      style.call(
+        {addAsset() {}, loc: {filePath: 'Card.tsx', line: 24, col: 2}},
+        {
+          padding: '16px',
+          borderRadius: '100%',
+          font: 'bogus',
+          paddingLeft: 8
+        },
+        ['marginRight']
+      );
+    } catch (e) {
+      err = e;
+    }
+
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toBe(
+      [
+        'Found 5 style errors (at Card.tsx:24:2):',
+        '- Invalid style value: 16px for property "padding". Use numeric 16 (or "[16px]" for an arbitrary CSS value).',
+        '- Invalid style value: 100% for property "borderRadius". Did you mean "full"?',
+        '- Invalid style value: bogus for property "font".',
+        '- Unknown property paddingLeft. Did you mean "paddingStart"?',
+        '- Invalid property marginRight in allowedOverrides. Did you mean "marginEnd"?'
+      ].join('\n')
+    );
+
+    // Single shorthand error should still report a single non-bulleted message with loc once.
+    expect(() =>
+      style.call({addAsset() {}, loc: {filePath: 'Card.tsx', line: 30, col: 4}}, {padding: '16px'})
+    ).toThrow(
+      'Invalid style value: 16px for property "padding". Use numeric 16 (or "[16px]" for an arbitrary CSS value). (at Card.tsx:30:4)'
+    );
   });
 });

@@ -314,19 +314,16 @@ export function formatInvalidCondition(
   themeConditions: Iterable<string>
 ): string {
   let propSuffix = property ? ` for property "${property}"` : '';
-  let hint = '';
   let stateHint = Object.prototype.hasOwnProperty.call(UNPREFIXED_STATE_HINTS, condition)
     ? UNPREFIXED_STATE_HINTS[condition]
     : undefined;
   if (stateHint) {
-    hint = stateHint.css
-      ? ` Did you mean "${stateHint.bool}" or "${stateHint.css}"?`
-      : ` Did you mean "${stateHint.bool}"?`;
-  } else {
-    let closest = suggestClosest(condition, themeConditions);
-    if (closest.length > 0) {
-      hint = ` Did you mean ${formatQuotedList(closest)}?`;
-    }
+    let suggestion = stateHint.css
+      ? `Did you mean "${stateHint.bool}" or "${stateHint.css}"?`
+      : `Did you mean "${stateHint.bool}"?`;
+    return `Invalid condition "${condition}"${propSuffix}. ${suggestion} Bare conditional values require a CSS condition or boolean condition.`;
   }
-  return `Invalid condition "${condition}"${propSuffix}. Bare conditional values require a CSS condition, boolean condition (e.g. "isHovered"), or a variant map (e.g. {${condition}: {value: ...}}).${hint}`;
+  let closest = suggestClosest(condition, themeConditions);
+  let hint = closest.length > 0 ? ` Did you mean ${formatQuotedList(closest)}?` : '';
+  return `Invalid condition "${condition}"${propSuffix}. Bare conditional values require a CSS condition, boolean condition (e.g. "isHovered"), or a variant map (e.g. {${condition}: {primary: ..., secondary: ...}}).${hint}`;
 }

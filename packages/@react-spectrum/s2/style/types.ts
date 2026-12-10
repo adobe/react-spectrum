@@ -27,7 +27,7 @@ export type CSSProperties = CSS.Properties & {
 
 export interface Property<T> {
   cssProperties: string[];
-  toCSSValue(value: T): PropertyValueDefinition<Value>;
+  toCSSValue(value: T, sourceProperty?: string): PropertyValueDefinition<Value>;
   toCSSProperties(
     customProperty: string | null,
     value: PropertyValueDefinition<Value>

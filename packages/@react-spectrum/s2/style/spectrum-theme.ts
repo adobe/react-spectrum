@@ -197,13 +197,14 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
     this.mapping = mapping;
   }
 
-  toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
+  toCSSValue(value: Color<C>, sourceProperty?: string): PropertyValueDefinition<Value> {
+    let propertyName = sourceProperty || this.property;
     if (typeof value !== 'string') {
       let hint = suggestValue(value, Object.keys(this.mapping), {
         allowArbitrary: true,
         arbitraryLabel: 'CSS color'
       });
-      throw new Error(`Invalid color ${value} for property "${this.property}".${hint}`);
+      throw new Error(`Invalid color ${value} for property "${propertyName}".${hint}`);
     }
     let [colorWithOpacity, state, ...extra] = value.split(':');
     let [color, ...opacityParts] = colorWithOpacity.split('/');
@@ -218,17 +219,17 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
         allowArbitrary: true,
         arbitraryLabel: 'CSS color'
       });
-      throw new Error(`Invalid color ${value} for property "${this.property}".${hint}`);
+      throw new Error(`Invalid color ${value} for property "${propertyName}".${hint}`);
     }
 
-    let opacity = validateColorOpacity(color, opacityParts, value, this.property);
+    let opacity = validateColorOpacity(color, opacityParts, value, propertyName);
 
     if (
       extra.length > 0 ||
       (state !== undefined && state !== 'hovered' && state !== 'pressed' && state !== 'focused')
     ) {
       let fullState = [state, ...extra].join(':');
-      throw new Error(formatInvalidColorState(value, colorWithOpacity, fullState, this.property));
+      throw new Error(formatInvalidColorState(value, colorWithOpacity, fullState, propertyName));
     }
 
     if (state === 'hovered' || state === 'pressed' || state === 'focused') {
