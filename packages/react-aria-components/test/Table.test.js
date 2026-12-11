@@ -10,6 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
+jest.mock('react-aria/src/live-announcer/LiveAnnouncer');
 import {
   act,
   fireEvent,
@@ -21,6 +22,7 @@ import {
   triggerLongPress,
   within
 } from '@react-spectrum/test-utils-internal';
+import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {Button} from '../src/Button';
 
 import {
@@ -41,7 +43,6 @@ import {Checkbox, CheckboxButton, CheckboxField} from '../src/Checkbox';
 import {Collection} from 'react-aria/Collection';
 import {composeStories} from '@storybook/react';
 import {DataTransfer, DragEvent} from 'react-aria/test/dnd/mocks';
-import {destroyAnnouncer} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {Dialog, DialogTrigger} from '../src/Dialog';
 import {DropIndicator, useDragAndDrop} from '../src/useDragAndDrop';
 import {Label} from '../src/Label';
@@ -1275,20 +1276,25 @@ describe('Table', () => {
       );
     };
 
-    // Start without announcements left over from other tests.
-    destroyAnnouncer();
-    let getAnnouncement = () =>
-      document.querySelector('[data-live-announcer] [aria-live=assertive]')?.lastChild?.textContent;
-
     let {getByRole} = render(<Example />);
-    expect(getAnnouncement()).toBeUndefined();
+    expect(announce).not.toHaveBeenCalled();
 
     let tableTester = testUtilUser.createTester('Table', {root: getByRole('grid')});
     await tableTester.toggleSort({column: 0});
-    expect(getAnnouncement()).toBe('sorted by column Name in descending order');
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenLastCalledWith(
+      'sorted by column Name in descending order',
+      'assertive',
+      500
+    );
 
     await tableTester.toggleSort({column: 1});
-    expect(getAnnouncement()).toBe('sorted by column Type in ascending order');
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(announce).toHaveBeenLastCalledWith(
+      'sorted by column Type in ascending order',
+      'assertive',
+      500
+    );
   });
 
   it('should support sorting', async () => {
