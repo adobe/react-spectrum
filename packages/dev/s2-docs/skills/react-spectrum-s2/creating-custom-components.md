@@ -338,9 +338,15 @@ See the [Style Macro reference]({{guidesBase}}style-macro.md#utilities) for full
 - `centerPadding()` — vertical padding needed to center text given a `minHeight`.
 - `setColorScheme()` — spread on a root container (e.g. a portal) to enable Spectrum light/dark variables for descendants.
 
+## Composing low-level behavior hooks
+
+When no S2 component **or** React Aria Component matches a custom interactive pattern (for example a resizable split pane, timeline editor, spreadsheet, spatial seat map, image cropper, Bezier editor, or rotary dial), compose the low-level behavior hooks from `react-aria/*` and `react-stately/*` and style the rendered elements with the S2 `style` macro.
+
+See the bundled React Aria references under `references/react-aria/` — start with [Choosing an API & Custom Patterns](../react-aria/guides/choosing-an-api.md), the architecture guides (`interactions/index.md`, `overlays/index.md`, `selection/building-collections/index.md`), and the runnable blueprints in `references/react-aria/examples/`.
+
 ## Best practices
 
-- Wrap a React Aria component, not a raw `<div>` / `<button>` — keyboard, focus, and ARIA behavior is hard to replicate.
+- Wrap a React Aria component (or compose React Aria behavior hooks when no component pattern fits), not a raw `<div>` / `<button>` — keyboard, focus, and ARIA behavior is hard to replicate.
 - Spread `...props` and forward `ref`.
 - Use `focusRing()` on focusable elements and `baseColor()` to derive hover/focus/press from one token.
 - Prefer tokens (`space()`, `fontRelative()`, color tokens, `font` presets) over hard-coded values.
