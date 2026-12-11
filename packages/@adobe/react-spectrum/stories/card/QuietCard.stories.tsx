@@ -16,7 +16,7 @@ import {Card} from '../../src/card/Card';
 import {CardStory} from './Card.stories';
 import {classNames} from '../../src/utils/classNames';
 import {Content} from '../../src/view/Content';
-import {File} from '../../chromatic/card/Card.stories';
+import {FileAsset} from '../../chromatic/card/Card.stories';
 import {getDescription, getImage} from '../../stories/card/utils';
 import {Heading} from '../../src/text/Heading';
 import {Image} from '../../src/image/Image';
@@ -251,7 +251,7 @@ const CardGridIllustrationsDecorator = props => {
         let url = getImage(index);
         return (
           <Story {...args} key={`${index}${url}`}>
-            <File slot="illustration" alt="test illustration" />
+            <FileAsset slot="illustration" alt="test illustration" />
             <Heading>Title {index}</Heading>
             <Text slot="detail">PNG</Text>
           </Story>

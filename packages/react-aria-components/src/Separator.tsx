@@ -34,6 +34,13 @@ export interface SeparatorProps
    * @default 'react-aria-Separator'
    */
   className?: string;
+  /**
+   * An accessibility role for the separator. Use `'presentation'` when the separator is purely
+   * visual and its parent does not allow separator children, e.g. inside a listbox.
+   *
+   * @default 'separator'
+   */
+  role?: 'separator' | 'presentation';
 }
 
 export const SeparatorContext = createContext<ContextValue<SeparatorProps, HTMLElement>>({});
@@ -65,8 +72,8 @@ export const Separator = /*#__PURE__*/ createLeafComponent(
   function Separator(props: SeparatorProps, ref: ForwardedRef<HTMLElement>) {
     [props, ref] = useContextProps(props, ref, SeparatorContext);
 
-    let {elementType, orientation, style, className, slot, ...otherProps} = props;
-    let Element = elementType || 'hr';
+    let {elementType = 'hr', orientation, style, className, slot, role, ...otherProps} = props;
+    let Element = elementType;
     if (Element === 'hr' && orientation === 'vertical') {
       Element = 'div';
     }
@@ -75,11 +82,14 @@ export const Separator = /*#__PURE__*/ createLeafComponent(
 
     let {separatorProps} = useSeparator({
       ...otherProps,
-      elementType,
+      elementType: Element,
       orientation
     });
 
     let DOMProps = filterDOMProps(props, {global: true});
+    if (role === 'presentation') {
+      separatorProps = {...separatorProps, role: 'presentation', 'aria-orientation': undefined};
+    }
 
     return (
       <ElementType

@@ -641,6 +641,13 @@ export const AriaAutocompleteTests = ({
       });
     }
 
+    // Separators are exposed as role="separator" in menus, but are presentational inside a
+    // listbox, where separator is not an allowed child role.
+    let getDividers = (collection: HTMLElement) =>
+      collectionNodeRole === 'listbox'
+        ? Array.from(collection.querySelectorAll('.react-aria-Separator'))
+        : within(collection).queryAllByRole('separator');
+
     if (renderers.sections) {
       describe('with sections', function () {
         it('should properly skip over sections when keyboard navigating', async function () {
@@ -651,7 +658,7 @@ export const AriaAutocompleteTests = ({
           expect(sections).toHaveLength(2);
           expect(sections[0]).toHaveTextContent('Section 1');
           expect(sections[1]).toHaveTextContent('Section 2');
-          expect(within(menu).getByRole('separator')).toBeInTheDocument();
+          expect(getDividers(menu)).toHaveLength(1);
 
           let firstSecOpts = within(sections[0]).getAllByRole(collectionItemRole);
           expect(firstSecOpts).toHaveLength(3);
@@ -677,7 +684,7 @@ export const AriaAutocompleteTests = ({
           expect(sections).toHaveLength(2);
           let options = within(menu).getAllByRole(collectionItemRole);
           expect(options).toHaveLength(6);
-          let divider = within(menu).getAllByRole('separator');
+          let divider = getDividers(menu);
           expect(divider).toHaveLength(1);
 
           // This should just have the first section
@@ -693,7 +700,7 @@ export const AriaAutocompleteTests = ({
           ).toHaveTextContent('Section 1');
           options = within(sections[0]).getAllByRole(collectionItemRole);
           expect(options).toHaveLength(1);
-          divider = within(menu).queryAllByRole('separator');
+          divider = getDividers(menu);
           expect(divider).toHaveLength(0);
           await user.keyboard('{ArrowDown}');
           expect(input).toHaveAttribute('aria-activedescendant', options[0].id);
@@ -706,7 +713,7 @@ export const AriaAutocompleteTests = ({
           expect(sections).toHaveLength(2);
           options = within(menu).getAllByRole(collectionItemRole);
           expect(options).toHaveLength(6);
-          divider = within(menu).getAllByRole('separator');
+          divider = getDividers(menu);
           expect(divider).toHaveLength(1);
           expect(input).not.toHaveAttribute('aria-activedescendant');
           await user.keyboard('{ArrowDown}');
@@ -724,7 +731,7 @@ export const AriaAutocompleteTests = ({
           ).toHaveTextContent('Section 2');
           options = within(sections[0]).getAllByRole(collectionItemRole);
           expect(options).toHaveLength(1);
-          divider = within(menu).queryAllByRole('separator');
+          divider = getDividers(menu);
           expect(divider).toHaveLength(0);
           await user.keyboard('{ArrowDown}');
           expect(input).toHaveAttribute('aria-activedescendant', options[0].id);
@@ -739,7 +746,7 @@ export const AriaAutocompleteTests = ({
           expect(sections).toHaveLength(2);
           options = within(menu).getAllByRole(collectionItemRole);
           expect(options).toHaveLength(3);
-          divider = within(menu).queryAllByRole('separator');
+          divider = getDividers(menu);
           expect(divider).toHaveLength(1);
           let firstSecOpts = within(sections[0]).getAllByRole(collectionItemRole);
           expect(firstSecOpts).toHaveLength(2);
