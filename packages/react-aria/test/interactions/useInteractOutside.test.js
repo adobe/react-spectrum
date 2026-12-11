@@ -53,6 +53,38 @@ describe('useInteractOutside', function () {
       expect(onInteractOutside).toHaveBeenCalledTimes(1);
     });
 
+    it('should ignore phantom mouse events on the documentElement on touch devices', function () {
+      // Simulate iPhone Mirroring, which fires a phantom mouse-type
+      // pointerdown/click on the documentElement before the real touch
+      // events for a click inside the element.
+      let onInteractOutside = jest.fn();
+      let onInteractOutsideStart = jest.fn();
+      let res = render(
+        <Example
+          onInteractOutside={onInteractOutside}
+          onInteractOutsideStart={onInteractOutsideStart}
+        />
+      );
+      let el = res.getByText('test');
+
+      window.ontouchstart = null;
+      try {
+        fireEvent(
+          document.documentElement,
+          pointerEvent('pointerdown', {pointerType: 'mouse', button: 0})
+        );
+        fireEvent(el, pointerEvent('pointerdown', {pointerType: 'touch', button: 0}));
+        fireEvent(el, pointerEvent('pointerup', {pointerType: 'touch', button: 0}));
+        fireEvent.click(document.documentElement, {button: 0});
+        fireEvent.click(el, {button: 0});
+      } finally {
+        delete window.ontouchstart;
+      }
+
+      expect(onInteractOutsideStart).not.toHaveBeenCalled();
+      expect(onInteractOutside).not.toHaveBeenCalled();
+    });
+
     it('should only listen for the left mouse button', function () {
       let onInteractOutside = jest.fn();
       render(<Example onInteractOutside={onInteractOutside} />);
