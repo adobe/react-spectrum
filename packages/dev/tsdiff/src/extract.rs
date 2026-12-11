@@ -26,29 +26,18 @@ use crate::link_ids::PackageResolver;
 use crate::meta::Meta;
 use crate::ts_doc_adapter;
 
-fn is_dts(s: &str) -> bool {
-    s.ends_with(".d.ts") || s.ends_with(".d.mts") || s.ends_with(".d.cts")
-}
-
 #[derive(Debug, Clone)]
 pub struct ExtractOpts {
     pub output_dir: PathBuf,
-    /// Fail if any package's sources are newer than its `.d.ts` (local only).
-    pub check_build_freshness: bool,
     /// Succeed on an empty package set instead of erroring.
     pub allow_empty: bool,
     /// Keep going when an individual package fails to extract, reporting them
     /// all at the end instead of aborting on the first. Off by default: in a
-    /// repo whose packages are known to work, a failure is a real regression
-    /// and should stop the run. Turn it on for a repo where some package
-    /// reliably defeats the extractor, so the other N-1 still diff.
+    /// workspace whose packages are known to work, a failure is a real
+    /// regression and should stop the run. Turn it on for a workspace where
+    /// some package reliably defeats the extractor, so the other N-1 still
+    /// diff.
     pub allow_failures: bool,
-    /// Templates for inferring a declarations entry, from `RepoConfig`.
-    pub types_from_source: Vec<String>,
-    /// Globs of the sources whose mtimes decide build staleness.
-    pub source_globs: Vec<String>,
-    /// Command shown in "run the build first" errors, e.g. `yarn build`.
-    pub build_hint: String,
     /// The checks applied to what extraction lost.
     pub health: HealthChecks,
 }
@@ -60,65 +49,24 @@ impl ExtractOpts {
     pub fn new(output_dir: PathBuf) -> ExtractOpts {
         ExtractOpts {
             output_dir,
-            check_build_freshness: false,
             allow_empty: false,
             allow_failures: false,
-            types_from_source: crate::config::default_types_from_source(),
-            source_globs: crate::config::default_source_globs(),
-            build_hint: "the repo's build".to_string(),
             health: HealthChecks::default(),
         }
     }
 
-    /// Adopt a specific repo's conventions.
+    /// Adopt a specific workspace's config.
     pub fn with_config(mut self, cfg: &RepoConfig) -> ExtractOpts {
-        self.types_from_source = cfg.types_from_source.clone();
-        self.source_globs = cfg.source_globs.clone();
-        self.build_hint = cfg.package_manager.build_hint().to_string();
         self.allow_failures = cfg.allow_failures;
         self
     }
 
     /// Force failure tolerance on, for a CLI `--allow-failures` that has to
     /// win over a config file that omits (and therefore disables) it. Never
-    /// turns it back off, so a repo that declares the need keeps it.
+    /// turns it back off, so a workspace that declares the need keeps it.
     pub fn allowing_failures(mut self, yes: bool) -> ExtractOpts {
         self.allow_failures |= yes;
         self
-    }
-}
-
-/// If any non-`.d.ts` file matching `source_globs` under `pkg_dir` is newer
-/// than the built `types` entry, return that source path (the build is stale).
-fn stale_source(
-    pkg_dir: &Path,
-    types_abs: &Path,
-    source_globs: &[String],
-) -> Result<Option<PathBuf>> {
-    let types_mtime = std::fs::metadata(types_abs)
-        .and_then(|m| m.modified())
-        .with_context(|| format!("reading mtime of {}", types_abs.display()))?;
-    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
-    for pat in source_globs {
-        let glob_pat = pkg_dir.join(pat);
-        let Ok(paths) = glob::glob(&glob_pat.to_string_lossy()) else {
-            continue;
-        };
-        for p in paths.flatten() {
-            if is_dts(&p.to_string_lossy()) {
-                continue;
-            }
-            let m = std::fs::metadata(&p)
-                .and_then(|m| m.modified())
-                .with_context(|| format!("reading mtime of {}", p.display()))?;
-            if newest.as_ref().is_none_or(|(nm, _)| m > *nm) {
-                newest = Some((m, p));
-            }
-        }
-    }
-    match newest {
-        Some((m, p)) if m > types_mtime => Ok(Some(p)),
-        _ => Ok(None),
     }
 }
 
@@ -132,73 +80,39 @@ enum Prepared {
 
 /// A package's declarations entry.
 pub(crate) enum TypesEntry {
-    /// Built, at this canonical path.
-    Built(PathBuf),
-    /// Not built yet, for the given reason. `declared` when the package names
-    /// the file, rather than tsdiff inferring it from `source`.
-    Unbuilt { reason: String, declared: bool },
+    /// Present on disk, at this canonical path.
+    Found(PathBuf),
+    /// Declared in `package.json`, but missing on disk.
+    Missing(String),
     /// Nothing to extract, for the given reason.
     Absent(String),
 }
 
 /// Finds the declarations entry of the package in `dir` as an import of the
 /// package would, with any warnings from resolving it.
-pub(crate) fn find_types_entry(
-    dir: &Path,
-    types_from_source: &[String],
-) -> (TypesEntry, Vec<String>) {
-    let options = GraphOptions {
-        types_from_source: types_from_source.to_vec(),
-        display_root: None,
-    };
-    let (resolution, warnings) = graph::resolve_package_entry(dir, &options);
+pub(crate) fn find_types_entry(dir: &Path) -> (TypesEntry, Vec<String>) {
+    let (resolution, warnings) = graph::resolve_package_entry(dir);
     let entry = match resolution {
-        Resolution::Found(path) => TypesEntry::Built(path),
+        Resolution::Found(path) => TypesEntry::Found(path),
         Resolution::External => TypesEntry::Absent("no types entry".to_string()),
         Resolution::Missing(reason) => TypesEntry::Absent(reason),
-        Resolution::DeclaredMissing(reason) => TypesEntry::Unbuilt {
-            reason,
-            declared: true,
-        },
-        Resolution::Unbuilt(reason) => TypesEntry::Unbuilt {
-            reason,
-            declared: false,
-        },
+        Resolution::DeclaredMissing(reason) => TypesEntry::Missing(reason),
     };
     (entry, warnings)
 }
 
-/// Finds `entry`'s declarations entry and, when `opts` asks, checks that it
-/// is built and newer than its sources.
-fn prepare(entry: &PackageEntry, opts: &ExtractOpts) -> Result<Prepared> {
-    let (found, warnings) = find_types_entry(&entry.dir, &opts.types_from_source);
-    let types_abs = match found {
-        TypesEntry::Built(path) => path,
-        TypesEntry::Unbuilt {
-            reason,
-            declared: true,
-        } if opts.check_build_freshness => bail!(
-            "Build incomplete for {}: {reason}. Run `{}` before extracting.",
-            entry.name,
-            opts.build_hint
+/// Finds `entry`'s declarations entry. Declared-but-missing declarations fail;
+/// packages with no root types entry are skipped.
+fn prepare(entry: &PackageEntry) -> Result<Prepared> {
+    let (found, warnings) = find_types_entry(&entry.dir);
+    match found {
+        TypesEntry::Found(path) => Ok(Prepared::Ready(path, warnings)),
+        TypesEntry::Missing(reason) => bail!(
+            "Missing declarations for {}: {reason}. Provide a Yarn workspace of publish-ready packages.",
+            entry.name
         ),
-        TypesEntry::Unbuilt { reason, .. } | TypesEntry::Absent(reason) => {
-            return Ok(Prepared::Skip(reason))
-        }
-    };
-
-    if opts.check_build_freshness {
-        if let Some(src) = stale_source(&entry.dir, &types_abs, &opts.source_globs)? {
-            bail!(
-                "Build is stale for {}: {} is newer than {}. Run `{}` before extracting.",
-                entry.name,
-                src.display(),
-                types_abs.display(),
-                opts.build_hint
-            );
-        }
+        TypesEntry::Absent(reason) => Ok(Prepared::Skip(reason)),
     }
-    Ok(Prepared::Ready(types_abs, warnings))
 }
 
 /// A package's `api.json` text, with what the run reports about it.
@@ -413,15 +327,14 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
 /// Extracts one package in-process.
 fn extract_package(
     entry: &PackageEntry,
-    opts: &ExtractOpts,
+    _opts: &ExtractOpts,
     resolver: &mut PackageResolver,
 ) -> Result<Outcome> {
-    let (types_abs, mut warnings) = match prepare(entry, opts)? {
+    let (types_abs, mut warnings) = match prepare(entry)? {
         Prepared::Ready(types_abs, warnings) => (types_abs, warnings),
         Prepared::Skip(reason) => return Ok(Outcome::Skipped(reason)),
     };
     let options = GraphOptions {
-        types_from_source: opts.types_from_source.clone(),
         display_root: Some(entry.dir.clone()),
     };
     let (json, graph_warnings) = ts_doc_adapter::extract_api_json(&types_abs, &options, resolver)
@@ -432,7 +345,7 @@ fn extract_package(
         }
     }
     Extracted::new(&entry.name, json, warnings, |api| {
-        export_coverage::dropped_exports(&types_abs, &opts.types_from_source, &api.exports)
+        export_coverage::dropped_exports(&types_abs, &api.exports)
     })
     .map(Outcome::Extracted)
 }
@@ -624,34 +537,24 @@ mod tests {
     }
 
     #[test]
-    fn prepare_infers_declarations_with_the_configured_templates() {
-        let (dir, entry) = package(r#"{"source": "src/index.ts"}"#, &["types/src/index.d.ts"]);
-        let out = tempfile::TempDir::new().unwrap();
-        let opts = ExtractOpts {
-            types_from_source: vec!["types/{stem}.d.ts".to_string()],
-            ..ExtractOpts::new(out.path().into())
+    fn prepare_skips_a_package_without_declarations() {
+        let (_dir, entry) = package(r#"{"name": "x", "main": "dist/main.js"}"#, &[]);
+        let Prepared::Skip(reason) = prepare(&entry).unwrap() else {
+            panic!("the package was not skipped");
         };
-        let Prepared::Ready(path, _) = prepare(&entry, &opts).unwrap() else {
-            panic!("the package was skipped");
-        };
-        let expected = dir.path().join("types/src/index.d.ts");
-        assert_eq!(path, expected.canonicalize().unwrap());
+        assert_eq!(reason, "no types entry");
     }
 
     #[test]
-    fn prepare_skips_a_package_without_declarations_even_when_checking_the_build() {
-        let (_dir, entry) = package(r#"{"name": "x", "main": "dist/main.js"}"#, &[]);
-        let out = tempfile::TempDir::new().unwrap();
-        for check_build_freshness in [false, true] {
-            let opts = ExtractOpts {
-                check_build_freshness,
-                ..ExtractOpts::new(out.path().into())
-            };
-            let Prepared::Skip(reason) = prepare(&entry, &opts).unwrap() else {
-                panic!("the package was not skipped");
-            };
-            assert_eq!(reason, "no types entry");
-        }
+    fn prepare_errors_on_declared_but_missing_declarations() {
+        let (_dir, entry) = package(r#"{"name": "x", "types": "dist/index.d.ts"}"#, &[]);
+        let err = prepare(&entry).err().expect("expected error");
+        assert!(
+            err.to_string().contains(
+                "Missing declarations for x: its declaration file `dist/index.d.ts` does not exist"
+            ),
+            "{err}"
+        );
     }
 
     #[test]

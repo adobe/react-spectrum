@@ -1,5 +1,5 @@
-//! `get-local-api` command: extracts the type API from the local build's
-//! `.d.ts` files. Assumes the build has already been run.
+//! `get-local-api` command: extracts the type API from a Yarn workspace of
+//! publish-ready packages (each with its built `.d.ts` declarations on disk).
 
 use std::path::PathBuf;
 
@@ -13,7 +13,7 @@ use crate::workspaces::discover;
 
 #[derive(Debug)]
 pub struct GetLocalOpts {
-    /// Root of the repo to extract.
+    /// Root of the Yarn workspace to extract.
     pub repo_root: PathBuf,
     /// Where to write the extracted API files.
     pub output_dir: PathBuf,
@@ -49,34 +49,28 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
     if entries.is_empty() {
         anyhow::bail!(
             "No workspace packages found under {}. Check the `workspaces` globs \
-             (currently [{}]) — set them explicitly in tsdiff.json if this repo \
+             (currently [{}]) — set them explicitly in tsdiff.json if this workspace \
              has an unusual layout.",
             opts.repo_root.display(),
             cfg.workspaces.join(", ")
         );
     }
 
-    // Fail early with a build hint rather than on whichever package
-    // extract_packages finds unbuilt first.
-    if !any_types_entry_built(&entries, &cfg) {
+    if !any_types_entry_found(&entries) {
         anyhow::bail!(
             "No built declarations found for any of the {} discovered packages. \
-             Run the build first (e.g. `{}`) to generate type declarations.",
-            entries.len(),
-            cfg.package_manager.build_hint()
+             `get-local-api` expects a Yarn workspace of publish-ready packages with built `.d.ts` files.",
+            entries.len()
         );
     }
 
     clear_output_dir(&opts.output_dir, &[opts.repo_root.as_path()])?;
     std::fs::create_dir_all(&opts.output_dir).context("creating output directory")?;
 
-    // check_build_freshness = true: fail loudly if any package's sources are
-    // newer than its declarations — a stale build would silently drop new props.
     let t_extract = std::time::Instant::now();
     extract_packages(
         &entries,
         &ExtractOpts {
-            check_build_freshness: true,
             health: opts.health,
             ..ExtractOpts::new(opts.output_dir.clone())
                 .with_config(&cfg)
@@ -98,13 +92,9 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
     Ok(())
 }
 
-/// True when at least one discovered package has its declarations entry on
-/// disk — i.e. the repo looks built.
-fn any_types_entry_built(entries: &[PackageEntry], cfg: &RepoConfig) -> bool {
-    entries.iter().any(|entry| {
-        matches!(
-            find_types_entry(&entry.dir, &cfg.types_from_source).0,
-            TypesEntry::Built(_)
-        )
-    })
+/// True when at least one discovered package has its declarations entry on disk.
+fn any_types_entry_found(entries: &[PackageEntry]) -> bool {
+    entries
+        .iter()
+        .any(|entry| matches!(find_types_entry(&entry.dir).0, TypesEntry::Found(_)))
 }

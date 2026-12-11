@@ -38,10 +38,14 @@
 #   TSDIFF_REF_INSTALL  Install command, run in the worktree.
 #                       Default: yarn install --no-immutable
 #   TSDIFF_REF_BUILD    Build command, run in the worktree. Default: yarn build
+#   TSDIFF_REF_STAGE    Staging command, run with `--repo-root <worktree>` and
+#                       expected to print the staged Yarn workspace path to
+#                       stdout. Default:
+#                       node <repo>/scripts/stage-publish-workspace.mjs --skip-build
 #
-# The install and build commands are split on whitespace and run without a
-# shell, so they can't contain quotes, pipes or `&&`; point them at a script
-# for anything more involved. Use `true` to skip a step.
+# The install, build, and stage commands are split on whitespace and run without
+# a shell, so they can't contain quotes, pipes or `&&`; point them at a script
+# for anything more involved. Use `true` to skip install or build.
 set -euo pipefail
 
 usage() {
@@ -130,8 +134,13 @@ fi
 
 read -r -a install_cmd <<< "${TSDIFF_REF_INSTALL:-yarn install --no-immutable}"
 read -r -a build_cmd <<< "${TSDIFF_REF_BUILD:-yarn build}"
-if [ "${#install_cmd[@]}" -eq 0 ] || [ "${#build_cmd[@]}" -eq 0 ]; then
-  echo "error: TSDIFF_REF_INSTALL and TSDIFF_REF_BUILD can't be blank; use \`true\` to skip a step" >&2
+if [ -n "${TSDIFF_REF_STAGE+x}" ]; then
+  read -r -a stage_cmd <<< "$TSDIFF_REF_STAGE"
+else
+  stage_cmd=(node "$toplevel/scripts/stage-publish-workspace.mjs" --skip-build)
+fi
+if [ "${#install_cmd[@]}" -eq 0 ] || [ "${#build_cmd[@]}" -eq 0 ] || [ "${#stage_cmd[@]}" -eq 0 ]; then
+  echo "error: TSDIFF_REF_INSTALL, TSDIFF_REF_BUILD, and TSDIFF_REF_STAGE can't be blank" >&2
   exit 2
 fi
 
@@ -155,14 +164,24 @@ rm -rf "$out"
 
 tmp=${TMPDIR:-/tmp}
 wt=$(mktemp -d "${tmp%/}/build-ref-api.XXXXXX")
+staged=
 added=0
 
 cleanup() {
   local status=$?
-  if [ "$keep" = 1 ] && [ "$added" = 1 ]; then
-    echo "build-ref-api: kept worktree at $wt"
-    echo "build-ref-api: remove it with: git worktree remove --force $wt"
+  if [ "$keep" = 1 ]; then
+    if [ "$added" = 1 ]; then
+      echo "build-ref-api: kept worktree at $wt"
+      echo "build-ref-api: remove it with: git worktree remove --force $wt"
+    fi
+    if [ -n "$staged" ] && [ "$staged" != "$wt" ] && [ -e "$staged" ]; then
+      echo "build-ref-api: kept staged workspace at $staged"
+      echo "build-ref-api: remove it with: rm -rf $staged"
+    fi
   else
+    if [ -n "$staged" ] && [ "$staged" != "$wt" ]; then
+      rm -rf "$staged"
+    fi
     git -C "$toplevel" worktree remove --force "$wt" > /dev/null 2>&1 || true
     git -C "$toplevel" worktree prune || true
     rm -rf "$wt"
@@ -183,5 +202,12 @@ echo "build-ref-api: ${install_cmd[*]}"
 echo "build-ref-api: ${build_cmd[*]}"
 (cd "$wt" && "${build_cmd[@]}")
 
-"$tsdiff" get-local-api --repo-root "$wt" --output "$out" ${extra[@]+"${extra[@]}"}
+echo "build-ref-api: ${stage_cmd[*]} --repo-root $wt"
+staged=$("${stage_cmd[@]}" --repo-root "$wt")
+if [ -z "$staged" ] || [ ! -d "$staged" ]; then
+  echo "error: staging command did not print a valid workspace directory: $staged" >&2
+  exit 1
+fi
+
+"$tsdiff" get-local-api --repo-root "$staged" --output "$out" ${extra[@]+"${extra[@]}"}
 echo "build-ref-api: $ref API written to $out"

@@ -28,25 +28,29 @@ git pull origin main
 ## Step 3: Build the tool and the current API snapshot
 
 Build the extractor/differ (`tsdiff`; fast, cached after the first build),
-then build main in place and extract its type API:
+then build and stage `main` into a temporary publish-ready Yarn workspace and
+extract its type API:
 
 ```bash
 cd $HOME/dev/react-spectrum
 (cd packages/dev/tsdiff && cargo build --release)
-yarn build
-packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root . --output dist/branch-api
+STAGED=$(node scripts/stage-publish-workspace.mjs)
+packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root "$STAGED" --output dist/branch-api
+rm -rf "$STAGED"
 ```
 
-`yarn build` takes 10-30 minutes. Wait for it to complete. Output goes to $HOME/dev/react-spectrum/dist/branch-api/.
+`stage-publish-workspace.mjs` runs `make build` (10-30 minutes) and stages
+publishable packages into a temp Yarn workspace. Output goes to
+$HOME/dev/react-spectrum/dist/branch-api/.
 
 ## Step 4: Build the release baseline
 
 Resolve the last react-aria-components minor/major release commit and build its
-API. tsdiff never builds, so `scripts/build-ref-api.sh` checks that commit out in
-a temporary git worktree, installs and builds it there, and extracts into
+API. `scripts/build-ref-api.sh` checks that commit out in a temporary git
+worktree, installs and builds it there, stages it via
+`scripts/stage-publish-workspace.mjs --skip-build`, and extracts into
 dist/base-api. `-- --config tsdiff.json` extracts it with the current checkout's
-config, so both sides select the same packages; otherwise config differences
-would show up as added or removed packages:
+config so both sides select the same packages:
 
 ```bash
 cd $HOME/dev/react-spectrum

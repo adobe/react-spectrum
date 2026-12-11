@@ -180,9 +180,10 @@ function stageWrapper(platformPackages) {
   // `private` exists only to keep the in-repo copy from being published by
   // accident; publishing the generated one is the whole point.
   delete published.private;
-  // Build scripts are meaningless to a consumer and reference files that are
-  // not published.
+  // Build scripts and monorepo metadata are meaningless to a consumer and
+  // reference files that are not published.
   delete published.scripts;
+  delete published.rsp;
   published.optionalDependencies = Object.fromEntries(platformPackages.map(pkg => [pkg, version]));
 
   writeJson(path.join(dir, 'package.json'), published);

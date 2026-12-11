@@ -89,17 +89,12 @@ impl fmt::Display for DropReason {
 /// `exports` lacks, sorted by name: those missing from `exports`, the enums,
 /// namespace declarations and namespace imports it has only as a name, and
 /// the enums merged with a namespace declaration, whose members it lacks,
-/// as `namespace`. `types_from_source` holds `RepoConfig::types_from_source`
-/// templates.
-pub fn dropped_exports(
-    entry: &Path,
-    types_from_source: &[String],
-    exports: &IndexMap<String, TypeNode>,
-) -> Vec<DroppedExport> {
+/// as `namespace`.
+pub fn dropped_exports(entry: &Path, exports: &IndexMap<String, TypeNode>) -> Vec<DroppedExport> {
     let Ok(entry) = entry.canonicalize() else {
         return Vec::new();
     };
-    let mut scan = Scan::new(types_from_source.to_vec());
+    let mut scan = Scan::new();
     let root = scan.intern(entry);
     let table = scan.table(root);
     let mut dropped = Vec::new();
@@ -552,9 +547,9 @@ struct Scan {
 }
 
 impl Scan {
-    fn new(types_from_source: Vec<String>) -> Scan {
+    fn new() -> Scan {
         Scan {
-            resolver: Resolver::new(types_from_source),
+            resolver: Resolver::new(),
             paths: Vec::new(),
             ids: HashMap::new(),
             modules: Vec::new(),
@@ -593,10 +588,7 @@ impl Scan {
         }
         let resolved = match self.resolver.resolve(&self.paths[from], spec) {
             Resolution::Found(path) => Some(self.intern(path)),
-            Resolution::External
-            | Resolution::Missing(_)
-            | Resolution::DeclaredMissing(_)
-            | Resolution::Unbuilt(_) => None,
+            Resolution::External | Resolution::Missing(_) | Resolution::DeclaredMissing(_) => None,
         };
         self.resolver.take_warnings();
         self.resolutions.insert(key, resolved);
@@ -766,7 +758,7 @@ mod tests {
         for (path, contents) in files {
             write(root.path(), path, contents);
         }
-        dropped_exports(&root.path().join("index.d.ts"), &[], &IndexMap::new())
+        dropped_exports(&root.path().join("index.d.ts"), &IndexMap::new())
             .into_iter()
             .map(|export| (export.name, export.reason))
             .collect()
@@ -962,7 +954,7 @@ mod tests {
         );
         let exports = IndexMap::from([("A".to_string(), TypeNode::Any)]);
         assert_eq!(
-            dropped_exports(&root.path().join("index.d.ts"), &[], &exports),
+            dropped_exports(&root.path().join("index.d.ts"), &exports),
             [DroppedExport {
                 name: "B".to_string(),
                 reason: DropReason::Enum
@@ -997,7 +989,7 @@ mod tests {
             ("star".to_string(), name("star")),
             ("kept".to_string(), TypeNode::Any),
         ]);
-        let dropped: Vec<_> = dropped_exports(&root.path().join("index.d.ts"), &[], &exports)
+        let dropped: Vec<_> = dropped_exports(&root.path().join("index.d.ts"), &exports)
             .into_iter()
             .map(|export| (export.name, export.reason))
             .collect();
@@ -1036,7 +1028,7 @@ mod tests {
             ("M".to_string(), enumeration()),
         ]);
         assert_eq!(
-            dropped_exports(&root.path().join("index.d.ts"), &[], &exports),
+            dropped_exports(&root.path().join("index.d.ts"), &exports),
             [DroppedExport {
                 name: "M".to_string(),
                 reason: DropReason::Namespace

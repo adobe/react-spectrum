@@ -15,9 +15,7 @@
 //! the `name` in the nearest `package.json` above the file. When one `api.json`
 //! has several declarations with the same `<package>:<Name>`, each becomes
 //! `<package>:<path>:<Name>`. `<path>` is the file relative to the package
-//! root, without a leading `dist/types/` and without its extension, so it
-//! names the source file the declarations were built from, as a hand-written
-//! declaration file's path does: `react-stately:src/calendar/types:DateValue`.
+//! root without its extension (e.g. `dist/types/src/calendar/types`).
 //! The name always follows the last `:`.
 //!
 //! An id keeps its raw form when its file isn't an absolute path, has no named
@@ -184,10 +182,8 @@ fn collect_ids<'a>(value: &'a Value, ids: &mut HashSet<&'a str>) {
     }
 }
 
-/// `rel` without a leading `dist/types/` or its extension, so a built
-/// declaration file names the source file it was built from.
+/// `rel` without its declaration/TypeScript extension.
 fn layout_independent(rel: &str) -> &str {
-    let rel = rel.strip_prefix("dist/types/").unwrap_or(rel);
     [".d.ts", ".d.mts", ".d.cts", ".tsx", ".ts", ".mts", ".cts"]
         .iter()
         .find_map(|ext| rel.strip_suffix(ext))
@@ -313,8 +309,8 @@ mod tests {
             [
                 "dep:Dep",
                 "main:MainProps",
-                "stately:src/calendar/types:DateValue",
-                "stately:src/datepicker/types:DateValue",
+                "stately:dist/types/src/calendar/types:DateValue",
+                "stately:dist/types/src/datepicker/types:DateValue",
             ]
         );
     }
@@ -345,7 +341,7 @@ mod tests {
         );
         let out = stabilize(&input, &mut PackageResolver::default()).unwrap();
         let replaced = input.replacen(&format!("\"{raw}\""), "\"pkg:A\"", 1);
-        let full_ids = ",\n  \"fullIds\": {\n    \"pkg:A\": \"pkg:src/a:A\"\n  }\n}\n";
+        let full_ids = ",\n  \"fullIds\": {\n    \"pkg:A\": \"pkg:dist/types/src/a:A\"\n  }\n}\n";
         assert_eq!(out, replaced.replacen("\n}\n", full_ids, 1));
         assert_eq!(
             stabilize(&out, &mut PackageResolver::default()).unwrap(),
@@ -361,8 +357,8 @@ mod tests {
         assert_eq!(
             doc["fullIds"],
             serde_json::json!({
-                "dep:Dep": "dep:src/index:Dep",
-                "main:MainProps": "main:src/Main:MainProps",
+                "dep:Dep": "dep:dist/types/src/index:Dep",
+                "main:MainProps": "main:dist/types/src/Main:MainProps",
             })
         );
     }

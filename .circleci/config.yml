@@ -426,12 +426,10 @@ jobs:
       - run:
           name: extract branch API
           command: |
-            packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root . --output dist/branch-api
-
-      - run:
-          name: env-report (branch side)
-          command: |
-            packages/dev/tsdiff/target/release/tsdiff env-report --repo-root . --output dist/branch-api/env-report.json || true
+            STAGED=$(node scripts/stage-publish-workspace.mjs --skip-build)
+            trap 'rm -rf "$STAGED"' EXIT
+            packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root "$STAGED" --output dist/branch-api
+            packages/dev/tsdiff/target/release/tsdiff env-report --repo-root "$STAGED" --output dist/branch-api/env-report.json || true
 
       - store_artifacts:
           path: dist/branch-api

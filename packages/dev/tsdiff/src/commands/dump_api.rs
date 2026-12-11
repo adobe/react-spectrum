@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use anyhow::{anyhow, Context, Result};
 
-use crate::config::RepoConfig;
 use crate::extract::WORKER_STACK_SIZE;
 use crate::graph::GraphOptions;
 use crate::link_ids::PackageResolver;
@@ -16,18 +15,14 @@ use crate::ts_doc_adapter::extract_api_json;
 pub struct DumpApiOpts {
     /// The `.d.ts` file to extract.
     pub entry: PathBuf,
-    /// Repo whose config applies. Messages name files relative to it.
+    /// Directory that file names in messages are relative to.
     pub repo_root: Option<PathBuf>,
 }
 
 /// Prints the `api.json` text to stdout and the graph's warnings to stderr.
 pub fn execute(opts: DumpApiOpts) -> Result<()> {
-    let options = match opts.repo_root {
-        Some(repo_root) => GraphOptions {
-            types_from_source: RepoConfig::load(&repo_root, None)?.types_from_source,
-            display_root: Some(repo_root),
-        },
-        None => GraphOptions::default(),
+    let options = GraphOptions {
+        display_root: opts.repo_root,
     };
     let entry = opts.entry;
     let (json, warnings) = std::thread::Builder::new()

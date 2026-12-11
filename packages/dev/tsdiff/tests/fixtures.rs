@@ -20,8 +20,7 @@
 //!   - `published` is packages as npm installs them: real directories under
 //!     `node_modules/`. Like a real run, it extracts the local side's
 //!     packages that exist there, with the local side's config.
-//! - No `yarn.lock` or `packageManager` field, and no `tsdiff.json` that
-//!   picks yarn: discovery would run it.
+//! - No `yarn.lock` or `.yarnrc.yml`: discovery would run yarn.
 //!
 //! See the README's Testing section for adding a case.
 #![cfg(unix)]
@@ -39,12 +38,11 @@ use tempfile::TempDir;
 use tsdiff::commands::compare::{self, CompareOpts};
 use tsdiff::commands::get_local::{self, GetLocalOpts};
 use tsdiff::commands::get_published;
-use tsdiff::config::{PackageManager, RepoConfig};
+use tsdiff::config::RepoConfig;
 use tsdiff::health::HealthChecks;
 use tsdiff::workspaces::{discover, discover_names};
 
-/// The mtime of every materialized file, so the build freshness check never
-/// sees a source newer than its declarations.
+/// Deterministic mtime for materialized fixture files.
 const MTIME: Duration = Duration::from_secs(1_700_000_000);
 
 const DEFAULT_ROOT_MANIFEST: &str = "{\"private\": true, \"workspaces\": [\"packages/*\"]}\n";
@@ -200,12 +198,12 @@ fn materialize(side: &Side, root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Loads a local side's config, which must not make discovery run yarn.
+/// Loads a local side's config, ensuring discovery won't invoke yarn.
 fn local_config(root: &Path) -> Result<RepoConfig> {
     let cfg = RepoConfig::load(root, None)?;
     ensure!(
-        cfg.package_manager != PackageManager::Yarn,
-        "the local side's package manager is yarn, so discovery would run it"
+        !root.join("yarn.lock").exists() && !root.join(".yarnrc.yml").exists(),
+        "the local side has yarn.lock or .yarnrc.yml, so discovery would run yarn"
     );
     Ok(cfg)
 }

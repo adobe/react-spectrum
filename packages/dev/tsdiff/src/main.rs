@@ -1,19 +1,21 @@
-//! tsdiff: TypeScript API comparison tool for JS/TS monorepos.
+//! tsdiff: TypeScript API comparison tool for Yarn workspaces of
+//! publish-ready packages.
 //!
-//! Compares the public TypeScript API surface of a repo's packages between
-//! two points — published npm, or a checkout that was built ahead of time —
-//! and produces a human-readable diff. tsdiff never installs or builds the
-//! repo itself; callers build first.
+//! Compares the public TypeScript API surface of packages between two points
+//! — published npm tarballs or a Yarn workspace staged with publish-ready
+//! packages — and produces a human-readable diff. tsdiff never installs or
+//! builds a repo itself; callers provide a Yarn workspace whose packages
+//! already contain their publishable `.d.ts` declarations.
 //!
-//! Repo-agnostic: workspace layout, package manager and declarations
-//! conventions are all resolved per repo (see `config.rs`), with an optional
-//! `tsdiff.json` at the repo root to override the defaults.
+//! Repo-agnostic: workspace discovery comes from Yarn / `package.json#workspaces`
+//! (see `config.rs`), with an optional `tsdiff.json` at the workspace root for
+//! exclusions or peer pins.
 //!
 //! # Commands
 //!
-//! - `inspect` — Show the resolved config and discovered packages for a repo
+//! - `inspect` — Show the resolved config and discovered packages for a workspace
 //! - `get-published-api` — Download published packages from npm, extract `.d.ts` API
-//! - `get-local-api` — Extract API from a local build's `.d.ts` files
+//! - `get-local-api` — Extract API from a Yarn workspace of publish-ready packages
 //! - `env-report` — Collect environment and package resolution info for CI debugging
 //! - `compare` — Diff two API snapshots and show changes
 //! - `dump-api` — Print the `api.json` extracted from one `.d.ts` entry
@@ -37,14 +39,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Show what the tool resolves for a repo: config, package manager,
-    /// discovered packages, and whether their declarations are built.
+    /// Show what the tool resolves for a workspace: config, discovered
+    /// packages, and whether their declared `.d.ts` entries exist on disk.
     ///
-    /// Read-only and fast — run this first when pointing the tool at a repo
-    /// for the first time.
+    /// Read-only and fast — run this first when pointing the tool at a
+    /// workspace for the first time.
     #[command(name = "inspect")]
     Inspect {
-        /// Root of the repo to inspect.
+        /// Root of the Yarn workspace to inspect.
         #[arg(long, default_value = ".")]
         repo_root: PathBuf,
 
@@ -119,15 +121,15 @@ enum Commands {
         timing: bool,
     },
 
-    /// Extract the type API from a local build's `.d.ts` files.
+    /// Extract the type API from a Yarn workspace of publish-ready packages.
     ///
-    /// Assumes you've already run your build (e.g. `yarn build`). The tool
-    /// reads `.d.ts` entry points from each package's `package.json` and
-    /// produces api.json files. To extract another git ref, build it in its
-    /// own checkout first and point `--repo-root` at that checkout.
+    /// Expects each package's `package.json` (`types`, `typings`, `exports`,
+    /// or `main`) to resolve to built `.d.ts` files on disk, just like an
+    /// installed npm package. To extract another git ref, build and stage it
+    /// into a publish-ready Yarn workspace first and point `--repo-root` at it.
     #[command(name = "get-local-api")]
     GetLocalApi {
-        /// Root of the repo.
+        /// Root of the publish-ready Yarn workspace.
         #[arg(long, default_value = ".")]
         repo_root: PathBuf,
 
@@ -194,8 +196,7 @@ enum Commands {
         /// The `.d.ts` entry to extract.
         entry: PathBuf,
 
-        /// Repo whose config (`tsdiff.json`) applies. Warnings name files
-        /// relative to it.
+        /// Directory that warnings name files relative to.
         #[arg(long)]
         repo_root: Option<PathBuf>,
     },

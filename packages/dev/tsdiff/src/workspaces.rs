@@ -1,14 +1,11 @@
-//! Discover the workspace packages that make up a repo's public API surface.
+//! Discover the workspace packages that make up a Yarn workspace's public API
+//! surface.
 //!
-//! Package-manager agnostic: the workspace globs come from [`RepoConfig`]
-//! (which derives them from the repo's own `package.json#workspaces` or
-//! `pnpm-workspace.yaml`), so this works for yarn, npm, pnpm and bun
-//! workspaces alike — and for a single-package repo, where the "workspace"
-//! is just the repo root.
-//!
-//! When the repo uses yarn we still *ask yarn* for the locations, because
-//! yarn resolves its own globs more faithfully than a plain filesystem walk
-//! can. Either way the `package.json` of each candidate is read directly for
+//! tsdiff expects a Yarn workspace of publish-ready packages: when the root
+//! has `yarn.lock` or `.yarnrc.yml`, we ask `yarn workspaces list --json` for
+//! the workspace locations. Otherwise (or when Yarn isn't available), we fall
+//! back to globbing `package.json#workspaces` (or `tsdiff.json#workspaces`).
+//! Either way the `package.json` of each candidate is read directly for
 //! `name`/`private`, so the two paths agree on what they report.
 
 use std::collections::BTreeMap;
@@ -43,7 +40,7 @@ pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Wor
         .canonicalize()
         .unwrap_or_else(|_| cfg.repo_root.clone());
 
-    let dirs = match yarn_locations(&root, cfg).await {
+    let dirs = match yarn_locations(&root).await {
         Some(dirs) => dirs,
         None => glob_locations(&root, cfg),
     };
@@ -95,13 +92,14 @@ pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Wor
     Ok(found.into_values().collect())
 }
 
-/// Ask yarn for its workspace locations. Returns `None` for any repo that
-/// isn't a yarn workspace, or when yarn isn't on PATH — the caller then globs.
+/// Ask Yarn for its workspace locations when `root` looks like a Yarn project
+/// (`yarn.lock` or `.yarnrc.yml` present). Returns `None` otherwise or when
+/// Yarn isn't on PATH — the caller then globs `package.json#workspaces`.
 ///
 /// Privateness is read from each manifest so that `include_private` is decided
 /// in one place.
-async fn yarn_locations(root: &Path, cfg: &RepoConfig) -> Option<Vec<PathBuf>> {
-    if cfg.package_manager != crate::config::PackageManager::Yarn {
+async fn yarn_locations(root: &Path) -> Option<Vec<PathBuf>> {
+    if !root.join("yarn.lock").exists() && !root.join(".yarnrc.yml").exists() {
         return None;
     }
 

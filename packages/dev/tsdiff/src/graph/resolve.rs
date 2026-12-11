@@ -12,8 +12,6 @@ use std::rc::Rc;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
-use crate::config::render_template;
-
 /// Where a specifier leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
@@ -25,10 +23,8 @@ pub enum Resolution {
     /// Doesn't resolve.
     Missing(String),
     /// The declaration file a package names doesn't exist, for the given
-    /// reason. A build creates it.
+    /// reason.
     DeclaredMissing(String),
-    /// A package with a `source` entry whose inferred declarations aren't built.
-    Unbuilt(String),
 }
 
 /// Why an `exports` target or a package's declarations didn't resolve.
@@ -100,22 +96,16 @@ enum Manifest {
 
 /// Resolves specifiers to declaration files, caching every `package.json` it
 /// reads.
+#[derive(Default)]
 pub struct Resolver {
-    types_from_source: Vec<String>,
     manifests: HashMap<PathBuf, Manifest>,
     types_versions_warned: HashSet<PathBuf>,
     warnings: Vec<String>,
 }
 
 impl Resolver {
-    /// `types_from_source` holds `RepoConfig::types_from_source` templates.
-    pub fn new(types_from_source: Vec<String>) -> Self {
-        Resolver {
-            types_from_source,
-            manifests: HashMap::new(),
-            types_versions_warned: HashSet::new(),
-            warnings: Vec::new(),
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Warnings collected since the last call.
@@ -228,31 +218,12 @@ impl Resolver {
         resolve_exports(&scope, exports, subpath).ok()
     }
 
-    /// A package's main declarations without `exports`: its directory lookup,
-    /// then the `types_from_source` templates.
+    /// A package's main declarations without `exports`.
     fn resolve_package_main(&mut self, package_dir: &Path, json: Option<&Json>) -> Resolution {
         match load_directory(package_dir, json) {
-            Ok(path) => return found(&path),
-            Err(Failure::NoDeclarations) => {}
-            Err(failure) => return failure.into_resolution("."),
-        }
-        let candidates = json
-            .map(|json| source_candidates(json, &self.types_from_source))
-            .unwrap_or_default();
-        if let Some(path) = candidates
-            .iter()
-            .map(|rel| package_dir.join(rel))
-            .find(|path| path.is_file())
-        {
-            return found(&path);
-        }
-        if candidates.is_empty() {
-            Resolution::External
-        } else {
-            Resolution::Unbuilt(format!(
-                "has no declarations at {}; build it first",
-                candidates.join(" or ")
-            ))
+            Ok(path) => found(&path),
+            Err(Failure::NoDeclarations) => Resolution::External,
+            Err(failure) => failure.into_resolution("."),
         }
     }
 
@@ -502,26 +473,6 @@ fn index_file(dir: &Path) -> Option<PathBuf> {
     index.is_file().then_some(index)
 }
 
-/// The `types_from_source` templates rendered against the package's `source`
-/// entry: `src/index.ts` with `dist/types/{stem}.d.ts` gives
-/// `dist/types/src/index.d.ts`.
-fn source_candidates(json: &Json, templates: &[String]) -> Vec<String> {
-    let Some(source) = non_empty_field(json, "source") else {
-        return Vec::new();
-    };
-    let source = source.trim_start_matches("./");
-    let Some(stem) = [".tsx", ".ts", ".mts", ".cts"]
-        .iter()
-        .find_map(|ext| source.strip_suffix(ext))
-    else {
-        return Vec::new();
-    };
-    templates
-        .iter()
-        .map(|template| render_template(template, stem))
-        .collect()
-}
-
 fn non_empty_field<'a>(json: &'a Json, key: &str) -> Option<&'a str> {
     json.get(key)?.as_str().filter(|value| !value.is_empty())
 }
@@ -752,7 +703,7 @@ mod tests {
     /// Resolves `spec` from `<root>/<from>` and describes the result relative
     /// to `root`.
     fn resolve(root: &Path, from: &str, spec: &str) -> String {
-        let mut resolver = Resolver::new(crate::config::default_types_from_source());
+        let mut resolver = Resolver::new();
         describe(root, resolver.resolve(&root.join(from), spec))
     }
 
@@ -766,7 +717,6 @@ mod tests {
             Resolution::External => "external".into(),
             Resolution::Missing(reason) => format!("missing: {reason}"),
             Resolution::DeclaredMissing(reason) => format!("declared missing: {reason}"),
-            Resolution::Unbuilt(reason) => format!("unbuilt: {reason}"),
         }
     }
 
@@ -1201,71 +1151,6 @@ mod tests {
     }
 
     #[test]
-    fn source_only_packages_use_the_types_from_source_templates() {
-        let root = temp_root();
-        let root = root.path();
-        package(
-            root,
-            "built",
-            r#"{"main": "dist/main.js", "source": "src/index.ts"}"#,
-            &["dist/types/src/index.d.ts"],
-        );
-        // Only the second template's output exists.
-        package(
-            root,
-            "built-to-dist",
-            r#"{"source": "src/index.ts"}"#,
-            &["dist/src/index.d.ts"],
-        );
-        package(
-            root,
-            "unbuilt",
-            r#"{"main": "dist/main.js", "source": "./src/index.tsx"}"#,
-            &[],
-        );
-        assert_eq!(
-            resolve(root, "i.d.ts", "built"),
-            "node_modules/built/dist/types/src/index.d.ts"
-        );
-        assert_eq!(
-            resolve(root, "i.d.ts", "built-to-dist"),
-            "node_modules/built-to-dist/dist/src/index.d.ts"
-        );
-        assert_eq!(
-            resolve(root, "i.d.ts", "unbuilt"),
-            "unbuilt: has no declarations at dist/types/src/index.d.ts or dist/src/index.d.ts or src/index.d.ts; build it first"
-        );
-    }
-
-    #[test]
-    fn declared_types_win_over_the_types_from_source_templates() {
-        let root = temp_root();
-        let root = root.path();
-        let manifest = r#"{"source": "src/index.ts", "types": "./dist/types/custom.d.ts"}"#;
-        package(
-            root,
-            "declared",
-            manifest,
-            &["dist/types/custom.d.ts", "dist/types/src/index.d.ts"],
-        );
-        package(
-            root,
-            "declared-unbuilt",
-            manifest,
-            &["dist/types/src/index.d.ts"],
-        );
-        assert_eq!(
-            resolve(root, "i.d.ts", "declared"),
-            "node_modules/declared/dist/types/custom.d.ts"
-        );
-        // A missing declared file is reported, not replaced by a template's output.
-        assert_eq!(
-            resolve(root, "i.d.ts", "declared-unbuilt"),
-            "declared missing: its declaration file `dist/types/custom.d.ts` does not exist"
-        );
-    }
-
-    #[test]
     fn types_versions_is_ignored_with_one_warning_per_package() {
         let root = temp_root();
         let root = root.path();
@@ -1275,7 +1160,7 @@ mod tests {
             r#"{"name": "versioned", "types": "./index.d.ts", "typesVersions": {"*": {"*": ["ts4/*"]}}}"#,
             &["index.d.ts", "sub.d.ts", "ts4/index.d.ts"],
         );
-        let mut resolver = Resolver::new(Vec::new());
+        let mut resolver = Resolver::new();
         let from = root.join("i.d.ts");
         assert_eq!(
             describe(root, resolver.resolve(&from, "versioned")),

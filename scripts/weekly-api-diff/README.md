@@ -23,8 +23,8 @@ A local fallback via macOS launchd is also available (see below).
 
 1. GH Actions fires every Monday at 9am PT (`cron: '0 17 * * 1'`)
 2. Builds tsdiff (`cargo build --release` in `packages/dev/tsdiff`)
-3. Builds the current `main` (`yarn build`) and extracts its API into `dist/branch-api` with `tsdiff get-local-api`
-4. Builds the release baseline: `scripts/build-ref-api.sh` checks out the last `react-aria-components` minor or major release (its `x.y.0` tag) in a temporary worktree, builds it there and extracts it into `dist/base-api`, using the checkout's `tsdiff.json`
+3. Builds the current `main` and stages publish-ready packages into a temporary Yarn workspace via `scripts/stage-publish-workspace.mjs`, then extracts its API into `dist/branch-api` with `tsdiff get-local-api`
+4. Builds the release baseline: `scripts/build-ref-api.sh` checks out the last `react-aria-components` minor or major release (its `x.y.0` tag) in a temporary worktree, builds and stages it via `scripts/stage-publish-workspace.mjs --skip-build`, and extracts it into `dist/base-api` using the checkout's `tsdiff.json`
 5. Generates the diff with `tsdiff compare --ci`
 6. Detects whether a release landed since the last committed diff (via `last-publish-hash.txt` in the snapshots repo). A minor or major release makes this diff the new baseline, with no delta.
 7. Otherwise computes the week-to-week delta: `scripts/build-ref-api.sh` extracts last week's `main` (from `last-main-hash.txt`), and `tsdiff compare` diffs it against the current snapshot. The first run only records the hash.

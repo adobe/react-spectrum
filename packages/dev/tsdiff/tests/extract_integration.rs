@@ -420,7 +420,6 @@ async fn extract_packages_writes_compare_layout_and_self_diffs_clean() {
 async fn extract_packages_errors_on_empty_unless_allowed() {
     let out = TempDir::new().unwrap();
     let opts = ExtractOpts {
-        check_build_freshness: false,
         allow_empty: false,
         ..opts(out.path())
     };
@@ -432,12 +431,10 @@ async fn extract_packages_errors_on_empty_unless_allowed() {
     assert!(extract_packages(&[], &opts_ok).await.is_ok());
 }
 
-/// A declared-but-missing types entry is a legitimate skip normally (the
-/// package may simply not be built yet), but under `check_build_freshness`
-/// it's the most severe form of "build overdue" — it must bail loudly
-/// instead of silently dropping the package from both sides of the diff.
+/// A declared-but-missing types entry must bail loudly instead of silently
+/// dropping the package from the diff.
 #[tokio::test]
-async fn extract_packages_freshness_bails_on_missing_declared_types() {
+async fn extract_packages_bails_on_missing_declared_types() {
     // Declared by `types`, and by an `exports` `types` condition.
     for manifest in [
         r#"{"name":"@fix/incomplete","types":"dist/types/index.d.ts"}"#,
@@ -448,7 +445,7 @@ async fn extract_packages_freshness_bails_on_missing_declared_types() {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("package.json"), manifest).unwrap();
         // Deliberately do NOT write dist/types/index.d.ts: the types entry is
-        // declared in package.json, but the build never produced the file.
+        // declared in package.json, but missing on disk.
         let entries = vec![PackageEntry {
             name: "@fix/incomplete".to_string(),
             dir,
@@ -456,31 +453,22 @@ async fn extract_packages_freshness_bails_on_missing_declared_types() {
         }];
 
         let out = TempDir::new().unwrap();
-        let result = extract_packages(
-            &entries,
-            &ExtractOpts {
-                check_build_freshness: true,
-                ..opts(out.path())
-            },
-        )
-        .await;
+        let result = extract_packages(&entries, &opts(out.path())).await;
 
-        let err = result.expect_err(
-            "expected extract_packages to bail on a missing declared types entry under freshness checking",
-        );
+        let err = result
+            .expect_err("expected extract_packages to bail on a missing declared types entry");
         assert_eq!(
             err.to_string(),
-            "Build incomplete for @fix/incomplete: its declaration file `dist/types/index.d.ts` does not exist. Run `the repo's build` before extracting.",
+            "Missing declarations for @fix/incomplete: its declaration file `dist/types/index.d.ts` does not exist. Provide a Yarn workspace of publish-ready packages.",
             "{manifest}"
         );
     }
 }
 
 /// A package that exports only subpaths, as `@spectrum-icons/*` do, has no
-/// entry to extract. That isn't an incomplete build, so freshness checking
-/// skips it rather than failing the run.
+/// root entry to extract and is skipped rather than failing the run.
 #[tokio::test]
-async fn extract_packages_freshness_skips_a_package_without_a_root_export() {
+async fn extract_packages_skips_a_package_without_a_root_export() {
     let pkgs_tmp = TempDir::new().unwrap();
     let dir = pkgs_tmp.path().join("@fix/icons");
     std::fs::create_dir_all(&dir).unwrap();
@@ -501,15 +489,9 @@ async fn extract_packages_freshness_skips_a_package_without_a_root_export() {
     }];
 
     let out = TempDir::new().unwrap();
-    extract_packages(
-        &entries,
-        &ExtractOpts {
-            check_build_freshness: true,
-            ..opts(out.path())
-        },
-    )
-    .await
-    .unwrap_or_else(|e| panic!("{e:#}"));
+    extract_packages(&entries, &opts(out.path()))
+        .await
+        .unwrap_or_else(|e| panic!("{e:#}"));
     assert!(!out.path().join("@fix/icons").exists());
 }
 

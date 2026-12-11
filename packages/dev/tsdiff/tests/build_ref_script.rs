@@ -9,8 +9,31 @@ use std::process::{Command, Output};
 
 use tempfile::TempDir;
 
-/// Stands in for tsdiff: records its argv and the checkout's HEAD, refuses a
-/// checkout that wasn't installed and built, and creates `--output`.
+/// Stands in for `stage-publish-workspace.mjs`: verifies the worktree was
+/// installed and built, creates a staged temp dir recording the worktree path
+/// and HEAD SHA, and prints the staged path to stdout.
+const STAGE_STUB: &str = r#"#!/bin/sh
+set -eu
+wt=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --repo-root) wt=$2; shift ;;
+  esac
+  shift
+done
+if [ ! -e "$wt/installed" ] || [ ! -e "$wt/built" ]; then
+  echo "stage-stub: $wt was not installed and built" >&2
+  exit 1
+fi
+staged=$(mktemp -d "${TMPDIR:-/tmp}/staged.XXXXXX")
+touch "$staged/staged"
+printf '%s\n' "$wt" > "$staged/worktree"
+git -C "$wt" rev-parse HEAD > "$staged/head"
+printf '%s\n' "$staged"
+"#;
+
+/// Stands in for tsdiff: records its argv, verifies `--repo-root` is a staged
+/// workspace, copies the staged HEAD and worktree paths, and creates `--output`.
 const STUB: &str = r#"#!/bin/sh
 printf '%s\n' "$@" > "$STUB_LOG"
 while [ $# -gt 0 ]; do
@@ -20,11 +43,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-if [ ! -e "$root/installed" ] || [ ! -e "$root/built" ]; then
-  echo "stub: $root was not installed and built" >&2
+if [ ! -e "$root/staged" ]; then
+  echo "stub: $root was not staged" >&2
   exit 1
 fi
-git -C "$root" rev-parse HEAD > "$STUB_LOG.head"
+cp "$root/head" "$STUB_LOG.head"
+cp "$root/worktree" "$STUB_LOG.wt"
 mkdir -p "$out"
 "#;
 
@@ -59,9 +83,10 @@ struct Fixture {
     home: PathBuf,
     /// Repo with two commits; the first is tagged `v1`.
     repo: PathBuf,
-    /// The script's `TMPDIR`, where it creates its worktree.
+    /// The script's `TMPDIR`, where it creates its worktree and staged dir.
     tmp: PathBuf,
     stub: PathBuf,
+    stage_stub: PathBuf,
     log: PathBuf,
 }
 
@@ -80,6 +105,9 @@ impl Fixture {
         let stub = base.join("tsdiff-stub");
         fs::write(&stub, STUB).unwrap();
         fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+        let stage_stub = base.join("stage-stub");
+        fs::write(&stage_stub, STAGE_STUB).unwrap();
+        fs::set_permissions(&stage_stub, fs::Permissions::from_mode(0o755)).unwrap();
         let f = Fixture {
             _dir: dir,
             log: base.join("stub-argv"),
@@ -88,6 +116,7 @@ impl Fixture {
             repo,
             tmp,
             stub,
+            stage_stub,
         };
 
         f.git(&["init", "--quiet"]);
@@ -119,6 +148,7 @@ impl Fixture {
             .env("TSDIFF", &self.stub)
             .env("TSDIFF_REF_INSTALL", "touch installed")
             .env("TSDIFF_REF_BUILD", build)
+            .env("TSDIFF_REF_STAGE", &self.stage_stub)
             .env("TMPDIR", &self.tmp)
             .env("STUB_LOG", &self.log)
             .output()
@@ -134,6 +164,11 @@ impl Fixture {
     fn stub_head(&self) -> String {
         let path = format!("{}.head", self.log.display());
         fs::read_to_string(path).unwrap().trim().to_string()
+    }
+
+    fn stub_worktree(&self) -> PathBuf {
+        let path = format!("{}.wt", self.log.display());
+        PathBuf::from(fs::read_to_string(path).unwrap().trim())
     }
 
     fn worktrees(&self) -> Vec<PathBuf> {
@@ -206,13 +241,17 @@ fn builds_the_ref_in_a_temporary_worktree_and_cleans_up() {
             "x.json"
         ]
     );
-    let wt = PathBuf::from(&argv[2]);
-    assert_eq!(wt.parent(), Some(f.tmp.as_path()), "{argv:?}");
-    // tsdiff saw a built checkout of the tagged commit, not the repo's HEAD.
+    let staged = PathBuf::from(&argv[2]);
+    let wt = f.stub_worktree();
+    assert_eq!(staged.parent(), Some(f.tmp.as_path()), "{argv:?}");
+    assert_eq!(wt.parent(), Some(f.tmp.as_path()));
+    assert_ne!(staged, wt);
+    // tsdiff saw a staged workspace built from the tagged commit, not the repo's HEAD.
     assert_eq!(f.stub_head(), f.git(&["rev-parse", "v1^{commit}"]));
     assert!(output.is_dir());
 
     assert_eq!(f.worktrees(), vec![f.repo.clone()]);
+    assert!(!staged.exists());
     assert!(!wt.exists());
     assert!(f.tmp_entries().is_empty(), "{:?}", f.tmp_entries());
 }
@@ -316,17 +355,26 @@ fn keep_leaves_the_worktree_and_prints_its_path() {
         "{}",
         describe(&out)
     );
-    let wt = PathBuf::from(&f.stub_argv().expect("tsdiff never ran")[2]);
+    let staged = PathBuf::from(&f.stub_argv().expect("tsdiff never ran")[2]);
+    let wt = f.stub_worktree();
+    let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
-        String::from_utf8_lossy(&out.stdout)
-            .contains(&format!("kept worktree at {}", wt.display())),
+        stdout.contains(&format!("kept worktree at {}", wt.display())),
+        "{}",
+        describe(&out)
+    );
+    assert!(
+        stdout.contains(&format!("kept staged workspace at {}", staged.display())),
         "{}",
         describe(&out)
     );
     assert!(wt.join("built").exists());
+    assert!(staged.join("staged").exists());
     assert_eq!(f.worktrees(), vec![f.repo.clone(), wt.clone()]);
 
     f.git(&["worktree", "remove", "--force", wt.to_str().unwrap()]);
+    fs::remove_dir_all(&staged).unwrap();
     assert!(!wt.exists());
+    assert!(!staged.exists());
     assert_eq!(f.worktrees(), vec![f.repo.clone()]);
 }

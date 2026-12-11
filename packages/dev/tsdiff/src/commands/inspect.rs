@@ -49,9 +49,9 @@ struct PackageInfo {
 #[serde(tag = "status", rename_all = "lowercase")]
 enum Types {
     /// The declarations entry, relative to the package directory.
-    Built { entry: String },
-    /// Why the declarations aren't built yet.
-    Unbuilt { reason: String },
+    Found { entry: String },
+    /// Declared in `package.json` but missing on disk.
+    Missing { reason: String },
     /// Why there's nothing to extract.
     Absent { reason: String },
 }
@@ -60,7 +60,7 @@ enum Types {
 struct Summary {
     total: usize,
     with_types_entry: usize,
-    built: usize,
+    ready: usize,
 }
 
 pub async fn execute(opts: InspectOpts) -> Result<()> {
@@ -72,11 +72,11 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
         .await?
         .into_iter()
         .map(|w| {
-            let types = match find_types_entry(&w.location, &cfg.types_from_source).0 {
-                TypesEntry::Built(path) => Types::Built {
+            let types = match find_types_entry(&w.location).0 {
+                TypesEntry::Found(path) => Types::Found {
                     entry: relative_to(&path, &w.location),
                 },
-                TypesEntry::Unbuilt { reason, .. } => Types::Unbuilt { reason },
+                TypesEntry::Missing(reason) => Types::Missing { reason },
                 TypesEntry::Absent(reason) => Types::Absent { reason },
             };
             PackageInfo {
@@ -99,9 +99,9 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
             .iter()
             .filter(|p| !matches!(p.types, Types::Absent { .. }))
             .count(),
-        built: packages
+        ready: packages
             .iter()
-            .filter(|p| matches!(p.types, Types::Built { .. }))
+            .filter(|p| matches!(p.types, Types::Found { .. }))
             .count(),
     };
 
@@ -118,24 +118,24 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
         return Ok(());
     }
 
-    println!("Repo root:       {}", report.repo_root);
+    println!("Workspace root:  {}", report.repo_root);
     println!("ts-doc rev:      {}", report.ts_doc_rev);
     println!("{}", report.config.describe());
     println!();
 
     if report.packages.is_empty() {
         println!(
-            "No packages found. Set `workspaces` in tsdiff.json at the repo root \
-             if this repo's layout isn't declared in package.json."
+            "No packages found. Set `workspaces` in tsdiff.json at the workspace root \
+             if this workspace's layout isn't declared in package.json."
         );
         return Ok(());
     }
 
-    println!("{:<44} {:<8} TYPES ENTRY", "PACKAGE", "BUILT");
+    println!("{:<44} {:<8} TYPES ENTRY", "PACKAGE", "READY");
     for p in &report.packages {
-        let (built, entry) = match &p.types {
-            Types::Built { entry } => ("yes", entry),
-            Types::Unbuilt { reason } => ("NO", reason),
+        let (ready, entry) = match &p.types {
+            Types::Found { entry } => ("yes", entry),
+            Types::Missing { reason } => ("NO", reason),
             Types::Absent { reason } => ("n/a", reason),
         };
         let name = if p.private {
@@ -143,18 +143,17 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
         } else {
             p.name.clone()
         };
-        println!("{name:<44} {built:<8} {entry}");
+        println!("{name:<44} {ready:<8} {entry}");
     }
 
     println!();
     println!(
-        "{} packages, {} with a types entry, {} built.",
-        report.summary.total, report.summary.with_types_entry, report.summary.built
+        "{} packages, {} with a types entry, {} ready.",
+        report.summary.total, report.summary.with_types_entry, report.summary.ready
     );
-    if report.summary.built < report.summary.with_types_entry {
+    if report.summary.ready < report.summary.with_types_entry {
         println!(
-            "Run `{}` to build the rest before `get-local-api`.",
-            report.config.package_manager.build_hint()
+            "Some packages declare missing `.d.ts` entries; stage publish-ready packages before `get-local-api`."
         );
     }
 

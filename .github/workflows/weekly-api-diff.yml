@@ -33,12 +33,14 @@ jobs:
       - name: Build tsdiff
         run: cd packages/dev/tsdiff && cargo build --release
 
-      # Build current main API (~2 min, always fresh): build the checkout in
-      # place, then extract its type API into dist/branch-api.
+      # Build current main API (~2 min, always fresh): build and stage
+      # publish-ready packages into a temp Yarn workspace, then extract into
+      # dist/branch-api.
       - name: Build current API snapshot
         run: |
-          yarn build
-          packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root . --output dist/branch-api
+          STAGED=$(node scripts/stage-publish-workspace.mjs)
+          trap 'rm -rf "$STAGED"' EXIT
+          packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root "$STAGED" --output dist/branch-api
 
       # Build the release baseline from the last minor/major release commit
       # (skips patch-only releases). tsdiff never builds, so

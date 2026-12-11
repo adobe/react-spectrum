@@ -29,9 +29,7 @@
 //!   declaration sibling. A `null` target or a subpath `exports` doesn't list
 //!   doesn't resolve, with no fallback to the package's files.
 //! - Without `exports`, a package resolves through `typings`, `types` or
-//!   `main` (as a file, then as a directory), then `index.d.ts`, then the
-//!   [`GraphOptions::types_from_source`] templates applied to its `source`
-//!   field.
+//!   `main` (as a file, then as a directory), then `index.d.ts`.
 //! - A package without declarations, a package typed only by `@types`, and a
 //!   Node builtin that isn't installed are external: references into them stay
 //!   plain names. `@types` packages are never read.
@@ -46,8 +44,6 @@
 //!   when it has no declarations.
 //! - An invalid `package.json` and a package that isn't installed are errors,
 //!   where TypeScript with `skipLibCheck` would read the import as `any`.
-//! - The `types_from_source` fallback is tsdiff's own, for workspace packages
-//!   that build declarations without declaring them.
 //!
 //! # Parsing
 //!
@@ -101,13 +97,11 @@
 //!
 //! Loading fails on a file it can't read, a non-UTF-8 path, a file named
 //! `__tsdiff_virtual__.d.ts`, a syntax error, a specifier that doesn't
-//! resolve, and a named re-export cycle. An unbuilt dependency whose
-//! `package.json` names its declarations doesn't resolve. It warns, through
-//! [`TsdiffGraph::warnings`], about an unbuilt dependency whose declarations
-//! only the `types_from_source` templates name, an `export *` from an
-//! external module, an imported name a module doesn't export, an `export *`
-//! name conflict, `typesVersions`, and `import()` forms the rewrite doesn't
-//! support.
+//! resolve, and a named re-export cycle. A dependency whose `package.json`
+//! names declarations that don't exist fails to resolve. It warns, through
+//! [`TsdiffGraph::warnings`], about an `export *` from an external module,
+//! an imported name a module doesn't export, an `export *` name conflict,
+//! `typesVersions`, and `import()` forms the rewrite doesn't support.
 //!
 //! # Cycles
 //!
@@ -157,25 +151,12 @@ pub use synthetic::Packaged;
 /// The name a `.d.mts` or `.d.cts` file is parsed under, inside its own path.
 const VIRTUAL_NAME: &str = "__tsdiff_virtual__.d.ts";
 
-/// How [`TsdiffGraph::load`] resolves packages and names files.
-#[derive(Debug, Clone)]
+/// How [`TsdiffGraph::load`] names files in diagnostics.
+#[derive(Debug, Clone, Default)]
 pub struct GraphOptions {
-    /// [`RepoConfig::types_from_source`](crate::config::RepoConfig::types_from_source):
-    /// where a package with a `source` field and no declared types builds its
-    /// declarations.
-    pub types_from_source: Vec<String>,
     /// The directory that file names in errors and warnings are relative to.
     /// Defaults to the entry's directory.
     pub display_root: Option<PathBuf>,
-}
-
-impl Default for GraphOptions {
-    fn default() -> Self {
-        GraphOptions {
-            types_from_source: crate::config::default_types_from_source(),
-            display_root: None,
-        }
-    }
 }
 
 struct Asset {
@@ -217,7 +198,7 @@ impl TsdiffGraph {
             None => entry.parent().map(Path::to_path_buf).unwrap_or_default(),
         };
         let mut loader = Loader {
-            resolver: Resolver::new(options.types_from_source.clone()),
+            resolver: Resolver::new(),
             display_root,
             ids: HashMap::new(),
             paths: Vec::new(),
@@ -362,11 +343,8 @@ impl Loader {
                     bail!("cannot resolve `{specifier}` from {display}: {reason}")
                 }
                 Resolution::DeclaredMissing(reason) => bail!(
-                    "cannot resolve `{specifier}` from {display}: {reason}; build the package first"
+                    "cannot resolve `{specifier}` from {display}: {reason}; provide publish-ready packages with built declarations"
                 ),
-                Resolution::Unbuilt(reason) => self
-                    .warnings
-                    .push(format!("{display} imports `{specifier}`, which {reason}")),
             }
         }
         self.warnings.extend(self.resolver.take_warnings());
@@ -398,10 +376,7 @@ pub fn restore_parse_paths(json: &str) -> String {
 
 /// The entry declaration file of the package in `package_dir`, as
 /// `import "<package>"` from outside it would resolve, and any warnings.
-pub fn resolve_package_entry(
-    package_dir: &Path,
-    options: &GraphOptions,
-) -> (Resolution, Vec<String>) {
+pub fn resolve_package_entry(package_dir: &Path) -> (Resolution, Vec<String>) {
     let package_dir = match package_dir.canonicalize() {
         Ok(dir) => dir,
         Err(e) => {
@@ -411,7 +386,7 @@ pub fn resolve_package_entry(
             )
         }
     };
-    let mut resolver = Resolver::new(options.types_from_source.clone());
+    let mut resolver = Resolver::new();
     let resolution = resolver.resolve_package(&package_dir, ".");
     (resolution, resolver.take_warnings())
 }
@@ -805,20 +780,15 @@ mod tests {
         write(
             workspace,
             "packages/app/package.json",
-            r#"{"name":"app","source":"src/index.ts"}"#,
+            r#"{"name":"app","types":"dist/types/src/index.d.ts"}"#,
         );
         write(workspace, "packages/app/dist/types/src/index.d.ts", app);
         write(
             workspace,
             "packages/dep/package.json",
-            r#"{"name":"dep","source":"src/index.ts"}"#,
+            r#"{"name":"dep","types":"dist/types/src/index.d.ts"}"#,
         );
         write(workspace, "packages/dep/dist/types/src/index.d.ts", dep);
-        write(
-            workspace,
-            "packages/dep/src/index.ts",
-            "export interface Dep { decoy: number }",
-        );
         fs::create_dir_all(workspace.join("node_modules")).unwrap();
         std::os::unix::fs::symlink("../packages/dep", workspace.join("node_modules/dep")).unwrap();
 
@@ -869,39 +839,25 @@ mod tests {
     }
 
     #[test]
-    fn unbuilt_dependencies_and_external_stars_warn() {
+    fn external_stars_warn() {
         let root = temp_root();
         let root = root.path();
         react(root);
         write(
             root,
-            "node_modules/dep/package.json",
-            r#"{"name":"dep","source":"src/index.ts"}"#,
-        );
-        write(
-            root,
             "index.d.ts",
-            "import { X } from 'dep';\nexport interface P { x: X }\nexport * from 'react';",
+            "export interface P { x: string }\nexport * from 'react';",
         );
         let graph = load(root, "index.d.ts");
         assert_eq!(
             graph.warnings(),
-            [
-                "index.d.ts imports `dep`, which has no declarations at dist/types/src/index.d.ts or dist/src/index.d.ts or src/index.d.ts; build it first",
-                "index.d.ts: `export *` from `react` isn't followed, because it has no declarations",
-            ]
-        );
-        assert_eq!(
-            output(root, &graph)["exports"]["P"]["properties"]["x"]["value"]["name"],
-            "X"
+            ["index.d.ts: `export *` from `react` isn't followed, because it has no declarations"]
         );
     }
 
-    /// RSP packages name their declarations, so an unbuilt one fails rather
-    /// than warning.
     #[cfg(unix)]
     #[test]
-    fn unbuilt_dependencies_that_name_their_declarations_fail() {
+    fn dependencies_with_missing_declared_types_fail() {
         let root = temp_root();
         let root = root.path();
         write(
@@ -912,13 +868,13 @@ mod tests {
         write(
             root,
             "packages/dep/package.json",
-            r#"{"name":"dep","source":"src/index.ts","types":"dist/types/src/index.d.ts","exports":{".":{"types":"./dist/types/src/index.d.ts","import":"./dist/import.mjs"}}}"#,
+            r#"{"name":"dep","types":"dist/types/src/index.d.ts","exports":{".":{"types":"./dist/types/src/index.d.ts","import":"./dist/import.mjs"}}}"#,
         );
         fs::create_dir_all(root.join("node_modules")).unwrap();
         std::os::unix::fs::symlink("../packages/dep", root.join("node_modules/dep")).unwrap();
         assert_eq!(
             load_error(root, "packages/app/dist/types/src/index.d.ts"),
-            "cannot resolve `dep` from index.d.ts: its declaration file `dist/types/src/index.d.ts` does not exist; build the package first"
+            "cannot resolve `dep` from index.d.ts: its declaration file `dist/types/src/index.d.ts` does not exist; provide publish-ready packages with built declarations"
         );
     }
 
@@ -972,7 +928,6 @@ mod tests {
         );
         let options = GraphOptions {
             display_root: Some(root.to_path_buf()),
-            ..GraphOptions::default()
         };
         let error = TsdiffGraph::load(&root.join("pkg/index.d.ts"), &options)
             .err()
@@ -994,7 +949,7 @@ mod tests {
         );
         write(root, "pkg/dist/index.d.ts", "export {};");
         assert_eq!(
-            resolve_package_entry(&root.join("pkg"), &GraphOptions::default()),
+            resolve_package_entry(&root.join("pkg")),
             (
                 Resolution::Found(root.join("pkg/dist/index.d.ts")),
                 Vec::new()
@@ -1007,8 +962,7 @@ mod tests {
             r#"{"name":"old","types":"index.d.ts","typesVersions":{"<5":{"*":["ts4/*"]}}}"#,
         );
         write(root, "old/index.d.ts", "export {};");
-        let (resolution, warnings) =
-            resolve_package_entry(&root.join("old"), &GraphOptions::default());
+        let (resolution, warnings) = resolve_package_entry(&root.join("old"));
         assert_eq!(resolution, Resolution::Found(root.join("old/index.d.ts")));
         assert_eq!(
             warnings,
@@ -1016,7 +970,7 @@ mod tests {
         );
 
         assert!(matches!(
-            resolve_package_entry(&root.join("absent"), &GraphOptions::default()).0,
+            resolve_package_entry(&root.join("absent")).0,
             Resolution::Missing(_)
         ));
     }
