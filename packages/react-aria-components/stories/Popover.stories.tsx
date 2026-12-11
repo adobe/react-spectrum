@@ -16,9 +16,10 @@ import {Dialog, DialogTrigger} from '../src/Dialog';
 import {Heading} from '../src/Heading';
 import {Meta, StoryObj} from '@storybook/react';
 import {OverlayArrow} from '../src/OverlayArrow';
-import {Popover} from '../src/Popover';
+import {Popover, PopoverProps} from '../src/Popover';
 import React, {JSX, useEffect, useRef, useState} from 'react';
 import styles from './styles.css';
+import {UNSAFE_PortalProvider} from 'react-aria/PortalProvider';
 
 export default {
   title: 'React Aria Components/Popover',
@@ -611,5 +612,61 @@ export const ScrollingBoundaryContainer: StoryObj<typeof ScrollingBoundaryContai
         disable: true
       }
     }
+  }
+};
+
+function ScrolledPortalContainerExample({
+  isBodyPositioned,
+  ...args
+}: PopoverProps & {isBodyPositioned: boolean}) {
+  let containerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    document.body.style.position = isBodyPositioned ? 'relative' : '';
+    return () => {
+      document.body.style.position = '';
+    };
+  }, [isBodyPositioned]);
+
+  return (
+    <UNSAFE_PortalProvider
+      getContainer={() => (isBodyPositioned ? document.body : containerRef.current)}>
+      <div ref={containerRef} style={{position: 'absolute', top: 0, left: 0}} />
+      <div>
+        <div style={{height: '150vh'}}>
+          Scroll until the button is near the top, then open the popover. It should fill the space
+          below the button.
+        </div>
+        <DialogTrigger>
+          <Button>Open popover</Button>
+          <Popover
+            {...args}
+            style={{
+              background: 'Canvas',
+              color: 'CanvasText',
+              border: '1px solid gray',
+              boxSizing: 'border-box',
+              width: 200,
+              overflow: 'auto',
+              padding: 8,
+              zIndex: 5
+            }}>
+            <Dialog>
+              {Array.from({length: 50}, (_, i) => (
+                <div key={i}>Line {i + 1}</div>
+              ))}
+            </Dialog>
+          </Popover>
+        </DialogTrigger>
+        <div style={{height: '150vh'}} />
+      </div>
+    </UNSAFE_PortalProvider>
+  );
+}
+
+export const ScrolledPortalContainer: StoryObj<typeof ScrolledPortalContainerExample> = {
+  render: args => <ScrolledPortalContainerExample {...args} />,
+  args: {
+    isBodyPositioned: false,
+    shouldFlip: false
   }
 };
