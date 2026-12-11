@@ -678,8 +678,7 @@ describe('ComboBox', () => {
  
 it.each(['keyboard', 'mouse'])('should support onAction with %s', async interactionType => {
     let onAction = jest.fn();
-    function WithCreateOption() {
-      
+    function WithCreateOption() {      
       let [inputValue, setInputValue] = useState('');
 
       return (
