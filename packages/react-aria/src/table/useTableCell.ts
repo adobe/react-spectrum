@@ -14,7 +14,7 @@ import {DOMAttributes, FocusableElement, RefObject} from '@react-types/shared';
 import {getCellId} from './utils';
 import {GridNode} from 'react-stately/private/grid/GridCollection';
 import {TableState} from 'react-stately/useTableState';
-import {useGridCell} from '../grid/useGridCell';
+import {useGridCell, useGridCellWithoutPress} from '../grid/useGridCell';
 
 export interface AriaTableCellProps {
   /**
@@ -66,7 +66,29 @@ export function useTableCell<T>(
   state: TableState<T>,
   ref: RefObject<FocusableElement | null>
 ): TableCellAria {
-  let {gridCellProps, isPressed} = useGridCell(props, state, ref);
+  return applyRowHeaderProps(props, state, useGridCell(props, state, ref));
+}
+
+/**
+ * A lighter version of `useTableCell` for tables that have no cell selection, no `onCellAction`
+ * and no links on cells. Pressing a cell is then handled entirely by its row, so this hook skips
+ * the cell level press, long press and selection handling. `isPressed` is always `false`.
+ *
+ * @private
+ */
+export function useTableCellWithoutPress<T>(
+  props: Omit<AriaTableCellProps, 'onAction'>,
+  state: TableState<T>,
+  ref: RefObject<FocusableElement | null>
+): TableCellAria {
+  return applyRowHeaderProps(props, state, useGridCellWithoutPress(props, state, ref));
+}
+
+function applyRowHeaderProps<T>(
+  props: Omit<AriaTableCellProps, 'onAction'>,
+  state: TableState<T>,
+  {gridCellProps, isPressed}: TableCellAria
+): TableCellAria {
   let columnKey = props.node.column?.key;
   if (columnKey != null && state.collection.rowHeaderColumnKeys.has(columnKey)) {
     // oxlint-disable-next-line react/react-compiler

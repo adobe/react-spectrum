@@ -32,8 +32,8 @@ import {isFocusVisible} from '../interactions/useFocusVisible';
 import {mergeProps} from '../utils/mergeProps';
 import {KeyboardEvent as ReactKeyboardEvent, useRef} from 'react';
 import {scrollIntoViewport} from '../utils/scrollIntoView';
+import {useCollectionItemFocus, useSelectableItem} from '../selection/useSelectableItem';
 import {useLocale} from '../i18n/I18nProvider';
-import {useSelectableItem} from '../selection/useSelectableItem';
 
 export interface GridCellProps {
   /**
@@ -86,13 +86,83 @@ export function useGridCell<T, C extends GridCollection<T>>(
   state: GridState<T, C>,
   ref: RefObject<FocusableElement | null>
 ): GridCellAria {
+  let {node, isVirtualized, shouldSelectOnPressUp, onAction} = props;
+  let {focus, onCellAction, getGridCellProps} = useGridCellBehavior(props, state, ref);
+  let {itemProps, isPressed} = useSelectableItem({
+    selectionManager: state.selectionManager,
+    key: node.key,
+    ref,
+    isVirtualized,
+    focus,
+    shouldSelectOnPressUp,
+    onAction: onCellAction ? () => onCellAction(node.key) : onAction,
+    isDisabled: state.collection.size === 0
+  });
+
+  return {
+    gridCellProps: getGridCellProps(itemProps),
+    isPressed
+  };
+}
+
+let didWarnUnsupportedCellPress = false;
+function warnUnsupportedCellPress() {
+  if (!didWarnUnsupportedCellPress) {
+    didWarnUnsupportedCellPress = true;
+    console.warn(
+      'onCellAction and links on cells are not supported by this table. Use onRowAction or links on rows instead.'
+    );
+  }
+}
+
+/**
+ * A lighter version of `useGridCell` for cells that are never pressable themselves, i.e. when the
+ * collection has no cell selection and no `onCellAction`, and the cell has no link. In that case
+ * presses on the cell are handled by its row, and the press, long press and selection handling
+ * that `useGridCell` sets up for the cell is never attached to the DOM. This hook skips it
+ * entirely and only keeps focus management, keyboard navigation within the cell and the guard
+ * that stops presses on interactive children from reaching the row.
+ *
+ * @private
+ */
+export function useGridCellWithoutPress<T, C extends GridCollection<T>>(
+  props: Omit<GridCellProps, 'onAction'>,
+  state: GridState<T, C>,
+  ref: RefObject<FocusableElement | null>
+): GridCellAria {
+  let {focus, onCellAction, getGridCellProps} = useGridCellBehavior(props, state, ref);
+  let {itemProps} = useCollectionItemFocus({
+    selectionManager: state.selectionManager,
+    key: props.node.key,
+    ref,
+    focus,
+    isDisabled: state.collection.size === 0
+  });
+
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    (onCellAction || state.selectionManager.isLink(props.node.key))
+  ) {
+    warnUnsupportedCellPress();
+  }
+
+  return {
+    gridCellProps: getGridCellProps(itemProps),
+    isPressed: false
+  };
+}
+
+function useGridCellBehavior<T, C extends GridCollection<T>>(
+  props: GridCellProps,
+  state: GridState<T, C>,
+  ref: RefObject<FocusableElement | null>
+) {
   let {
     node,
     isVirtualized,
     focusMode: focusModeProp,
     allowsArrowNavigation,
-    shouldSelectOnPressUp,
-    onAction
+    shouldSelectOnPressUp
   } = props;
 
   let {direction} = useLocale();
@@ -156,17 +226,6 @@ export function useGridCell<T, C extends GridCollection<T>>(
       }
     }
   };
-
-  let {itemProps, isPressed} = useSelectableItem({
-    selectionManager: state.selectionManager,
-    key: node.key,
-    ref,
-    isVirtualized,
-    focus,
-    shouldSelectOnPressUp,
-    onAction: onCellAction ? () => onCellAction(node.key) : onAction,
-    isDisabled: state.collection.size === 0
-  });
 
   let onKeyDownCapture = (e: ReactKeyboardEvent) => {
     let activeElement = getActiveElement(getOwnerDocument(ref.current));
@@ -370,50 +429,53 @@ export function useGridCell<T, C extends GridCollection<T>>(
     });
   };
 
-  // oxlint-disable-next-line react/react-compiler
-  let gridCellProps: DOMAttributes = mergeProps(itemProps, {
-    role: 'gridcell',
-    onKeyDownCapture:
-      keyboardNavigationBehavior !== 'tab' || allowsArrowNavigation ? onKeyDownCapture : undefined,
-    onKeyDown: keyboardNavigationBehavior === 'tab' ? onKeyDown : undefined,
-    'aria-colspan': node.colSpan,
-    'aria-colindex': node.colIndex != null ? node.colIndex + 1 : undefined, // aria-colindex is 1-based
-    colSpan: isVirtualized ? undefined : node.colSpan,
-    onFocus,
-    // make sure shift tabbing from a child of a cell doesnt move focus back to cell if focusMode="child" and in tab nav
-    // consistent with arrow nav and focusMode="child" since you can't go back to the cell there either
-    ...(focusMode === 'child' && keyboardNavigationBehavior === 'tab' ? {tabIndex: -1} : {})
-  });
+  let getGridCellProps = (itemProps: DOMAttributes): DOMAttributes => {
+    // oxlint-disable-next-line react/react-compiler
+    let gridCellProps: DOMAttributes = mergeProps(itemProps, {
+      role: 'gridcell',
+      onKeyDownCapture:
+        keyboardNavigationBehavior !== 'tab' || allowsArrowNavigation
+          ? onKeyDownCapture
+          : undefined,
+      onKeyDown: keyboardNavigationBehavior === 'tab' ? onKeyDown : undefined,
+      'aria-colspan': node.colSpan,
+      'aria-colindex': node.colIndex != null ? node.colIndex + 1 : undefined, // aria-colindex is 1-based
+      colSpan: isVirtualized ? undefined : node.colSpan,
+      onFocus,
+      // make sure shift tabbing from a child of a cell doesnt move focus back to cell if focusMode="child" and in tab nav
+      // consistent with arrow nav and focusMode="child" since you can't go back to the cell there either
+      ...(focusMode === 'child' && keyboardNavigationBehavior === 'tab' ? {tabIndex: -1} : {})
+    });
 
-  if (isVirtualized) {
-    gridCellProps['aria-colindex'] = (node.colIndex ?? node.index) + 1; // aria-colindex is 1-based
-  }
+    if (isVirtualized) {
+      gridCellProps['aria-colindex'] = (node.colIndex ?? node.index) + 1; // aria-colindex is 1-based
+    }
 
-  // When pressing with a pointer and cell selection is not enabled, usePress will be applied to the
-  // row rather than the cell. However, when the row is draggable, usePress cannot preventDefault
-  // on pointer down, so the browser will try to focus the cell which has a tabIndex applied.
-  // To avoid this, remove the tabIndex from the cell briefly on pointer down.
-  if (
-    shouldSelectOnPressUp &&
-    gridCellProps.tabIndex != null &&
-    gridCellProps.onPointerDown == null
-  ) {
-    gridCellProps.onPointerDown = e => {
-      let el = e.currentTarget;
-      let tabindex = el.getAttribute('tabindex');
-      el.removeAttribute('tabindex');
-      requestAnimationFrame(() => {
-        if (tabindex != null) {
-          el.setAttribute('tabindex', tabindex);
-        }
-      });
-    };
-  }
+    // When pressing with a pointer and cell selection is not enabled, usePress will be applied to the
+    // row rather than the cell. However, when the row is draggable, usePress cannot preventDefault
+    // on pointer down, so the browser will try to focus the cell which has a tabIndex applied.
+    // To avoid this, remove the tabIndex from the cell briefly on pointer down.
+    if (
+      shouldSelectOnPressUp &&
+      gridCellProps.tabIndex != null &&
+      gridCellProps.onPointerDown == null
+    ) {
+      gridCellProps.onPointerDown = e => {
+        let el = e.currentTarget;
+        let tabindex = el.getAttribute('tabindex');
+        el.removeAttribute('tabindex');
+        requestAnimationFrame(() => {
+          if (tabindex != null) {
+            el.setAttribute('tabindex', tabindex);
+          }
+        });
+      };
+    }
 
-  return {
-    gridCellProps,
-    isPressed
+    return gridCellProps;
   };
+
+  return {focus, onCellAction, getGridCellProps};
 }
 
 function last(walker: TreeWalker) {

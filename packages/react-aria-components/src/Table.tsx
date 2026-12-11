@@ -126,7 +126,6 @@ import {useObjectRef} from 'react-aria/useObjectRef';
 import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
 import {
   useTable,
-  useTableCell,
   useTableColumnHeader,
   useTableColumnResize,
   useTableHeaderRow,
@@ -135,6 +134,7 @@ import {
   useTableSelectAllCheckbox,
   useTableSelectionCheckbox
 } from 'react-aria/useTable';
+import {useTableCellWithoutPress} from 'react-aria/private/table/useTableCellWithoutPress';
 import {useVisuallyHidden} from 'react-aria/VisuallyHidden';
 
 class TableCollection<T> extends BaseCollection<T> implements ITableCollection<T> {
@@ -2138,7 +2138,9 @@ export const Cell = /*#__PURE__*/ createLeafComponent(
 
     cell.column = state.collection.columns[cell.index];
 
-    let {gridCellProps, isPressed} = useTableCell(
+    // Cells in a Table are never pressable themselves (there is no cell selection or onCellAction),
+    // presses are handled by the row. Skip the cell level press handling to keep cells cheap.
+    let {gridCellProps, isPressed} = useTableCellWithoutPress(
       {
         node: cell,
         shouldSelectOnPressUp: !!dragState && dragAndDropHooks?.pointerDragSource !== 'handle',
