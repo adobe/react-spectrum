@@ -56,4 +56,24 @@ describe('Dialog SSR', function () {
     let dialog = screen.getByRole('dialog');
     expect(dialog).toBeInTheDocument();
   });
+
+  it('should point the trigger to a dialog with a custom id that is rendered after hydration', async function () {
+    await testSSR(
+      __filename,
+      `
+      import {Button, Dialog, DialogTrigger, Popover} from '../exports/index.ts';
+
+      <DialogTrigger defaultOpen>
+        <Button>Open</Button>
+        <Popover>
+          <Dialog id="custom-dialog" aria-label="Dialog">Contents</Dialog>
+        </Popover>
+      </DialogTrigger>
+    `
+    );
+
+    let dialog = document.getElementById('custom-dialog');
+    expect(dialog).toHaveAttribute('role', 'dialog');
+    expect(screen.getByText('Open')).toHaveAttribute('aria-controls', 'custom-dialog');
+  });
 });

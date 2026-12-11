@@ -32,6 +32,12 @@ if (typeof FinalizationRegistry !== 'undefined') {
 }
 let registeredIds = new WeakMap<object, string>();
 
+// mergeIds may update the id of a component that already committed, e.g. when overlay contents
+// mount after hydration without their trigger re-rendering. Those updates are applied by the
+// next useId effect that runs, rather than waiting for the owning component to commit again.
+let idSetters = new WeakMap<{current: string | null}, (id: string) => void>();
+let pendingIdUpdates = new Set<{current: string | null}>();
+
 /**
  * If a default is not provided, generate an id.
  *
@@ -87,6 +93,14 @@ export function useId(defaultId?: string): string {
   // This cannot cause an infinite loop because the ref is always cleaned up.
   // eslint-disable-next-line
   useEffect(() => {
+    idSetters.set(nextId, setValue);
+    for (let ref of pendingIdUpdates) {
+      if (ref.current) {
+        idSetters.get(ref)?.(ref.current);
+      }
+    }
+    pendingIdUpdates.clear();
+
     let newId = nextId.current;
     if (newId) {
       setValue(newId);
@@ -113,13 +127,19 @@ export function mergeIds(idA: string, idB: string): string {
 
   let setIdsA = idsUpdaterMap.get(idA);
   if (setIdsA) {
-    setIdsA.forEach(ref => (ref.current = idB));
+    setIdsA.forEach(ref => {
+      ref.current = idB;
+      pendingIdUpdates.add(ref);
+    });
     return idB;
   }
 
   let setIdsB = idsUpdaterMap.get(idB);
   if (setIdsB) {
-    setIdsB.forEach(ref => (ref.current = idA));
+    setIdsB.forEach(ref => {
+      ref.current = idA;
+      pendingIdUpdates.add(ref);
+    });
     return idA;
   }
 
