@@ -38,6 +38,8 @@ import swipeableTabs from 'url:../pages/react-aria/examples//swipeable-tabs.png?
 import swipeableTabsDark from 'url:../pages/react-aria/examples//swipeable-tabs-dark.png?as=avif&quality=50';
 import timelineEditor from 'url:../pages/react-aria/examples/timeline-editor.png?as=avif&quality=50';
 import timelineEditorDark from 'url:../pages/react-aria/examples/timeline-editor-dark.png?as=avif&quality=50';
+import weekCalendar from 'url:../pages/react-aria/examples/week-calendar.png?as=avif&quality=50';
+import weekCalendarDark from 'url:../pages/react-aria/examples/week-calendar-dark.png?as=avif&quality=50';
 
 export const images: Record<string, [string, string]> = {
   'bezier-editor': [bezierEditor, bezierEditorDark],
@@ -58,7 +60,8 @@ export const images: Record<string, [string, string]> = {
   spreadsheet: [spreadsheet, spreadsheetDark],
   'star-rating': [starRating, starRatingDark],
   'swipeable-tabs': [swipeableTabs, swipeableTabsDark],
-  'timeline-editor': [timelineEditor, timelineEditorDark]
+  'timeline-editor': [timelineEditor, timelineEditorDark],
+  'week-calendar': [weekCalendar, weekCalendarDark]
 };
 
 export function ExampleList({tag, pages}) {

@@ -79,6 +79,7 @@ When no RAC component fits — or when you need custom spatial geometry, direct 
 | Multi-track video / audio timeline | `useGrid`, `useGridRow`, `useGridCell`, `useMove`, `useScrollWheel`, `useKeyboard`, `announce` | [Timeline Editor]({{examplesBase}}timeline-editor.md) |
 | Editable spreadsheet with TSV copy/paste | `useGrid`, `GridKeyboardDelegate` (`focusMode: 'cell'`), `useClipboard`, `useInteractOutside`, `useKeyboard` | [Spreadsheet Grid]({{examplesBase}}spreadsheet.md) |
 | Month event calendar with drag-and-drop | `useGrid`, `useDrag` (`hasDragButton`), `useDrop`, `Popover`, `@internationalized/date`, `useDateFormatter` | [Event Calendar]({{examplesBase}}event-calendar.md) |
+| Week / time-grid calendar with drag & resize | `useGrid`, `useGridRow`, `useGridCell`, `useMove`, `usePress`, `useKeyboard`, `Popover`, `@internationalized/date`, `useDateFormatter` | [Week Calendar]({{examplesBase}}week-calendar.md) |
 | Irregular / curved spatial seat map | Custom `KeyboardDelegate`, `DOMLayoutDelegate`, `useSelectableCollection`, `useSelectableItem`, `useNumberFormatter` | [Interactive Seat Map]({{examplesBase}}seat-map.md) |
 | Image cropper with 8 resize handles | `useMove` + dual `<input type="range">` 2D slider (`useVisuallyHidden`), `NumberField`, `useResizeObserver` | [Image Cropper]({{examplesBase}}image-cropper.md) |
 | Easing Bezier curve editor | `useMove` + dual `<input type="range">` 2D slider, `NumberField`, `ToggleButtonGroup`, `useResizeObserver` | [Easing Bezier Curve Editor]({{examplesBase}}bezier-editor.md) |
