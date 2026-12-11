@@ -10,8 +10,11 @@
  * governing permissions and limitations under the License.
  */
 
-import {Button, Group, Input, NumberField} from '../';
-import {describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {Button} from '../src/Button';
+import {Group} from '../src/Group';
+import {Input} from '../src/Input';
+import {NumberField} from '../src/NumberField';
 import React, {useState} from 'react';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
@@ -45,6 +48,26 @@ function DisableOnChange() {
 }
 
 describe('NumberField disabled by its own onChange', () => {
+  // The field blurs while React commits the render that disabled it, so useNumberField's blur
+  // handler calls flushSync inside that commit and React logs an error. #11023 removes that
+  // flushSync. Until then, ignore only that message so these tests check the value.
+  let consoleError = console.error;
+  beforeEach(() => {
+    console.error = (message: unknown, ...args: unknown[]) => {
+      if (
+        typeof message === 'string' &&
+        message.startsWith('flushSync was called from inside a lifecycle method')
+      ) {
+        return;
+      }
+      consoleError.call(console, message, ...args);
+    };
+  });
+
+  afterEach(() => {
+    console.error = consoleError;
+  });
+
   it('keeps the value from the increment button', async () => {
     let {getByRole} = await render(<DisableOnChange />);
     await userEvent.click(getByRole('button', {name: /Increase/}));
