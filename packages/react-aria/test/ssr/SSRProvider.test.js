@@ -144,6 +144,25 @@ describe('SSRProvider', function () {
     let containers = [];
     let roots = [];
 
+    function renderOnServer(element) {
+      // jsdom has a document, so useLayoutEffect is not replaced with a noop, and React 18
+      // warns about it in renderToString.
+      let consoleError = console.error;
+      console.error = (message, ...args) => {
+        if (
+          typeof message !== 'string' ||
+          !message.includes('useLayoutEffect does nothing on the server')
+        ) {
+          consoleError(message, ...args);
+        }
+      };
+      try {
+        return renderToString(element);
+      } finally {
+        console.error = consoleError;
+      }
+    }
+
     function mount(html) {
       let container = document.createElement('div');
       container.innerHTML = html;
@@ -187,7 +206,7 @@ describe('SSRProvider', function () {
         );
       }
 
-      let html = renderToString(<App />);
+      let html = renderOnServer(<App />);
       renders = 0;
       let hydrated = mount(html);
       let serverId = hydrated.querySelector('[data-testid="hydrated"]').id;
@@ -221,7 +240,7 @@ describe('SSRProvider', function () {
           <Test />
         </React.StrictMode>
       );
-      let container = mount(renderToString(element));
+      let container = mount(renderOnServer(element));
       let serverIds = [...container.querySelectorAll('[data-testid="test"]')].map(div => div.id);
       await act(async () => {
         roots.push(hydrateRoot(container, element));

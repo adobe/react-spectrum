@@ -177,7 +177,7 @@ describe('mergeIds', function () {
 
     function Child() {
       let {id} = mergeProps({id: React.useContext(OwnerIdContext)}, {id: useId('custom-id')});
-      return <div id={id} />;
+      return <div data-testid="child" id={id} />;
     }
 
     let show;
@@ -192,9 +192,9 @@ describe('mergeIds', function () {
         <MountLater />
       </Owner>
     );
-    // Nothing else re-renders the owner, but it should still pick up the merged id.
+    // Nothing else re-renders the owner, but it should still point to the merged id.
     act(() => show());
-    expect(tree.getByTestId('owner')).toHaveAttribute('aria-controls', 'custom-id');
-    expect(document.getElementById('custom-id')).not.toBeNull();
+    let controls = tree.getByTestId('owner').getAttribute('aria-controls');
+    expect(document.getElementById(controls)).toBe(tree.getByTestId('child'));
   });
 });
