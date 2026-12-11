@@ -50,6 +50,27 @@ const CONTROLLED_STATE_TRIPLETS = [
   ['expandedKeys', 'defaultExpandedKeys', 'onExpandedChange']
 ];
 
+const GENERIC_DOM_PARENTS = new Set([
+  'GlobalDOMAttributes',
+  'GlobalDOMEvents',
+  'DOMAttributes',
+  'HTMLAttributes',
+  'AllHTMLAttributes',
+  'AriaAttributes',
+  'SVGAttributes'
+]);
+
+const DECORATIVE_SUBCOMPONENTS = new Set([
+  'OverlayArrow',
+  'Label',
+  'Heading',
+  'Text',
+  'Header',
+  'FieldError',
+  'Keyboard',
+  'Section'
+]);
+
 function cleanTypeString(raw) {
   if (!raw) {
     return 'unknown';
@@ -58,7 +79,30 @@ function cleanTypeString(raw) {
     .replace(/import\([^)]+\)\./g, '')
     .replace(/\bReact\.ReactNode\b/g, 'ReactNode')
     .replace(/\s+/g, ' ')
+    .replace(/^\s*\|\s*/, '')
     .trim();
+}
+
+function expandSmallStringUnionAlias(sym, locationNode, rawTypeText) {
+  if (!/^[A-Z][A-Za-z0-9_]*$/.test(rawTypeText)) {
+    return rawTypeText;
+  }
+  try {
+    let resolvedType = sym.getTypeAtLocation(locationNode);
+    if (!resolvedType?.isUnion?.()) {
+      return rawTypeText;
+    }
+    let members = resolvedType.getUnionTypes().filter(t => !t.isUndefined() && !t.isNull());
+    if (members.length < 2 || members.length > 6) {
+      return rawTypeText;
+    }
+    if (!members.every(t => t.isStringLiteral())) {
+      return rawTypeText;
+    }
+    return members.map(t => `'${String(t.getLiteralValue())}'`).join(' | ');
+  } catch {
+    return rawTypeText;
+  }
 }
 
 /**
@@ -273,10 +317,14 @@ function resolveSymbolSourceFile(ctx, pkgName, symbolName) {
       let sf = ctx.project.addSourceFileAtPathIfExists(candidate);
       if (sf) {
         let exported = sf.getExportedDeclarations();
+        let decls =
+          exported.get(symbolName) ||
+          exported.get(`Spectrum${symbolName}Props`) ||
+          exported.get(`${symbolName}Props`);
+        if (decls && decls.length > 0) {
+          return decls[0].getSourceFile();
+        }
         if (
-          exported.has(symbolName) ||
-          exported.has(`Spectrum${symbolName}Props`) ||
-          exported.has(`${symbolName}Props`) ||
           sf.getInterface(symbolName) ||
           sf.getInterface(`${symbolName}Props`) ||
           sf.getTypeAlias(`${symbolName}Props`)
@@ -346,7 +394,10 @@ function synthesizeConstraints(props, events, library, exportName = '') {
     });
   }
 
-  if (propNames.has('label') || propNames.has('aria-label') || propNames.has('aria-labelledby')) {
+  if (
+    !DECORATIVE_SUBCOMPONENTS.has(exportName) &&
+    (propNames.has('label') || propNames.has('aria-label') || propNames.has('aria-labelledby'))
+  ) {
     let namingProps = ['label', 'aria-label', 'aria-labelledby'].filter(p => propNames.has(p));
     if (namingProps.length >= 2) {
       let usesRacLabelChild =
@@ -471,18 +522,25 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     for (let sig of fnType.getCallSignatures()) {
       let params = sig.getParameters().map(paramSym => {
         let pDecl = paramSym.getDeclarations()?.[0];
-        let pType = pDecl ? cleanTypeString(pDecl.getType().getText(pDecl)) : 'unknown';
-        let optional = Boolean(pDecl?.hasQuestionToken?.());
+        let isRest = Boolean(pDecl?.isRestParameter?.());
+        let pTypeNode = pDecl?.getTypeNode?.();
+        let pType = pTypeNode
+          ? cleanTypeString(pTypeNode.getText())
+          : pDecl
+            ? cleanTypeString(pDecl.getType().getText(pDecl))
+            : 'unknown';
+        let optional = !isRest && Boolean(pDecl?.hasQuestionToken?.());
         let pDoc = getJsDocSummary(pDecl);
         return {
           name: paramSym.getName(),
           type: pType,
           optional,
+          rest: isRest || undefined,
           description: pDoc.description
         };
       });
       let returnType = cleanTypeString(sig.getReturnType().getText(primaryDecl));
-      let sigStr = `${exportName}(${params.map(p => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')}): ${returnType}`;
+      let sigStr = `${exportName}(${params.map(p => `${p.rest ? '...' : ''}${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')}): ${returnType}`;
       callSignatures.push({
         signature: sigStr,
         parameters: params,
@@ -494,11 +552,30 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     if (!propsDecl && callSignatures.length > 0 && callSignatures[0].parameters.length > 0) {
       let firstSig = primaryDecl.getType().getCallSignatures()[0];
       let firstParam = firstSig?.getParameters()?.[0]?.getDeclarations()?.[0];
-      let paramTypeSymbol =
-        firstParam?.getType()?.getSymbol() || firstParam?.getType()?.getAliasSymbol();
-      let paramDecl = paramTypeSymbol?.getDeclarations()?.[0];
-      if (paramDecl) {
-        propsDecl = paramDecl;
+      let isRestParam = Boolean(firstParam?.isRestParameter?.());
+      let paramType = firstParam?.getType?.();
+      if (
+        !isRestParam &&
+        paramType &&
+        !paramType.isArray() &&
+        !paramType.isTuple() &&
+        !paramType.isString() &&
+        !paramType.isNumber() &&
+        !paramType.isBoolean() &&
+        !paramType.isUnknown() &&
+        !paramType.isAny()
+      ) {
+        let paramTypeSymbol = paramType.getSymbol() || paramType.getAliasSymbol();
+        let paramDecl = paramTypeSymbol?.getDeclarations()?.[0];
+        let paramFile = paramDecl?.getSourceFile?.()?.getFilePath?.() || '';
+        if (
+          paramDecl &&
+          !paramFile.includes('/typescript/lib/') &&
+          paramDecl.getName?.() !== 'Array' &&
+          paramDecl.getName?.() !== 'ReadonlyArray'
+        ) {
+          propsDecl = paramDecl;
+        }
       }
     }
   }
@@ -710,13 +787,13 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
         decl.getFirstAncestorByKind(SyntaxKind.InterfaceDeclaration)?.getName() ||
         decl.getFirstAncestorByKind(SyntaxKind.TypeAliasDeclaration)?.getName() ||
         undefined;
+      let declFilePath = decl.getSourceFile?.()?.getFilePath?.() || '';
 
-      // Skip ultra-noisy HTML GlobalDOMAttributes (`onCopyCapture`, `aria-flowto`, etc.) while keeping core labeling/id/slot/className/style
+      // Skip ultra-noisy HTML/React DOM attributes & events (`onCopyCapture`, `onAuxClick`, `onWheelCapture`, `aria-flowto`, etc.)
+      // while keeping core labeling/id/slot props.
       if (
-        declaringParent === 'GlobalDOMAttributes' ||
-        declaringParent === 'DOMAttributes' ||
-        declaringParent === 'HTMLAttributes' ||
-        declaringParent === 'AriaAttributes'
+        (declaringParent && GENERIC_DOM_PARENTS.has(declaringParent)) ||
+        declFilePath.includes('/@types/react/')
       ) {
         if (!['id', 'slot', 'aria-label', 'aria-labelledby', 'aria-describedby'].includes(name)) {
           continue;
@@ -732,9 +809,10 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
           : undefined;
 
       let typeNode = decl.getTypeNode?.();
-      let propTypeText = typeNode
+      let rawPropTypeText = typeNode
         ? cleanTypeString(typeNode.getText())
         : cleanTypeString(sym.getTypeAtLocation(targetPropsDecl).getText(targetPropsDecl));
+      let propTypeText = expandSmallStringUnionAlias(sym, targetPropsDecl, rawPropTypeText);
 
       let required = !(decl.hasQuestionToken?.() ?? true);
       if (name === 'slot') {
@@ -783,13 +861,44 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
   props.sort(sortMembers);
   events.sort(sortMembers);
 
-  // Extract RenderProps if `${exportName}RenderProps` exists in the same source file or package
+  // Extract RenderProps from `${exportName}RenderProps` or from `RenderProps<T>` / `ClassNameOrFunction<T>` on propsDecl
   let renderProps = [];
+  let renderPropsDecl = null;
   let renderPropsName = `${exportName}RenderProps`;
   let renderPropsSf = resolveSymbolSourceFile(ctx, pkgName, renderPropsName) || sf;
-  let renderPropsIface = renderPropsSf?.getInterface(renderPropsName);
-  if (renderPropsIface) {
-    for (let sym of renderPropsIface.getType().getProperties()) {
+  if (renderPropsSf) {
+    renderPropsDecl =
+      renderPropsSf.getInterface(renderPropsName) ||
+      renderPropsSf.getTypeAlias(renderPropsName) ||
+      renderPropsSf.getExportedDeclarations().get(renderPropsName)?.[0] ||
+      null;
+  }
+
+  // Fallback for sub-components that reuse a shared RenderProps interface (e.g. ModalOverlay -> ModalRenderProps)
+  if (!renderPropsDecl && targetPropsDecl) {
+    let candidateRenderPropsNames = new Set();
+    let heritageText = targetPropsDecl.getText?.() || '';
+    for (let m of heritageText.matchAll(
+      /(?:ClassNameOrFunction|StyleOrFunction|StyleRenderProps|RenderProps|DOMRenderProps|PossibleLinkDOMRenderProps)<[^>]*?\b([A-Z]\w*RenderProps)\b/g
+    )) {
+      candidateRenderPropsNames.add(m[1]);
+    }
+    for (let candName of candidateRenderPropsNames) {
+      let candSf = resolveSymbolSourceFile(ctx, pkgName, candName) || sf;
+      let found =
+        candSf?.getInterface(candName) ||
+        candSf?.getTypeAlias(candName) ||
+        candSf?.getExportedDeclarations().get(candName)?.[0] ||
+        null;
+      if (found) {
+        renderPropsDecl = found;
+        break;
+      }
+    }
+  }
+
+  if (renderPropsDecl) {
+    for (let sym of renderPropsDecl.getType().getProperties()) {
       let decl = sym.getDeclarations()?.[0];
       if (!decl) {
         continue;
@@ -800,7 +909,7 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
       }
       let rType = decl.getTypeNode?.()
         ? cleanTypeString(decl.getTypeNode().getText())
-        : cleanTypeString(sym.getTypeAtLocation(renderPropsIface).getText(renderPropsIface));
+        : cleanTypeString(sym.getTypeAtLocation(renderPropsDecl).getText(renderPropsDecl));
       renderProps.push({
         name: sym.getName(),
         type: rType,
@@ -818,6 +927,107 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
       }
       return a.name.localeCompare(b.name);
     });
+  }
+
+  // For hooks, extract structured return type members (e.g. AsyncListData<T>) and key callback option interfaces (e.g. AsyncListLoadOptions<T, C>)
+  let returnTypeMembers = [];
+  let callbackOptions = [];
+  if (exportKind === 'hook' && primaryDecl) {
+    const extractWorkspaceObjectMembers = (tsType, locationNode, ownName) => {
+      if (!tsType || tsType.isArray() || tsType.isTuple() || tsType.isPrimitive?.()) {
+        return [];
+      }
+      let sym = tsType.getSymbol() || tsType.getAliasSymbol();
+      let decl = sym?.getDeclarations()?.[0];
+      let filePath = decl?.getSourceFile?.()?.getFilePath?.() || '';
+      if (!decl || !filePath.startsWith(ctx.targetRoot)) {
+        return [];
+      }
+      let members = [];
+      for (let propSym of tsType.getProperties()) {
+        let name = propSym.getName();
+        if (OMITTED_PROP_NAMES.has(name) || name.startsWith('__@')) {
+          continue;
+        }
+        let pDecl = propSym.getDeclarations()?.[0];
+        if (!pDecl) {
+          continue;
+        }
+        let pFile = pDecl.getSourceFile?.()?.getFilePath?.() || '';
+        if (pFile.includes('/typescript/lib/') || pFile.includes('/@types/react/')) {
+          continue;
+        }
+        let docInfo = getJsDocSummary(pDecl);
+        if (docInfo.isPrivate) {
+          continue;
+        }
+        let parentName =
+          pDecl.getFirstAncestorByKind(SyntaxKind.InterfaceDeclaration)?.getName() ||
+          pDecl.getFirstAncestorByKind(SyntaxKind.TypeAliasDeclaration)?.getName() ||
+          undefined;
+        let typeNode = pDecl.getTypeNode?.();
+        let rawType = typeNode
+          ? cleanTypeString(typeNode.getText())
+          : cleanTypeString(propSym.getTypeAtLocation(locationNode).getText(locationNode));
+        let typeStr = expandSmallStringUnionAlias(propSym, locationNode, rawType);
+        members.push({
+          name,
+          type: typeStr,
+          required: !(pDecl.hasQuestionToken?.() ?? true),
+          defaultValue: docInfo.defaultValue,
+          description: docInfo.description,
+          inheritedFrom: parentName && parentName !== ownName ? parentName : undefined,
+          deprecated: docInfo.deprecated || undefined,
+          deprecationMessage: docInfo.deprecationMessage
+        });
+      }
+      return members;
+    };
+
+    let firstSig = primaryDecl.getType().getCallSignatures()[0];
+    if (firstSig) {
+      let retType = firstSig.getReturnType();
+      let retSym = retType.getSymbol() || retType.getAliasSymbol();
+      let retName = retSym?.getName?.();
+      if (retName && !GENERIC_DOM_PARENTS.has(retName)) {
+        returnTypeMembers = extractWorkspaceObjectMembers(retType, primaryDecl, retName);
+      }
+    }
+
+    if (targetPropsDecl) {
+      let seenCbNames = new Set();
+      for (let propSym of targetPropsDecl.getType().getProperties()) {
+        let pDecl = propSym.getDeclarations()?.[0];
+        if (!pDecl) {
+          continue;
+        }
+        let propType = propSym.getTypeAtLocation(targetPropsDecl);
+        let nonNullable = propType.getNonNullableType?.() || propType;
+        let cbSigs = nonNullable.getCallSignatures?.() || [];
+        if (cbSigs.length === 0) {
+          continue;
+        }
+        let cbFirstParam = cbSigs[0].getParameters()?.[0];
+        if (!cbFirstParam) {
+          continue;
+        }
+        let cbParamType = cbFirstParam.getTypeAtLocation(pDecl);
+        let cbSym = cbParamType.getSymbol() || cbParamType.getAliasSymbol();
+        let cbName = cbSym?.getName?.();
+        if (!cbName || seenCbNames.has(cbName) || !/Options$|Props$|Params$|State$/i.test(cbName)) {
+          continue;
+        }
+        let cbMembers = extractWorkspaceObjectMembers(cbParamType, pDecl, cbName);
+        if (cbMembers.length > 0) {
+          seenCbNames.add(cbName);
+          callbackOptions.push({
+            name: cbName,
+            propName: propSym.getName(),
+            members: cbMembers
+          });
+        }
+      }
+    }
   }
 
   if (
@@ -843,6 +1053,8 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     props,
     events,
     renderProps,
+    ...(returnTypeMembers.length > 0 ? {returnTypeMembers} : {}),
+    ...(callbackOptions.length > 0 ? {callbackOptions} : {}),
     slots: [...slots],
     constraints
   };

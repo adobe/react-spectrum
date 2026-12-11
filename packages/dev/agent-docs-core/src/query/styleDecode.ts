@@ -588,7 +588,7 @@ export function decodeSingleClass(
     };
   }
 
-  // 2. css() macro classes from PR #11104 (-css-<hash>[<postfix>])
+  // 2. css() macro classes (-css-<hash>[<postfix>])
   if (cls.startsWith('-css-')) {
     const cssEntry = cssLookup?.get(cls);
     if (cssEntry) {
@@ -619,7 +619,7 @@ export function decodeSingleClass(
     };
   }
 
-  // 3. Build candidate bodies by stripping version postfixes (PR #11104 `-1_9_0`, exact legacy, or trailing digits)
+  // 3. Build candidate bodies by stripping version postfixes (`-1_9_0`, legacy hash, or trailing digits)
   const primaryCandidates: string[] = [];
   if (versionPostfixes.newPostfix && cls.endsWith(versionPostfixes.newPostfix)) {
     primaryCandidates.push(cls.slice(0, -versionPostfixes.newPostfix.length));

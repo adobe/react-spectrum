@@ -305,11 +305,18 @@ export function filterExportDeprecatedMembers(
   if (includeDeprecated) {
     return exp;
   }
+  const deprecatedNames = new Set(
+    [...exp.props, ...exp.events, ...exp.renderProps].filter(m => m.deprecated).map(m => m.name)
+  );
   return {
     ...exp,
     props: exp.props.filter(p => !p.deprecated),
     events: exp.events.filter(e => !e.deprecated),
-    renderProps: exp.renderProps.filter(rp => !rp.deprecated)
+    renderProps: exp.renderProps.filter(rp => !rp.deprecated),
+    constraints:
+      deprecatedNames.size > 0
+        ? exp.constraints.filter(c => !c.props.some(name => deprecatedNames.has(name)))
+        : exp.constraints
   };
 }
 

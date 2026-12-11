@@ -19,6 +19,7 @@ import {
   CommonQueryOptions,
   DocWarning,
   EXIT_CODES,
+  ExportApiIR,
   SnapshotEnvelopeRef
 } from '../types.js';
 import {
@@ -285,6 +286,28 @@ async function querySingleApiWithContext(
     }
   }
 
+  const primaryExportName = item.entry.exports[0]?.name;
+  if (propNeedles.length > 0 && !exportName && exportsList.length > 1) {
+    const exactNeedleSet = new Set(propNeedles);
+    const hasExactMemberMatch = (exp: ExportApiIR) =>
+      [...exp.props, ...exp.events, ...exp.renderProps].some(m =>
+        exactNeedleSet.has(m.name.toLowerCase())
+      );
+    exportsList = [...exportsList].sort((a, b) => {
+      const aPrimary = a.name === primaryExportName ? 1 : 0;
+      const bPrimary = b.name === primaryExportName ? 1 : 0;
+      const aExact = hasExactMemberMatch(a) ? 1 : 0;
+      const bExact = hasExactMemberMatch(b) ? 1 : 0;
+      if (aExact !== bExact) {
+        return bExact - aExact;
+      }
+      if (aPrimary !== bPrimary) {
+        return bPrimary - aPrimary;
+      }
+      return 0;
+    });
+  }
+
   const markdown = formatApiMarkdown({
     title: item.entry.title,
     id: item.id,
@@ -296,7 +319,9 @@ async function querySingleApiWithContext(
     exports: exportsList,
     apiTarget,
     eventsOnly: options.eventsOnly,
-    renderPropsOnly: options.renderPropsOnly
+    renderPropsOnly: options.renderPropsOnly,
+    propNeedles,
+    primaryExportName: exportName ? undefined : primaryExportName
   });
 
   return {

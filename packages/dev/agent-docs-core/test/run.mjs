@@ -36,16 +36,25 @@ try {
     extractorCommit: 'test',
     filterSlugs: [
       'Button',
+      'Avatar',
+      'Badge',
       'ComboBox',
       's2:ActionMenu',
+      's2:Picker',
+      's2:Picker/testing',
       'Menu',
+      'rac:ListBox',
+      'rac:Popover',
       'rac:Select',
       'TableView',
       'Dialog',
+      's2:Dialog/testing',
       'Modal',
       'getting-started',
       'collections',
       'rac:styling',
+      's2:styling',
+      's2:style-macro',
       'Button/useButton',
       'ListBox/useListBox',
       'react-stately:useListData',
@@ -60,7 +69,10 @@ try {
       's2:guide/figma-to-s2',
       's2:guide/creating-custom-components',
       's2:guide/test-utils-guidance',
-      'rac:guide/test-utils-guidance'
+      'rac:guide/test-utils-guidance',
+      'rac:Input',
+      'rac:Label',
+      'rac:Heading'
     ]
   });
   updateSnapshotsIndex(snapshotSource, [snapshot], {markAsLatest: true});

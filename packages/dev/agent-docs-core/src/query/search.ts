@@ -41,6 +41,7 @@ import {loadSnapshotIndex} from '../cache.js';
 
 const QUERY_SYNONYMS: Record<string, string[]> = {
   dropdown: ['picker', 'select', 'combobox', 'menu'],
+  picker: ['picker', 'select', 'combobox'],
   searchable: ['combobox', 'autocomplete', 'searchfield', 'filter'],
   currency: ['numberformatter', 'usenumberformatter'],
   modal: ['dialog', 'alertdialog', 'popover'],
@@ -54,6 +55,13 @@ const QUERY_SYNONYMS: Record<string, string[]> = {
   drawer: ['tray', 'dialog', 'modal'],
   style: ['styling', 'style-macro', 'tokens']
 };
+
+const TESTING_QUERY_PATTERN =
+  /\b(test|tests|testing|tester|test-utils|jest|vitest|playwright|cypress)\b/i;
+
+function isTestingDocRecord(rec: SearchIndexRecord): boolean {
+  return rec.kind === 'testing' || /(?:^|\/)testing$/i.test(rec.slug);
+}
 
 function tokenizeQuery(query: string): string[] {
   const raw = query
@@ -126,11 +134,17 @@ function scoreSearchRecord(
     score += Math.max(directScore, synonymScore);
   }
 
+  const isTesting = isTestingDocRecord(rec);
+  const wantsTesting = TESTING_QUERY_PATTERN.test(rawQueryLower);
+  if (score > 0 && isTesting && !wantsTesting) {
+    score = Math.max(1, Math.round(score * 0.35));
+  }
+
   if (score > 0 && preferredLibrary && rec.library === preferredLibrary) {
-    score += 24;
+    score += !isTesting && rec.kind === 'component' ? 32 : 24;
   }
   // Slightly prefer primary component/guide docs over secondary subpages on ties
-  if (score > 0 && (rec.kind === 'component' || rec.kind === 'guide')) {
+  if (score > 0 && !isTesting && (rec.kind === 'component' || rec.kind === 'guide')) {
     score += 4;
   }
 

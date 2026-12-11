@@ -61,7 +61,13 @@ const SECTION_ENUM = z.enum([
 ]);
 const FORMAT_ENUM = z.enum(['markdown', 'json']);
 
-const VERSION_SOURCE_ENUM = z.enum(['installed', 'lockfile', 'override', 'latest-fallback']);
+const VERSION_SOURCE_ENUM = z.enum([
+  'installed',
+  'lockfile',
+  'override',
+  'latest-fallback',
+  'inferred'
+]);
 const RESOLUTION_SCHEMA = z.object({
   cwd: z.string(),
   workspaceDir: z.string().nullable(),

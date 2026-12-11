@@ -1,6 +1,6 @@
 # Check 03 — Styling
 
-Validates that styling goes through S2 components and the `style` macro with tokens — not escape hatches, raw CSS, or third-party styling systems. Canonical rules: `react-spectrum-s2` skill → `SKILL.md` (Styling and Icons sections).
+Validates that styling goes through S2 components and the `style` macro with tokens — not escape hatches, raw CSS, or third-party styling systems. Canonical rules: `s2:guide/implementation-guidance` (Styling and Icons sections), `s2:styling`, and `s2:style-macro`.
 
 Search the source globs (e.g. `**/*.{tsx,jsx,ts,js}`) for the patterns below.
 

@@ -50,6 +50,81 @@ function rankTokenPropertyName(propName: string, needles: string[]): number {
   return best;
 }
 
+const POSITION_KEYWORD_VALUES = ['top', 'bottom', 'left', 'right', 'center'] as const;
+
+function buildBaseColorPaletteSummary(baseColors: Array<{token: string}> | undefined): {
+  expandedTokens: string[];
+  rangeSummary: string;
+} {
+  if (!Array.isArray(baseColors) || baseColors.length === 0) {
+    return {
+      expandedTokens: ['transparent', 'black', 'white'],
+      rangeSummary:
+        'Spectrum base palette colors (e.g. `gray-25`..`gray-1000`, `blue-100`..`blue-1600`, `red-100`..`red-1600`) plus `transparent`, `black`, `white`'
+    };
+  }
+  const byFamily = new Map<string, number[]>();
+  const otherTokens: string[] = [];
+  const expanded: string[] = [];
+  for (const entry of baseColors) {
+    const token = String(entry.token || '').trim();
+    if (!token) {
+      continue;
+    }
+    expanded.push(token);
+    const match = /^([a-z-]+)-(\d+)$/i.exec(token);
+    if (match) {
+      const family = match[1];
+      const step = Number(match[2]);
+      const steps = byFamily.get(family);
+      if (steps) {
+        steps.push(step);
+      } else {
+        byFamily.set(family, [step]);
+      }
+    } else {
+      otherTokens.push(token);
+    }
+  }
+  const byRange = new Map<string, string[]>();
+  for (const [family, steps] of byFamily) {
+    steps.sort((a, b) => a - b);
+    const first = steps[0];
+    const last = steps[steps.length - 1];
+    const key = first === last ? `${first}` : `${first}..${last}`;
+    const families = byRange.get(key);
+    if (families) {
+      families.push(family);
+    } else {
+      byRange.set(key, [family]);
+    }
+  }
+  const ranges: string[] = [];
+  for (const [rangeKey, families] of byRange) {
+    const [first, last] = rangeKey.split('..');
+    if (families.length === 1) {
+      ranges.push(
+        last
+          ? `\`${families[0]}-${first}\`..\`${families[0]}-${last}\``
+          : `\`${families[0]}-${first}\``
+      );
+    } else if (families.length <= 3) {
+      for (const fam of families) {
+        ranges.push(last ? `\`${fam}-${first}\`..\`${fam}-${last}\`` : `\`${fam}-${first}\``);
+      }
+    } else {
+      ranges.push(`\`{${families.join(',')}}-${first}\`..${last}`);
+    }
+  }
+  const extras = [...new Set([...otherTokens, 'transparent', 'black', 'white'])];
+  const expandedTokens = [...new Set([...expanded, ...extras])];
+  const rangeSummary =
+    ranges.length > 0
+      ? `Spectrum base palette colors (${ranges.join(', ')}) plus ${extras.map(t => `\`${t}\``).join(', ')}`
+      : extras.map(t => `\`${t}\``).join(', ');
+  return {expandedTokens, rangeSummary};
+}
+
 export async function queryTokens(options: QueryTokensOptions = {}): Promise<TokensDocsResult> {
   const {index, resolution, getSliceDir} = await loadQueryContext(options, {defaultLibrary: 's2'});
   const s2Prov = resolution.packages['@react-spectrum/s2'];
@@ -78,50 +153,94 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
   const queryWords = (options.query || '').toLowerCase().split(/\s+/).filter(Boolean);
   const matchedProps: TokensDocsResult['properties'] = [];
   const spacingScale = assets.styleMacro?.spacingScale ?? {};
+  const {expandedTokens: expandedBaseColors, rangeSummary: baseColorRangeSummary} =
+    buildBaseColorPaletteSummary(assets.styleMacro?.visualTokens?.baseColors);
 
-  for (const [categoryName, catMap] of Object.entries(assets.styleMacro?.categories || {})) {
-    for (const [propName, def] of Object.entries(catMap || {})) {
-      if (
-        propNeedle &&
-        propName.toLowerCase() !== propNeedle &&
-        !propName.toLowerCase().includes(propNeedle)
-      ) {
+  const allCategoryEntries = Object.entries(assets.styleMacro?.categories || {}).flatMap(
+    ([categoryName, catMap]) =>
+      Object.entries(catMap || {}).map(([propName, def]) => ({categoryName, propName, def}))
+  );
+  const hasExactPropertyFilter = Boolean(
+    propNeedle && allCategoryEntries.some(({propName}) => propName.toLowerCase() === propNeedle)
+  );
+  const isSinglePropertyFocus =
+    hasExactPropertyFilter ||
+    (queryWords.length === 1 &&
+      allCategoryEntries.some(({propName}) => propName.toLowerCase() === queryWords[0]));
+  const maxDisplayedValues =
+    isSinglePropertyFocus && options.limit !== undefined ? Math.max(40, options.limit) : 40;
+
+  for (const {categoryName, propName, def} of allCategoryEntries) {
+    if (propNeedle) {
+      const lowerProp = propName.toLowerCase();
+      if (hasExactPropertyFilter ? lowerProp !== propNeedle : !lowerProp.includes(propNeedle)) {
         continue;
       }
-      const spacingValues = (def.additionalTypes || []).flatMap(type => {
-        const scale = spacingScale[type];
-        return Array.isArray(scale) ? scale : [];
-      });
-      const allValues = [...new Set([...(def.values || []), ...spacingValues].map(String))];
-      const desc = def.description || `${categoryName} style macro property`;
-      let matchingValues = allValues;
-      if (queryWords.length > 0) {
+    }
+    const rawValues = (def.values || []).map(String);
+    const acceptsBaseColors = rawValues.includes('baseColors');
+    const expandedRawValues = rawValues.flatMap(v => {
+      if (v === 'baseColors') {
+        return [];
+      }
+      if (v === 'positionKeywords') {
+        return [...POSITION_KEYWORD_VALUES];
+      }
+      return [v];
+    });
+    const spacingValues = (def.additionalTypes || []).flatMap(type => {
+      const scale = spacingScale[type];
+      return Array.isArray(scale) ? scale : [];
+    });
+    const concreteValues = [...new Set([...expandedRawValues, ...spacingValues].map(String))];
+    const searchableValues = acceptsBaseColors
+      ? [...new Set([...concreteValues, ...expandedBaseColors])]
+      : concreteValues;
+    const desc = def.description || `${categoryName} style macro property`;
+    const valueNotes: string[] = [];
+    if (acceptsBaseColors) {
+      valueNotes.push(
+        `Also accepts ${baseColorRangeSummary}. Use \`--match <hex>\` to find the closest token.`
+      );
+    }
+
+    let matchingValues = concreteValues;
+    let totalValueCount = concreteValues.length;
+    if (queryWords.length > 0) {
+      const propNameLower = propName.toLowerCase();
+      const exactPropQuery = queryWords.length === 1 && propNameLower === queryWords[0];
+      if (!exactPropQuery) {
         const haystack = `${propName}\n${categoryName}\n${desc}`.toLowerCase();
         const valueWords = queryWords.filter(w => !haystack.includes(w));
         if (valueWords.length > 0) {
-          matchingValues = allValues.filter(v => {
+          matchingValues = searchableValues.filter(v => {
             const lower = v.toLowerCase();
             return valueWords.every(w => lower.includes(w));
           });
-        } else {
-          const allWordValHits = allValues.filter(v => {
+          totalValueCount = searchableValues.length;
+        } else if (!queryWords.every(w => propNameLower.includes(w))) {
+          const allWordValHits = searchableValues.filter(v => {
             const lower = v.toLowerCase();
             return queryWords.every(w => lower.includes(w));
           });
-          matchingValues = allWordValHits.length > 0 ? allWordValHits : allValues;
+          if (allWordValHits.length > 0) {
+            matchingValues = allWordValHits;
+            totalValueCount = searchableValues.length;
+          }
         }
         if (matchingValues.length === 0) {
           continue;
         }
       }
-      matchedProps.push({
-        property: propName,
-        description: desc,
-        matchedValues: matchingValues.slice(0, 40),
-        matchingValueCount: matchingValues.length,
-        totalValueCount: allValues.length
-      });
     }
+    matchedProps.push({
+      property: propName,
+      description: desc,
+      matchedValues: matchingValues.slice(0, maxDisplayedValues),
+      matchingValueCount: matchingValues.length,
+      totalValueCount,
+      ...(valueNotes.length > 0 ? {valueNotes} : {})
+    });
   }
 
   const rankNeedles = propNeedle ? [propNeedle] : queryWords;

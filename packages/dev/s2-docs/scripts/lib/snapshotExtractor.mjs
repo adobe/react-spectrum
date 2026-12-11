@@ -367,6 +367,59 @@ export async function generateSnapshotFromTarget({
     }
   }
 
+  // Synthesize standalone API entries for primitive RAC sub-components that have no dedicated MDX page
+  if (libraries.includes('rac') && racPkg) {
+    const STANDALONE_RAC_PRIMITIVES = [
+      'Input',
+      'Label',
+      'Heading',
+      'Text',
+      'TextArea',
+      'FieldError',
+      'Header',
+      'Keyboard',
+      'OverlayArrow',
+      'Section',
+      'Collection'
+    ];
+    let existingRacIds = new Set(entries.map(e => e.id.toLowerCase()));
+    for (let primName of STANDALONE_RAC_PRIMITIVES) {
+      let id = `rac:${primName}`;
+      if (existingRacIds.has(id.toLowerCase())) {
+        continue;
+      }
+      if (slugAllowSet && !slugAllowSet.has(id) && !slugAllowSet.has(primName)) {
+        continue;
+      }
+      let exp = extractExportIR(ctx, 'react-aria-components', primName, 'rac');
+      if (!exp) {
+        continue;
+      }
+      let importTarget = racPkg.supportsSubpathExports
+        ? `react-aria-components/${primName}`
+        : 'react-aria-components';
+      entries.push({
+        schemaVersion: CATALOG_SCHEMA_VERSION,
+        id,
+        slug: primName,
+        library: 'rac',
+        kind: 'component',
+        title: primName,
+        packageName: racPkg.name,
+        packageVersion: racPkg.version,
+        summary:
+          exp.description || `${primName} primitive component exported from react-aria-components.`,
+        keywords: ['rac', 'primitive', primName.toLowerCase()],
+        imports: [`import {${primName}} from '${importTarget}';`],
+        compositionRules: [],
+        sections: [],
+        exports: [exp],
+        sourceUrl: 'https://react-aria.adobe.com/'
+      });
+      existingRacIds.add(id.toLowerCase());
+    }
+  }
+
   // 3. Extract `@internationalized/*` docs (live under `pages/react-aria/internationalized/` in s2-docs)
   if (libraries.includes('internationalized')) {
     let intlDirs = [

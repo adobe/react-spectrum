@@ -1244,3 +1244,52 @@ test('hardens lockfile parsing for npm v1, inline empty pnpm importers, and npm 
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('surfaces ERR_WORKSPACE_NOT_INSTALLED for declared-but-uninstalled dependencies and marks inferred aux packages as inferred', async () => {
+  const {resolveWorkspace} = await corePromise;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-uninstalled-'));
+  try {
+    const snapshotSource = await createSyntheticSnapshotRepo(path.join(tmp, 'repo'));
+    const cacheDir = path.join(tmp, 'cache');
+
+    // 1. package.json declares @react-spectrum/s2 with no node_modules and no lockfile
+    const uninstalledApp = path.join(tmp, 'uninstalled');
+    fs.mkdirSync(uninstalledApp, {recursive: true});
+    fs.writeFileSync(
+      path.join(uninstalledApp, 'package.json'),
+      JSON.stringify({name: 'uninstalled', dependencies: {'@react-spectrum/s2': '^1.8.0'}})
+    );
+    await assert.rejects(
+      () => resolveWorkspace({cwd: uninstalledApp, snapshotSource, cacheDir}),
+      err =>
+        err.code === 'ERR_WORKSPACE_NOT_INSTALLED' &&
+        err.message.includes('@react-spectrum/s2 (^1.8.0)') &&
+        err.message.includes('--version latest')
+    );
+
+    // 2. Installed primary package with absent auxiliary packages labels backfilled companions as 'inferred'
+    const indexPath = path.join(snapshotSource, 'index.json');
+    const idx = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+    idx.packages['react-aria'] = {
+      '3.40.0': {...idx.packages['react-aria-components']['1.22.1'], packageVersion: '3.40.0'}
+    };
+    idx.snapshots['snap-head'].packages['react-aria'] = '3.40.0';
+    fs.writeFileSync(indexPath, JSON.stringify(idx, null, 2));
+
+    const installedApp = path.join(tmp, 'installed-only');
+    fs.mkdirSync(path.join(installedApp, 'node_modules/@react-spectrum/s2'), {recursive: true});
+    fs.writeFileSync(
+      path.join(installedApp, 'package.json'),
+      JSON.stringify({name: 'installed-only', dependencies: {'@react-spectrum/s2': '^1.8.2'}})
+    );
+    fs.writeFileSync(
+      path.join(installedApp, 'node_modules/@react-spectrum/s2/package.json'),
+      JSON.stringify({name: '@react-spectrum/s2', version: '1.8.2'})
+    );
+    const res = await resolveWorkspace({cwd: installedApp, snapshotSource, cacheDir});
+    assert.equal(res.packages['@react-spectrum/s2']?.source, 'installed');
+    assert.equal(res.packages['react-aria']?.source, 'inferred');
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});

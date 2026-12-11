@@ -16,6 +16,7 @@ import {
   CommonQueryOptions,
   DocWarning,
   EXIT_CODES,
+  StyleInspectDroppedItem,
   StyleInspectLayer,
   StyleInspectResult
 } from '../types.js';
@@ -814,8 +815,7 @@ function fallbackMergeStyles(...styles: Array<string | null | undefined>): strin
   return Array.from(map.values()).join('');
 }
 
-function compactLangRulesInCss(rules: string[]): string[] {
-  // Split each rule block into individual CSS statements (matching selector { ... } or nested blocks)
+function extractLangRulesInCss(rules: string[]): {kept: string[]; langCount: number} {
   const kept: string[] = [];
   let langCount = 0;
 
@@ -856,13 +856,7 @@ function compactLangRulesInCss(rules: string[]): string[] {
     }
   }
 
-  if (langCount >= 3) {
-    kept.push(
-      `/* ... ${langCount} :lang(...) locale font-family rules omitted; pass --full or --json to view all */`
-    );
-    return kept;
-  }
-  return rules;
+  return {kept, langCount};
 }
 
 export function formatStyleInspectMarkdown(
@@ -910,13 +904,49 @@ export function formatStyleInspectMarkdown(
   if (result.layers.length > 0) {
     lines.push('');
     lines.push('Generated CSS by @layer:');
-    for (const layer of result.layers) {
-      const displayRules = options.full ? layer.rules : compactLangRulesInCss(layer.rules);
-      lines.push(`### \`@layer ${layer.layer}\``);
+    const analyzed = result.layers.map(layer => ({
+      layer: layer.layer,
+      rules: layer.rules,
+      ...extractLangRulesInCss(layer.rules)
+    }));
+    const totalLangCount = analyzed.reduce((sum, item) => sum + item.langCount, 0);
+    const collapseLang = !options.full && totalLangCount >= 3;
+    const omittedLangOnlyLayers: Array<{layer: string; count: number}> = [];
+    const flushOmittedLangLayers = () => {
+      if (omittedLangOnlyLayers.length === 0) {
+        return;
+      }
+      const totalOmitted = omittedLangOnlyLayers.reduce((sum, item) => sum + item.count, 0);
+      const layerRange =
+        omittedLangOnlyLayers.length === 1
+          ? `\`@layer ${omittedLangOnlyLayers[0].layer}\``
+          : `\`@layer ${omittedLangOnlyLayers[0].layer}\`–\`${omittedLangOnlyLayers[omittedLangOnlyLayers.length - 1].layer}\``;
+      const noun = totalOmitted === 1 ? 'rule' : 'rules';
+      lines.push(
+        `_… ${totalOmitted} :lang(...) locale font-family ${noun} omitted (${layerRange}); pass \`--full\` or \`--json\` to view all_`
+      );
+      omittedLangOnlyLayers.length = 0;
+    };
+
+    for (const item of analyzed) {
+      if (collapseLang && item.langCount > 0 && item.kept.length === 0) {
+        omittedLangOnlyLayers.push({layer: item.layer, count: item.langCount});
+        continue;
+      }
+      flushOmittedLangLayers();
+      const displayRules =
+        collapseLang && item.langCount > 0
+          ? [
+              ...item.kept,
+              `/* ... ${item.langCount} :lang(...) locale font-family rules omitted; pass --full or --json to view all */`
+            ]
+          : item.rules;
+      lines.push(`### \`@layer ${item.layer}\``);
       lines.push('```css');
       lines.push(displayRules.join('\n\n'));
       lines.push('```');
     }
+    flushOmittedLangLayers();
   }
 
   return lines.join('\n');
@@ -926,8 +956,9 @@ function probeSilentDrops(
   macroFn: LoadedS2StylePackage['style'],
   inputStyle: Record<string, unknown>,
   s2Version: string
-): DocWarning[] {
+): {warnings: DocWarning[]; dropped: StyleInspectDroppedItem[]} {
   const warnings: DocWarning[] = [];
+  const dropped: StyleInspectDroppedItem[] = [];
   const probeHasCssRules = (obj: Record<string, unknown>): boolean | 'threw' => {
     const out: string[] = [];
     const ctx = {
@@ -955,6 +986,7 @@ function probeSilentDrops(
     if (!keyHasRules) {
       const alias = PROPERTY_ALIAS_SUGGESTIONS[key];
       const condHints: string[] = [];
+      const droppedConditions: Array<{condition: string; suggestion?: string}> = [];
       if (value && typeof value === 'object' && !Array.isArray(value) && !key.startsWith('--')) {
         for (const [condKey, condVal] of Object.entries(value as Record<string, unknown>)) {
           if (
@@ -963,6 +995,7 @@ function probeSilentDrops(
             !isValidBareConditionKey(condKey)
           ) {
             const stateHint = formatStateConditionHint(condKey);
+            droppedConditions.push({condition: condKey, suggestion: stateHint || undefined});
             condHints.push(
               stateHint
                 ? `Condition "${condKey}" is invalid. ${stateHint}`
@@ -972,20 +1005,25 @@ function probeSilentDrops(
         }
       }
       if (alias) {
-        warnings.push({
-          code: 'WARN_SILENT_DROP',
-          message: `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored. Did you mean "${alias}"?`
-        });
+        const message = `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored. Did you mean "${alias}"?`;
+        warnings.push({code: 'WARN_SILENT_DROP', message});
+        dropped.push({kind: 'property', property: key, suggestion: alias, message});
       } else if (condHints.length > 0) {
-        warnings.push({
-          code: 'WARN_SILENT_DROP',
-          message: `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version}. ${condHints.join(' ')}`
-        });
+        const message = `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version}. ${condHints.join(' ')}`;
+        warnings.push({code: 'WARN_SILENT_DROP', message});
+        for (const dc of droppedConditions) {
+          dropped.push({
+            kind: 'condition',
+            property: key,
+            condition: dc.condition,
+            ...(dc.suggestion ? {suggestion: dc.suggestion} : {}),
+            message
+          });
+        }
       } else {
-        warnings.push({
-          code: 'WARN_SILENT_DROP',
-          message: `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored. Check the property name, token value, or condition keys.`
-        });
+        const message = `Property "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored. Check the property name, token value, or condition keys.`;
+        warnings.push({code: 'WARN_SILENT_DROP', message});
+        dropped.push({kind: 'property', property: key, message});
       }
       continue;
     }
@@ -1001,9 +1039,14 @@ function probeSilentDrops(
           const branchHasRules = probeHasCssRules({[key]: {[condKey]: condVal}});
           if (branchHasRules === false) {
             const stateHint = formatStateConditionHint(condKey);
-            warnings.push({
-              code: 'WARN_SILENT_DROP',
-              message: `Condition "${condKey}" on "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored.${stateHint ? ` ${stateHint}` : ''}`
+            const message = `Condition "${condKey}" on "${key}" produced no CSS in @react-spectrum/s2@${s2Version} and was silently ignored.${stateHint ? ` ${stateHint}` : ''}`;
+            warnings.push({code: 'WARN_SILENT_DROP', message});
+            dropped.push({
+              kind: 'condition',
+              property: key,
+              condition: condKey,
+              ...(stateHint ? {suggestion: stateHint} : {}),
+              message
             });
           }
         }
@@ -1011,7 +1054,7 @@ function probeSilentDrops(
     }
   }
 
-  return warnings;
+  return {warnings, dropped};
 }
 
 export async function inspectStyle(options: InspectStyleOptions): Promise<StyleInspectResult> {
@@ -1226,8 +1269,11 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
   }
 
   const css = stripDevMacroMetadataFromCss(collectedCss.join('\n\n'));
+  let dropped: StyleInspectDroppedItem[] = [];
   if (Object.keys(inputStyle).length > 0) {
-    warnings.push(...probeSilentDrops(macroFn, inputStyle, s2.version));
+    const dropProbe = probeSilentDrops(macroFn, inputStyle, s2.version);
+    warnings.push(...dropProbe.warnings);
+    dropped = dropProbe.dropped;
   }
   const layers = groupCssByLayers(css);
   const expandedShorthands = computeExpandedShorthands(inputStyle);
@@ -1247,6 +1293,7 @@ export async function inspectStyle(options: InspectStyleOptions): Promise<StyleI
     ...(overridesApplied ? {overridesApplied} : {}),
     layers,
     css,
+    dropped,
     warnings
   };
 

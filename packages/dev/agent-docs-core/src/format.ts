@@ -578,12 +578,23 @@ export function formatVersionsMarkdown(result: ListVersionsResult): string {
   return lines.join('\n').trimEnd() + '\n';
 }
 
-function formatMemberDescription(member: {
-  description: string;
-  deprecated?: boolean;
-  deprecationMessage?: string;
-}): string {
+function cleanDisplayType(type: string): string {
+  return type.replace(/^\s*\|\s*/, '').trim();
+}
+
+function formatMemberDescription(
+  member: {
+    name?: string;
+    description: string;
+    deprecated?: boolean;
+    deprecationMessage?: string;
+  },
+  requestedExact?: boolean
+): string {
   const parts: string[] = [];
+  if (requestedExact) {
+    parts.push('*(requested)*');
+  }
   if (member.deprecated) {
     parts.push(
       member.deprecationMessage ? `*(deprecated: ${member.deprecationMessage})*` : '*(deprecated)*'
@@ -595,14 +606,26 @@ function formatMemberDescription(member: {
   return (parts.join(' ') || '—').replace(/\|/g, '\\|');
 }
 
-export function renderDetailedExportMarkdown(exp: ExportApiIR, headingLevel = 2): string {
+export function renderDetailedExportMarkdown(
+  exp: ExportApiIR,
+  headingLevel = 2,
+  options?: {
+    preludeMarkdown?: string;
+    exportRoleLabel?: string;
+    highlightExactMembers?: Set<string>;
+  }
+): string {
   const lines: string[] = [];
   const heading = '#'.repeat(headingLevel);
   const genSuffix =
     exp.typeParameters.length > 0
       ? `<${exp.typeParameters.map(g => `${g.name}${g.constraint ? ` extends ${g.constraint}` : ''}${g.defaultType ? ` = ${g.defaultType}` : ''}`).join(', ')}>`
       : '';
-  lines.push(`${heading} \`${exp.name}${genSuffix}\` (${exp.exportKind})`);
+  const roleSuffix = options?.exportRoleLabel ? ` · ${options.exportRoleLabel}` : '';
+  lines.push(`${heading} \`${exp.name}${genSuffix}\` (${exp.exportKind}${roleSuffix})`);
+  if (options?.preludeMarkdown) {
+    lines.push('', options.preludeMarkdown);
+  }
   if (exp.description) {
     lines.push(exp.description);
   }
@@ -624,9 +647,12 @@ export function renderDetailedExportMarkdown(exp: ExportApiIR, headingLevel = 2)
   if (exp.typeText) {
     lines.push('');
     lines.push('```ts');
-    lines.push(`type ${exp.name} = ${exp.typeText}`);
+    lines.push(`type ${exp.name} = ${cleanDisplayType(exp.typeText)}`);
     lines.push('```');
   }
+
+  const highlight = options?.highlightExactMembers;
+  const isRequested = (name: string) => Boolean(highlight && highlight.has(name.toLowerCase()));
 
   const props = exp.props;
   if (props.length > 0) {
@@ -642,7 +668,7 @@ export function renderDetailedExportMarkdown(exp: ExportApiIR, headingLevel = 2)
     for (const p of props) {
       const req = p.required ? '**required**' : p.defaultValue || '—';
       lines.push(
-        `| \`${p.name}\` | \`${p.type.replace(/\|/g, '\\|')}\` | ${req.replace(/\|/g, '\\|')} | ${p.inheritedFrom ? `\`${p.inheritedFrom}\`` : '—'} | ${formatMemberDescription(p)} |`
+        `| \`${p.name}\` | \`${cleanDisplayType(p.type).replace(/\|/g, '\\|')}\` | ${req.replace(/\|/g, '\\|')} | ${p.inheritedFrom ? `\`${p.inheritedFrom}\`` : '—'} | ${formatMemberDescription(p, isRequested(p.name))} |`
       );
     }
   }
@@ -654,7 +680,7 @@ export function renderDetailedExportMarkdown(exp: ExportApiIR, headingLevel = 2)
     lines.push('|---|---|---|');
     for (const ev of events) {
       lines.push(
-        `| \`${ev.name}\` | \`${ev.type.replace(/\|/g, '\\|')}\` | ${formatMemberDescription(ev)} |`
+        `| \`${ev.name}\` | \`${cleanDisplayType(ev.type).replace(/\|/g, '\\|')}\` | ${formatMemberDescription(ev, isRequested(ev.name))} |`
       );
     }
   }
@@ -666,8 +692,37 @@ export function renderDetailedExportMarkdown(exp: ExportApiIR, headingLevel = 2)
     lines.push('|---|---|---|---|');
     for (const rp of rps) {
       lines.push(
-        `| \`${rp.name}\` | \`${rp.type.replace(/\|/g, '\\|')}\` | ${rp.selector ? `\`${rp.selector}\`` : '—'} | ${formatMemberDescription(rp)} |`
+        `| \`${rp.name}\` | \`${cleanDisplayType(rp.type).replace(/\|/g, '\\|')}\` | ${rp.selector ? `\`${rp.selector}\`` : '—'} | ${formatMemberDescription(rp, isRequested(rp.name))} |`
       );
+    }
+  }
+  if (exp.returnTypeMembers && exp.returnTypeMembers.length > 0) {
+    lines.push('');
+    lines.push(`${heading}# Return Value`);
+    lines.push('| Member | Type | Default | Inherited From | Description |');
+    lines.push('|---|---|---|---|---|');
+    for (const m of exp.returnTypeMembers) {
+      const req = m.required ? '**required**' : m.defaultValue || '—';
+      lines.push(
+        `| \`${m.name}\` | \`${cleanDisplayType(m.type).replace(/\|/g, '\\|')}\` | ${req.replace(/\|/g, '\\|')} | ${m.inheritedFrom ? `\`${m.inheritedFrom}\`` : '—'} | ${formatMemberDescription(m, isRequested(m.name))} |`
+      );
+    }
+  }
+  if (exp.callbackOptions && exp.callbackOptions.length > 0) {
+    for (const cb of exp.callbackOptions) {
+      if (cb.members.length === 0) {
+        continue;
+      }
+      lines.push('');
+      lines.push(`${heading}# Callback Option: \`${cb.name}\` (\`${cb.propName}\`)`);
+      lines.push('| Property | Type | Default | Inherited From | Description |');
+      lines.push('|---|---|---|---|---|');
+      for (const m of cb.members) {
+        const req = m.required ? '**required**' : m.defaultValue || '—';
+        lines.push(
+          `| \`${m.name}\` | \`${cleanDisplayType(m.type).replace(/\|/g, '\\|')}\` | ${req.replace(/\|/g, '\\|')} | ${m.inheritedFrom ? `\`${m.inheritedFrom}\`` : '—'} | ${formatMemberDescription(m, isRequested(m.name))} |`
+        );
+      }
     }
   }
   return lines.join('\n');
@@ -685,6 +740,8 @@ export function formatApiMarkdown(params: {
   apiTarget: string;
   eventsOnly?: boolean;
   renderPropsOnly?: boolean;
+  propNeedles?: string[];
+  primaryExportName?: string;
 }): string {
   const filterByKind = Boolean(params.eventsOnly || params.renderPropsOnly);
   const mdLines: string[] = [
@@ -715,9 +772,30 @@ export function formatApiMarkdown(params: {
           : 'render props';
     mdLines.push(`_No matching ${kindLabel} found on ${params.apiTarget}._`);
   }
+  const hasPropFilter = Boolean(params.propNeedles && params.propNeedles.length > 0);
+  const totalVisibleMembers = params.exports.reduce(
+    (sum, exp) => sum + exp.props.length + exp.events.length + exp.renderProps.length,
+    0
+  );
+  const highlightExactMembers =
+    hasPropFilter && totalVisibleMembers > (params.propNeedles?.length ?? 0)
+      ? new Set(params.propNeedles)
+      : undefined;
   for (const exp of params.exports) {
     mdLines.push('');
-    mdLines.push(renderDetailedExportMarkdown(exp));
+    const exportRoleLabel =
+      hasPropFilter &&
+      params.primaryExportName &&
+      params.exports.length > 1 &&
+      exp.name !== params.primaryExportName
+        ? 'related export'
+        : undefined;
+    mdLines.push(
+      renderDetailedExportMarkdown(exp, 2, {
+        exportRoleLabel,
+        highlightExactMembers
+      })
+    );
   }
   return mdLines.join('\n').trim() + '\n';
 }
@@ -775,9 +853,16 @@ export function formatTokensMarkdown(params: {
       mdLines.push(p.description);
     }
     const remainingMatching = p.matchingValueCount - p.matchedValues.length;
-    mdLines.push(
-      `Values: ${p.matchedValues.map(v => `\`${v}\``).join(', ')}${remainingMatching > 0 ? ` … (+${remainingMatching} more)` : ''}`
-    );
+    const truncationHint =
+      remainingMatching > 0
+        ? ` … (+${remainingMatching} more; pass \`--limit <N>\` or \`--match <value>\` to inspect more)`
+        : '';
+    mdLines.push(`Values: ${p.matchedValues.map(v => `\`${v}\``).join(', ')}${truncationHint}`);
+    if (p.valueNotes && p.valueNotes.length > 0) {
+      for (const note of p.valueNotes) {
+        mdLines.push(`Note: ${note}`);
+      }
+    }
     mdLines.push('');
   }
   if (totalMatched > rendered.length) {

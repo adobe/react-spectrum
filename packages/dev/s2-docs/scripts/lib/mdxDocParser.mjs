@@ -23,9 +23,126 @@ import {visit} from 'unist-util-visit';
 
 const LICENSE_COMMENT_REGEX = /\{\/\*\s*Copyright[\s\S]*?\*\/\}\s*/m;
 const MID_FILE_FRONTMATTER_REGEX = /(?:^|\n)---\r?\n([\s\S]*?)\r?\n---(?=\r?\n|$)/m;
-const HIGHLIGHT_COMMENT_REGEX =
-  /\s*\{\/\*-\s*(?:begin|end)\s+(?:highlight|collapse)\s*-\*\/\}|\s*\/\*-\s*(?:begin|end)\s+(?:highlight|collapse)\s*-\*\//g;
+const HIGHLIGHT_COMMENT_LINE_REGEX =
+  /^[ \t]*(?:\{\/\*-\s*(?:begin|end)\s+(?:focus|highlight|collapse)\s*-\*\/\}|\/\*-\s*(?:begin|end)\s+(?:focus|highlight|collapse)\s*-\*\/|\/\/\/-\s*(?:begin|end)\s+(?:focus|highlight|collapse)\s*-\/\/\/)[ \t]*\r?\n?/gm;
+const HIGHLIGHT_COMMENT_INLINE_REGEX =
+  /[ \t]*(?:\{\/\*-\s*(?:begin|end)\s+(?:focus|highlight|collapse)\s*-\*\/\}|\/\*-\s*(?:begin|end)\s+(?:focus|highlight|collapse)\s*-\*\/|\/\/\/-\s*(?:begin|end)\s+(?:focus|highlight|collapse)\s*-\/\/\/)/g;
+const PROPS_MARKER_REGEX = /[ \t]*\{\.\.\.props\}\/\*\s*PROPS\s*\*\/|[ \t]*\/\*\s*PROPS\s*\*\//g;
+const PARCEL_URL_IMPORT_REGEX =
+  /^[ \t]*import\s+([\w$]+)\s+from\s+['"]url:[^'"]+['"];?[ \t]*\r?\n?/gm;
 const STATELY_HOOK_SLUGS = new Set(['useAsyncList', 'useListData', 'useTreeData']);
+
+function cleanCodeSnippet(raw) {
+  let code = raw || '';
+  let urlImports = [];
+  code = code.replace(PARCEL_URL_IMPORT_REGEX, (_full, ident) => {
+    urlImports.push(ident);
+    return '';
+  });
+  for (let ident of urlImports) {
+    code = code.replace(
+      new RegExp(`\\bsrc=\\{${ident}\\}`, 'g'),
+      'src="https://example.com/image.png"'
+    );
+  }
+  return code
+    .replace(HIGHLIGHT_COMMENT_LINE_REGEX, '')
+    .replace(HIGHLIGHT_COMMENT_INLINE_REGEX, '')
+    .replace(PROPS_MARKER_REGEX, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function getJsxAttrString(node, attrName) {
+  let attr = node.attributes?.find(a => a.name === attrName);
+  if (!attr) {
+    return null;
+  }
+  if (typeof attr.value === 'string') {
+    return attr.value;
+  }
+  return attr.value?.value ?? null;
+}
+
+function synthesizeVisualExampleNodes(node, defaultPackageName, supportsSubpathExports) {
+  let compExpr = (getJsxAttrString(node, 'component') || '').trim();
+  let explicitName = (getJsxAttrString(node, 'name') || '').trim();
+  let componentName = explicitName || (/^[A-Z][\w$]*$/.test(compExpr) ? compExpr : '');
+  if (!componentName) {
+    return [];
+  }
+
+  let importSource =
+    (getJsxAttrString(node, 'importSource') || '').trim() ||
+    (supportsSubpathExports && /^[A-Z]/.test(componentName)
+      ? `${defaultPackageName}/${componentName}`
+      : defaultPackageName);
+
+  let jsxProps = [];
+  let childrenText = null;
+  let initialPropsExpr = (getJsxAttrString(node, 'initialProps') || '').trim();
+  if (initialPropsExpr.startsWith('{') && initialPropsExpr.endsWith('}')) {
+    try {
+      let sf = ts.createSourceFile(
+        'example.tsx',
+        `const __p = (${initialPropsExpr});`,
+        ts.ScriptTarget.Latest
+      );
+      let stmt = sf.statements[0];
+      let decl = ts.isVariableStatement(stmt) ? stmt.declarationList.declarations[0] : null;
+      let init = decl?.initializer;
+      if (init && ts.isParenthesizedExpression(init)) {
+        init = init.expression;
+      }
+      if (init && ts.isObjectLiteralExpression(init)) {
+        for (let prop of init.properties) {
+          if (!ts.isPropertyAssignment(prop)) {
+            continue;
+          }
+          let propName =
+            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
+          if (!propName) {
+            continue;
+          }
+          let val = prop.initializer;
+          if (propName === 'children' && ts.isStringLiteral(val)) {
+            childrenText = val.text;
+          } else if (ts.isStringLiteral(val)) {
+            jsxProps.push(`${propName}=${JSON.stringify(val.text)}`);
+          } else if (val.kind === ts.SyntaxKind.TrueKeyword) {
+            jsxProps.push(propName);
+          } else if (val.kind === ts.SyntaxKind.FalseKeyword) {
+            jsxProps.push(`${propName}={false}`);
+          } else if (ts.isNumericLiteral(val)) {
+            jsxProps.push(`${propName}={${val.text}}`);
+          } else if (ts.isArrayLiteralExpression(val) || ts.isObjectLiteralExpression(val)) {
+            let compact = val.getText(sf).replace(/\s+/g, ' ').trim();
+            if (compact.length <= 60) {
+              jsxProps.push(`${propName}={${compact}}`);
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall back to bare component tag if initialProps contains dynamic expressions
+    }
+  }
+
+  let propsSuffix = jsxProps.length > 0 ? ` ${jsxProps.join(' ')}` : '';
+  let jsxTag =
+    childrenText !== null
+      ? `<${componentName}${propsSuffix}>${childrenText}</${componentName}>`
+      : `<${componentName}${propsSuffix} />`;
+
+  return [
+    {
+      type: 'code',
+      lang: 'tsx',
+      meta: null,
+      value: `import {${componentName}} from '${importSource}';\n\n${jsxTag}`
+    }
+  ];
+}
 
 function rewriteDocHrefToCliId(rawHref, currentLibrary, currentSlug) {
   if (!rawHref || /^(?:https?:|mailto:|tel:|\/\/|#)/i.test(rawHref)) {
@@ -181,6 +298,9 @@ export function getReactAriaPageLibrary(rawMdx, pageName, slug) {
 
 export function classifyHeadingCategory(heading, slug) {
   let h = heading.toLowerCase();
+  if (slug === 'styling' || slug === 'style-macro') {
+    return 'styling';
+  }
   if (
     h === 'props' ||
     h === 'api' ||
@@ -208,9 +328,7 @@ export function classifyHeadingCategory(heading, slug) {
     h.includes('tailwind') ||
     h.includes('vanilla css') ||
     h.includes('customiz') ||
-    h.includes('css') ||
-    slug === 'styling' ||
-    slug === 'style-macro'
+    h.includes('css')
   ) {
     return 'styling';
   }
@@ -384,6 +502,7 @@ export function parseMdxIntoStructuredDoc({
 
   // Transform MDX AST into clean Markdown without inline PropTables (since API is structured in `exports` IR!)
   let pageDescription = esmMeta.description || '';
+  let anatomyTagNames = new Set();
 
   const starterCodeNodes = expression => {
     const files = [...expression.matchAll(/['"]([^'"]+\.tsx)['"]/g)].map(match => match[1]);
@@ -417,11 +536,16 @@ export function parseMdxIntoStructuredDoc({
       }
 
       if (node.type === 'code') {
-        let codeVal = (node.value || '').replace(HIGHLIGHT_COMMENT_REGEX, '').trim();
+        let codeVal = cleanCodeSnippet(node.value || '');
         let metaStr = node.meta || '';
         if (metaStr.includes('hidden')) {
           parent.children.splice(index, 1);
           return index;
+        }
+        if (/^\s*links=\{\{/.test(metaStr)) {
+          for (let tagMatch of codeVal.matchAll(/<([A-Z][\w$]*)\b/g)) {
+            anatomyTagNames.add(tagMatch[1]);
+          }
         }
         node.value = codeVal;
         node.meta = '';
@@ -441,9 +565,40 @@ export function parseMdxIntoStructuredDoc({
           }
         }
 
+        if (elName === 'InstallCommand') {
+          let pkg = (getJsxAttrString(node, 'pkg') || '').trim();
+          if (pkg) {
+            parent.children[index] = {
+              type: 'code',
+              lang: 'sh',
+              meta: null,
+              value: `npm install ${pkg}`
+            };
+            return;
+          }
+        }
+
+        if (elName === 'Link') {
+          let rawHref = (getJsxAttrString(node, 'href') || '').trim();
+          let linkChildren = (node.children || []).filter(c => c.type !== 'mdxjsEsm');
+          if (rawHref && linkChildren.length > 0) {
+            parent.children[index] = {
+              type: 'link',
+              url: rewriteDocHrefToCliId(rawHref, library, slug),
+              children: linkChildren
+            };
+            return;
+          }
+        }
+
         if (elName === 'VisualExample') {
           const files = node.attributes?.find(attr => attr.name === 'files');
-          parent.children.splice(index, 1, ...starterCodeNodes(files?.value?.value || ''));
+          const fileNodes = starterCodeNodes(files?.value?.value || '');
+          const replacementNodes =
+            fileNodes.length > 0
+              ? fileNodes
+              : synthesizeVisualExampleNodes(node, defaultPackageName, supportsSubpathExports);
+          parent.children.splice(index, 1, ...replacementNodes);
           return index;
         }
 
@@ -480,21 +635,91 @@ export function parseMdxIntoStructuredDoc({
         if (elName === 'InlineAlert') {
           let variantAttr = node.attributes?.find(a => a.name === 'variant');
           let label = variantAttr?.value === 'notice' ? 'Important' : 'Note';
-          let innerText = toMarkdown(
-            {type: 'root', children: (node.children || []).filter(c => c.type !== 'mdxjsEsm')},
-            {extensions: mdxToMarkdown.extensions}
-          )
-            .replace(/<\/?(?:Heading|Content)>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
+          let blockChildren = [];
+          const collectAlertNodes = nodes => {
+            for (let child of nodes || []) {
+              if (!child || child.type === 'mdxjsEsm') {
+                continue;
+              }
+              if (
+                (child.type === 'mdxJsxFlowElement' || child.type === 'mdxJsxTextElement') &&
+                (child.name === 'Heading' || child.name === 'Content')
+              ) {
+                let inner = (child.children || []).filter(c => c.type !== 'mdxjsEsm');
+                if (child.name === 'Heading' && inner.length > 0) {
+                  let inlineNodes =
+                    inner.length === 1 && inner[0].type === 'paragraph' ? inner[0].children : inner;
+                  blockChildren.push({
+                    type: 'paragraph',
+                    children: [{type: 'strong', children: inlineNodes}]
+                  });
+                } else {
+                  let startLen = blockChildren.length;
+                  collectAlertNodes(inner);
+                  // Ensure Content text doesn't get merged onto the Heading paragraph
+                  if (startLen === blockChildren.length && inner.length > 0) {
+                    blockChildren.push({type: 'paragraph', children: inner});
+                  }
+                }
+              } else if (
+                child.type === 'paragraph' &&
+                child.children?.some(
+                  c =>
+                    (c.type === 'mdxJsxTextElement' || c.type === 'mdxJsxFlowElement') &&
+                    (c.name === 'Heading' || c.name === 'Content')
+                )
+              ) {
+                collectAlertNodes(child.children);
+              } else if (
+                child.type === 'paragraph' ||
+                child.type === 'list' ||
+                child.type === 'code' ||
+                child.type === 'blockquote'
+              ) {
+                blockChildren.push(child);
+              } else if (
+                child.type === 'text' ||
+                child.type === 'inlineCode' ||
+                child.type === 'strong' ||
+                child.type === 'emphasis' ||
+                child.type === 'link'
+              ) {
+                if (child.type === 'text' && !child.value.trim()) {
+                  continue;
+                }
+                let last = blockChildren[blockChildren.length - 1];
+                let isHeadingPara =
+                  last?.type === 'paragraph' &&
+                  last.children.length === 1 &&
+                  last.children[0].type === 'strong';
+                if (last && last.type === 'paragraph' && !isHeadingPara) {
+                  last.children.push(child);
+                } else {
+                  blockChildren.push({type: 'paragraph', children: [child]});
+                }
+              }
+            }
+          };
+          collectAlertNodes(node.children);
+          if (blockChildren.length > 0 && blockChildren[0].type === 'paragraph') {
+            let firstChild = blockChildren[0].children[0];
+            if (firstChild?.type === 'strong') {
+              firstChild.children.unshift({type: 'text', value: `${label}: `});
+            } else {
+              blockChildren[0].children.unshift(
+                {type: 'strong', children: [{type: 'text', value: `${label}:`}]},
+                {type: 'text', value: ' '}
+              );
+            }
+          } else {
+            blockChildren.unshift({
+              type: 'paragraph',
+              children: [{type: 'strong', children: [{type: 'text', value: `${label}:`}]}]
+            });
+          }
           parent.children[index] = {
             type: 'blockquote',
-            children: [
-              {
-                type: 'paragraph',
-                children: [{type: 'text', value: `${label}: ${innerText}`}]
-              }
-            ]
+            children: blockChildren
           };
           return;
         }
@@ -513,14 +738,21 @@ export function parseMdxIntoStructuredDoc({
           let expr = propAttr?.value?.value || '';
           let propsList = [...expr.matchAll(/['"]([\w-]+)['"]/g)].map(x => x[1]);
           if (propsList.length > 0) {
+            let inlineChildren = [
+              {type: 'text', value: 'Supported '},
+              {type: 'inlineCode', value: 'styles'},
+              {type: 'text', value: ' properties: '}
+            ];
+            for (let i = 0; i < propsList.length; i++) {
+              if (i > 0) {
+                inlineChildren.push({type: 'text', value: ', '});
+              }
+              inlineChildren.push({type: 'inlineCode', value: propsList[i]});
+            }
+            inlineChildren.push({type: 'text', value: '.'});
             parent.children[index] = {
               type: 'paragraph',
-              children: [
-                {
-                  type: 'text',
-                  value: `Supported \`styles\` properties: ${propsList.map(p => `\`${p}\``).join(', ')}.`
-                }
-              ]
+              children: inlineChildren
             };
             return;
           }
@@ -567,16 +799,16 @@ export function parseMdxIntoStructuredDoc({
     });
   } catch {
     // Fallback regex strip if an exotic historical MDX construct fails strict remark-mdx parsing
-    mdText = content
-      .replace(/^import\s+.*$/gm, '')
-      .replace(/^export\s+.*$/gm, '')
-      .replace(HIGHLIGHT_COMMENT_REGEX, '')
-      .replace(/<[A-Z][\w.]*(?:\s[^>]*)?\/>/g, '')
-      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, text, href) => {
-        let rewritten = rewriteDocHrefToCliId(href, library, slug);
-        return rewritten === href ? full : `[${text}](${rewritten})`;
-      })
-      .trim();
+    mdText = cleanCodeSnippet(
+      content
+        .replace(/^import\s+.*$/gm, '')
+        .replace(/^export\s+.*$/gm, '')
+        .replace(/<[A-Z][\w.]*(?:\s[^>]*)?\/>/g, '')
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, text, href) => {
+          let rewritten = rewriteDocHrefToCliId(href, library, slug);
+          return rewritten === href ? full : `[${text}](${rewritten})`;
+        })
+    );
   }
 
   let {title: pageTitle, sections} = splitMarkdownIntoHeadingSections(mdText, {
@@ -625,11 +857,59 @@ export function parseMdxIntoStructuredDoc({
     }
   }
 
-  // Extract canonical import statements from code examples in this targetRoot MDX (version-accurate!),
-  // filtering component/hook pages to their own documented exports (dropping unrelated example imports
-  // like Avatar in ComboBox and local aliases like `Button as RACButton`), falling back to
-  // `supportsSubpathExports` inspection of targetRoot's package.json!
-  let allowedExportNames = new Set(exportsIR.map(e => e.name));
+  let kind = 'component';
+  if (/^use[A-Z]/.test(baseSlug)) {
+    kind = 'hook';
+  } else if (
+    esmMeta.section?.toLowerCase() === 'guides' ||
+    frontmatter.category === 'Concepts' ||
+    /^[a-z]/.test(baseSlug)
+  ) {
+    kind = slug === 'style-macro' ? 'tokens' : 'guide';
+  }
+
+  // Extract canonical import statements from code examples in this targetRoot MDX (version-accurate!).
+  // On component pages, keep documented exports PLUS essential companion sub-components used in the
+  // page's API anatomy blocks (including child headings under `## API`) or its primary example's
+  // package import (e.g. Dialog slots like ButtonGroup/Heading/Header/Content/Footer/CustomDialog,
+  // or RAC Label/Group/Input/Button/Popover/ListBox/ModalOverlay/Dialog), while dropping unrelated
+  // cross-component example imports (like Avatar in ComboBox).
+  // On guide pages (e.g. `rac:styling`), only keep macro imports (`with {type: 'macro'}`) so
+  // unrelated animation/example component imports are not scraped onto the guide header.
+  let documentedExportNames = new Set(exportsIR.map(e => e.name));
+  let allowedExportNames = new Set([...documentedExportNames, ...anatomyTagNames]);
+  if (kind === 'component') {
+    let apiSubtreeLevel = null;
+    for (let sec of sections) {
+      if (sec.category === 'api') {
+        apiSubtreeLevel = sec.level;
+      } else if (apiSubtreeLevel !== null && sec.level <= apiSubtreeLevel) {
+        apiSubtreeLevel = null;
+      }
+      if (apiSubtreeLevel !== null) {
+        for (let tagMatch of sec.markdown.matchAll(/<([A-Z][\w$]*)\b/g)) {
+          anatomyTagNames.add(tagMatch[1]);
+          allowedExportNames.add(tagMatch[1]);
+        }
+      }
+    }
+    let firstCodeBlock = sections[0]?.markdown.match(/```[a-z]*\n([\s\S]*?)```/)?.[1] || '';
+    let primaryImportRe =
+      /^import[ \t]+\{([^}]+)\}[ \t]+from[ \t]+['"]([^'"]+)['"](?:[ \t]+with[ \t]+\{[^}]+\})?;?$/gm;
+    let pim;
+    while ((pim = primaryImportRe.exec(firstCodeBlock)) !== null) {
+      let [, specifiers, src] = pim;
+      if (src === defaultPackageName || src === `${defaultPackageName}/${baseSlug}`) {
+        for (let spec of specifiers.split(',')) {
+          let mSpec = spec.trim().match(/^(?:type\s+)?([\w$]+)/);
+          if (mSpec) {
+            allowedExportNames.add(mSpec[1]);
+          }
+        }
+      }
+    }
+  }
+
   let importsBySource = new Map();
   let bindingSources = new Map();
   let importStmtRe =
@@ -638,8 +918,13 @@ export function parseMdxIntoStructuredDoc({
   while ((im = importStmtRe.exec(mdText)) !== null) {
     let [, specifiers, source, rawWithClause] = im;
     let withClause = rawWithClause ? rawWithClause.replace(/\s+/g, ' ').trim() : '';
+    if (kind === 'guide' && !withClause) {
+      continue;
+    }
+    let isOwnSource =
+      source === defaultPackageName || source === `${defaultPackageName}/${baseSlug}`;
     let sourceKey = withClause ? `${source}\0${withClause}` : source;
-    if (importsBySource.size === 3 && !importsBySource.has(sourceKey)) {
+    if (importsBySource.size >= 6 && !importsBySource.has(sourceKey)) {
       continue;
     }
     let entry = importsBySource.get(sourceKey) || {source, withClause, bindings: new Map()};
@@ -650,8 +935,16 @@ export function parseMdxIntoStructuredDoc({
         continue;
       }
       let [, typeOnly, imported] = match;
-      if (allowedExportNames.size > 0 && !withClause && !allowedExportNames.has(imported)) {
-        continue;
+      if (!withClause) {
+        if (isOwnSource) {
+          if (allowedExportNames.size > 0 && !allowedExportNames.has(imported)) {
+            continue;
+          }
+        } else if (!documentedExportNames.has(imported)) {
+          // Only keep cross-subpath imports (e.g. AlertDialog, FullscreenDialog, CustomDialog on s2:Dialog)
+          // when they are documented exports of this page, not incidental secondary example components (e.g. Avatar).
+          continue;
+        }
       }
       let canonicalBinding = `${typeOnly ? 'type ' : ''}${imported}`;
       let owner = bindingSources.get(imported);
@@ -668,12 +961,72 @@ export function parseMdxIntoStructuredDoc({
       importsBySource.set(sourceKey, entry);
     }
   }
+
+  // On component pages (especially RAC pages whose examples import from vanilla-starter/*),
+  // ensure documented exports and API-anatomy companion primitives actually exported by the package
+  // are present in `## Imports` using verified subpath or root exports.
+  if (kind === 'component' && (anatomyTagNames.size > 0 || documentedExportNames.size > 0)) {
+    let pkgMeta = ctx.packagesByName?.get(defaultPackageName);
+    if (pkgMeta) {
+      let subpathSource =
+        supportsSubpathExports && /^[A-Z]/.test(baseSlug)
+          ? `${defaultPackageName}/${baseSlug}`
+          : null;
+      let subpathExports = new Set();
+      if (subpathSource) {
+        let subpathFile = path.join(pkgMeta.dir, 'exports', `${baseSlug}.ts`);
+        let subpathSf =
+          ctx.project.getSourceFile(subpathFile) ||
+          ctx.project.addSourceFileAtPathIfExists(subpathFile);
+        if (subpathSf) {
+          for (let symName of subpathSf.getExportedDeclarations().keys()) {
+            subpathExports.add(symName);
+          }
+        }
+      }
+      let rootExports = new Set();
+      let rootSf =
+        pkgMeta.entry &&
+        (ctx.project.getSourceFile(pkgMeta.entry) ||
+          ctx.project.addSourceFileAtPathIfExists(pkgMeta.entry));
+      if (rootSf) {
+        for (let symName of rootSf.getExportedDeclarations().keys()) {
+          rootExports.add(symName);
+        }
+      }
+
+      let companionCandidates = [...new Set([...documentedExportNames, ...anatomyTagNames])];
+      for (let sym of companionCandidates) {
+        if (bindingSources.has(sym)) {
+          continue;
+        }
+        let targetSource =
+          subpathSource && subpathExports.has(sym)
+            ? subpathSource
+            : rootExports.has(sym)
+              ? defaultPackageName
+              : null;
+        if (!targetSource) {
+          continue;
+        }
+        let entry = importsBySource.get(targetSource) || {
+          source: targetSource,
+          withClause: '',
+          bindings: new Map()
+        };
+        entry.bindings.set(sym, sym);
+        importsBySource.set(targetSource, entry);
+        bindingSources.set(sym, targetSource);
+      }
+    }
+  }
+
   let imports = [...importsBySource.values()].map(
     ({source, withClause, bindings}) =>
       `import {${[...bindings.values()].join(', ')}} from '${source}'${withClause ? ` ${withClause}` : ''};`
   );
 
-  if (imports.length === 0 && exportsIR.length > 0) {
+  if (imports.length === 0 && exportsIR.length > 0 && kind !== 'guide') {
     let mainNames = exportsIR.slice(0, 4).map(e => e.name);
     let importTarget =
       supportsSubpathExports && /^[A-Z]/.test(baseSlug)
@@ -710,17 +1063,6 @@ export function parseMdxIntoStructuredDoc({
       ...(esmMeta.section ? [esmMeta.section.toLowerCase()] : [])
     ])
   ];
-
-  let kind = 'component';
-  if (/^use[A-Z]/.test(baseSlug)) {
-    kind = 'hook';
-  } else if (
-    esmMeta.section?.toLowerCase() === 'guides' ||
-    frontmatter.category === 'Concepts' ||
-    /^[a-z]/.test(baseSlug)
-  ) {
-    kind = slug === 'style-macro' ? 'tokens' : 'guide';
-  }
 
   return {
     title: pageTitle,

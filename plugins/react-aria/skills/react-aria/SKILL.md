@@ -44,6 +44,8 @@ When an entry is cut short, the output ends with a `Continue with …` command c
 ### Focused prop/event inspection & diagnostic resolution
 ```sh
 react-aria api rac:ComboBox --prop allowsCustomValue,onInputChange
+react-aria api rac:ListBox --export ListBoxItem --render-props
+react-aria api rac:Modal --export ModalOverlay
 react-aria resolve
 ```
 

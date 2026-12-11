@@ -55,14 +55,16 @@ spectrum icons "folder" --illustrations --style linear
 ### Step D — Verify style macro usage & debug compiled class names before declaring done
 ```sh
 spectrum check --changed
-spectrum style decode "s g7"
+spectrum check <path>
+spectrum style decode "sd g7"
 spectrum style inspect "{ font: 'heading-lg', padding: 16 }"
 ```
-Run `spectrum check --changed` after edits to catch missing `with {type: 'macro'}` import attributes, unknown properties, invalid tokens/conditions, non-static macro arguments, concatenated style strings, inline-style conflicts, and arbitrary values that have exact design tokens before running a full build. `spectrum style inspect` accepts either an inline style expression or a `file.tsx:line` source location.
+Run `spectrum check --changed` (or `spectrum check <path>` in non-git workspaces) after edits to catch missing `with {type: 'macro'}` import attributes, unknown properties, invalid tokens/conditions, non-static macro arguments, concatenated style strings, inline-style conflicts, and arbitrary values that have exact design tokens before running a full build. `spectrum style inspect` accepts either an inline style expression or a `file.tsx:line` source location, and evaluates the locally installed `@react-spectrum/s2` macro (requiring installed built output, or a workspace transpiler such as `esbuild`, `@swc/core`, or `typescript` against an unbuilt checkout).
 
 ### Focused prop/event inspection & diagnostic resolution
 ```sh
 spectrum api s2:ComboBox --prop allowsCustomValue,onInputChange
+spectrum api s2:Dialog --export AlertDialog
 spectrum resolve
 ```
 

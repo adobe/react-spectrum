@@ -151,6 +151,12 @@ export interface ExportApiIR {
     props: string[];
     description: string;
   }>;
+  returnTypeMembers?: PropIR[];
+  callbackOptions?: Array<{
+    name: string;
+    propName: string;
+    members: PropIR[];
+  }>;
   typeText?: string;
   description?: string;
 }
@@ -288,7 +294,7 @@ export interface PackageInstanceResolution {
   packageName: string;
   version: string;
   importer: 'workspace' | string;
-  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback';
+  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback' | 'inferred';
   resolvedPath?: string;
 }
 
@@ -297,7 +303,7 @@ export interface ResolvedPackageProvenance {
   packageVersion: string;
   requestedVersion: string;
   importer: 'workspace' | string;
-  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback';
+  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback' | 'inferred';
   snapshotId: string;
   exactMatch: boolean;
   matchedViaVerifiedPatch?: string;
@@ -555,6 +561,7 @@ export interface TokensDocsResult {
     matchedValues: string[];
     matchingValueCount: number;
     totalValueCount: number;
+    valueNotes?: string[];
   }>;
   markdown: string;
 }
@@ -833,6 +840,14 @@ export interface StyleInspectLayer {
   rules: string[];
 }
 
+export interface StyleInspectDroppedItem {
+  kind: 'property' | 'condition';
+  property: string;
+  condition?: string;
+  suggestion?: string;
+  message: string;
+}
+
 export interface StyleInspectResult {
   apiVersion: typeof API_VERSION;
   source: {
@@ -854,6 +869,7 @@ export interface StyleInspectResult {
   overridesApplied?: Record<string, unknown>;
   layers: StyleInspectLayer[];
   css: string;
+  dropped: StyleInspectDroppedItem[];
   warnings: DocWarning[];
   markdown: string;
 }

@@ -16,6 +16,7 @@ import {
   CatalogEntryIR,
   CatalogSectionIR,
   CommonQueryOptions,
+  DocWarning,
   EXIT_CODES,
   ExportApiIR,
   ReadDocsResult,
@@ -44,7 +45,8 @@ import {createHash} from 'node:crypto';
 import {formatReadOutput, ReadOutputOptions, renderDetailedExportMarkdown} from '../format.js';
 import {isSafeEntrySlug, readSliceEntryBySlug} from '../cache.js';
 
-type ReadChunk = ReadSectionRef & ({section: CatalogSectionIR} | {apiExport: ExportApiIR});
+type ReadChunk = ReadSectionRef &
+  ({section: CatalogSectionIR} | {apiExport: ExportApiIR; preludeMarkdown?: string});
 type ReadFailure = Extract<ReadItemResult, {ok: false}>;
 type ReadSuccess = Extract<ReadItemResult, {ok: true}>;
 
@@ -53,29 +55,63 @@ function isApiHeading(section: CatalogSectionIR): boolean {
 }
 
 function getReadChunks(entry: CatalogEntryIR): ReadChunk[] {
-  const chunks: ReadChunk[] = entry.sections.map(section => ({
-    id: section.id,
-    heading: section.heading,
-    category: section.category,
-    level: Math.max(2, section.level ?? 2),
-    section
-  }));
-  const apiHeading = entry.sections.findIndex(isApiHeading);
-  const nextHeading =
-    apiHeading < 0
-      ? -1
-      : entry.sections.findIndex((section, i) => i > apiHeading && (section.level ?? 2) === 2);
-  chunks.splice(
-    nextHeading < 0 ? chunks.length : nextHeading,
-    0,
-    ...entry.exports.map<ReadChunk>(apiExport => ({
-      id: `api:${apiExport.name}`,
-      heading: apiExport.name,
-      category: 'api',
-      level: 3,
-      apiExport
-    }))
-  );
+  const exportByLowerName = new Map<string, ExportApiIR>();
+  for (const apiExport of entry.exports) {
+    const key = apiExport.name.toLowerCase();
+    if (!exportByLowerName.has(key)) {
+      exportByLowerName.set(key, apiExport);
+    }
+  }
+  const placedExports = new Set<string>();
+  const chunks: ReadChunk[] = [];
+  let apiHeadingChunkIdx = -1;
+
+  for (const section of entry.sections) {
+    const level = Math.max(2, section.level ?? 2);
+    const matchingExport =
+      level >= 3 ? exportByLowerName.get(section.heading.trim().toLowerCase()) : undefined;
+    if (matchingExport && !placedExports.has(matchingExport.name)) {
+      placedExports.add(matchingExport.name);
+      chunks.push({
+        id: `api:${matchingExport.name}`,
+        heading: matchingExport.name,
+        category: 'api',
+        level,
+        apiExport: matchingExport,
+        preludeMarkdown: section.markdown.trim() || undefined
+      });
+      continue;
+    }
+    if (isApiHeading(section) && apiHeadingChunkIdx < 0) {
+      apiHeadingChunkIdx = chunks.length;
+    }
+    chunks.push({
+      id: section.id,
+      heading: section.heading,
+      category: section.category,
+      level,
+      section
+    });
+  }
+
+  const remainingExports = entry.exports.filter(exp => !placedExports.has(exp.name));
+  if (remainingExports.length > 0) {
+    const nextHeading =
+      apiHeadingChunkIdx < 0
+        ? -1
+        : chunks.findIndex((chunk, i) => i > apiHeadingChunkIdx && chunk.level === 2);
+    chunks.splice(
+      nextHeading < 0 ? chunks.length : nextHeading,
+      0,
+      ...remainingExports.map<ReadChunk>(apiExport => ({
+        id: `api:${apiExport.name}`,
+        heading: apiExport.name,
+        category: 'api',
+        level: 3,
+        apiExport
+      }))
+    );
+  }
   // Duplicate headings in existing snapshots need distinct selectors.
   const counts = new Map<string, number>();
   const occurrences = new Map<string, number>();
@@ -131,7 +167,14 @@ function selectReadChunks(
         }
       };
     }
-    selected.add(matches[0]);
+    const matched = matches[0];
+    selected.add(matched);
+    const startIdx = chunks.indexOf(matched);
+    if (startIdx >= 0) {
+      for (let i = startIdx + 1; i < chunks.length && chunks[i].level > matched.level; i++) {
+        selected.add(chunks[i]);
+      }
+    }
   }
   return {chunks: chunks.filter(chunk => selected.has(chunk))};
 }
@@ -155,7 +198,11 @@ function summaryDuplicatesFirstChunk(summary: string, chunks: ReadChunk[]): bool
   return normSummary.length > 0 && normFirstPara.startsWith(normSummary);
 }
 
-function renderReadEntry(entry: CatalogEntryIR, chunks: ReadChunk[]): string {
+function renderReadEntry(
+  entry: CatalogEntryIR,
+  chunks: ReadChunk[],
+  emptySectionsHint?: string
+): string {
   const lines = [
     `# ${entry.title} (\`${entry.id}\`)`,
     `Package: \`${entry.packageName}@${entry.packageVersion}\``
@@ -169,6 +216,9 @@ function renderReadEntry(entry: CatalogEntryIR, chunks: ReadChunk[]): string {
   if (entry.compositionRules.length > 0) {
     lines.push('', '## Implementation Rules', ...entry.compositionRules.map(rule => `- ${rule}`));
   }
+  if (chunks.length === 0 && emptySectionsHint) {
+    lines.push('', `> ${emptySectionsHint}`);
+  }
   let hasApiHeading = false;
   for (const chunk of chunks) {
     if ('section' in chunk) {
@@ -179,11 +229,23 @@ function renderReadEntry(entry: CatalogEntryIR, chunks: ReadChunk[]): string {
         hasApiHeading = isApiHeading(section);
       }
     } else {
-      if (!hasApiHeading) {
-        lines.push('', '## API');
-        hasApiHeading = true;
+      if (!hasApiHeading && chunk.level === 3) {
+        // Only synthesize `## API` when not already under a parent h2 heading
+        const chunkIdx = chunks.indexOf(chunk);
+        const hasParentH2 = chunks
+          .slice(0, chunkIdx)
+          .some(prev => 'section' in prev && prev.level === 2);
+        if (!hasParentH2) {
+          lines.push('', '## API');
+          hasApiHeading = true;
+        }
       }
-      lines.push('', renderDetailedExportMarkdown(chunk.apiExport, 3));
+      lines.push(
+        '',
+        renderDetailedExportMarkdown(chunk.apiExport, chunk.level, {
+          preludeMarkdown: chunk.preludeMarkdown
+        })
+      );
     }
   }
   return lines.join('\n').trim() + '\n';
@@ -192,7 +254,10 @@ function renderReadEntry(entry: CatalogEntryIR, chunks: ReadChunk[]): string {
 function renderReadSectionIndex(entry: CatalogEntryIR, sections: ReadSectionRef[]): string {
   const outline = sections.length
     ? sections
-        .map(({id, heading, level}) => `${'  '.repeat(level - 2)}- ${heading} (\`${id}\`)`)
+        .map(
+          ({id, heading, category, level}) =>
+            `${'  '.repeat(level - 2)}- ${heading} (\`${id}\`, ${category})`
+        )
         .join('\n')
     : '_No matching sections._';
   return renderReadEntry(entry, []) + '\n' + outline + '\n';
@@ -511,12 +576,15 @@ export async function readDocsWithContext(
     ...(options.output?.jsonContent === 'markdown' ? ['--json-content', 'markdown'] : []),
     ...(options.output?.includeResolution ? ['--include-resolution'] : []),
     followUpFlags
-  ].join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const results: ReadItemResult[] = [];
   const usedSnapshots = new Set<string>();
   const pages = new Map<number, ReadPage>();
   const relevantPackages = new Set<string>();
+  const extraWarnings: DocWarning[] = [];
   for (const requestedId of ids) {
     const {library, slug} = parseQualifiedId(requestedId, defaultLibrary, resolution);
     if (!isSafeEntrySlug(slug)) {
@@ -629,9 +697,26 @@ export async function readDocsWithContext(
     usedSnapshots.add(prov.snapshotId);
     relevantPackages.add(prov.packageName);
     const allChunks = getReadChunks(fullEntry);
+    const isGuideEntry = fullEntry.kind === 'guide' || fullEntry.kind === 'tokens';
+    const isStylingGuide = fullEntry.slug.toLowerCase() === 'styling';
     const categoryChunks = sections
-      ? allChunks.filter(chunk => sections.includes(chunk.category))
+      ? allChunks.filter(
+          chunk =>
+            sections.includes(chunk.category) ||
+            (sections.includes('guide') && isGuideEntry && 'section' in chunk) ||
+            (sections.includes('styling') && isStylingGuide && 'section' in chunk)
+        )
       : allChunks;
+    let emptySectionsHint: string | undefined;
+    if (sections && allChunks.length > 0 && categoryChunks.length === 0) {
+      const availableKinds = [...new Set(allChunks.map(c => c.category))];
+      emptySectionsHint = `No sections in '${fullEntry.id}' matched --sections ${sections.join(',')}. Available section kinds: ${availableKinds.join(', ')}. Use --list-sections to inspect available headings.`;
+      extraWarnings.push({
+        code: 'WARN_SECTIONS_EMPTY',
+        message: emptySectionsHint,
+        packageName: prov.packageName
+      });
+    }
     const selection = selectReadChunks(fullEntry.id, categoryChunks, headings);
     if ('error' in selection) {
       results.push({requestedId, ok: false, error: selection.error});
@@ -738,7 +823,7 @@ export async function readDocsWithContext(
         entry: pageEntry,
         markdown: sectionIndex
           ? renderReadSectionIndex(pageEntry, sectionIndex)
-          : renderReadEntry(pageEntry, selected),
+          : renderReadEntry(pageEntry, selected, emptySectionsHint),
         sectionIndex,
         includedSections: [...new Set(selected.map(chunk => chunk.id))],
         omittedSections: [...new Set([...filteredIds, ...omittedAfterEnd])],
@@ -746,7 +831,7 @@ export async function readDocsWithContext(
         nextCursor,
         continueCommand:
           nextCursor && options.output?.continuation !== 'cursor'
-            ? `${cliPrefix} read ${quoteShellArg(fullEntry.id)} --cursor ${nextCursor} ${continuationFlags}`
+            ? `${cliPrefix} read ${quoteShellArg(fullEntry.id)} --cursor ${nextCursor}${continuationFlags ? ` ${continuationFlags}` : ''}`
             : undefined
       };
     };
@@ -801,7 +886,7 @@ export async function readDocsWithContext(
     results.push(project(chunks.length));
   }
 
-  const warnings = warningsForPackages(resolution, relevantPackages);
+  const warnings = [...warningsForPackages(resolution, relevantPackages), ...extraWarnings];
   const okCount = results.filter(r => r.ok).length;
   const failCount = results.length - okCount;
   if (okCount > 0 && failCount > 0) {

@@ -244,7 +244,7 @@ test('CLI lists ComboBox headings and reads just the selected sections by headin
   const run = currentCli(t);
   const read = (...args) => run('read', 's2:ComboBox', ...args);
   const outline = read('--list-sections');
-  assert.match(outline, /Asynchronous loading \(`asynchronous-loading`\)/);
+  assert.match(outline, /Asynchronous loading \(`asynchronous-loading`, usage\)/);
   assert.doesNotMatch(outline, /Star Wars Character Lookup|## Imports/);
   const {
     results: [index]
@@ -413,9 +413,9 @@ test('CLI preserves API signatures and examples from real hook and class pages',
   const hook = run('api', 'react-aria:Button/useButton', '--export', 'useButton');
   assert.match(
     hook,
-    /useButton\(props: AriaButtonOptions<"button">, ref: RefObject<HTMLButtonElement \| null>\): ButtonAria/
+    /useButton\(props: AriaButtonOptions<['"]button['"]>, ref: RefObject<HTMLButtonElement \| null>\): ButtonAria/
   );
-  assert.match(hook, /AriaButtonOptions<"a">.*RefObject<HTMLAnchorElement \| null>/);
+  assert.match(hook, /AriaButtonOptions<['"]a['"]>.*RefObject<HTMLAnchorElement \| null>/);
   const date = run('read', 'internationalized:date/CalendarDate');
   assert.match(date, /`CalendarDate` \(class\)/);
   assert.match(date, /new CalendarDate\(2022, 2, 3\)/);
@@ -464,8 +464,10 @@ test('CLI tokens show the documented numeric spacing scale for longhands and sho
     assert.equal(entry.totalValueCount, entry.matchedValues.length);
     assert.ok(markdown.includes('`96`'));
     if (property === 'scrollPadding') {
-      assert.equal(properties.length, 7);
-      for (const item of properties) {
+      assert.equal(properties.length, 1);
+      const {properties: allScrollPadding} = tokens('scrollPadding');
+      assert.equal(allScrollPadding.length, 7);
+      for (const item of allScrollPadding) {
         assert.deepEqual(item.matchedValues, baseSpacing, item.property);
       }
     } else {
@@ -964,7 +966,7 @@ test('every CLI command documented in the generated SKILL.md files parses and ru
         }
         const args = (line.slice(bin.length).match(/"[^"]*"|\S+/g) || [])
           .map(a => a.replace(/^"|"$/g, ''))
-          .map(a => (a === '<app-dir>' ? REPO_ROOT : a));
+          .map(a => (a === '<app-dir>' ? REPO_ROOT : a === '<path>' ? tmpCache : a));
         const stdout = execFileSync(
           process.execPath,
           [bins[bin], ...args, '--version', 'latest', '--json'],
@@ -993,7 +995,7 @@ test('every CLI command documented in the generated SKILL.md files parses and ru
   }
 });
 
-test('MCP v2 servers support roots/list workspace discovery, reusable resolution, batched reads, SEP-2640 skills resource, and drop legacy v1 tools', async () => {
+test('MCP servers support roots/list workspace discovery, reusable resolution, batched reads, SEP-2640 skills resource, and expose only current tools', async () => {
   const {Client} = await import('@modelcontextprotocol/sdk/client/index.js');
   const {StdioClientTransport} = await import('@modelcontextprotocol/sdk/client/stdio.js');
   const {ListRootsRequestSchema} = await import('@modelcontextprotocol/sdk/types.js');
@@ -1931,7 +1933,7 @@ test('CLI SDK entrypoints export only the curated public API without internal he
   assert.equal(racSdk.queryIcons, undefined);
 });
 
-test('CLI fixes: tokens limit & ranking, Button a11y constraints, doc link rewriting, summary dedupe, S2 search ranking, and unknown-flag errors', t => {
+test('CLI supports tokens limit & ranking, Button a11y constraints, doc link rewriting, summary dedupe, S2 search ranking, and unknown-flag errors', t => {
   const run = currentCli(t);
 
   // 1. `tokens <query> --limit 5` respects `--limit`
@@ -2064,4 +2066,189 @@ test('Evergreen SKILL.md variants (CLI vs MCP) and extracted guides include task
   const customCompMd = run('read', 's2:guide/creating-custom-components');
   assert.doesNotMatch(customCompMd, /\{\{(guidesBase|componentsBase|testingBase)\}\}/);
   assert.match(customCompMd, /s2:styling/);
+});
+
+test('read sections, tokens matching, render props, nested sections, API extraction, imports, and search ranking', t => {
+  const s2 = currentCli(t, 's2');
+  const ra = currentCli(t, 'react-aria');
+
+  // Guide --sections returns body sections, rac:styling --sections styling includes render-props & css-variables,
+  // --list-sections shows kind, and empty --sections filter warns explicitly
+  const s2Styling = JSON.parse(
+    s2('read', 's2:styling', '--sections', 'guide,usage', '--max-tokens', '4000', '--json')
+  ).results[0];
+  assert.ok(
+    s2Styling.entry.sections.length > 2,
+    's2:styling --sections guide,usage must return body'
+  );
+  assert.doesNotMatch(s2Styling.markdown || '', /\\\[below\\\]/);
+
+  const racStylingList = ra('read', 'rac:styling', '--list-sections');
+  assert.match(racStylingList, /Render props \(`render-props`, styling\)/);
+  assert.match(racStylingList, /CSS variables \(`css-variables`, styling\)/);
+
+  const racStyling = JSON.parse(
+    ra('read', 'rac:styling', '--sections', 'styling', '--max-tokens', '6000', '--json')
+  ).results[0];
+  assert.ok(racStyling.entry.sections.some(s => s.id === 'render-props'));
+  assert.ok(racStyling.entry.sections.some(s => s.id === 'css-variables'));
+  assert.equal(
+    racStyling.entry.imports.length,
+    0,
+    'rac:styling must not scrape unrelated example imports'
+  );
+
+  const emptySections = JSON.parse(s2('read', 's2:Button', '--sections', 'testing', '--json'));
+  assert.ok(emptySections.warnings.some(w => w.code === 'WARN_SECTIONS_EMPTY'));
+
+  // Tokens never emit internal group names like baseColors, exact property name queries list allowed values,
+  // --property prefers exact match, and truncated values include a hint
+  const borderTokens = JSON.parse(s2('tokens', 'borderColor', '--json'));
+  assert.equal(borderTokens.properties[0].property, 'borderColor');
+  assert.ok(!borderTokens.properties[0].matchedValues.includes('baseColors'));
+  assert.ok(borderTokens.properties[0].valueNotes?.some(n => n.includes('gray-25')));
+
+  const colorPos = JSON.parse(s2('tokens', 'color', '--json'));
+  const colorEntry = colorPos.properties.find(p => p.property === 'color');
+  assert.ok(colorEntry.matchedValues.includes('neutral'));
+  assert.ok(colorEntry.matchedValues.includes('heading'));
+  assert.ok(!colorEntry.matchedValues.includes('baseColors'));
+
+  const colorPropOnly = JSON.parse(s2('tokens', '--property', 'color', '--json'));
+  assert.deepEqual(
+    colorPropOnly.properties.map(p => p.property),
+    ['color']
+  );
+
+  const bgProp = s2('tokens', '--property', 'backgroundColor');
+  assert.match(bgProp, /--limit <N>/);
+
+  // ListBoxItem & ModalOverlay expose render props & data attributes
+  const listBoxItemRp = JSON.parse(
+    ra('api', 'rac:ListBox', '--export', 'ListBoxItem', '--render-props', '--json')
+  );
+  assert.ok(listBoxItemRp.exports[0].renderProps.some(rp => rp.name === 'isSelected'));
+  const modalOverlayRp = JSON.parse(
+    ra('api', 'rac:Modal', '--export', 'ModalOverlay', '--render-props', '--json')
+  );
+  assert.ok(modalOverlayRp.exports[0].renderProps.some(rp => rp.name === 'isEntering'));
+
+  // Implementation guidance documents shared-state slot placement for Dialog
+  const guidanceMd = s2(
+    'read',
+    's2:guide/implementation-guidance',
+    '--section',
+    'shared-state-in-dialog'
+  );
+  assert.match(guidanceMd, /Shared state in `Dialog`/);
+  assert.match(guidanceMd, /above `<Dialog>`/);
+
+  // Parent --section returns nested child subsections
+  const macroUtils = JSON.parse(
+    s2('read', 's2:style-macro', '--section', 'utilities', '--max-tokens', '4000', '--json')
+  ).results[0];
+  assert.ok(macroUtils.includedSections.includes('utilities'));
+  assert.ok(macroUtils.includedSections.includes('iconstyle'));
+  assert.ok(macroUtils.includedSections.includes('api:mergeStyles'));
+
+  const comboValue = JSON.parse(
+    ra('read', 'rac:ComboBox', '--section', 'value', '--max-tokens', '4000', '--json')
+  ).results[0];
+  assert.ok(comboValue.includedSections.includes('value'));
+  assert.ok(comboValue.includedSections.includes('input-value'));
+  assert.ok(comboValue.includedSections.includes('fully-controlled'));
+
+  // mergeStyles rest param & no Array.prototype props, useAsyncList return/callback types,
+  // filtered React DOM event noise on ModalOverlay, deprecated props excluded from Constraints,
+  // no accessible-name constraint on OverlayArrow
+  const mergeStylesMd = s2('read', 's2:style-macro', '--section', 'api:mergeStyles');
+  assert.match(mergeStylesMd, /mergeStyles\(\.\.\.styles:/);
+  assert.doesNotMatch(mergeStylesMd, /#### Props|\bsplice\b|\bconcat\b/);
+
+  const asyncListApi = JSON.parse(ra('api', 'react-stately:useAsyncList', '--json'));
+  const asyncListExport = asyncListApi.exports[0];
+  assert.ok(asyncListExport.returnTypeMembers?.some(m => m.name === 'items'));
+  assert.ok(asyncListExport.returnTypeMembers?.some(m => m.name === 'loadMore'));
+  assert.ok(asyncListExport.callbackOptions?.some(opt => opt.name === 'AsyncListLoadOptions'));
+  assert.match(asyncListApi.markdown, /### Return Value/);
+  assert.match(asyncListApi.markdown, /### Callback Option: `AsyncListLoadOptions`/);
+
+  const modalOverlayApi = JSON.parse(ra('api', 'rac:Modal', '--export', 'ModalOverlay', '--json'));
+  assert.ok(modalOverlayApi.exports[0].events.length < 15);
+  assert.ok(modalOverlayApi.exports[0].events.some(e => e.name === 'onOpenChange'));
+
+  const racComboApi = JSON.parse(ra('api', 'rac:ComboBox', '--export', 'ComboBox', '--json'));
+  assert.ok(
+    !racComboApi.exports[0].constraints.some(c => c.props.includes('selectedKey')),
+    'Deprecated selectedKey must be omitted from Constraints by default'
+  );
+
+  const overlayArrowApi = JSON.parse(
+    ra('api', 'rac:Popover', '--export', 'OverlayArrow', '--json')
+  );
+  assert.ok(
+    !overlayArrowApi.exports[0].constraints.some(c => c.description.includes('accessible name'))
+  );
+
+  // Clean snippets, restored install commands, and S2 simple component overview examples
+  for (const id of ['s2:Avatar', 's2:Badge', 's2:Button']) {
+    const md = s2('read', id, '--sections', 'usage', '--max-tokens', '1500');
+    assert.match(md, /```tsx/, `${id} must include a JSX overview example`);
+  }
+  const racGettingStarted = ra(
+    'read',
+    'rac:getting-started',
+    '--sections',
+    'guide',
+    '--max-tokens',
+    '4000'
+  );
+  assert.match(racGettingStarted, /npm install react-aria-components/);
+  assert.doesNotMatch(racGettingStarted, /and which can help/);
+
+  // Companion imports and primitive RAC api lookups
+  const s2DialogEntry = JSON.parse(s2('read', 's2:Dialog', '--sections', 'usage', '--json'))
+    .results[0].entry;
+  const s2DialogImports = s2DialogEntry.imports.join('\n');
+  for (const sym of ['ButtonGroup', 'Heading', 'Header', 'Content', 'Footer', 'CustomDialog']) {
+    assert.ok(s2DialogImports.includes(sym), `s2:Dialog imports missing ${sym}`);
+  }
+  const racComboImports = JSON.parse(
+    ra('read', 'rac:ComboBox', '--sections', 'usage', '--json')
+  ).results[0].entry.imports.join('\n');
+  for (const sym of ['Label', 'Group', 'Input', 'Button', 'Popover', 'ListBox']) {
+    assert.ok(racComboImports.includes(sym), `rac:ComboBox imports missing ${sym}`);
+  }
+  for (const prim of ['rac:Input', 'Label', 'Heading']) {
+    const primRes = JSON.parse(ra('api', prim, '--json'));
+    assert.equal(primRes.exports.length, 1);
+  }
+
+  // Search ranking prioritizes primary S2 components over /testing guides
+  const searchRes = JSON.parse(s2('search', 'searchable picker dialog', '--limit', '10', '--json'));
+  const comboRank = searchRes.results.findIndex(r => r.id === 's2:ComboBox');
+  const testingRank = searchRes.results.findIndex(r => r.id.endsWith('/testing'));
+  assert.ok(
+    comboRank >= 0 && comboRank < 5,
+    `Expected s2:ComboBox in top 5, got rank ${comboRank}`
+  );
+  assert.ok(testingRank === -1 || testingRank > comboRank);
+
+  // api --prop distinction, no leading `|`, MenuTriggerAction expansion, deduplicated s2:Dialog sections,
+  // and no trailing space in `Continue with ...`
+  const avatarSize = s2('api', 's2:Avatar', '--prop', 'size');
+  assert.doesNotMatch(avatarSize, /\| `size` \| `\|/);
+  const menuTrigger = s2('api', 's2:ComboBox', '--prop', 'menuTrigger');
+  assert.match(menuTrigger, /'input' \\\| 'focus' \\\| 'manual'/);
+  const racComboItems = ra('api', 'rac:ComboBox', '--prop', 'items');
+  assert.match(racComboItems, /\*\(requested\)\*/);
+  assert.match(racComboItems, /related export/);
+
+  const dialogSections = s2('read', 's2:Dialog', '--list-sections');
+  assert.doesNotMatch(dialogSections, /\(`dialog`,/);
+  assert.match(dialogSections, /Dialog \(`api:Dialog`, api\)/);
+
+  const truncatedDialog = s2('read', 's2:Dialog', '--max-tokens', '300');
+  assert.match(truncatedDialog, /Continue with `[^`]+--cursor \S+[^`]*`\./);
+  assert.doesNotMatch(truncatedDialog, /Continue with `[^`]+ `\./);
 });

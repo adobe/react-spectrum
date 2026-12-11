@@ -324,7 +324,7 @@ test('spectrum style decode decodes atomic classes, postfixes, --css lookup, lea
     'Should decode hashed :lang(ja, ko, zh) condition'
   );
 
-  // 2. Leading-hyphen class names (`-css-x9k2`, `-macro-static-abc`), PR #11104 postfix (`-1_9_0`),
+  // 2. Leading-hyphen class names (`-css-x9k2`, `-macro-static-abc`), version postfix (`-1_9_0`),
   //    --css resolution, and duplicate-property layer collision detection
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-decode-css-'));
   t.after(() => fs.rmSync(tmpDir, {recursive: true, force: true}));
@@ -887,6 +887,56 @@ export default Bad;
       invalidVals.some(d => d.message.includes('flex-start') && /start/.test(d.suggestion || ''))
     );
     assert.ok(invalidVals.some(d => d.message.includes('16px') && /16/.test(d.suggestion || '')));
+  } finally {
+    fs.rmSync(tmpDir, {recursive: true, force: true});
+  }
+});
+
+test('style inspect exposes structured dropped entries, collapses single-rule :lang layers, and check flags template-literal inline style conflicts', async () => {
+  const {inspectStyle, runMacroCheck} = await corePromise;
+
+  // 1. Structured `dropped` field on silent drops
+  const droppedRes = await inspectStyle({
+    cwd: REPO_ROOT,
+    target: "{ paddingLeft: 16, font: 'heading', hovered: { color: 'accent' } }"
+  });
+  assert.ok(Array.isArray(droppedRes.dropped));
+  assert.ok(
+    droppedRes.dropped.some(
+      item =>
+        item.kind === 'property' &&
+        item.property === 'paddingLeft' &&
+        item.suggestion === 'paddingStart'
+    )
+  );
+  assert.ok(
+    droppedRes.dropped.some(item => item.kind === 'condition' && item.property === 'hovered')
+  );
+
+  // 2. Single-rule `:lang(...)` layers (@layer _.e.._.i) collapse alongside multi-rule layers when !full
+  const fontCompact = await inspectStyle({
+    cwd: REPO_ROOT,
+    target: "{ font: 'heading-lg', padding: 16 }"
+  });
+  assert.match(fontCompact.markdown, /:lang\(\.\.\.\) locale font-family rules omitted/);
+  assert.doesNotMatch(fontCompact.markdown, /### `@layer _\.[b-i]`/);
+
+  // 3. `macro/inline-style-conflict` still fires when `style()` is interpolated inside a template-literal className
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-check-tpl-conflict-'));
+  try {
+    const file = path.join(tmpDir, 'TemplateConflict.tsx');
+    fs.writeFileSync(
+      file,
+      `
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+export function App() {
+  return <div className={\`\${style({padding: 16})} extra\`} style={{margin: 8}} />;
+}
+`
+    );
+    const checkRes = await runMacroCheck({cwd: REPO_ROOT, paths: [file]});
+    assert.ok(checkRes.diagnostics.some(d => d.rule === 'macro/concatenated-styles'));
+    assert.ok(checkRes.diagnostics.some(d => d.rule === 'macro/inline-style-conflict'));
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true});
   }

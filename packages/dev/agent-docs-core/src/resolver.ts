@@ -334,7 +334,7 @@ interface EffectivePackageRequest {
   version: string;
   requestedVersion?: string;
   importer: string;
-  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback';
+  source: 'installed' | 'lockfile' | 'override' | 'latest-fallback' | 'inferred';
   channelPointer?: PackageSlicePointer;
 }
 
@@ -531,6 +531,8 @@ function buildEffectivePackageRequests(
   options: CommonQueryOptions,
   lockInfo: ReturnType<typeof resolveFromWorkspaceLockfile>,
   installedByPkg: Map<string, {version: string; pkgJsonPath: string}>,
+  declaredSpecs: Record<string, string>,
+  workspacePkgJsonPath: string | null,
   cwd: string,
   warnings: DocWarning[]
 ): Map<string, EffectivePackageRequest> {
@@ -668,6 +670,26 @@ function buildEffectivePackageRequests(
         {details: {lockfilePath: lockInfo.lockfilePath}}
       );
     } else {
+      const declaredDocumented = DOCUMENTED_PACKAGES.filter(pkg => Boolean(declaredSpecs[pkg])).map(
+        pkg => ({packageName: pkg, spec: declaredSpecs[pkg]})
+      );
+      if (declaredDocumented.length > 0) {
+        const listed = declaredDocumented.map(d => `${d.packageName} (${d.spec})`).join(', ');
+        const pkgLocation = workspacePkgJsonPath ? `'${workspacePkgJsonPath}'` : 'package.json';
+        throw new AgentDocsError(
+          'ERR_WORKSPACE_NOT_INSTALLED',
+          `${listed} declared in ${pkgLocation}, but neither installed in node_modules nor present in a lockfile. Install dependencies (npm/yarn/pnpm install) or pass --version latest (or --version <pkg@ver>).`,
+          EXIT_CODES.INVALID_ARGS,
+          {
+            details: {
+              packageJsonPath: workspacePkgJsonPath,
+              declaredPackages: Object.fromEntries(
+                declaredDocumented.map(d => [d.packageName, d.spec])
+              )
+            }
+          }
+        );
+      }
       throw new AgentDocsError(
         'ERR_WORKSPACE_REQUIRED',
         `No @react-spectrum/s2, react-aria-components, or react-aria dependencies were found from '${cwd}'. Run inside an application workspace, pass --cwd <app-dir>, or pass --version latest.`,
@@ -794,7 +816,7 @@ function backfillAuxiliaryPackages(
         requestedVersion:
           primaryProv.requestedVersion === 'canary' && channelAuxPtr ? 'canary' : auxVer,
         importer: primaryProv.packageName,
-        source: primaryProv.source,
+        source: 'inferred',
         snapshotId: auxPtr.snapshotId,
         exactMatch: primaryProv.exactMatch,
         slicePath: auxPtr.sliceRelPath,
@@ -854,6 +876,8 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
     options,
     lockInfo,
     installedByPkg,
+    declaredSpecs,
+    workspacePkgJsonPath,
     cwd,
     warnings
   );

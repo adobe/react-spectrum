@@ -1627,6 +1627,40 @@ export function checkSourceFile(
 
       // Rules 4 & 8: JSX attributes (`macro/inline-style-conflict` & `macro/unsafe-style`)
       if (node.type === 'JSXOpeningElement') {
+        const containsStyleOutputExpr = (raw: Node | null | undefined): boolean => {
+          if (!raw) {
+            return false;
+          }
+          const expr = unwrapExpression(raw);
+          if (isStyleOutputExpr(expr)) {
+            return true;
+          }
+          if (expr.type === 'TemplateLiteral') {
+            return expr.expressions.some(part => containsStyleOutputExpr(part));
+          }
+          if (expr.type === 'BinaryExpression' || expr.type === 'LogicalExpression') {
+            return containsStyleOutputExpr(expr.left) || containsStyleOutputExpr(expr.right);
+          }
+          if (expr.type === 'ConditionalExpression') {
+            return (
+              containsStyleOutputExpr(expr.consequent) || containsStyleOutputExpr(expr.alternate)
+            );
+          }
+          if (expr.type === 'CallExpression') {
+            return expr.arguments.some(arg =>
+              containsStyleOutputExpr(arg.type === 'SpreadElement' ? arg.argument : arg)
+            );
+          }
+          if (expr.type === 'ArrayExpression') {
+            return expr.elements.some(
+              el =>
+                el !== null &&
+                containsStyleOutputExpr(el.type === 'SpreadElement' ? el.argument : el)
+            );
+          }
+          return false;
+        };
+
         let hasMacroClassOrStyles = false;
         let inlineStyleOffset: number | null = null;
         let staticInlineProps: string[] = [];
@@ -1656,7 +1690,7 @@ export function checkSourceFile(
           if (
             (attrName === 'className' || attrName === 'styles') &&
             attrValueExpr &&
-            isStyleOutputExpr(attrValueExpr)
+            containsStyleOutputExpr(attrValueExpr)
           ) {
             hasMacroClassOrStyles = true;
           }
