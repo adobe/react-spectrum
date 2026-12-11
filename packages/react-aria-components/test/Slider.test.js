@@ -883,6 +883,10 @@ describe('Slider', () => {
     await user.clear(minInput);
     await user.keyboard('35');
     expect(minInput.selectionStart).toBe(2);
+    fireEvent.keyDown(minInput, {key: 'ArrowRight', isComposing: true});
+    expect(document.activeElement).toBe(minInput);
+    fireEvent.keyDown(minInput, {key: 'ArrowRight', keyCode: 229, isComposing: false});
+    expect(document.activeElement).toBe(minInput);
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(maxInput);
     expect(sliders[0]).toHaveValue('35');

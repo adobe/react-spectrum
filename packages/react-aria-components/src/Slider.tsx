@@ -33,6 +33,7 @@ import {
   WithRef
 } from './utils';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
+import {isEventComposing} from 'react-aria/private/utils/keyboard';
 import {forwardRefType, GlobalDOMAttributes, RefObject} from '@react-types/shared';
 import {
   getActiveElement,
@@ -206,7 +207,7 @@ export const Slider = /*#__PURE__*/ (forwardRef as forwardRefType)(function Slid
     onKeyDown(e) {
       if (
         state.values.length <= 1 ||
-        e.nativeEvent.isComposing ||
+        isEventComposing(e) ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
