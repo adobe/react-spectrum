@@ -84,7 +84,10 @@ export function I18nProvider(props: I18nProviderProps): JSX.Element {
  * Returns the current locale and layout direction.
  */
 export function useLocale(): Locale {
-  let defaultLocale = useDefaultLocale();
   let context = useContext(I18nContext);
-  return context || defaultLocale;
+  // Only fall back to the default locale outside an I18nProvider, because useDefaultLocale
+  // triggers a re-render after hydration. I18nContext is only provided by I18nProvider and
+  // always has a value, so whether a component has one cannot change while it is mounted.
+  // oxlint-disable-next-line react/react-compiler, react-hooks/rules-of-hooks
+  return context || useDefaultLocale();
 }
