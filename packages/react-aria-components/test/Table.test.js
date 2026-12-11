@@ -10,6 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
+jest.mock('react-aria/src/live-announcer/LiveAnnouncer');
 import {
   act,
   fireEvent,
@@ -21,6 +22,7 @@ import {
   triggerLongPress,
   within
 } from '@react-spectrum/test-utils-internal';
+import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {Button} from '../src/Button';
 
 import {
@@ -1249,6 +1251,50 @@ describe('Table', () => {
     let tableTester = testUtilUser.createTester('Table', {root: getByRole('grid')});
     await tableTester.triggerRowAction({row: 0});
     expect(onAction).toHaveBeenCalled();
+  });
+
+  it('should only announce the sort when it changes', async () => {
+    let Example = () => {
+      let [sortDescriptor, setSortDescriptor] = useState({column: 'name', direction: 'ascending'});
+      return (
+        <Table aria-label="Files" sortDescriptor={sortDescriptor} onSortChange={setSortDescriptor}>
+          <TableHeader>
+            <Column id="name" isRowHeader allowsSorting>
+              Name
+            </Column>
+            <Column id="type" allowsSorting>
+              Type
+            </Column>
+          </TableHeader>
+          <TableBody>
+            <Row id="1">
+              <Cell>Games</Cell>
+              <Cell>Folder</Cell>
+            </Row>
+          </TableBody>
+        </Table>
+      );
+    };
+
+    let {getByRole} = render(<Example />);
+    expect(announce).not.toHaveBeenCalled();
+
+    let tableTester = testUtilUser.createTester('Table', {root: getByRole('grid')});
+    await tableTester.toggleSort({column: 0});
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenLastCalledWith(
+      'sorted by column Name in descending order',
+      'assertive',
+      500
+    );
+
+    await tableTester.toggleSort({column: 1});
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(announce).toHaveBeenLastCalledWith(
+      'sorted by column Type in ascending order',
+      'assertive',
+      500
+    );
   });
 
   it('should support sorting', async () => {
