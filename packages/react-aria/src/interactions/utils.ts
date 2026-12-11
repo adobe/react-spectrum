@@ -84,17 +84,10 @@ export function useSyntheticBlurEvent<Target extends Element = Element>(
         stateRef.current.isFocused = false;
 
         if (target.disabled) {
-          // The browser fires focusout as soon as the element is disabled, which can be while React is
-          // still committing the render that disabled it. At that point the latest onBlur still closes
-          // over the previous render's state, so call it once the commit has finished.
-          // For backward compatibility, pass a (fake) React synthetic event. It is a copy, because the
-          // native event's target and currentTarget are reset once its dispatch ends.
-          let event = createSyntheticEvent<ReactFocusEvent<Target>>(
-            new FocusEvent(e.type, {relatedTarget: (e as FocusEvent).relatedTarget})
-          );
-          setEventTarget(event, target);
+          // For backward compatibility, dispatch a (fake) React synthetic event.
+          let event = createSyntheticEvent<ReactFocusEvent<Target>>(e);
           // oxlint-disable-next-line react/react-compiler
-          queueMicrotask(() => onBlurEvent(event));
+          onBlurEvent(event);
         }
 
         // We no longer need the MutationObserver once the target is blurred.
