@@ -11,7 +11,12 @@
  */
 
 import {actHook as act, renderHook} from '@react-spectrum/test-utils-internal';
-import {CalendarDate, createCalendar} from '@internationalized/date';
+import {
+  CalendarDate,
+  createCalendar,
+  getLocalTimeZone,
+  parseZonedDateTime
+} from '@internationalized/date';
 import {useCalendarState} from '../../src/calendar/useCalendarState';
 
 describe('useCalendarState', () => {
@@ -103,6 +108,60 @@ describe('useCalendarState', () => {
       });
 
       expect(result.current.value).toBeNull();
+    });
+  });
+
+  describe('timeZone', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      // December 11 in Berlin, but still December 10 in New York.
+      jest.setSystemTime(new Date('2026-12-10T23:30:00Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('follows the timeZone prop, and defaults to the local time zone', () => {
+      let {result, rerender} = renderHook(
+        ({timeZone}: {timeZone?: string}) =>
+          useCalendarState({
+            locale: 'en-US',
+            createCalendar,
+            value: new CalendarDate(2026, 12, 25),
+            timeZone
+          }),
+        {initialProps: {}}
+      );
+      expect(result.current.timeZone).toBe(getLocalTimeZone());
+
+      rerender({timeZone: 'Europe/Berlin'});
+      expect(result.current.timeZone).toBe('Europe/Berlin');
+
+      rerender({timeZone: 'America/New_York'});
+      expect(result.current.timeZone).toBe('America/New_York');
+    });
+
+    it('prefers the time zone of a ZonedDateTime value over the timeZone prop', () => {
+      let {result} = renderHook(() =>
+        useCalendarState({
+          locale: 'en-US',
+          createCalendar,
+          value: parseZonedDateTime('2026-12-25T09:00[America/New_York]'),
+          timeZone: 'Europe/Berlin'
+        })
+      );
+      expect(result.current.timeZone).toBe('America/New_York');
+    });
+
+    it.each([
+      ['Europe/Berlin', new CalendarDate(2026, 12, 11)],
+      ['America/New_York', new CalendarDate(2026, 12, 10)]
+    ])('initially focuses the current date in %s', (timeZone, expected) => {
+      let {result} = renderHook(() =>
+        useCalendarState({locale: 'en-US', createCalendar, timeZone})
+      );
+      expect(result.current.focusedDate.toString()).toBe(expected.toString());
     });
   });
 });
