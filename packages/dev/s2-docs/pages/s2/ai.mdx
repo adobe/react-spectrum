@@ -42,9 +42,9 @@ If your agent supports [Agent Plugins](https://agent-plugins.org) natively, pre-
 
 ## MCP Server
 
-Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-spectrum/mcp` exposes the same documentation tools (`resolve_versions`, `search_docs`, `read_docs`, `get_component_api`, `search_s2_tokens`, and `search_s2_icons`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
+Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-spectrum/mcp` exposes the same documentation and style macro tools (`resolve_versions`, `search_docs`, `read_docs`, `get_component_api`, `search_s2_tokens`, `search_s2_icons`, `decode_s2_styles`, `inspect_s2_style`, and `check_s2_styles`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
 
-[Node.js](https://nodejs.org/) 18.3 or later must be installed on your system to run the MCP server.
+[Node.js](https://nodejs.org/) 22.12.0 or later must be installed on your system to run the MCP server.
 
 <Tabs aria-label="MCP Clients" density="compact">
   <TabList><Tab id="cursor">Cursor</Tab><Tab id="vscode">VS Code</Tab><Tab id="claude-desktop">Claude Code (Desktop)</Tab><Tab id="claude-code">Claude Code (CLI)</Tab><Tab id="codex">Codex</Tab><Tab id="gemini-cli">Gemini CLI</Tab><Tab id="other">Other</Tab></TabList>
@@ -144,7 +144,7 @@ Use the MCP server if your agent does not have shell access or if your team pref
 
 ## CLI
 
-`@react-spectrum/cli` (`spectrum`) is what the Agent Skill runs under the hood, and can also be used directly in your terminal or CI. It automatically resolves the `@react-spectrum/s2` and `react-aria-components` versions in your workspace (from installed dependencies or lockfiles). Requires [Node.js](https://nodejs.org/) 18.3 or later.
+`@react-spectrum/cli` (`spectrum`) is what the Agent Skill runs under the hood, and can also be used directly in your terminal or CI. It automatically resolves the `@react-spectrum/s2` and `react-aria-components` versions in your workspace (from installed dependencies or lockfiles). Requires [Node.js](https://nodejs.org/) 22.12.0 or later.
 
 ```sh
 # Search components and guides matched to your workspace's installed versions
@@ -160,10 +160,16 @@ npx @react-spectrum/cli read s2:ComboBox --section "Asynchronous loading"
 # Inspect specific TypeScript props, events, or render props
 npx @react-spectrum/cli api s2:ComboBox --prop selectedKey,onSelectionChange
 
-# Look up S2 style macro tokens, workflow icons, and illustrations
+# Look up or reverse-match S2 style macro tokens, workflow icons, and illustrations
 npx @react-spectrum/cli tokens --property backgroundColor
+npx @react-spectrum/cli tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor
 npx @react-spectrum/cli icons search filter
 npx @react-spectrum/cli icons folder --illustrations --style linear
+
+# Check style macro usage and inspect/decode compiled class names
+npx @react-spectrum/cli check --changed
+npx @react-spectrum/cli style inspect "{ font: 'heading-lg', padding: 16 }"
+npx @react-spectrum/cli style decode "sd g7"
 
 # Pre-warm the local cache for offline or CI environments
 npx @react-spectrum/cli prefetch

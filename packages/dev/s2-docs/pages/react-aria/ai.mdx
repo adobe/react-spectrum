@@ -44,7 +44,7 @@ If your agent supports [Agent Plugins](https://agent-plugins.org) natively, pre-
 
 Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-aria/mcp` exposes the same documentation tools (`resolve_versions`, `search_docs`, `read_docs`, and `get_component_api`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
 
-[Node.js](https://nodejs.org/) 18.3 or later must be installed on your system to run the MCP server.
+[Node.js](https://nodejs.org/) 22.12.0 or later must be installed on your system to run the MCP server.
 
 <Tabs aria-label="MCP Clients" density="compact">
   <TabList><Tab id="cursor">Cursor</Tab><Tab id="vscode">VS Code</Tab><Tab id="claude-desktop">Claude Code (Desktop)</Tab><Tab id="claude-code">Claude Code (CLI)</Tab><Tab id="codex">Codex</Tab><Tab id="gemini-cli">Gemini CLI</Tab><Tab id="other">Other</Tab></TabList>
@@ -144,7 +144,7 @@ Use the MCP server if your agent does not have shell access or if your team pref
 
 ## CLI
 
-`@react-aria/cli` (`react-aria`) is what the Agent Skill runs under the hood, and can also be used directly in your terminal or CI. It automatically resolves the `react-aria-components`, `react-aria`, `react-stately`, and `@internationalized/*` versions in your workspace (from installed dependencies or lockfiles). Requires [Node.js](https://nodejs.org/) 18.3 or later.
+`@react-aria/cli` (`react-aria`) is what the Agent Skill runs under the hood, and can also be used directly in your terminal or CI. It automatically resolves the `react-aria-components`, `react-aria`, `react-stately`, and `@internationalized/*` versions in your workspace (from installed dependencies or lockfiles). Requires [Node.js](https://nodejs.org/) 22.12.0 or later.
 
 ```sh
 # Search components, hooks, and guides matched to your workspace's installed versions
