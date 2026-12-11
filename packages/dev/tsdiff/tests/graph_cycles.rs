@@ -249,3 +249,151 @@ fn named_and_star_reexport_cycle() {
         "circular re-export: a.d.ts:X → b.d.ts:X → a.d.ts:X"
     );
 }
+
+#[test]
+fn u49_self_referential_function_return_type() {
+    let outcome = isolated(
+        "u49_self_referential_function_return_type",
+        &[(
+            "index.d.ts",
+            "export declare function Decimal(n: string): Decimal;",
+        )],
+    );
+    assert_eq!(
+        outcome["exports"]["Decimal"]["return"],
+        json!({ "type": "identifier", "name": "Decimal" }),
+        "{outcome:#}"
+    );
+}
+
+#[test]
+fn u49_merged_class_and_self_referential_function() {
+    let outcome = isolated(
+        "u49_merged_class_and_self_referential_function",
+        &[(
+            "index.d.ts",
+            "export declare class Decimal { value: number; }\nexport declare function Decimal(n: string): Decimal;",
+        )],
+    );
+    assert_eq!(
+        outcome["exports"]["Decimal"]["type"],
+        json!("function"),
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["exports"]["Decimal"]["return"],
+        json!({ "type": "identifier", "name": "Decimal" }),
+        "{outcome:#}"
+    );
+}
+
+#[test]
+fn u49_merged_interface_and_type_predicate_function() {
+    let outcome = isolated(
+        "u49_merged_interface_and_type_predicate_function",
+        &[(
+            "index.d.ts",
+            "export interface TAny { kind: string; }\nexport declare function TAny(schema: unknown): schema is TAny;",
+        )],
+    );
+    assert_eq!(
+        outcome["exports"]["TAny"]["type"],
+        json!("function"),
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["exports"]["TAny"]["return"]["typeParameters"][1],
+        json!({ "type": "identifier", "name": "TAny" }),
+        "{outcome:#}"
+    );
+}
+
+#[test]
+fn u49_overloaded_self_referential_function() {
+    let outcome = isolated(
+        "u49_overloaded_self_referential_function",
+        &[(
+            "index.d.ts",
+            "export declare function Decimal(n: string): Decimal;\nexport declare function Decimal(n: number): Decimal;",
+        )],
+    );
+    let types = outcome["exports"]["Decimal"]["types"].as_array().unwrap();
+    assert_eq!(types.len(), 2, "{outcome:#}");
+    for sig in types {
+        assert_eq!(sig["type"], json!("function"), "{outcome:#}");
+        assert_eq!(
+            sig["return"],
+            json!({ "type": "identifier", "name": "Decimal" }),
+            "{outcome:#}"
+        );
+    }
+}
+
+#[test]
+fn u49_cross_file_mutually_recursive_functions() {
+    let outcome = isolated(
+        "u49_cross_file_mutually_recursive_functions",
+        &[
+            (
+                "index.d.ts",
+                "import { b } from './b';\nexport declare function a(): typeof b;",
+            ),
+            (
+                "b.d.ts",
+                "import { a } from './index';\nexport declare function b(): typeof a;",
+            ),
+        ],
+    );
+    assert_eq!(
+        outcome["exports"]["a"]["return"]["type"],
+        json!("function"),
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["exports"]["a"]["return"]["return"],
+        json!({ "type": "identifier", "name": "a" }),
+        "{outcome:#}"
+    );
+}
+
+#[test]
+fn u49_self_referential_const_object() {
+    let outcome = isolated(
+        "u49_self_referential_const_object",
+        &[(
+            "index.d.ts",
+            "export declare const node: { self: typeof node };",
+        )],
+    );
+    assert_eq!(
+        outcome["exports"]["node"]["properties"]["self"]["value"],
+        json!({ "type": "identifier", "name": "node" }),
+        "{outcome:#}"
+    );
+}
+
+#[test]
+fn u49_cycle_through_interface_keeps_function_and_link() {
+    let outcome = isolated(
+        "u49_cycle_through_interface_keeps_function_and_link",
+        &[(
+            "index.d.ts",
+            "export declare function makeNode(): Node;\nexport interface Node { make: typeof makeNode; }",
+        )],
+    );
+    assert_eq!(
+        outcome["exports"]["makeNode"]["return"],
+        json!({ "type": "link", "id": "<root>/index.d.ts:Node" }),
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["exports"]["Node"]["properties"]["make"]["value"]["type"],
+        json!("function"),
+        "{outcome:#}"
+    );
+    assert_eq!(
+        outcome["exports"]["Node"]["properties"]["make"]["value"]["return"],
+        json!({ "type": "link", "id": "<root>/index.d.ts:Node" }),
+        "{outcome:#}"
+    );
+}

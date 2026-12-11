@@ -5176,3 +5176,72 @@ fn u48_a_const_initialized_by_an_enum_member_has_its_type() {
     "
     );
 }
+
+/// Type cycles that don't pass through an interface or alias — such as a
+/// self-referential function, a merged class/interface overwritten by a
+/// function of the same name, a type-predicate function returning `x is F`, or
+/// an overloaded self-referential function — break their back-edges to plain
+/// identifiers instead of overflowing ts-doc's packager stack (U49).
+#[test]
+fn u49_self_referential_function_keeps_its_signature() {
+    const TEST: &str = "u49_self_referential_function_keeps_its_signature";
+    const CHILD: &str = "TSDIFF_U49_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([TEST, "--exact", "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && stdout.contains("1 passed"),
+            "{TEST} failed ({}):\n{stdout}\n{}",
+            child.status,
+            String::from_utf8_lossy(&child.stderr)
+        );
+        return;
+    }
+
+    let report = diff_dts(
+        "export declare function Decimal(n: string): Decimal;",
+        "export declare function Decimal(n: number): Decimal;",
+    );
+    assert!(has_diff_line(&report, '-', &["n: string"]), "{report}");
+    assert!(has_diff_line(&report, '+', &["n: number"]), "{report}");
+
+    let predicate = diff_dts(
+        "export interface TAny { kind: string; }\n\
+         export declare function TAny(schema: unknown): schema is TAny;",
+        "export interface TAny { kind: string; }\n\
+         export declare function TAny(schema: object): schema is TAny;",
+    );
+    assert!(
+        has_diff_line(&predicate, '-', &["schema: unknown"]),
+        "{predicate}"
+    );
+    assert!(
+        has_diff_line(&predicate, '+', &["schema: object"]),
+        "{predicate}"
+    );
+    assert!(
+        predicate.contains("returnVal: schema is TAny"),
+        "{predicate}"
+    );
+    assert!(!predicate.contains("M_is"), "{predicate}");
+
+    let overloaded = diff_dts(
+        "export declare function Decimal(n: string): Decimal;\n\
+         export declare function Decimal(n: number): Decimal;",
+        "export declare function Decimal(n: string): Decimal;\n\
+         export declare function Decimal(n: boolean): Decimal;",
+    );
+    assert!(
+        has_diff_line(&overloaded, '-', &["n: number"]),
+        "{overloaded}"
+    );
+    assert!(
+        has_diff_line(&overloaded, '+', &["n: boolean"]),
+        "{overloaded}"
+    );
+    assert!(overloaded.contains("returnVal: Decimal"), "{overloaded}");
+}

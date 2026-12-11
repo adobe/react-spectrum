@@ -108,7 +108,9 @@
 //! ts-doc's packager doesn't terminate on some `export *` cycles, so every
 //! `export *` is replaced by the named re-exports it stands for before
 //! packaging, computed as TypeScript does (the `reexports` module). Named
-//! re-export cycles are errors.
+//! re-export cycles are errors. Type cycles that don't pass through an
+//! interface or alias also overflow ts-doc's packager, so their back-edges
+//! become plain identifiers before packaging (the `cycles` module).
 //!
 //! # Namespaces
 //!
@@ -121,6 +123,7 @@
 //! that only an interface's `extends` uses is read too, though ts-doc doesn't
 //! list it as a dependency.
 
+mod cycles;
 mod enums;
 mod export_assignments;
 mod implicit_exports;
@@ -216,6 +219,7 @@ impl TsdiffGraph {
         reexports::flatten(&mut assets, &mut warnings);
         namespaces::expand(&mut assets);
         reexports::check_references(&assets, &mut warnings)?;
+        cycles::break_cycles(&mut assets);
         let export_access = reexports::specifier_access(&assets);
         Ok(TsdiffGraph {
             assets,
