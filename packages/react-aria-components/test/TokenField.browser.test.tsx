@@ -527,6 +527,14 @@ describeOrSkip('TokenField browser interactions', () => {
   });
 
   describe('selection', () => {
+    it('handles triple click and End in an empty field', async () => {
+      let {textbox, getValue} = await renderControlledTokenField(segments());
+      await userEvent.tripleClick(textbox);
+      await userEvent.keyboard('{End}');
+      await userEvent.keyboard('a');
+      expect(getValue().toString()).toBe('a');
+    });
+
     it('selects token atomically when extending selection across it', async () => {
       let {textbox} = await renderControlledTokenField(abTokCd);
       let el = textbox.element();
