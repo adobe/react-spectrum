@@ -626,7 +626,11 @@ export function PromptTokenField(props: PromptTokenFieldProps) {
         />
       </CenterBaseline>
       <Autocomplete>
-        <div role="presentation" onKeyDown={onKeyDownProp} onKeyUp={onKeyUpProp}>
+        <div
+          role="presentation"
+          onKeyDown={onKeyDownProp}
+          onKeyUp={onKeyUpProp}
+          style={{width: '100%'}}>
           <TokenField
             value={prompt}
             onChange={setPrompt}
@@ -797,14 +801,6 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
   let {inputRef, prompt} = useContext(PromptFieldContext);
 
   let resolvedItems = items instanceof Promise ? use(items) : items;
-  let isOpen =
-    isFocused && filterAnchor != null && resolvedItems != null && resolvedItems.length > 0;
-
-  // Cache items so that popover content doesn't flicker to empty while animating out
-  let [menuItems, setMenuItems] = useState(resolvedItems);
-  if (resolvedItems !== menuItems && resolvedItems != null && resolvedItems.length > 0) {
-    setMenuItems(resolvedItems);
-  }
 
   let key = 'popover';
   if (filterAnchor) {
@@ -819,10 +815,43 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
     key = `${filterAnchor.index}:${filterAnchor.offset}`;
   }
 
+  // Keep the popover closed after the user closes it (for example, with Escape).
+  // Clear this state when the prompt text, trigger position, or focus changes.
+  let [dismissed, setDismissed] = useState<{
+    segments: typeof prompt.segments;
+    key: string;
+  } | null>(null);
+  let isDismissed =
+    dismissed != null &&
+    isFocused &&
+    dismissed.segments === prompt.segments &&
+    dismissed.key === key;
+  if (dismissed != null && !isDismissed) {
+    setDismissed(null);
+  }
+
+  let isOpen =
+    !isDismissed &&
+    isFocused &&
+    filterAnchor != null &&
+    resolvedItems != null &&
+    resolvedItems.length > 0;
+
+  // Cache items so that popover content doesn't flicker to empty while animating out
+  let [menuItems, setMenuItems] = useState(resolvedItems);
+  if (resolvedItems !== menuItems && resolvedItems != null && resolvedItems.length > 0) {
+    setMenuItems(resolvedItems);
+  }
+
   return (
     <Popover
       triggerRef={inputRef}
       isOpen={isOpen}
+      onOpenChange={open => {
+        if (!open) {
+          setDismissed({segments: prompt.segments, key});
+        }
+      }}
       isNonModal
       hideArrow
       placement="bottom start"
