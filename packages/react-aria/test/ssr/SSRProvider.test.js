@@ -10,9 +10,10 @@
  * governing permissions and limitations under the License.
  */
 
+import {act, render} from '@react-spectrum/test-utils-internal';
 import React from 'react';
-import {render} from '@react-spectrum/test-utils-internal';
-import {SSRProvider} from '../../src/ssr/SSRProvider';
+import {renderToString} from 'react-dom/server';
+import {SSRProvider, useIsSSR} from '../../src/ssr/SSRProvider';
 import {useId} from '../../src/utils/useId';
 
 function Test() {
@@ -131,5 +132,105 @@ describe('SSRProvider', function () {
     let tree = render(<Test />);
     expect(/^react-aria-/.test(tree.getByTestId('test').id)).toBe(true);
     process.env.NODE_ENV = env;
+  });
+
+  // hydrateRoot and createRoot are only available in React 18+.
+  let isReact18 = parseInt(React.version, 10) >= 18;
+  let describeOrSkip = isReact18 ? describe : describe.skip;
+
+  describeOrSkip('hydration', function () {
+    let {createRoot, hydrateRoot} = isReact18 ? require('react-dom/client') : {};
+    let env = process.env.NODE_ENV;
+    let containers = [];
+    let roots = [];
+
+    function mount(html) {
+      let container = document.createElement('div');
+      container.innerHTML = html;
+      document.body.appendChild(container);
+      containers.push(container);
+      return container;
+    }
+
+    beforeEach(function () {
+      // Random prefixes are disabled in tests, so emulate a production client.
+      process.env.NODE_ENV = 'production';
+    });
+
+    afterEach(function () {
+      process.env.NODE_ENV = env;
+      act(() => roots.forEach(root => root.unmount()));
+      roots = [];
+      for (let container of containers) {
+        container.remove();
+      }
+      containers = [];
+    });
+
+    it('should not re-render after hydration, and only add a random prefix to client rendered ids', async function () {
+      let renders = 0;
+      function Counted() {
+        renders++;
+        return <div data-testid="hydrated" id={useId()} />;
+      }
+
+      function MountAfterHydration() {
+        return useIsSSR() ? null : <Test />;
+      }
+
+      function App() {
+        return (
+          <>
+            <Counted />
+            <MountAfterHydration />
+          </>
+        );
+      }
+
+      let html = renderToString(<App />);
+      renders = 0;
+      let hydrated = mount(html);
+      let serverId = hydrated.querySelector('[data-testid="hydrated"]').id;
+      await act(async () => {
+        roots.push(hydrateRoot(hydrated, <App />));
+      });
+
+      // A separate client rendered root next to the hydrated one.
+      let client = mount('');
+      await act(async () => {
+        let root = createRoot(client);
+        roots.push(root);
+        root.render(<Test />);
+      });
+
+      expect(renders).toBe(1);
+      let hydratedId = hydrated.querySelector('[data-testid="hydrated"]').id;
+      let mountedId = hydrated.querySelector('[data-testid="test"]').id;
+      let clientId = client.querySelector('[data-testid="test"]').id;
+      expect(hydratedId).toBe(serverId);
+      expect(hydratedId).toMatch(/^react-aria-/);
+      expect(mountedId).toMatch(/^react-aria\d+-/);
+      expect(clientId).toMatch(/^react-aria\d+-/);
+      expect(new Set([hydratedId, mountedId, clientId]).size).toBe(3);
+    });
+
+    it('should keep server rendered ids when hydrating in StrictMode', async function () {
+      let element = (
+        <React.StrictMode>
+          <Test />
+          <Test />
+        </React.StrictMode>
+      );
+      let container = mount(renderToString(element));
+      let serverIds = [...container.querySelectorAll('[data-testid="test"]')].map(div => div.id);
+      await act(async () => {
+        roots.push(hydrateRoot(container, element));
+      });
+
+      let ids = [...container.querySelectorAll('[data-testid="test"]')].map(div => div.id);
+      expect(ids).toEqual(serverIds);
+      expect(ids[0]).toMatch(/^react-aria-/);
+      expect(ids[0]).not.toBe(ids[1]);
+    });
   });
 });

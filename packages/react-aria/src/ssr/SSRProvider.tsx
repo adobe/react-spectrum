@@ -176,7 +176,7 @@ function useLegacySSRSafeId(defaultId?: string): string {
 
 function useModernSSRSafeId(defaultId?: string): string {
   let id = React.useId();
-  let [didSSR] = useState(useIsSSR());
+  let didSSR = useDidSSR();
   let prefix =
     didSSR || process.env.NODE_ENV === 'test' ? 'react-aria' : `react-aria${defaultContext.prefix}`;
   return defaultId || `${prefix}-${id}`;
@@ -199,6 +199,29 @@ function getServerSnapshot() {
 function subscribe(onStoreChange: () => void): () => void {
   // noop
   return () => {};
+}
+
+interface DidSSRStore {
+  didSSR: boolean;
+  getSnapshot: () => boolean;
+}
+
+function createDidSSRStore(): DidSSRStore {
+  let store = {didSSR: false, getSnapshot: () => store.didSSR};
+  return store;
+}
+
+// Returns whether the component was first rendered on the server or during hydration, and keeps
+// returning that value afterward. Unlike useIsSSR, this does not re-render the component after
+// hydration: once a component has hydrated, its client snapshot matches the server snapshot.
+function useDidSSR(): boolean {
+  let [store] = useState(createDidSSRStore);
+  let isSSR = React['useSyncExternalStore'](subscribe, store.getSnapshot, getServerSnapshot);
+  if (isSSR) {
+    // oxlint-disable-next-line react/react-compiler
+    store.didSSR = true;
+  }
+  return isSSR;
 }
 
 /**
