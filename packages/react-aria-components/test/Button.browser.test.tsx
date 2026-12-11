@@ -54,6 +54,67 @@ describe('Button keyboard activation', () => {
     }
   );
 
+  it.each([false, true])(
+    'calls onClick before Enter can submit the form (preventDefault=%s)',
+    async preventDefault => {
+      let events: string[] = [];
+      let onPress = vi.fn();
+      let {getByRole} = await render(
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            events.push('submit');
+          }}>
+          <Button
+            type="submit"
+            autoFocus
+            onPress={onPress}
+            onClick={e => {
+              events.push('click');
+              if (preventDefault) {
+                e.preventDefault();
+              }
+            }}>
+            Submit
+          </Button>
+        </form>
+      );
+
+      await expect.element(getByRole('button')).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(events).toEqual(preventDefault ? ['click'] : ['click', 'submit']);
+      expect(onPress).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('does not submit on repeated Enter when onClick cancels the press', async () => {
+    let onSubmit = vi.fn(e => e.preventDefault());
+    let onClick = vi.fn(e => e.preventDefault());
+    let onPress = vi.fn();
+    let {getByRole} = await render(
+      <form onSubmit={onSubmit}>
+        <Button type="submit" autoFocus onClick={onClick} onPress={onPress}>
+          Submit
+        </Button>
+      </form>
+    );
+    let button = getByRole('button');
+    let repeats = 0;
+    (button.element() as HTMLButtonElement).addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.repeat && e.isTrusted) {
+        repeats++;
+      }
+    });
+
+    await expect.element(button).toHaveFocus();
+    await userEvent.keyboard('{Enter>3/}');
+
+    expect(repeats).toBe(2);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('should allow virtual activation after a canceled native keyboard click', async () => {
     let onPress = vi.fn();
     let onClick = vi.fn();

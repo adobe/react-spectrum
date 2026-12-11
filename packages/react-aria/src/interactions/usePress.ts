@@ -87,6 +87,8 @@ interface PressState {
   metaKeyEvents?: Map<string, globalThis.KeyboardEvent>;
   disposables: Array<() => void>;
   defaultKeyboardClickEvent: globalThis.KeyboardEvent | null;
+  didFireKeyboardClick: boolean;
+  didCancelKeyboardClick: boolean;
 }
 
 interface EventBase {
@@ -219,7 +221,9 @@ export function usePress(props: PressHookProps): PressResult {
     isOverTarget: false,
     pointerType: null,
     disposables: [],
-    defaultKeyboardClickEvent: null
+    defaultKeyboardClickEvent: null,
+    didFireKeyboardClick: false,
+    didCancelKeyboardClick: false
   });
 
   let {addGlobalListener, removeAllGlobalListeners} = useGlobalListeners();
@@ -410,6 +414,8 @@ export function usePress(props: PressHookProps): PressResult {
             state.target = e.currentTarget;
             state.isPressed = true;
             state.pointerType = 'keyboard';
+            state.didFireKeyboardClick = false;
+            state.didCancelKeyboardClick = false;
             shouldStopPropagation = triggerPressStart(e, 'keyboard');
           }
 
@@ -473,6 +479,23 @@ export function usePress(props: PressHookProps): PressResult {
           // If triggered from a screen reader or by using element.click(),
           // trigger as if it were a keyboard click.
           if (
+            isDefaultKeyboardClick &&
+            state.defaultKeyboardClickEvent?.key === 'Enter' &&
+            state.isPressed &&
+            state.pointerType === 'keyboard' &&
+            e.currentTarget instanceof getOwnerWindow(e.currentTarget).HTMLButtonElement &&
+            e.currentTarget.type === 'submit' &&
+            e.currentTarget.form
+          ) {
+            // Enter submits the form as the native click's default action, before keyup.
+            if (!state.didFireKeyboardClick) {
+              state.didFireKeyboardClick = true;
+              triggerClick(e);
+              state.didCancelKeyboardClick = e.defaultPrevented;
+            } else if (state.didCancelKeyboardClick) {
+              e.preventDefault();
+            }
+          } else if (
             !state.ignoreEmulatedMouseEvents &&
             !isDefaultKeyboardClick &&
             !state.isPressed &&
@@ -525,7 +548,7 @@ export function usePress(props: PressHookProps): PressResult {
         state.defaultKeyboardClickEvent = e.key !== 'Enter' && wasPressed ? e : null;
 
         triggerPressEndEvent(createEvent(state.target, e), 'keyboard', wasPressed);
-        if (wasPressed) {
+        if (wasPressed && !state.didFireKeyboardClick) {
           triggerSyntheticClick(e, state.target);
         }
         removeAllGlobalListeners();
