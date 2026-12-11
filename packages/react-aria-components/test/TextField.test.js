@@ -337,7 +337,7 @@ describe('TextField', () => {
   });
 
   if (React.version.startsWith('19')) {
-    it('does not warn about a missing label while hidden by Activity', () => {
+    it('keeps the label associated while hidden by Activity', () => {
       using warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       let Test = ({mode, count = 0}) => (
         <React.Activity mode={mode}>
@@ -349,14 +349,67 @@ describe('TextField', () => {
       );
 
       let {container, rerender} = render(<Test mode="visible" />);
+      let label = container.querySelector('label');
+      let input = container.querySelector('input');
+      let labelId = label.id;
+      expect(labelId).toBeTruthy();
+      expect(input).toHaveAttribute('aria-labelledby', labelId);
+
       rerender(<Test mode="hidden" />);
+      expect(label).toHaveAttribute('id', labelId);
+      expect(input).toHaveAttribute('aria-labelledby', labelId);
+
       rerender(<Test mode="hidden" count={1} />);
+      expect(label).toHaveAttribute('id', labelId);
+      expect(input).toHaveAttribute('aria-labelledby', labelId);
       expect(warn).not.toHaveBeenCalled();
 
-      rerender(<Test mode="visible" count={1} />);
-      let label = container.querySelector('label');
-      expect(label.id).toBeTruthy();
-      expect(container.querySelector('input')).toHaveAttribute('aria-labelledby', label.id);
+      rerender(<Test mode="visible" />);
+      expect(label).toHaveAttribute('id', labelId);
+      expect(input).toHaveAttribute('aria-labelledby', labelId);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  }
+
+  it('removes aria-labelledby when the label is removed', () => {
+    let Test = ({showLabel}) => (
+      <TextField aria-label="Fallback">
+        {showLabel && <Label>Name</Label>}
+        <Input />
+      </TextField>
+    );
+
+    let {container, rerender} = render(<Test showLabel />);
+    let input = container.querySelector('input');
+    let labelId = container.querySelector('label').id;
+    expect(input.getAttribute('aria-labelledby')).toContain(labelId);
+
+    rerender(<Test showLabel={false} />);
+    expect(container.querySelector('label')).toBeNull();
+    expect(input.getAttribute('aria-labelledby') ?? '').not.toContain(labelId);
+  });
+
+  if (React.version.startsWith('19')) {
+    it('removes aria-labelledby when the label is removed while hidden by Activity', () => {
+      let Test = ({mode, showLabel}) => (
+        <React.Activity mode={mode}>
+          <TextField aria-label="Fallback">
+            {showLabel && <Label>Name</Label>}
+            <Input />
+          </TextField>
+        </React.Activity>
+      );
+
+      let {container, rerender} = render(<Test mode="visible" showLabel />);
+      let input = container.querySelector('input');
+      let labelId = container.querySelector('label').id;
+      expect(input.getAttribute('aria-labelledby')).toContain(labelId);
+
+      rerender(<Test mode="hidden" showLabel />);
+      rerender(<Test mode="hidden" showLabel={false} />);
+      rerender(<Test mode="visible" showLabel={false} />);
+      expect(container.querySelector('label')).toBeNull();
+      expect(input.getAttribute('aria-labelledby') ?? '').not.toContain(labelId);
     });
   }
 });

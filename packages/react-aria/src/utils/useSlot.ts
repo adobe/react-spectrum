@@ -21,19 +21,34 @@ export function useSlot(
   // If it does, this value should be false so that we don't update the state and cause a rerender when we go through the layoutEffect
   let [hasSlot, setHasSlot] = useState(initialState);
   let hasRun = useRef(false);
+  let slot = useRef<any>(null);
+  let isHidden = useRef(false);
 
   // A callback ref which will run when the slotted element mounts.
   // This should happen before the useLayoutEffect below.
   let ref = useCallback((el: any) => {
+    // When an <Activity> is hidden, React detaches refs after running this component's
+    // layout effect cleanup. The slotted element still exists, so keep the slot.
+    if (!el && isHidden.current) {
+      return;
+    }
     hasRun.current = true;
+    slot.current = el;
     setHasSlot(!!el);
   }, []);
 
   // If the callback hasn't been called, then reset to false.
+  // Also reset if the slotted element was removed from the DOM while hidden.
   useLayoutEffect(() => {
-    if (!hasRun.current) {
+    isHidden.current = false;
+    if (!hasRun.current || slot.current?.isConnected === false) {
+      slot.current = null;
       setHasSlot(false);
     }
+
+    return () => {
+      isHidden.current = true;
+    };
   }, []);
 
   return [ref, hasSlot];
