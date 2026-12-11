@@ -128,6 +128,21 @@ function isValidEvent(event, ref) {
     if (!ownerDocument || !nodeContains(ownerDocument.documentElement, target)) {
       return false;
     }
+    // iPhone Mirroring fires a phantom mouse-type pointerdown and click on
+    // the documentElement before the real touch events for a click. Ignore
+    // non-touch events targeting the root element on touch devices so this
+    // is not treated as an interaction outside an overlay, which would close
+    // it when clicking inside. A genuine interaction outside still dismisses
+    // via the touch events that follow.
+    if (
+      target === ownerDocument.documentElement &&
+      event.pointerType !== 'touch' &&
+      ownerDocument.defaultView &&
+      'ontouchstart' in ownerDocument.defaultView
+    ) {
+      return false;
+    }
+
     // If the target is within a top layer element (e.g. toasts), ignore.
     if (target.closest('[data-react-aria-top-layer]')) {
       return false;
