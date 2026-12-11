@@ -8,7 +8,12 @@ This guidance applies when the Figma MCP tools (`get_design_context`, `get_scree
 
 1. **Extract `fileKey` and `nodeId` from the Figma URL.** For `https://figma.com/design/<fileKey>/<fileName>?node-id=1-2`, the node ID is `1:2` (replace `-` with `:`). If the URL is `figma.com/design/<fileKey>/branch/<branchKey>/...`, use the `branchKey` as the `fileKey`.
 2. **Inspect the design.** Call `get_design_context` with `clientFrameworks: "react"` and `clientLanguages: "typescript"`. Read the returned screenshot first — it shows the *intent*. The code beneath it is just a starting point, not the actual implementation.
-3. **Pull the variables.** Call `get_variable_defs` on the same node to see which design tokens are in play. The names (`Palette/gray/200`, `Palette/transparent-white/800`, etc.) tell you what the designer reached for; the hex values let you sanity-check your token mapping.
+3. **Pull the variables.** Call `get_variable_defs` on the same node to see which design tokens are in play. The names (`Palette/gray/200`, `Palette/transparent-white/800`, etc.) tell you what the designer reached for; the hex values let you sanity-check your token mapping. Use `spectrum tokens --match` (or `--match-light <hex> --match-dark <hex>` when both light and dark values are known) to reverse-lookup exact semantic and palette tokens, radii, spacing, and typography shorthands:
+   ```sh
+   spectrum tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor
+   spectrum tokens --match "10px" --property borderRadius
+   spectrum tokens --match "14px/700" --property font
+   ```
 4. **Identify the source library and components.** Read `data-name` attributes in the reference code — they preserve the Figma component name (e.g. `data-name=".Status badge"`, `data-name=".Link out"`). If you're uncertain which library an instance came from, call `search_design_system` with the Figma component name and read the `libraryName` field. Real user files may mix S2 with S1 (the predecessor Spectrum library), product-specific kits, and team-internal libraries in the same frame. See [Identify the source library before mapping](#identify-the-source-library-before-mapping). Translate every instance to the **closest S2** React component.
 5. **Re-implement with S2 + the `style` macro.** Drop the absolute positioning, the arbitrary pixel values, and the Tailwind classes. See [Translating the reference output](#translating-the-reference-output).
 6. **Verify against the screenshot.** Call `get_screenshot` on the same node when you're done and compare.

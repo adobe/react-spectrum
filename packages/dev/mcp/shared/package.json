@@ -21,9 +21,13 @@
     "@modelcontextprotocol/sdk": "^1.17.3",
     "@swc/helpers": "^0.5.0",
     "fast-glob": "^3.3.3",
+    "oxc-parser": "^0.162.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

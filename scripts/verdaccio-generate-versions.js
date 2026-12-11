@@ -28,6 +28,7 @@ process.stdin.on('end', () => {
           // Only include specific dev tools
           if (
             location.includes('mcp') ||
+            location.startsWith('packages/dev/cli/') ||
             [
               'optimize-locales-plugin',
               'parcel-resolver-optimize-locales',

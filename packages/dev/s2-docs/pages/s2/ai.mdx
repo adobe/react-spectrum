@@ -1,28 +1,50 @@
 import {Layout} from '../../src/Layout';
-import {StaticTable} from '../../src/StaticTable';
 import {Command} from '../../src/Command';
+import {CopyPrompt} from '../../src/CopyPrompt';
 import {Link, Tabs, TabList, Tab, TabPanel} from '@react-spectrum/s2';
 export default Layout;
 
 export const section = 'Guides';
-export const description = 'How to use the React Spectrum MCP Server, Agent Skills, and more to help you build with AI.';
-export const tags = ['ai', 'mcp', 'agent', 'skills', 'llms.txt', 'markdown'];
+export const description = 'Give your agents up-to-date React Spectrum documentation, APIs, tokens, and icons using Agent Skills, the CLI, MCP Server, or Markdown docs.';
+export const tags = ['ai', 'cli', 'mcp', 'agent', 'skills', 'plugins', 'llms.txt', 'markdown'];
 
 # Working with AI
 
-<PageDescription>Learn how to use the React Spectrum MCP Server, Agent Skills, and more to help you build with AI.</PageDescription>
+<PageDescription>Connect your agents to React Spectrum documentation, TypeScript APIs, design tokens, and workflow icons.</PageDescription>
 
-## Agent Skills
+## Quick start
 
-[Agent Skills](https://agentskills.io) are folders of instructions, scripts, and resources that your AI coding tool can load when relevant to help with specific tasks.
+We recommend using the **Agent Skill**, which includes a lightweight `SKILL.md` that instructs your agent on how to best use `@react-spectrum/cli` to fetch the relevant documentation, APIs, tokens, and icons.
 
-To install the React Spectrum skill, run:
+### Let your agent set things up
+
+<CopyPrompt
+  prompt={`Set up React Spectrum S2 documentation for this workspace:
+- If you have shell access, install the Agent Skill with \`npx skills add https://react-spectrum.adobe.com\` (or install the \`react-spectrum\` plugin from \`adobe/react-spectrum\`). Do not install the MCP server unless shell access is unavailable.
+- If you do not have shell access, configure the \`@react-spectrum/mcp\` MCP server (\`npx @react-spectrum/mcp@latest\`).
+- Verify the setup by checking this workspace's resolved package versions.`}
+/>
+
+### Or, install the Agent Skill directly
 
 <Command command="npx skills add https://react-spectrum.adobe.com" />
 
+## Agent Skills
+
+[Agent Skills](https://agentskills.io) are portable instructions that agents load when relevant. The React Spectrum skill is a single lightweight `SKILL.md` that stays up to date as you upgrade `@react-spectrum/s2` or `react-aria-components`, because it queries documentation on demand via `@react-spectrum/cli` instead of keeping static documentation files inside the skill itself.
+
+### Agent Plugins
+
+If your agent supports [Agent Plugins](https://agent-plugins.org) natively, pre-built plugin bundles are also available in [`plugins/`](https://github.com/adobe/react-spectrum/tree/main/plugins):
+
+- **`react-spectrum` (Recommended):** Installs only the `SKILL.md` with no background MCP process.
+- **`react-spectrum-mcp`:** Optional bundle pairing the skill with `@react-spectrum/mcp` for agents without shell execution.
+
 ## MCP Server
 
-[Node.js](https://nodejs.org/) must be installed on your system to run the MCP server.
+Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-spectrum/mcp` exposes the same documentation and style macro tools (`resolve_versions`, `search_docs`, `read_docs`, `get_component_api`, `search_s2_tokens`, `search_s2_icons`, `decode_s2_styles`, `inspect_s2_style`, and `check_s2_styles`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
+
+[Node.js](https://nodejs.org/) 22.12.0 or later must be installed on your system to run the MCP server.
 
 <Tabs aria-label="MCP Clients" density="compact">
   <TabList><Tab id="cursor">Cursor</Tab><Tab id="vscode">VS Code</Tab><Tab id="claude-desktop">Claude Code (Desktop)</Tab><Tab id="claude-code">Claude Code (CLI)</Tab><Tab id="codex">Codex</Tab><Tab id="gemini-cli">Gemini CLI</Tab><Tab id="other">Other</Tab></TabList>
@@ -119,6 +141,41 @@ To install the React Spectrum skill, run:
     ```
   </TabPanel>
 </Tabs>
+
+## CLI
+
+`@react-spectrum/cli` (`spectrum`) is what the Agent Skill runs under the hood, and can also be used directly in your terminal or CI. It automatically resolves the `@react-spectrum/s2` and `react-aria-components` versions in your workspace (from installed dependencies or lockfiles). Requires [Node.js](https://nodejs.org/) 22.12.0 or later.
+
+```sh
+# Search components and guides matched to your workspace's installed versions
+npx @react-spectrum/cli search "searchable dropdown"
+
+# Batch-read multiple components and guides in one call
+npx @react-spectrum/cli read s2:ComboBox s2:Dialog --sections usage,api --max-tokens 6000
+
+# Inspect a page's outline or read a specific heading
+npx @react-spectrum/cli read s2:ComboBox --list-sections
+npx @react-spectrum/cli read s2:ComboBox --section "Asynchronous loading"
+
+# Inspect specific TypeScript props, events, or render props
+npx @react-spectrum/cli api s2:ComboBox --prop selectedKey,onSelectionChange
+
+# Look up or reverse-match S2 style macro tokens, workflow icons, and illustrations
+npx @react-spectrum/cli tokens --property backgroundColor
+npx @react-spectrum/cli tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor
+npx @react-spectrum/cli icons search filter
+npx @react-spectrum/cli icons folder --illustrations --style linear
+
+# Check style macro usage and inspect/decode compiled class names
+npx @react-spectrum/cli check --changed
+npx @react-spectrum/cli style inspect "{ font: 'heading-lg', padding: 16 }"
+npx @react-spectrum/cli style decode "sd g7"
+
+# Pre-warm the local cache for offline or CI environments
+npx @react-spectrum/cli prefetch
+```
+
+Pass `--cwd <app-dir>` in a monorepo subdirectory, `--version <pkg@ver | ver | latest | canary>` to override workspace resolution, or `--json` for structured output. Installing `@react-spectrum/cli` globally or as a `devDependency` avoids `npx` cold-start latency.
 
 ## Markdown docs
 

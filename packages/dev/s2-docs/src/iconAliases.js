@@ -187,6 +187,7 @@ export const iconAliases = {
   ],
   options: ['DataSettings', 'PluginGear', 'Settings', 'TextVariableFontSettings', 'UserSettings'],
   padlock: ['Lock', 'LockOpen', 'UserLock', 'UsersLock'],
+  pencil: ['Edit'],
   person: [
     'FileUser',
     'User',

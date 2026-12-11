@@ -231,6 +231,10 @@ Every collection (`ListView`, `TableView`, `CardView`, `TreeView`, `Menu`, `List
 
 Use the `renderActionBar` prop on a collection to show an `ActionBar` when items are selected. The collection passes the current `selectedKeys` to the callback and wires up count and clear-selection automatically — don't pass `selectedItemCount` or `onClearSelection` to `ActionBar` manually.
 
+### Shared state in `Dialog`
+
+`Dialog` projects its children into separate layout slot containers (`Image`, `Heading`, `Header`, `Content`, `Footer`, `ButtonGroup`). Do not wrap slots in a stateful child component rendered inside `<Dialog>` — each slot would mount its own state instance. Lift state shared across slots (such as a form control in `Content` and an action button in `ButtonGroup`) to the parent component above `<Dialog>` (the owner of the `<Dialog>{({close}) => ...}</Dialog>` render prop).
+
 ## Typography
 
 `Text`, `Heading`, and `Content` are **slot components** — they only produce the right typography inside an S2 component that provides their slot context (cards, dialogs, lists, pickers, menus, tabs, etc.). Outside those contexts, use a native HTML element with the `style` macro.
@@ -325,6 +329,7 @@ See [Icons]({{componentsBase}}icons.md) and [Illustrations]({{componentsBase}}il
 
 Before reporting the task as complete, exercise the project's own toolchain. The `style` macro performs build-time checks that the editor alone won't show.
 
+- **Static macro check.** Run `spectrum check --changed` (from `@react-spectrum/cli`) to catch missing `with {type: 'macro'}` import attributes, non-static macro arguments, concatenated `style()` class names, inline `style={{...}}` conflicts, and arbitrary values that have exact S2 tokens. Use `spectrum style decode "<className>"` or `spectrum style inspect <file:line>` when debugging compiled atomic classes or layer overrides.
 - **Typecheck.** Run the project's typecheck (`tsc --noEmit`, `tsc -b`, etc.). Fix everything — wrong `size` values, missing required props, raw CSS in the macro all surface here.
 - **Build or dev server.** Run at least once. The macro's "cannot statically evaluate" error means a value inside `style({...})` depends on something non-literal; refactor to use runtime conditions or the runtime style function.
 - **Runtime warnings.** If you can render the page, check the console for missing `aria-label`/`textValue`, deprecated props, etc. Treat these as failures.

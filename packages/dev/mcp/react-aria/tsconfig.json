@@ -2,17 +2,17 @@
   "extends": "../../../../tsconfig.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "..",
+    "rootDir": "../..",
     "skipLibCheck": true,
     "types": ["node"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    "target": "es2020",
+    "target": "es2022",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "noEmit": false,
     "allowImportingTsExtensions": false
   },
-  "include": ["src/**/*", "../shared/src/**/*"],
+  "include": ["src/**/*", "../shared/src/**/*", "../../agent-docs-core/src/**/*"],
   "exclude": ["dist", "node_modules"]
 }

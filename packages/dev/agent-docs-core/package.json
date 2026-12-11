@@ -1,0 +1,34 @@
+{
+  "name": "agent-docs-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared version-aware documentation resolver, cache, and query engine for React Spectrum and React Aria CLIs and MCP servers",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/adobe/react-spectrum"
+  },
+  "source": "src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "oxc-parser": "^0.162.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "rsp": {
+    "type": "cli"
+  }
+}

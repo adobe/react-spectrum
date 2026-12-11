@@ -1,28 +1,50 @@
 import {Layout} from '../../src/Layout';
-import {StaticTable} from '../../src/StaticTable';
 import {Command} from '../../src/Command';
+import {CopyPrompt} from '../../src/CopyPrompt';
 import {Link, Tabs, TabList, Tab, TabPanel} from '@react-spectrum/s2';
 export default Layout;
 
 export const section = 'Guides';
-export const description = 'How to use the React Aria MCP Server, Agent Skills, and more to help you build with AI.';
-export const tags = ['ai', 'mcp', 'agent', 'skills', 'llms.txt', 'markdown'];
+export const description = 'Give your agents up-to-date React Aria documentation and APIs using Agent Skills, the CLI, MCP Server, or Markdown docs.';
+export const tags = ['ai', 'cli', 'mcp', 'agent', 'skills', 'plugins', 'llms.txt', 'markdown'];
 
 # Working with AI
 
-<PageDescription>Learn how to use the React Aria MCP Server, Agent Skills, and more to help you build with AI.</PageDescription>
+<PageDescription>Connect your agents to React Aria documentation, hooks, React Stately, and TypeScript APIs.</PageDescription>
 
-## Agent Skills
+## Quick start
 
-[Agent Skills](https://agentskills.io) are folders of instructions, scripts, and resources that your AI coding tool can load when relevant to help with specific tasks.
+We recommend using the **Agent Skill**, which includes a lightweight `SKILL.md` that instructs your agent on how to best use `@react-aria/cli` to fetch the relevant documentation and APIs.
 
-To install the React Aria skill, run:
+### Let your agent set things up
+
+<CopyPrompt
+  prompt={`Set up React Aria documentation for this workspace:
+- If you have shell access, install the Agent Skill with \`npx skills add https://react-aria.adobe.com\` (or install the \`react-aria\` plugin from \`adobe/react-spectrum\`). Do not install the MCP server unless shell access is unavailable.
+- If you do not have shell access, configure the \`@react-aria/mcp\` MCP server (\`npx @react-aria/mcp@latest\`).
+- Verify the setup by checking this workspace's resolved package versions.`}
+/>
+
+### Or, install the Agent Skill directly
 
 <Command command="npx skills add https://react-aria.adobe.com" />
 
+## Agent Skills
+
+[Agent Skills](https://agentskills.io) are portable instructions that agents load when relevant. The React Aria skill is a single lightweight `SKILL.md` that stays up to date as you upgrade `react-aria-components`, `react-aria`, `react-stately`, or `@internationalized/*`, because it queries documentation on demand via `@react-aria/cli` instead of keeping static documentation files inside the skill itself.
+
+### Agent Plugins
+
+If your agent supports [Agent Plugins](https://agent-plugins.org) natively, pre-built plugin bundles are also available in [`plugins/`](https://github.com/adobe/react-spectrum/tree/main/plugins):
+
+- **`react-aria` (Recommended):** Installs only the `SKILL.md` with no background MCP process.
+- **`react-aria-mcp`:** Optional bundle pairing the skill with `@react-aria/mcp` for agents without shell execution.
+
 ## MCP Server
 
-[Node.js](https://nodejs.org/) must be installed on your system to run the MCP server.
+Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-aria/mcp` exposes the same documentation tools (`resolve_versions`, `search_docs`, `read_docs`, and `get_component_api`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
+
+[Node.js](https://nodejs.org/) 22.12.0 or later must be installed on your system to run the MCP server.
 
 <Tabs aria-label="MCP Clients" density="compact">
   <TabList><Tab id="cursor">Cursor</Tab><Tab id="vscode">VS Code</Tab><Tab id="claude-desktop">Claude Code (Desktop)</Tab><Tab id="claude-code">Claude Code (CLI)</Tab><Tab id="codex">Codex</Tab><Tab id="gemini-cli">Gemini CLI</Tab><Tab id="other">Other</Tab></TabList>
@@ -119,6 +141,31 @@ To install the React Aria skill, run:
     ```
   </TabPanel>
 </Tabs>
+
+## CLI
+
+`@react-aria/cli` (`react-aria`) is what the Agent Skill runs under the hood, and can also be used directly in your terminal or CI. It automatically resolves the `react-aria-components`, `react-aria`, `react-stately`, and `@internationalized/*` versions in your workspace (from installed dependencies or lockfiles). Requires [Node.js](https://nodejs.org/) 22.12.0 or later.
+
+```sh
+# Search components, hooks, and guides matched to your workspace's installed versions
+npx @react-aria/cli search "searchable dropdown"
+
+# Batch-read multiple entries in one call
+npx @react-aria/cli read rac:ComboBox rac:Popover rac:ListBox --sections usage,api --max-tokens 6000
+
+# Inspect a page's outline or read a specific heading
+npx @react-aria/cli read rac:ComboBox --list-sections
+npx @react-aria/cli read rac:ComboBox --section "Value"
+
+# Inspect specific TypeScript props, events, or render props
+npx @react-aria/cli api rac:ComboBox --render-props
+npx @react-aria/cli api react-stately:useListData
+
+# Pre-warm the local cache for offline or CI environments
+npx @react-aria/cli prefetch
+```
+
+Pass `--cwd <app-dir>` in a monorepo subdirectory, `--version <pkg@ver | ver | latest | canary>` to override workspace resolution, or `--json` for structured output. Installing `@react-aria/cli` globally or as a `devDependency` avoids `npx` cold-start latency.
 
 ## Markdown docs
 
