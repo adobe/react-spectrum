@@ -147,41 +147,41 @@ export const TextField = /*#__PURE__*/ createHideableComponent(function TextFiel
   delete DOMProps.id;
 
   return (
-    <dom.div
-      {...DOMProps}
-      {...renderProps}
-      ref={ref}
-      slot={props.slot || undefined}
-      data-disabled={props.isDisabled || undefined}
-      data-invalid={validation.isInvalid || undefined}
-      data-readonly={props.isReadOnly || undefined}
-      data-required={props.isRequired || undefined}>
-      <Provider
-        values={[
-          [LabelContext, {...labelProps, ref: labelRef}],
-          [InputContext, {...inputProps, ref: inputOrTextAreaRef}],
-          [TextAreaContext, {...inputProps, ref: inputOrTextAreaRef}],
-          [
-            GroupContext,
-            {
-              role: 'presentation',
-              isInvalid: validation.isInvalid,
-              isDisabled: props.isDisabled || false
+    <Provider
+      values={[
+        [LabelContext, {...labelProps, ref: labelRef}],
+        [InputContext, {...inputProps, ref: inputOrTextAreaRef}],
+        [TextAreaContext, {...inputProps, ref: inputOrTextAreaRef}],
+        [
+          GroupContext,
+          {
+            role: 'presentation',
+            isInvalid: validation.isInvalid,
+            isDisabled: props.isDisabled || false
+          }
+        ],
+        [
+          TextContext,
+          {
+            slots: {
+              description: descriptionProps,
+              errorMessage: errorMessageProps
             }
-          ],
-          [
-            TextContext,
-            {
-              slots: {
-                description: descriptionProps,
-                errorMessage: errorMessageProps
-              }
-            }
-          ],
-          [FieldErrorContext, validation]
-        ]}>
+          }
+        ],
+        [FieldErrorContext, validation]
+      ]}>
+      <dom.div
+        {...DOMProps}
+        {...renderProps}
+        ref={ref}
+        slot={props.slot || undefined}
+        data-disabled={props.isDisabled || undefined}
+        data-invalid={validation.isInvalid || undefined}
+        data-readonly={props.isReadOnly || undefined}
+        data-required={props.isRequired || undefined}>
         {renderProps.children}
-      </Provider>
-    </dom.div>
+      </dom.div>
+    </Provider>
   );
 });

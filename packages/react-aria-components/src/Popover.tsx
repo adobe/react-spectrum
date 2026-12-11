@@ -50,7 +50,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState
 } from 'react';
@@ -320,14 +319,6 @@ function PopoverInner({
   }, [isDialog, ref, props.trigger]);
   // oxlint-enable react/react-compiler
 
-  let children = useMemo(() => {
-    let children = renderProps.children;
-    for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
-      children = <Context.Provider value={null}>{children}</Context.Provider>;
-    }
-    return children;
-  }, [renderProps.children, clearContexts]);
-
   let [triggerWidth, setTriggerWidth] = useState<string | null>(null);
   // oxlint-disable-next-line react/react-compiler
   let onResize = useCallback(() => {
@@ -376,11 +367,19 @@ function PopoverInner({
       data-exiting={isExiting || undefined}>
       {/* oxlint-disable-next-line react/react-compiler */}
       {!props.isNonModal && <DismissButton onDismiss={state.close} />}
-      <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
-        {children}
-      </OverlayArrowContext.Provider>
+      {renderProps.children}
       <DismissButton onDismiss={state.close} />
     </dom.div>
+  );
+
+  for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
+    overlay = <Context.Provider value={null}>{overlay}</Context.Provider>;
+  }
+
+  overlay = (
+    <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
+      {overlay}
+    </OverlayArrowContext.Provider>
   );
   // oxlint-enable react/react-compiler
 
