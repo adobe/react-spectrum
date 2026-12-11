@@ -6,21 +6,29 @@ export function navigate(
   target: DropTarget | null | undefined,
   direction: 'left' | 'right' | 'up' | 'down',
   rtl = false,
-  wrap = false
+  wrap = false,
+  isValidTargetNode = (node: Node<unknown>) => node.type === 'item'
 ): DropTarget | null {
   switch (direction) {
     case 'left':
       return rtl
-        ? nextDropTarget(keyboardDelegate, collection, target, wrap, 'left')
-        : previousDropTarget(keyboardDelegate, collection, target, wrap, 'left');
+        ? nextDropTarget(keyboardDelegate, collection, target, wrap, 'left', isValidTargetNode)
+        : previousDropTarget(keyboardDelegate, collection, target, wrap, 'left', isValidTargetNode);
     case 'right':
       return rtl
-        ? previousDropTarget(keyboardDelegate, collection, target, wrap, 'right')
-        : nextDropTarget(keyboardDelegate, collection, target, wrap, 'right');
+        ? previousDropTarget(keyboardDelegate, collection, target, wrap, 'right', isValidTargetNode)
+        : nextDropTarget(keyboardDelegate, collection, target, wrap, 'right', isValidTargetNode);
     case 'up':
-      return previousDropTarget(keyboardDelegate, collection, target, wrap);
+      return previousDropTarget(
+        keyboardDelegate,
+        collection,
+        target,
+        wrap,
+        null,
+        isValidTargetNode
+      );
     case 'down':
-      return nextDropTarget(keyboardDelegate, collection, target, wrap);
+      return nextDropTarget(keyboardDelegate, collection, target, wrap, null, isValidTargetNode);
   }
 }
 
@@ -29,7 +37,8 @@ function nextDropTarget(
   collection: Collection<Node<unknown>>,
   target: DropTarget | null | undefined,
   wrap = false,
-  horizontal: 'left' | 'right' | null = null
+  horizontal: 'left' | 'right' | null = null,
+  isValidTargetNode = (node: Node<unknown>) => node.type === 'item'
 ): DropTarget | null {
   if (!target) {
     return {
@@ -105,7 +114,7 @@ function nextDropTarget(
         let targetNode = collection.getItem(target.key);
         let nextItemInSameLevel =
           targetNode?.nextKey != null ? collection.getItem(targetNode.nextKey) : null;
-        while (nextItemInSameLevel != null && nextItemInSameLevel.type !== 'item') {
+        while (nextItemInSameLevel != null && !isValidTargetNode(nextItemInSameLevel)) {
           nextItemInSameLevel =
             nextItemInSameLevel.nextKey != null
               ? collection.getItem(nextItemInSameLevel.nextKey)
@@ -117,7 +126,7 @@ function nextDropTarget(
           let parentNode = collection.getItem(targetNode.parentKey);
           const nextNode =
             parentNode?.nextKey != null ? collection.getItem(parentNode.nextKey) : null;
-          if (nextNode?.type === 'item') {
+          if (nextNode && isValidTargetNode(nextNode)) {
             return {
               type: 'item',
               key: nextNode.key,
@@ -125,7 +134,7 @@ function nextDropTarget(
             };
           }
 
-          if (parentNode?.type === 'item') {
+          if (parentNode && isValidTargetNode(parentNode)) {
             return {
               type: 'item',
               key: parentNode.key,
@@ -159,7 +168,8 @@ function previousDropTarget(
   collection: Collection<Node<unknown>>,
   target: DropTarget | null | undefined,
   wrap = false,
-  horizontal: 'left' | 'right' | null = null
+  horizontal: 'left' | 'right' | null = null,
+  isValidTargetNode = (node: Node<unknown>) => node.type === 'item'
 ): DropTarget | null {
   // Start after the last root-level item.
   if (!target || (wrap && target.type === 'root')) {
@@ -168,7 +178,7 @@ function previousDropTarget(
     let lastKey = keyboardDelegate.getLastKey?.();
     while (lastKey != null) {
       let node = collection.getItem(lastKey);
-      if (node?.type !== 'item') {
+      if (node && !isValidTargetNode(node)) {
         break;
       }
       prevKey = lastKey;

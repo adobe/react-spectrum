@@ -7,6 +7,8 @@ import crud from 'url:../pages/react-aria/examples/crud.png?as=avif&quality=50';
 import crudDark from 'url:../pages/react-aria/examples/crud-dark.png?as=avif&quality=50';
 import emojiPicker from 'url:../pages/react-aria/examples/emoji-picker.png?as=avif&quality=50';
 import emojiPickerDark from 'url:../pages/react-aria/examples/emoji-picker-dark.png?as=avif&quality=50';
+import eventCalendar from 'url:../pages/react-aria/examples/event-calendar.png?as=avif&quality=50';
+import eventCalendarDark from 'url:../pages/react-aria/examples/event-calendar-dark.png?as=avif&quality=50';
 import gradientEditor from 'url:../pages/react-aria/examples/gradient-editor.png?as=avif&quality=50';
 import gradientEditorDark from 'url:../pages/react-aria/examples/gradient-editor-dark.png?as=avif&quality=50';
 import imageCropper from 'url:../pages/react-aria/examples/image-cropper.png?as=avif&quality=50';
@@ -42,6 +44,7 @@ export const images: Record<string, [string, string]> = {
   'circular-dial': [circularDial, circularDialDark],
   'ios-list': [iosList, iosListDark],
   'emoji-picker': [emojiPicker, emojiPickerDark],
+  'event-calendar': [eventCalendar, eventCalendarDark],
   'gradient-editor': [gradientEditor, gradientEditorDark],
   'image-cropper': [imageCropper, imageCropperDark],
   kanban: [kanban, kanbanDark],

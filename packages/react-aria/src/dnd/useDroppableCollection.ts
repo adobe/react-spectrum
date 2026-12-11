@@ -41,6 +41,7 @@ import {navigate} from './DropTargetKeyboardNavigation';
 import {setInteractionModality} from '../interactions/useFocusVisible';
 import {useAutoScroll} from './useAutoScroll';
 import {useDrop} from './useDrop';
+import {useEffectEvent} from '../utils/useEffectEvent';
 import {useId} from '../utils/useId';
 import {useLayoutEffect} from '../utils/useLayoutEffect';
 import {useLocale} from '../i18n/I18nProvider';
@@ -52,6 +53,7 @@ export interface DroppableCollectionOptions extends DroppableCollectionProps {
   dropTargetDelegate: DropTargetDelegate;
   /** A custom keyboard event handler for drop targets. */
   onKeyDown?: (e: KeyboardEvent) => void;
+  isValidTargetNode?: (node: Node<unknown>) => boolean;
 }
 
 export interface DroppableCollectionResult {
@@ -92,6 +94,8 @@ export function useDroppableCollection(
   }).current;
   localState.props = props;
   localState.state = state;
+
+  let isValidTargetNode = useEffectEvent(props.isValidTargetNode || (node => node.type === 'item'));
 
   let defaultOnDrop = useCallback(
     async (e: DroppableCollectionDropEvent) => {
@@ -279,14 +283,12 @@ export function useDroppableCollection(
         let key = state.collection.getFirstKey();
         while (key != null) {
           let item = state.collection.getItem(key);
-          if (item?.type === 'item' && !prevCollection.getItem(item.key)) {
+          if (item && isValidTargetNode(item) && !prevCollection.getItem(item.key)) {
             newKeys.add(item.key);
           }
 
-          if (
-            item?.hasChildNodes &&
-            state.collection.getItem(item.lastChildKey!)?.type === 'item'
-          ) {
+          let lastChild = item ? state.collection.getItem(item.lastChildKey!) : null;
+          if (item?.hasChildNodes && lastChild && isValidTargetNode(lastChild)) {
             key = item.firstChildKey!;
           } else {
             key = state.collection.getKeyAfter(key);
@@ -310,7 +312,7 @@ export function useDroppableCollection(
             // eslint-disable-next-line max-depth
             if (
               item &&
-              (item?.type === 'cell' ||
+              (!isValidTargetNode(item) ||
                 (dropTarget.type === 'item' &&
                   dropTarget.dropPosition === 'on' &&
                   !isParentRowExpanded))
@@ -362,7 +364,7 @@ export function useDroppableCollection(
 
       state.selectionManager.setFocused(true);
     }
-  }, [localState]);
+  }, [localState, isValidTargetNode]);
 
   let onDrop = useCallback(
     (e: DropEvent, target: DropTarget) => {
@@ -432,7 +434,8 @@ export function useDroppableCollection(
         target,
         key,
         direction === 'rtl',
-        wrap
+        wrap,
+        isValidTargetNode
       );
     };
 
@@ -507,12 +510,12 @@ export function useDroppableCollection(
         // When entering the droppable collection for the first time, the default drop target
         // is after the focused key.
         let key: Key | null | undefined = selectionManager.focusedKey;
-        let dropPosition: DropPosition = 'after';
+        let dropPosition: DropPosition = 'on';
 
         // If the focused key is a cell, get the parent item instead.
         // For now, we assume that individual cells cannot be dropped on.
         let item = key != null ? localState.state.collection.getItem(key) : null;
-        if (item?.type === 'cell') {
+        if (item && !isValidTargetNode(item)) {
           key = item.parentKey;
         }
 

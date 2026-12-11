@@ -1,0 +1,194 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'event calendar',
+  'schedule',
+  'month view',
+  'multi-day',
+  'useGrid',
+  'useDrag',
+  'useDroppableCollection',
+  'Popover',
+  'useDateFormatter',
+  'useKeyboard',
+  'LiveAnnouncer'
+];
+export const description = 'An interactive month-view event calendar with multi-day events, accessible drag and drop, event detail popovers, and locale-aware date formatting.';
+
+# Event Calendar
+
+<PageDescription>A month-view event calendar built on an ARIA grid with multi-day events, accessible drag and drop, anchored event detail popovers, and locale-aware date formatting.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/event-calendar/EventCalendar.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/event-calendar/CalendarDayCell.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/event-calendar/CalendarEventItem.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/event-calendar/CalendarEventPopover.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/event-calendar/utils.ts', 'packages/dev/s2-docs/pages/react-aria/examples/event-calendar/EventCalendar.css']} type="vanilla" expanded
+"use client";
+import React, {useState} from 'react';
+import {CalendarDate, parseDate} from '@internationalized/date';
+import {Button} from 'vanilla-starter/Button';
+import {RotateCcw} from 'lucide-react';
+import {EventCalendar, type CalendarEvent} from './event-calendar/EventCalendar';
+
+const DEFAULT_MONTH = new CalendarDate(2026, 12, 1);
+const TODAY = new CalendarDate(2026, 12, 9);
+///- begin collapse -///
+const INITIAL_EVENTS: CalendarEvent[] = [
+  {
+    id: 'evt-1',
+    title: 'Design Critique',
+    startDate: '2026-12-01',
+    startTime: '10:00',
+    endTime: '11:00',
+    category: 'design',
+    location: 'Studio B / Zoom',
+    notes: 'Review color contrast updates and component density tokens for v2.4.'
+  },
+  {
+    id: 'evt-2',
+    title: 'API Schema Sync',
+    startDate: '2026-12-03',
+    startTime: '14:00',
+    endTime: '15:00',
+    category: 'engineering',
+    location: 'Room 402',
+    notes: 'Finalize pagination cursors and error payload contracts before freeze.'
+  },
+  {
+    id: 'evt-3',
+    title: 'Accessibility Audit',
+    startDate: '2026-12-07',
+    startTime: '13:30',
+    endTime: '15:00',
+    category: 'engineering',
+    location: 'QA Lab',
+    notes: 'Verify VoiceOver, NVDA, and 2D keyboard drag-and-drop flows across views.'
+  },
+  {
+    id: 'evt-4',
+    title: 'Design Offsite',
+    startDate: '2026-12-09',
+    endDate: '2026-12-11',
+    category: 'design',
+    location: 'Studio Loft',
+    notes: 'Three-day workshop covering motion guidelines, dark mode surfaces, and 2027 roadmap.'
+  },
+  {
+    id: 'evt-5',
+    title: 'Sprint Planning',
+    startDate: '2026-12-09',
+    startTime: '09:30',
+    endTime: '10:30',
+    category: 'meeting',
+    location: 'Room 204',
+    notes: 'Lock final milestone scope and confirm release owners for December.'
+  },
+  {
+    id: 'evt-6',
+    title: 'Beta Release Cut',
+    startDate: '2026-12-11',
+    startTime: '16:00',
+    endTime: '17:00',
+    category: 'launch',
+    location: 'Release Channel',
+    notes: 'Publish v2.4 release candidate and run smoke tests on staging.'
+  },
+  {
+    id: 'evt-7',
+    title: 'Perf Benchmarks',
+    startDate: '2026-12-15',
+    endDate: '2026-12-16',
+    category: 'engineering',
+    location: 'Room 305',
+    notes: 'Two-day pass profiling grid rendering latency and bundle size regressions.'
+  },
+  {
+    id: 'evt-8',
+    title: 'Release Freeze',
+    startDate: '2026-12-18',
+    endDate: '2026-12-21',
+    category: 'launch',
+    location: 'Release Channel',
+    notes: 'Code freeze spanning the weekend ahead of the v2.4 public launch.'
+  },
+  {
+    id: 'evt-9',
+    title: 'Year-End Retro',
+    startDate: '2026-12-22',
+    startTime: '11:00',
+    endTime: '12:00',
+    category: 'meeting',
+    location: 'Commons',
+    notes: 'Celebrate Q4 wins and gather process improvements for Q1.'
+  },
+  {
+    id: 'evt-10',
+    title: 'Q1 Kickoff Prep',
+    startDate: '2026-12-29',
+    startTime: '10:00',
+    endTime: '11:00',
+    category: 'meeting',
+    location: 'Remote',
+    notes: 'Draft roadmap priorities and staffing proposals for January.'
+  }
+];
+///- end collapse -///
+
+export default function TeamScheduleCalendar() {
+  let [events, setEvents] = useState<CalendarEvent[]>(INITIAL_EVENTS);
+
+  let handleMoveEvent = (eventId: string, nextStartDate: CalendarDate) => {
+    setEvents(prev =>
+      prev.map(event => {
+        if (event.id !== eventId) {
+          return event;
+        }
+        let durationDays = event.endDate
+          ? Math.max(0, parseDate(event.endDate).compare(parseDate(event.startDate)))
+          : 0;
+        return {
+          ...event,
+          startDate: nextStartDate.toString(),
+          endDate: durationDays > 0 ? nextStartDate.add({days: durationDays}).toString() : undefined
+        };
+      })
+    );
+  };
+
+  return (
+    <div className="event-calendar-demo">
+      <div className="event-calendar-demo-bar">
+        <span className="event-calendar-demo-title">Product Team Schedule</span>
+        <Button variant="quiet" onPress={() => setEvents(INITIAL_EVENTS)}>
+          <RotateCcw size={14} /> <span>Reset</span>
+        </Button>
+      </div>
+      <EventCalendar
+        aria-label="Product team schedule"
+        events={events}
+        defaultMonth={DEFAULT_MONTH}
+        todayDate={TODAY}
+        onMoveEvent={handleMoveEvent}
+      />
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useGrid',
+    'react-aria/useDrag',
+    'react-aria/useDroppableCollection',
+    'react-aria/Popover',
+    'react-aria/useDateFormatter',
+  ]} />
