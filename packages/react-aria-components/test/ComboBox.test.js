@@ -12,6 +12,7 @@
 
 import {act} from '@testing-library/react';
 import {Button} from '../src/Button';
+import {Collection} from 'react-aria/Collection';
 import {ComboBox, ComboBoxContext, ComboBoxValue} from '../src/ComboBox';
 import {Dialog} from '../src/Dialog';
 import {FieldError} from '../src/FieldError';
@@ -614,6 +615,70 @@ describe('ComboBox', () => {
     expect(options).toHaveLength(1);
     expect(comboboxTester.getListbox()).toBeTruthy();
     expect(options[0]).toHaveTextContent('No results');
+  });
+
+  // This test only runs on React 19+. On React 16/17/18, dispatching many
+  // input events synchronously in one act() counts the input's own setState
+  // calls toward React's nested-update limit, so the test fails even with the
+  // fix. On React 19 it fails without the fix and passes with it.
+  const describeOrSkip = parseInt(React.version, 10) >= 19 ? describe : describe.skip;
+  describeOrSkip('empty collection autoFocus loop', () => {
+    it('does not throw "Maximum update depth exceeded" when typing quickly into an empty ComboBox', async () => {
+      // Replicates the exact repro from #11103: a ComboBox with allowsEmptyCollection,
+      // a controlled inputValue, an empty collection, and a ListBoxLoadMoreItem.
+      // The list box gets autoFocus from useComboBox, so while the list was empty
+      // the autoFocus effect in useSelectableCollection ran on every commit. Typing
+      // quickly left an update pending after every commit, so React's nested-update
+      // counter never reset and it threw 'Maximum update depth exceeded' after
+      // 50 commits (the repro crashed on the 18th keystroke).
+      let setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+
+      function EmptyComboBox() {
+        let [inputValue, setInputValue] = useState('');
+        return (
+          <ComboBox
+            allowsEmptyCollection
+            menuTrigger="focus"
+            inputValue={inputValue}
+            onInputChange={setInputValue}
+            items={[]}>
+            <Label>Search</Label>
+            <Input />
+            <Popover>
+              <ListBox renderEmptyState={() => 'Nothing found'}>
+                <Collection items={[]}>{item => <ListBoxItem>{item.name}</ListBoxItem>}</Collection>
+                <ListBoxLoadMoreItem isLoading>Loading…</ListBoxLoadMoreItem>
+              </ListBox>
+            </Popover>
+          </ComboBox>
+        );
+      }
+
+      let {getByRole} = render(<EmptyComboBox />);
+      let input = getByRole('combobox');
+
+      // Open the list the way the repro does: focus the input and click it.
+      await user.click(input);
+      expect(getByRole('listbox')).toBeInTheDocument();
+
+      // Type 80 characters, dispatching all input events synchronously inside
+      // one act(), with no awaits between keystrokes — the same as the
+      // StackBlitz repro, which dispatches 80 events awaiting only a microtask
+      // between them and never yields to a macrotask. Using fireEvent here
+      // would not reproduce the crash: fireEvent wraps every event in its own
+      // act() flush, which resets React's nested-update counter after each
+      // keystroke. Dispatching synchronously in one act() keeps the updates
+      // queued up the way they are in the browser, so without the fix this
+      // throws 'Maximum update depth exceeded'.
+      act(() => {
+        for (let i = 0; i < 80; i++) {
+          setNativeValue.call(input, input.value + 'x');
+          input.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+      });
+
+      expect(input).toHaveValue('x'.repeat(80));
+    });
   });
 
   it.each(['keyboard', 'mouse'])('should support onAction with %s', async interactionType => {
