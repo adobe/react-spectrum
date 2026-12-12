@@ -165,7 +165,34 @@ type UnknownConditions<V extends Value, C extends string> = {
   [name: string]: StyleValue<V, C, never> | VariantMap<string, V, C, never>;
 };
 
-type BooleanConditionName = `is${Capitalize<string>}` | `allows${Capitalize<string>}`;
+type UppercaseLetter =
+  | 'A'
+  | 'B'
+  | 'C'
+  | 'D'
+  | 'E'
+  | 'F'
+  | 'G'
+  | 'H'
+  | 'I'
+  | 'J'
+  | 'K'
+  | 'L'
+  | 'M'
+  | 'N'
+  | 'O'
+  | 'P'
+  | 'Q'
+  | 'R'
+  | 'S'
+  | 'T'
+  | 'U'
+  | 'V'
+  | 'W'
+  | 'X'
+  | 'Y'
+  | 'Z';
+type BooleanConditionName = `is${UppercaseLetter}${string}` | `allows${UppercaseLetter}${string}`;
 type RenderPropConditions<V extends Value, C extends string, R extends RenderProps<string>> = {
   [K in keyof R]?: K extends BooleanConditionName ? StyleValue<V, C, R> : VariantMap<R[K], V, C, R>;
 };
@@ -183,23 +210,205 @@ export type VariantMap<
   [k in K]?: StyleValue<V, C, R>;
 };
 
+// Key-directed validation for untyped style({...}) calls without an index signature,
+// so unknown top-level properties, invalid condition/variant values, and bare values on
+// non-boolean keys are checked directly against their target property type.
+// The `0 extends 1 & Actual` checks short-circuit `any` (e.g. from Record<string, any> spreads)
+// to avoid exponential recursion across theme conditions.
+type ValidateStyleValue<Actual, V extends Value, C extends string> = 0 extends 1 & Actual
+  ? any
+  : Actual extends undefined
+    ? undefined
+    : Actual extends readonly any[] | ((...args: any[]) => any)
+      ? V
+      : Actual extends Record<string, any>
+        ? ValidateUnknownConditions<Actual, V, C>
+        : V;
+
+type ValidateVariantMap<Actual, V extends Value, C extends string> = 0 extends 1 & Actual
+  ? any
+  : Actual extends undefined
+    ? undefined
+    : Actual extends readonly any[] | ((...args: any[]) => any)
+      ? VariantMap<string, V, C, never>
+      : Actual extends Record<string, any>
+        ? {
+            [VK in keyof Actual]: string extends VK
+              ? any
+              : number extends VK
+                ? any
+                : ValidateStyleValue<Actual[VK], V, C>;
+          }
+        : VariantMap<string, V, C, never>;
+
+type ValidateUnknownConditions<Actual, V extends Value, C extends string> = {
+  [K in C | keyof Actual]?: K extends keyof Actual
+    ? string extends K
+      ? any
+      : number extends K
+        ? any
+        : K extends C | ArbitraryCondition | BooleanConditionName
+          ? ValidateStyleValue<Actual[K], V, C>
+          : ValidateVariantMap<Actual[K], V, C>
+    : V;
+};
+
+// Flat O(1) lookup table for common physical/logical CSS property aliases and shorthands
+// that map to Spectrum style macro property names.
+interface PropertyAliasHints {
+  // Padding
+  paddingLeft: 'paddingStart';
+  paddingRight: 'paddingEnd';
+  paddingInline: 'paddingX';
+  paddingInlineStart: 'paddingStart';
+  paddingInlineEnd: 'paddingEnd';
+  paddingBlock: 'paddingY';
+  paddingBlockStart: 'paddingTop';
+  paddingBlockEnd: 'paddingBottom';
+  // Margin
+  marginLeft: 'marginStart';
+  marginRight: 'marginEnd';
+  marginInline: 'marginX';
+  marginInlineStart: 'marginStart';
+  marginInlineEnd: 'marginEnd';
+  marginBlock: 'marginY';
+  marginBlockStart: 'marginTop';
+  marginBlockEnd: 'marginBottom';
+  // Scroll padding
+  scrollPaddingLeft: 'scrollPaddingStart';
+  scrollPaddingRight: 'scrollPaddingEnd';
+  scrollPaddingInline: 'scrollPaddingX';
+  scrollPaddingInlineStart: 'scrollPaddingStart';
+  scrollPaddingInlineEnd: 'scrollPaddingEnd';
+  scrollPaddingBlock: 'scrollPaddingY';
+  scrollPaddingBlockStart: 'scrollPaddingTop';
+  scrollPaddingBlockEnd: 'scrollPaddingBottom';
+  // Scroll margin
+  scrollMarginLeft: 'scrollMarginStart';
+  scrollMarginRight: 'scrollMarginEnd';
+  scrollMarginInline: 'scrollMarginX';
+  scrollMarginInlineStart: 'scrollMarginStart';
+  scrollMarginInlineEnd: 'scrollMarginEnd';
+  scrollMarginBlock: 'scrollMarginY';
+  scrollMarginBlockStart: 'scrollMarginTop';
+  scrollMarginBlockEnd: 'scrollMarginBottom';
+  // Border width
+  borderLeftWidth: 'borderStartWidth';
+  borderRightWidth: 'borderEndWidth';
+  borderInlineWidth: 'borderXWidth';
+  borderInlineStartWidth: 'borderStartWidth';
+  borderInlineEndWidth: 'borderEndWidth';
+  borderBlockWidth: 'borderYWidth';
+  borderBlockStartWidth: 'borderTopWidth';
+  borderBlockEndWidth: 'borderBottomWidth';
+  // Border radius
+  borderTopLeftRadius: 'borderTopStartRadius';
+  borderTopRightRadius: 'borderTopEndRadius';
+  borderBottomLeftRadius: 'borderBottomStartRadius';
+  borderBottomRightRadius: 'borderBottomEndRadius';
+  borderStartStartRadius: 'borderTopStartRadius';
+  borderStartEndRadius: 'borderTopEndRadius';
+  borderEndStartRadius: 'borderBottomStartRadius';
+  borderEndEndRadius: 'borderBottomEndRadius';
+  borderLeftRadius: 'borderStartRadius';
+  borderRightRadius: 'borderEndRadius';
+  // Inset
+  insetInline: 'insetX';
+  insetInlineStart: 'insetStart';
+  insetInlineEnd: 'insetEnd';
+  insetBlock: 'insetY';
+  insetBlockStart: 'top';
+  insetBlockEnd: 'bottom';
+  start: 'insetStart';
+  end: 'insetEnd';
+  // Sizing & overflow
+  inlineSize: 'width';
+  blockSize: 'height';
+  minInlineSize: 'minWidth';
+  maxInlineSize: 'maxWidth';
+  minBlockSize: 'minHeight';
+  maxBlockSize: 'maxHeight';
+  overflowInline: 'overflowX';
+  overflowBlock: 'overflowY';
+  overscrollBehaviorInline: 'overscrollBehaviorX';
+  overscrollBehaviorBlock: 'overscrollBehaviorY';
+  // Common CSS & shorthand aliases
+  background: 'backgroundColor';
+  bg: 'backgroundColor';
+  bgColor: 'backgroundColor';
+  transitionProperty: 'transition';
+  animationName: 'animation';
+  gridGap: 'gap';
+  gridRowGap: 'rowGap';
+  gridColumnGap: 'columnGap';
+  wordWrap: 'overflowWrap';
+  textDecorationLine: 'textDecoration';
+  shadow: 'boxShadow';
+  rounded: 'borderRadius';
+  WebkitLineClamp: 'lineClamp';
+  webkitLineClamp: 'lineClamp';
+}
+
+type UnknownPropertyError<K extends PropertyKey, T> = K extends keyof PropertyAliasHints
+  ? PropertyAliasHints[K] extends keyof T
+    ? `Unknown style property '${K & string}'. Did you mean '${PropertyAliasHints[K]}'?`
+    : `Unknown style property '${K & string}'`
+  : K extends string | number
+    ? `Unknown style property '${K}'`
+    : never;
+
+type ValidateCustomProp<Actual, T extends ThemeProperties<Theme>, C extends string> = 0 extends 1 &
+  Actual
+  ? any
+  : Actual extends undefined
+    ? undefined
+    : Actual extends {type: infer P; value: infer V}
+      ? P extends keyof T
+        ? {type: P; value: ValidateStyleValue<V, T[P], C>} & {
+            [K in Exclude<keyof Actual, 'type' | 'value'>]: string extends K
+              ? any
+              : number extends K
+                ? any
+                : K extends string | number
+                  ? `Unknown custom property option '${K}'. Expected 'type' or 'value'.`
+                  : never;
+          }
+        : {type: keyof T; value: any}
+      : {type: keyof T; value: any};
+
+type ValidateStyle<S, T extends ThemeProperties<Theme>, C extends string> = {
+  [K in keyof T]?: K extends keyof S ? ValidateStyleValue<S[K], T[K], C> : T[K];
+} & {
+  [K in Extract<Exclude<keyof S, keyof T>, CustomProperty>]?: ValidateCustomProp<S[K], T, C>;
+} & {
+  [K in Exclude<keyof S, keyof T | CustomProperty>]: string extends K
+    ? any
+    : number extends K
+      ? any
+      : UnknownPropertyError<K, T>;
+};
+
 // These types are used to recursively extract all runtime conditions/variants in case an
 // explicit render prop generic type is not provided/inferred. This allows the returned function
 // to automatically accept the correct arguments based on the style definition.
-type ExtractConditionalValue<C extends keyof any, V> = V extends Value
-  ? never
-  :
-      // Add the keys from this level for boolean conditions not in the theme.
-      | RuntimeConditionObject<Extract<keyof V, BooleanConditionName>, boolean>
-      // Add variant values for non-boolean named keys.
-      | Variants<V, Exclude<keyof V, C | BooleanConditionName>>
-      // Recursively include conditions from the next level.
-      | ExtractConditionalValue<
-          C,
-          | Values<V, Extract<keyof V, C | BooleanConditionName>>
-          // And skip over variants to get to the values.
-          | Values<Values<V, Exclude<keyof V, C | BooleanConditionName>>>
-        >;
+type ExtractConditionalValue<C extends keyof any, V> = 0 extends 1 & V
+  ? {[x: string]: any}
+  : V extends Value | undefined
+    ? never
+    : string extends keyof V
+      ? {[x: string]: any}
+      :
+          // Add the keys from this level for boolean conditions not in the theme.
+          | RuntimeConditionObject<Extract<keyof V, BooleanConditionName>, boolean>
+          // Add variant values for non-boolean named keys.
+          | Variants<V, Exclude<keyof V, C | BooleanConditionName>>
+          // Recursively include conditions from the next level.
+          | ExtractConditionalValue<
+              C,
+              | Values<V, Extract<keyof V, C | BooleanConditionName>>
+              // And skip over variants to get to the values.
+              | Values<Values<V, Exclude<keyof V, C | BooleanConditionName>>>
+            >;
 
 type RuntimeConditionObject<K, V> = K extends keyof any ? {[P in K]?: V} : never;
 
@@ -216,7 +425,7 @@ type KeysOfUnion<T> = T extends T ? keyof T : never;
 type KeyValue<T, K extends KeysOfUnion<T>> = T extends {[k in K]?: any} ? T[K] : never;
 type MergeUnion<T> = {[K in KeysOfUnion<T>]: KeyValue<T, K>};
 
-type RuntimeConditionsObject<C extends keyof any, S extends Style<any, any, any>> = MergeUnion<
+type RuntimeConditionsObject<C extends keyof any, S> = MergeUnion<
   ExtractConditionalValue<
     C,
     | Values<S, Exclude<keyof S, CustomProperty>>
@@ -233,7 +442,7 @@ export type RuntimeStyleFunction<S extends string, R> =
 
 // If a render prop type was provided, use that so that we get autocomplete for conditions.
 // Otherwise, fall back to inferring the render props from the style definition itself.
-type InferProps<R, C extends keyof any, S extends Style<any, any, any>> = [R] extends [never]
+type InferProps<R, C extends keyof any, S> = [R] extends [never]
   ? AllowOthers<RuntimeConditionsObject<C, S>>
   : R;
 type AllowOthers<R> = Keys<R> extends never ? never : R | {[x: string]: any};
@@ -243,18 +452,29 @@ type StyleFunctionResultWithOverrides<S, R> = (
   props: Keys<R> extends never ? null : R,
   overrides?: StyleString<string> | null
 ) => StyleString<S>;
+type StyleConstraint<
+  S,
+  T extends ThemeProperties<Theme>,
+  C extends string,
+  R extends RenderProps<string>
+> = [R] extends [never] ? ValidateStyle<S, T, C> : Style<T, C, R>;
+type DefaultStyle<
+  T extends ThemeProperties<Theme>,
+  C extends string,
+  R extends RenderProps<string>
+> = [R] extends [never] ? never : Style<T, C | ArbitraryCondition, R>;
 export type StyleFunction<T extends ThemeProperties<Theme>, C extends string> = {
   <
     R extends RenderProps<string> = never,
-    S extends Style<T, C, R> = Style<T, C | ArbitraryCondition, R>
+    S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
   >(
     style: S
   ): StyleFunctionResult<keyof S, InferProps<R, C | ArbitraryCondition, S>>;
   <
     R extends RenderProps<string> = never,
-    S extends Style<T, C, R> = Style<T, C | ArbitraryCondition, R>
+    S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
   >(
     style: S,
-    allowedProperties: readonly string[]
+    allowedProperties: readonly (Extract<keyof T, string> | CustomProperty)[]
   ): StyleFunctionResultWithOverrides<keyof S, InferProps<R, C | ArbitraryCondition, S>>;
 };

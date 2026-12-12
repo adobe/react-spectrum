@@ -417,8 +417,18 @@ export interface StyleProps extends UnsafeStyles {
   styles?: StylesProp;
 }
 
-export function getAllowedOverrides({width = true, height = false, font = false} = {}): string[] {
-  return (allowedOverrides as unknown as string[])
+export type AllowedOverride =
+  | (typeof allowedOverrides)[number]
+  | (typeof widthProperties)[number]
+  | (typeof heightProperties)[number]
+  | (typeof fontProperties)[number];
+
+export function getAllowedOverrides({
+  width = true,
+  height = false,
+  font = false
+} = {}): AllowedOverride[] {
+  return (allowedOverrides as readonly AllowedOverride[])
     .concat(width ? widthProperties : [])
     .concat(height ? heightProperties : [])
     .concat(font ? ['fontFamily', 'fontWeight', 'lineHeight', 'fontSize'] : []);
