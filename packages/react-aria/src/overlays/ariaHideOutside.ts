@@ -12,7 +12,7 @@
 
 import {createShadowTreeWalker} from '../utils/shadowdom/ShadowTreeWalker';
 import {getOwnerDocument, getOwnerWindow} from '../utils/domHelpers';
-import {getParentElement, nodeContains} from '../utils/shadowdom/DOMFunctions';
+import {getParentElement} from '../utils/shadowdom/DOMFunctions';
 import {isShadowRoot} from '../utils/typeHelpers';
 import {shadowDOM} from 'react-stately/private/flags/flags';
 
@@ -52,8 +52,49 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
   let opts = options instanceof windowObj.Element ? {root: options} : options;
   let root = opts?.root ?? document.body;
   let shouldUseInert = opts?.shouldUseInert && supportsInert;
-  let visibleNodes = new Set<Element>(targets);
+  let visibleNodes = new Set<Element>();
+  let visibleAncestors = new Set<Element>();
   let hiddenNodes = new Set<Element>();
+
+  let addVisibleNode = (node: Element) => {
+    visibleNodes.add(node);
+    let parent = getParentElement(node);
+    while (parent) {
+      visibleAncestors.add(parent);
+      if (parent === root) {
+        break;
+      }
+      parent = getParentElement(parent);
+    }
+  };
+  for (let target of targets) {
+    addVisibleNode(target);
+  }
+
+  let refreshVisibleAncestors = () => {
+    visibleAncestors.clear();
+    for (let node of visibleNodes) {
+      let parent = getParentElement(node);
+      while (parent) {
+        visibleAncestors.add(parent);
+        if (parent === root) {
+          break;
+        }
+        parent = getParentElement(parent);
+      }
+    }
+  };
+
+  let isInsideVisibleOrHidden = (node: Node) => {
+    let element = node instanceof windowObj.Element ? node : getParentElement(node);
+    while (element) {
+      if (visibleNodes.has(element) || hiddenNodes.has(element)) {
+        return true;
+      }
+      element = getParentElement(element);
+    }
+    return false;
+  };
 
   let getHidden = (element: Element) => {
     return shouldUseInert && element instanceof windowObj.HTMLElement
@@ -97,8 +138,9 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     for (let element of root.querySelectorAll(
       '[data-live-announcer], [data-react-aria-top-layer]'
     )) {
-      visibleNodes.add(element);
+      addVisibleNode(element);
     }
+    refreshVisibleAncestors();
 
     let acceptNode = (node: Element) => {
       // Skip this node and its children if it is one of the target nodes, or a live announcer.
@@ -117,13 +159,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
       }
 
       // Skip this node but continue to children if one of the targets is inside the node.
-      for (let target of visibleNodes) {
-        if (nodeContains(node, target)) {
-          return NodeFilter.FILTER_SKIP;
-        }
-      }
-
-      return NodeFilter.FILTER_ACCEPT;
+      return visibleAncestors.has(node) ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT;
     };
 
     let walker = createShadowTreeWalker(getOwnerDocument(root), root, NodeFilter.SHOW_ELEMENT, {
@@ -178,16 +214,13 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
 
       // If the parent element of the added nodes is not within one of the targets,
       // and not already inside a hidden node, hide all of the new children.
-      if (
-        change.target.isConnected &&
-        ![...visibleNodes, ...hiddenNodes].some(node => nodeContains(node, change.target))
-      ) {
+      if (change.target.isConnected && !isInsideVisibleOrHidden(change.target)) {
         for (let node of change.addedNodes) {
           if (
             (node instanceof HTMLElement || node instanceof SVGElement) &&
             isAlwaysVisibleNode(node)
           ) {
-            visibleNodes.add(node);
+            addVisibleNode(node);
           } else if (node instanceof Element) {
             walk(node);
           }
@@ -219,16 +252,13 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
 
           // If the parent element of the added nodes is not within one of the targets,
           // and not already inside a hidden node, hide all of the new children.
-          if (
-            change.target.isConnected &&
-            ![...visibleNodes, ...hiddenNodes].some(node => nodeContains(node, change.target))
-          ) {
+          if (change.target.isConnected && !isInsideVisibleOrHidden(change.target)) {
             for (let node of change.addedNodes) {
               if (
                 (node instanceof HTMLElement || node instanceof SVGElement) &&
                 isAlwaysVisibleNode(node)
               ) {
-                visibleNodes.add(node);
+                addVisibleNode(node);
               } else if (node instanceof Element) {
                 walk(node);
               }

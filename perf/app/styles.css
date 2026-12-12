@@ -399,3 +399,14 @@ output {
   cursor: col-resize;
   touch-action: none;
 }
+.finding-dom,
+.finding-drop-list {
+  height: 400px;
+  overflow: auto;
+  border: 1px solid #bcc6d3;
+  margin-top: 12px;
+}
+.finding-dom > div,
+.finding-drop-list > div {
+  height: 20px;
+}

@@ -173,6 +173,91 @@ export const scenarios = [
   {id: 'tree.expand', fixture: 'tree', label: 'Expand a project containing 50 files'},
   {id: 'tree.navigate', fixture: 'tree', label: 'Move keyboard focus into an expanded project'},
   {id: 'tree.collapse', fixture: 'tree', label: 'Collapse a project containing 50 files'},
+  {
+    id: 'tree-expanded.mount',
+    fixture: 'tree-expanded',
+    label: 'Mount a fully expanded tree and calculate row metadata',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-list-move.move-one',
+    fixture: 'finding-list-move',
+    label: 'Move one item in useListData',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-list-move.move-tenth',
+    fixture: 'finding-list-move',
+    label: 'Move ten percent of useListData items',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-list-move.move-half',
+    fixture: 'finding-list-move',
+    label: 'Move half of useListData items',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-tree-mutation.remove-tenth',
+    fixture: 'finding-tree-mutation',
+    label: 'Remove ten percent of useTreeData roots',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-tree-mutation.move-tenth',
+    fixture: 'finding-tree-mutation',
+    label: 'Move ten percent of useTreeData roots',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-grid-accessors.read',
+    fixture: 'finding-grid-accessors',
+    label: 'Read GridCollection size and boundary accessors 100 times',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-table-headers.build',
+    fixture: 'finding-table-headers',
+    label: 'Build a wide flat table header',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-aria-hide.run',
+    fixture: 'finding-aria-hide',
+    label: 'Hide a large DOM outside many visible targets',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-drop-lookup.run',
+    fixture: 'finding-drop-lookup',
+    label: 'Resolve ten pointer drop targets in a large collection',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-intl-cache.create',
+    fixture: 'finding-intl-cache',
+    label: 'Create unique cached Intl formatters',
+    metric: 'ready',
+    memory: true
+  },
+  {
+    id: 'finding-textarea.start',
+    fixture: 'finding-textarea',
+    label: 'Edit the start of a large controlled textarea',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-textarea.middle',
+    fixture: 'finding-textarea',
+    label: 'Edit the middle of a large controlled textarea',
+    metric: 'ready'
+  },
+  {
+    id: 'finding-textarea.end',
+    fixture: 'finding-textarea',
+    label: 'Edit the end of a large controlled textarea',
+    metric: 'ready'
+  },
   {id: 'resize.mount', fixture: 'resize', label: 'Mount a nonvirtualized 500-row table'},
   {id: 'resize.container', fixture: 'resize', label: 'Narrow a 500-row table for a side panel'},
   {id: 'form.mount', fixture: 'form', label: 'Mount 30 mixed form controls'},
@@ -214,6 +299,15 @@ export const sizes = {
   variable: 10000,
   collection: 100,
   tree: 1000,
+  'tree-expanded': 1000,
+  'finding-list-move': 1000,
+  'finding-tree-mutation': 1000,
+  'finding-grid-accessors': 1000,
+  'finding-table-headers': 500,
+  'finding-aria-hide': 1000,
+  'finding-drop-lookup': 1000,
+  'finding-intl-cache': 100,
+  'finding-textarea': 5000,
   resize: 500,
   form: 30,
   dnd: 200,

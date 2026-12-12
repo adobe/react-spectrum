@@ -665,6 +665,27 @@ describe('useListData', function () {
         many[10]
       ]);
     });
+
+    it('should retain relative order when the target is also moved', function () {
+      let {result} = renderHook(() => useListData({initialItems: initial, getKey}));
+
+      act(() => {
+        result.current.moveBefore('David', ['David', 'Julia']);
+      });
+
+      expect(result.current.items).toEqual([initial[0], initial[2], initial[1]]);
+    });
+
+    it('should ignore keys that are not in the list', function () {
+      let {result} = renderHook(() => useListData({initialItems: initial, getKey}));
+      let items = result.current.items;
+
+      act(() => {
+        result.current.moveBefore('Sam', ['missing']);
+      });
+
+      expect(result.current.items).toBe(items);
+    });
   });
 
   describe('moveAfter', function () {
@@ -891,6 +912,16 @@ describe('useListData', function () {
         many[10],
         many[7]
       ]);
+    });
+
+    it('should retain relative order when the target is also moved', function () {
+      let {result} = renderHook(() => useListData({initialItems: initial, getKey}));
+
+      act(() => {
+        result.current.moveAfter('David', ['David', 'Julia']);
+      });
+
+      expect(result.current.items).toEqual([initial[0], initial[2], initial[1]]);
     });
   });
 
