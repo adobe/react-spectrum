@@ -1,31 +1,44 @@
 # Understanding triage decisions
 
-**This guide is not policy.** The [workflow](../.github/workflows/triage-lab.md#manual-item-triage),
-[issue policy](../.github/triage/issues.md), and
-[PR policy](../.github/triage/pull-requests.md) are authoritative.
+**This guide is not policy.** The [workflow](../../.github/workflows/issue-triage.md#manual-issue-triage),
+[issue policy](../../.github/triage/issues.md),
+[support evidence gate](../../.github/triage/issues-evidence-gate.md), and
+[output guide](../../.github/triage/issues-output.md) are authoritative.
 This guide is for maintainers, not part of the bot's instructions.
 
 ## What triage does
 
 Triage aims to reduce back-and-forth. **Ready for maintainer review** means enough
 information for a useful review, not correctness, approval, acceptance, or a team
-commitment. Issues get separate readiness, handling, and type decisions; PRs get
-one outcome.
-([Issue decisions](../.github/triage/issues.md#3-decide-readiness-and-recommended-handling-in-strict-order),
-[PR readiness](../.github/triage/pull-requests.md#1-understand-the-pr-and-deterministic-signals))
+commitment. Issues get separate readiness, handling, and type decisions.
+([Issue decisions](../../.github/triage/issues.md#3-decide-readiness-and-recommended-handling-in-strict-order))
 
-Each manual run handles one lab item. The bot has read limits. It does not run
-tests, inspect external demos, or investigate issue root causes. Author claims
-are not verified findings.
-([Workflow scope](../.github/workflows/triage-lab.md#scope-and-access),
-[read limits](../.github/workflows/triage-lab.md#investigation-budget))
+This MVP handles one selected issue in `adobe/react-spectrum` per manual run.
+A maintainer selects **Actions → Manual issue triage → Run workflow** and enters
+an issue number. A deterministic pre-check validates the repository and issue
+number and rejects pull requests before the agent starts. Automatic triggers and
+PR triage are outside this MVP.
+([Workflow](../../.github/workflows/issue-triage.md))
+
+The bot has read limits. It does not run tests, inspect external demos, or
+investigate issue root causes. Author claims are not verified findings.
+([Workflow scope](../../.github/workflows/issue-triage.md#scope-and-access),
+[read limits](../../.github/workflows/issue-triage.md#investigation-budget))
+
+A manual run is not a preview: it can post one triage comment, set or clear the
+issue type, and add `waiting on author` when author information is needed. It
+also requests a short digest as a seven-day workflow artifact. There is no
+separate human approval step before publication. The bot cannot close issues,
+assign people, remove labels, or edit older comments; clearing `waiting on
+author` remains manual.
+([Allowed outputs](../../.github/workflows/issue-triage.md#completion))
 
 ## Issue flow
 
 The key question is: *Would the team maintain a clean, well-tested PR for this
 request?* Check these steps in order. **Ready** below means **Ready for
 maintainer review**.
-([Issue rules](../.github/triage/issues.md#3-decide-readiness-and-recommended-handling-in-strict-order))
+([Issue rules](../../.github/triage/issues.md#3-decide-readiness-and-recommended-handling-in-strict-order))
 
 | Step | Decision |
 | --- | --- |
@@ -42,7 +55,7 @@ Steps 1–3 stop before reproduction/use-case requests. New public API and uncle
 support or real-world reach of artificial tests cannot go to Steps 5–6.
 A workaround must preserve behavior using supported app code, not a library
 patch or disabled core behavior.
-([Handling rules](../.github/triage/issues.md#steps-57-prioritize-ready-in-scope-issues))
+([Handling rules](../../.github/triage/issues.md#steps-57-prioritize-ready-in-scope-issues))
 
 **Missing information differs from incomplete inspection.** Running-code,
 interaction, development-warning, browser, and build/macro bugs need a sandbox
@@ -53,7 +66,7 @@ use-case context, not a reproduction. Static packaging/type bugs and docs/usage
 questions need only relevant details. Upcoming platforms need an upstream
 reference and minimal impact example/test. Clarify unclear expected behavior
 first. Optional fields and omitted routine investigation do not block readiness.
-([Readiness exceptions](../.github/triage/issues.md#step-4-readiness-gate-only-when-steps-13-did-not-apply))
+([Readiness exceptions](../../.github/triage/issues.md#step-4-readiness-gate-only-when-steps-13-did-not-apply))
 
 **Expected does not mean supported.** In the extra check, established support
 means **Bug**; confirmed missing but in-scope support means **Feature**; explicit
@@ -61,8 +74,8 @@ exclusion means **Not planned**. A handle, supported browser, or silent docs
 settles none of this. Unclear support needs a maintainer decision, with no type
 change unless confirmed unimplemented (**Feature**). Ordinary misbehavior and
 explicit feature proposals skip this check.
-([Support evidence check](../.github/triage/issues-evidence-gate.md))
+([Support evidence check](../../.github/triage/issues-evidence-gate.md))
 
 Issue type is separate: **Bug** or **Feature** sets the type; **Neither** clears
 it; uncertainty leaves it unchanged. A bug can still be out of scope.
-([Classification](../.github/triage/issues.md#4-classify-independently))
+([Classification](../../.github/triage/issues.md#4-classify-independently))
