@@ -107,6 +107,12 @@ export function scrollRectIntoView(
   let shouldScrollBlock = scrollAreaTop < scrollPortTop || scrollAreaBottom > scrollPortBottom;
   let shouldScrollInline = scrollAreaLeft < scrollPortLeft || scrollAreaRight > scrollPortRight;
 
+  // Calling scrollTo would stop a smooth scroll that is already running, e.g. a Sheet sliding in.
+  // With `scroll-behavior: smooth` that may be our own scroll to a previous target, so do stop it.
+  if (!shouldScrollBlock && !shouldScrollInline && viewStyle.scrollBehavior !== 'smooth') {
+    return;
+  }
+
   if (shouldScrollBlock && block === 'start') {
     y += scrollAreaTop - scrollPortTop;
   } else if (shouldScrollBlock && block === 'center') {
