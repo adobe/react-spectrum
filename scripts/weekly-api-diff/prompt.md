@@ -25,29 +25,38 @@ git checkout main
 git pull origin main
 ```
 
-## Step 3: Build current API snapshot
+## Step 3: Build the tool and the current API snapshot
+
+Build the extractor/differ (`tsdiff`; fast, cached after the first build),
+then build and stage `main` into a temporary publish-ready Yarn workspace and
+extract its type API:
 
 ```bash
 cd $HOME/dev/react-spectrum
-yarn build:api-branch
+(cd packages/dev/tsdiff && cargo build --release)
+STAGED=$(node scripts/stage-publish-workspace.mjs)
+packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root "$STAGED" --output dist/branch-api
+rm -rf "$STAGED"
 ```
 
-This takes 10-30 minutes. Wait for it to complete. Output goes to $HOME/dev/react-spectrum/dist/branch-api/.
+`stage-publish-workspace.mjs` runs `make build` (10-30 minutes) and stages
+publishable packages into a temp Yarn workspace. Output goes to
+$HOME/dev/react-spectrum/dist/branch-api/.
 
-## Step 4: Build release baseline (if not already built)
+## Step 4: Build the release baseline
 
-Check if $HOME/dev/react-spectrum/dist/base-api/ exists and contains files:
-
-```bash
-ls $HOME/dev/react-spectrum/dist/base-api/ 2>/dev/null | head -5
-```
-
-- If it lists files: skip to Step 5 (baseline already built)
-- If empty or missing: build it now:
+Resolve the last react-aria-components minor/major release commit and build its
+API. `scripts/build-ref-api.sh` checks that commit out in a temporary git
+worktree, installs and builds it there, stages it via
+`scripts/stage-publish-workspace.mjs --skip-build`, and extracts into
+dist/base-api. `-- --config tsdiff.json` extracts it with the current checkout's
+config so both sides select the same packages:
 
 ```bash
 cd $HOME/dev/react-spectrum
-yarn build:api-published
+BASELINE_REF=$(git rev-list -n 1 $(git tag -l 'react-aria-components@*' | grep -E '@[0-9]+\.[0-9]+\.0$' | sort -V | tail -1))
+echo "Baseline ref: $BASELINE_REF"
+scripts/build-ref-api.sh "$BASELINE_REF" dist/base-api -- --config tsdiff.json
 ```
 
 This also takes 10-30 minutes.
@@ -56,10 +65,13 @@ This also takes 10-30 minutes.
 
 ```bash
 cd $HOME/dev/react-spectrum
-yarn compare:apis --isCI | tee /tmp/diff-current.txt
+packages/dev/tsdiff/target/release/tsdiff compare \
+  --base-api-dir dist/base-api \
+  --branch-api-dir dist/branch-api \
+  --ci | tee /tmp/diff-current.txt
 ```
 
-Note: only capture stdout (no 2>&1), stderr from yarn should not end up in the diff file.
+Note: only capture stdout (no 2>&1) so stray stderr doesn't end up in the diff file.
 
 ## Step 6: Detect new release and compute week-to-week delta
 
@@ -79,14 +91,29 @@ cat $HOME/dev/react-spectrum-api-snapshots/last-publish-hash.txt 2>/dev/null
 Save this as PREV_PUBLISH.
 
 - If PREV_PUBLISH is non-empty and CURRENT_PUBLISH != PREV_PUBLISH: set NEW_RELEASE=true. Skip delta computation and go directly to Step 7.
-- Otherwise: find the most recent previous diff file (sort alphabetically, not by mtime):
+
+Otherwise, compute the delta as the ts diff from **last week's main commit** to the **current main**. Record the current main commit and read the previously recorded one:
 
 ```bash
-ls $HOME/dev/react-spectrum-api-snapshots/diffs/*.txt 2>/dev/null | sort -r | head -1
+cd $HOME/dev/react-spectrum
+git rev-parse HEAD                                                          # CURRENT_MAIN
+cat $HOME/dev/react-spectrum-api-snapshots/last-main-hash.txt 2>/dev/null   # PREV_MAIN
 ```
 
-If a previous file exists: run `diff <previous-file> /tmp/diff-current.txt` and save the output as WEEKLY_DELTA.
-If no previous file exists (first run): set WEEKLY_DELTA to "(first run, no previous diff to compare against)".
+- If PREV_MAIN is empty (no recorded baseline yet): set WEEKLY_DELTA to "(seeding main hash this run, no delta)".
+- Else if PREV_MAIN == CURRENT_MAIN (main unchanged since last run): set WEEKLY_DELTA to "" (empty).
+- Else: build last week's main API (with the current config, as in Step 4) and diff the current main against it:
+
+```bash
+cd $HOME/dev/react-spectrum
+scripts/build-ref-api.sh "$PREV_MAIN" dist/last-week-api -- --config tsdiff.json
+packages/dev/tsdiff/target/release/tsdiff compare \
+  --base-api-dir dist/last-week-api \
+  --branch-api-dir dist/branch-api \
+  --ci | tee /tmp/weekly-delta.txt
+```
+
+Save the output as WEEKLY_DELTA.
 
 ## Step 7: Commit and push
 
@@ -104,7 +131,8 @@ git checkout main
 git pull origin main
 cp /tmp/diff-current.txt diffs/$TODAY.txt
 echo "$CURRENT_PUBLISH" > last-publish-hash.txt
-git add diffs/$TODAY.txt last-publish-hash.txt
+echo "$CURRENT_MAIN" > last-main-hash.txt   # so next week's delta can diff from here
+git add diffs/$TODAY.txt last-publish-hash.txt last-main-hash.txt
 git commit -m "weekly api diff $TODAY"
 git push
 ```
@@ -119,21 +147,28 @@ Go to Step 9 with message: "No API changes detected vs last release, all pending
 **Case 2 NEW_RELEASE=true (release landed since last diff):**
 Go to Step 9 with message noting a new release landed, linking to the full diff.
 
-**Case 3 WEEKLY_DELTA is empty (same diff as last week):**
-Go to Step 9 with message: "No new API changes since last diff (PREV_DATE): PREV_URL"
+**Case 3 WEEKLY_DELTA is empty (main unchanged since last week, or first-run seed):**
+Go to Step 9 with message: "No new API changes on main since last week."
 
 **Case 4 Normal (has changes vs last week):**
 Read WEEKLY_DELTA and produce a concise summary:
-- Lines added to the diff (new API changes not there last week)
-- Lines removed from the diff (API changes that were reverted or released)
+- Lines added (`+`): API added on main since last week
+- Lines removed (`-`): API removed on main since last week (reverted)
 - Affected package names
 
+How the report is laid out:
+- Each `### <package>` section has a `#### <package>:<Export>` section, with a `diff` block, for each changed export.
+- A final `### Referenced types` section may follow the package sections, with a `#### <package>:<Name>` entry for each changed type that a package's exports use but that package doesn't export, for example the value type of an exported context or a type from another package. A type that changed the same way in several packages has one entry. A type that its own package exports is also in that package's section.
+- `changed by:` under an entry lists the changed types it uses, directly or through other types.
+- `<summary>it changed (…)</summary>` under an entry lists the exports that use it, directly or through other types. The summary counts them, as in `it changed (3 exports in 2 packages)`, and each item lists one package's exports as `<package>: Export, Export`.
+
 Apply these grouping and classification rules when writing the summary:
-- The delta is a diff-of-diffs. A `+` prefix on an entire component section means that component wasn't in last week's diff but appears now — this does NOT mean the component is new. It means the component now has API changes vs the release baseline that weren't there last week (e.g. a prop was added or removed). Only call a component "new" if the diff itself contains a line like `+ ComponentName` indicating a new export.
+- The delta is a direct API diff between last week's main and the current main, so `+` lines are API added this week and `-` lines are API removed this week. A `+ ComponentName` line indicates a new export; a `+` on a prop line inside a component means that prop was added to that component this week.
+- Report a change under `Referenced types` as a change to the exports listed under its `it changed`, not as a new or removed export. If the same type has more than one entry, including one in its own package's section, report it once.
 - If multiple components in the same family (e.g. Checkbox, Radio, Switch) all gain the same new prop (e.g. `description`, `errorMessage`), call it out as a single feature rather than listing each component separately
 - If new wrapper components appear (e.g. CheckboxField, RadioField) alongside new props on their inner components, group them together and describe the feature they enable (e.g. "help text support") rather than just listing them as new exports
 - Always call out new props added to existing components explicitly, don't bury them under new export counts
-- If a prop signature changes (e.g. a callback gains a new argument), flag it as a potential breaking change for consumers who implement that signature
+- If a prop signature changes (e.g. a callback gains a new argument), flag it as a potential breaking change for consumers who implement that signature. Function types include parameter names (`(e: FocusEvent<Target>) => void`), so a change that only renames a parameter isn't breaking.
 - Group Calendar-family changes together (Calendar, RangeCalendar, CalendarState, DateRangePicker) since they tend to change together
 
 ## Step 9: Post to Slack

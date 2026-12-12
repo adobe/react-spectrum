@@ -1,0 +1,4 @@
+{
+  "exclude": ["packages/dev/**"],
+  "pinnedPeers": ["react", "react-dom", "@types/react", "@types/react-dom"]
+}

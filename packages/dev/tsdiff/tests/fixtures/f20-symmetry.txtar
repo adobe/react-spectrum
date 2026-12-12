@@ -1,0 +1,59 @@
+@fixture/main extends a type from @fixture/dep, which ships both its `source`
+and built declarations. Installed (published) and workspace-linked (local),
+both flows must read the declarations, so identical packages show no change.
+-- case.json --
+{"base": "published", "branch": "local"}
+-- base/node_modules/@fixture/dep/package.json --
+{
+  "name": "@fixture/dep",
+  "version": "1.0.0",
+  "source": "src/index.ts",
+  "types": "dist/types/index.d.ts"
+}
+-- base/node_modules/@fixture/dep/src/index.ts --
+export interface DepType {
+  fromSource: string
+}
+-- base/node_modules/@fixture/dep/dist/types/index.d.ts --
+export interface DepType {
+  fromDts: string;
+}
+-- base/node_modules/@fixture/main/package.json --
+{
+  "name": "@fixture/main",
+  "version": "1.0.0",
+  "types": "dist/types/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/node_modules/@fixture/main/dist/types/index.d.ts --
+import {DepType} from '@fixture/dep';
+export interface MainProps extends DepType {
+  main: string;
+}
+-- branch/packages/dep/package.json --
+{
+  "name": "@fixture/dep",
+  "version": "1.0.0",
+  "source": "src/index.ts",
+  "types": "dist/types/index.d.ts"
+}
+-- branch/packages/dep/src/index.ts --
+export interface DepType {
+  fromSource: string
+}
+-- branch/packages/dep/dist/types/index.d.ts --
+export interface DepType {
+  fromDts: string;
+}
+-- branch/packages/main/package.json --
+{
+  "name": "@fixture/main",
+  "version": "1.0.0",
+  "types": "dist/types/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/main/dist/types/index.d.ts --
+import {DepType} from '@fixture/dep';
+export interface MainProps extends DepType {
+  main: string;
+}

@@ -28571,6 +28571,14 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tsdiff@workspace:packages/dev/tsdiff":
+  version: 0.0.0-use.local
+  resolution: "tsdiff@workspace:packages/dev/tsdiff"
+  bin:
+    tsdiff: bin/tsdiff
+  languageName: unknown
+  linkType: soft
+
 "tslib@npm:2.4.0":
   version: 2.4.0
   resolution: "tslib@npm:2.4.0"

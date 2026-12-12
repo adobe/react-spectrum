@@ -1,0 +1,31 @@
+---
+source: tests/fixtures.rs
+description: "The branch deprecates @fixture/a's defaults, a const typed by Options, which @fixture/b re-exports. A deprecated export isn't part of the API (U26), so defaults is removed from both packages, while Options is unchanged in both."
+input_file: tests/fixtures/deprecated-re-export.txtar
+---
+base (local): @fixture/a, @fixture/b
+branch (local): @fixture/a, @fixture/b
+
+
+### @fixture/a
+
+#### @fixture/a:defaults
+```diff
+-defaults {
+-
+-  defaults: Options
+-}
+```
+-----------------------------------
+
+
+### @fixture/b
+
+#### @fixture/b:defaults
+```diff
+-defaults {
+-
+-  defaults: Options
+-}
+```
+-----------------------------------

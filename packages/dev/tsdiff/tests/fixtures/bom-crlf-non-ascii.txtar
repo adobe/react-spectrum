@@ -1,0 +1,51 @@
+The branch deprecates @fixture/a's consts d and e and its export oldP, and
+saves a.d.ts and b.d.ts with a byte order mark, CRLF line endings and
+non-ASCII comments. Editors may hide those bytes; keep them. Only d, e and
+oldP are removed, because the rewrite's edits land at the right offsets in
+those files: U12's import() bindings, U27's aliases for each declarator,
+U25's implicit exports and U29's specifier JSDoc.
+-- base/packages/a/package.json --
+{"name": "@fixture/a", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- base/packages/a/dist/types.d.ts --
+export * from './a';
+export * from './b';
+-- base/packages/a/dist/a.d.ts --
+/** A size. */
+export interface I {
+  a: string;
+}
+/** Some consts. */
+declare const x: I, y: import('./x').X, z: number;
+/** Older consts. */
+declare const d: I, e: import('./x').X;
+-- base/packages/a/dist/b.d.ts --
+import type {I} from './a';
+declare const p: I, q: import('./x').X;
+export {p, p as oldP, q};
+-- base/packages/a/dist/x.d.ts --
+export interface X {
+  b: number;
+}
+-- branch/packages/a/package.json --
+{"name": "@fixture/a", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- branch/packages/a/dist/types.d.ts --
+export * from './a';
+export * from './b';
+-- branch/packages/a/dist/a.d.ts --
+﻿/** Größe — ✓ */
+export interface I {
+  a: string;
+}
+/** 日本語の説明 */
+declare const x: I, y: import('./x').X, z: number;
+/** @deprecated Utilisez x à la place. */
+declare const d: I, e: import('./x').X;
+-- branch/packages/a/dist/b.d.ts --
+﻿// Ünïcödé ✓
+import type {I} from './a';
+declare const p: I, q: import('./x').X;
+export {p, /** @deprecated Utilisez p à la place. */ p as oldP, q};
+-- branch/packages/a/dist/x.d.ts --
+export interface X {
+  b: number;
+}

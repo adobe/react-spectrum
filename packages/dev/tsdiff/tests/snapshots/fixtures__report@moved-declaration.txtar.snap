@@ -1,0 +1,31 @@
+---
+source: tests/fixtures.rs
+description: "@fixture/dep moves its private X, unchanged, from item.d.ts to x.d.ts. @fixture/q stops using it and @fixture/r starts, so only QProps and RProps are reported."
+input_file: tests/fixtures/moved-declaration.txtar
+---
+base (local): @fixture/dep, @fixture/q, @fixture/r
+branch (local): @fixture/dep, @fixture/q, @fixture/r
+
+
+### @fixture/q
+
+#### @fixture/q:QProps
+```diff
+ QProps {
+-  item: Item
++  label: string
+ }
+```
+-----------------------------------
+
+
+### @fixture/r
+
+#### @fixture/r:RProps
+```diff
+ RProps {
++  item: Item
+   label: string
+ }
+```
+-----------------------------------

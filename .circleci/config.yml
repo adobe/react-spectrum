@@ -55,6 +55,14 @@ executors:
     environment: *global-environment
     working_directory: ~/react-spectrum
 
+  rsp-rust:
+    docker:
+      - image: cimg/rust:1.86.0
+    resource_class: large
+    environment:
+      CACHE_VERSION: v1
+    working_directory: ~/react-spectrum
+
 commands:
   deploy-s3:
     parameters:
@@ -408,6 +416,12 @@ jobs:
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
+      # Attach the tsdiff binary from ts-build-binary so we can extract the
+      # branch API immediately after `make build`, while the freshly-built
+      # workspace (including gitignored subpath stubs like
+      # packages/react-aria/useButton/package.json) is still intact.
+      - attach_workspace:
+          at: ~/react-spectrum
 
       - run:
           name: test
@@ -415,6 +429,25 @@ jobs:
             make build
             node --loader ./scripts/esm-support/loader.mjs ./scripts/esm-support/testESM.mjs
             node scripts/testCJS.cjs
+
+      - run:
+          name: extract branch API
+          command: |
+            STAGED=$(node scripts/stage-publish-workspace.mjs --skip-build)
+            trap 'rm -rf "$STAGED"' EXIT
+            packages/dev/tsdiff/target/release/tsdiff get-local-api --repo-root "$STAGED" --output dist/branch-api
+            packages/dev/tsdiff/target/release/tsdiff env-report --repo-root "$STAGED" --output dist/branch-api/env-report.json || true
+
+      - store_artifacts:
+          path: dist/branch-api
+          destination: branch-api
+
+      - persist_to_workspace:
+          root: .
+          paths:
+            - 'packages/*/dist/'
+            - 'packages/@*/*/dist/'
+            - 'dist/branch-api/'
 
   test-browser:
     docker:
@@ -442,55 +475,146 @@ jobs:
             yarn test:lint
             yarn lint
 
-  ts-build-branch:
-    executor: rsp-large
+  # Build the tsdiff Rust binary once and share it via workspace.
+  # Runs in parallel with the yarn `install` job — no dependency needed.
+  # The Cargo registry + target dir are cached by Cargo.lock hash so
+  # incremental rebuilds are fast when only Rust source changes.
+  ts-build-binary:
+    executor: rsp-rust
     steps:
+      - checkout
       - restore_cache:
-          key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
-
+          keys:
+            - tsdiff-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+            - tsdiff-v1-
       - run:
-          name: build branch apis
-          command: yarn build:api-branch
-
-      - persist_to_workspace:
-          root: dist
+          name: build tsdiff
+          command: cd packages/dev/tsdiff && cargo build --release
+      - save_cache:
+          key: tsdiff-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
           paths:
-            - 'branch-api/'
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - packages/dev/tsdiff/target
+      - persist_to_workspace:
+          root: .
+          paths:
+            - packages/dev/tsdiff/target/release/tsdiff
 
-  ts-build-fork-point:
+  # Check tsdiff's formatting and lints, and run its tests. The tests write
+  # their inputs to temporary directories, so nothing needs installing or
+  # building first.
+  ts-test:
+    executor: rsp-rust
+    environment:
+      # Incremental artifacts would only bloat the cache.
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - checkout
+      # On a miss, the tsdiff-v1 keys supply the registry and git checkouts.
+      # Saving debug artifacts under them would leave ts-build-binary without
+      # its release ones, so this job saves its own key.
+      - restore_cache:
+          keys:
+            - tsdiff-test-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+            - tsdiff-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+            - tsdiff-v1-
+      - run:
+          name: test tsdiff
+          command: |
+            cd packages/dev/tsdiff
+            cargo fmt --check
+            cargo clippy --locked --all-targets -- -D warnings
+            cargo test --locked
+      - save_cache:
+          key: tsdiff-test-v1-{{ checksum "packages/dev/tsdiff/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - packages/dev/tsdiff/target/debug
+
+  # Fetch the last published release from npm and extract its type API (the
+  # npm baseline). No workflow runs it: ts-diff compares against this branch's
+  # fork point (ts-build-branch), and .github/workflows/weekly-api-diff.yml
+  # compares main with the last minor/major release each week. It's kept so a
+  # comparison against the last npm release stays available.
+  ts-get-published:
     executor: rsp-large
     steps:
       - restore_cache:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
-
+      - attach_workspace:
+          at: ~/react-spectrum
       - run:
-          name: build fork-point apis
+          name: extract published API
           command: |
+            packages/dev/tsdiff/target/release/tsdiff get-published-api --repo-root . --output dist/base-api
+      - run:
+          # Runs after extraction (the extraction wipes its output dir on start)
+          # so the report lands next to the api.json tree. Non-fatal: if env
+          # inspection itself errors, we still want the extracted api.json.
+          name: env-report (published side)
+          command: |
+            packages/dev/tsdiff/target/release/tsdiff env-report --repo-root . --output dist/base-api/env-report.json || true
+      - store_artifacts:
+          path: dist/base-api
+          destination: base-api
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist/base-api/
+
+  # Build this branch's fork point (its merge-base with origin/main) as the API
+  # baseline, so ts-diff shows only what this branch changes. CircleCI builds the
+  # branch head without merging main, so diffing against main's tip would also
+  # show everything that landed on main since the fork, reversed.
+  # scripts/build-ref-api.sh checks the fork point out in a temporary git
+  # worktree, yarn installs + builds it there, and extracts its API into
+  # dist/base-api with the tsdiff binary attached from ts-build-binary (its
+  # default TSDIFF path); tsdiff itself never builds. `--config tsdiff.json`
+  # extracts the fork point with this branch's config, so both sides select the
+  # same packages.
+  ts-build-branch:
+    executor: rsp-2xlarge
+    steps:
+      - restore_cache:
+          key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
+      - attach_workspace:
+          at: ~/react-spectrum
+      - run:
+          name: build main API baseline (fork point)
+          command: |
+            # The fetch goes over SSH, so github.com has to be a known host, and
+            # BatchMode makes ssh fail rather than prompt. It's best-effort: if
+            # it fails, merge-base uses the origin/main from the checkout.
             mkdir -p ~/.ssh
             ssh-keyscan -t rsa,ed25519 github.com >> ~/.ssh/known_hosts
-            yarn build:api-branch --githash="origin/main" --output="base-api" && yarn build:api-branch && yarn compare:apis
-
+            git -c core.sshCommand="ssh -o BatchMode=yes" fetch --quiet origin || true
+            BASE_REF=$(git merge-base HEAD origin/main)
+            scripts/build-ref-api.sh "$BASE_REF" dist/base-api -- --config tsdiff.json
+      - store_artifacts:
+          path: dist/base-api
+          destination: base-api
       - persist_to_workspace:
-          root: dist
+          root: .
           paths:
-            - 'base-api/'
+            - dist/base-api/
 
   ts-diff:
-    executor: rsp-large
+    executor: rsp
     steps:
-      - restore_cache:
-          key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
-
       - attach_workspace:
-          at: /tmp/dist
-
+          at: ~/react-spectrum
       - run:
-          name: compare api
+          name: compare APIs
           command: |
-            yarn test:parcel
-            mkdir -p dist
-            yarn compare:apis --isCI --branch-api-dir="/tmp/dist/branch-api" --base-api-dir="/tmp/dist/base-api" | tee dist/ts-diff.txt
-
+            packages/dev/tsdiff/target/release/tsdiff compare \
+              --base-api-dir dist/base-api \
+              --branch-api-dir dist/branch-api \
+              --ci | tee dist/ts-diff.txt
+      - store_artifacts:
+          path: dist/ts-diff.txt
+          destination: ts-diff.txt
       - persist_to_workspace:
           root: dist
           paths:
@@ -1006,26 +1130,24 @@ workflows:
       - test-ssr-18:
           requires:
             - install-18
+      # Runs on every branch (including main) because test-build requires it
+      # to extract the branch API. Cached by Cargo.lock hash.
+      - ts-build-binary
+      - ts-test
       - test-build:
           requires:
             - install
+            - ts-build-binary
       - test-browser:
           requires:
             - install
       - lint:
           requires:
             - install
-      - ts-build-fork-point:
-          requires:
-            - install
-          filters:
-            branches:
-              ignore:
-                - /main$/
-                - /gh-readonly-queue\/.*$/
       - ts-build-branch:
           requires:
             - install
+            - ts-build-binary
           filters:
             branches:
               ignore:
@@ -1033,8 +1155,8 @@ workflows:
                 - /gh-readonly-queue\/.*$/
       - ts-diff:
           requires:
-            - ts-build-fork-point
             - ts-build-branch
+            - test-build
           filters:
             branches:
               ignore:
