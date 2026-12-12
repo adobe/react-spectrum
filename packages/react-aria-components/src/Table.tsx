@@ -42,7 +42,8 @@ import {
   CollectionProps,
   CollectionRendererContext,
   DefaultCollectionRenderer,
-  ItemRenderProps
+  ItemRenderProps,
+  ScrollViewSizeContext
 } from './Collection';
 import {ColumnSize, ColumnStaticSize} from 'react-stately/useTableState';
 import {
@@ -523,6 +524,12 @@ export const ResizableTableContainer = forwardRef(function ResizableTableContain
     setWidth(scrollRef.current?.clientWidth ?? 0);
   }, []);
 
+  let onScrollViewSizeChange = useCallback((size: {width: number}) => {
+    if (Number.isFinite(size.width)) {
+      setWidth(size.width);
+    }
+  }, []);
+
   let ctx = useMemo(
     () => ({
       tableRef,
@@ -546,7 +553,9 @@ export const ResizableTableContainer = forwardRef(function ResizableTableContain
       style={props.style}
       onScroll={props.onScroll}>
       <ResizableTableContainerContext.Provider value={ctx}>
-        {props.children}
+        <ScrollViewSizeContext.Provider value={onScrollViewSizeChange}>
+          {props.children}
+        </ScrollViewSizeContext.Provider>
       </ResizableTableContainerContext.Provider>
     </dom.div>
   );
