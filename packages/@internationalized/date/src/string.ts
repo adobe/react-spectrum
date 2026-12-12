@@ -63,8 +63,12 @@ export function parseDate(value: string): CalendarDate {
     throw new Error('Invalid ISO 8601 date string: ' + value);
   }
 
+  let year = parseNumber(m[1], -9998, 9999);
+  let era = year < 1 ? 'BC' : 'AD';
+
   let date: Mutable<CalendarDate> = new CalendarDate(
-    parseNumber(m[1], 0, 9999),
+    era,
+    year < 1 ? -year + 1 : year,
     parseNumber(m[2], 1, 12),
     1
   );
