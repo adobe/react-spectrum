@@ -85,6 +85,7 @@ const RESOLUTION_SCHEMA = z.object({
       snapshotId: z.string(),
       exactMatch: z.boolean(),
       matchedViaVerifiedPatch: z.string().optional(),
+      workspaceVersion: z.string().optional(),
       slicePath: z.string(),
       sliceSha256: z.string(),
       availableVersions: z.array(z.string()).optional()

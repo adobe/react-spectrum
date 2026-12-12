@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import glob from 'fast-glob';
 import path from 'node:path';
-import {Project, SyntaxKind} from 'ts-morph';
+import {Project, SyntaxKind, ts} from 'ts-morph';
 
 const OMITTED_PROP_NAMES = new Set(['UNSAFE_className', 'UNSAFE_style', 'key', 'ref']);
 
@@ -100,6 +100,67 @@ function expandSmallStringUnionAlias(sym, locationNode, rawTypeText) {
       return rawTypeText;
     }
     return members.map(t => `'${String(t.getLiteralValue())}'`).join(' | ');
+  } catch {
+    return rawTypeText;
+  }
+}
+
+const MAX_INSTANTIATED_TYPE_LENGTH = 200;
+
+/**
+ * Inherited props are declared with their parent interface's type parameters (e.g. `value: T` and
+ * `onChange: (value: C) => void` in `ValueBase<T, C>`). Printing the declared text leaks those
+ * parameter names, which mean something else on the component (e.g. `T` is the item type on
+ * ComboBox). When the declared type references a type parameter of its declaring interface or
+ * type alias, print the type as instantiated on `locationNode` instead (e.g. `RangeValue<T> | null`).
+ */
+function substituteInheritedTypeParameters(sym, decl, locationNode, rawTypeText) {
+  try {
+    let parent =
+      decl.getFirstAncestorByKind(SyntaxKind.InterfaceDeclaration) ||
+      decl.getFirstAncestorByKind(SyntaxKind.TypeAliasDeclaration);
+    let typeParams = parent?.getTypeParameters?.() || [];
+    if (typeParams.length === 0 || parent === locationNode) {
+      return rawTypeText;
+    }
+    let usesParam = typeParams.some(tp =>
+      new RegExp(`(^|[^\\w$.])${tp.getName()}(?![\\w$])`).test(rawTypeText)
+    );
+    if (!usesParam) {
+      return rawTypeText;
+    }
+    let type = sym.getTypeAtLocation(locationNode);
+    // Optional props gain a top-level `| undefined`; the `?` already conveys that.
+    let stripTopLevelUndefined = false;
+    if (decl.hasQuestionToken?.() && type.isUnion?.()) {
+      let members = type.getUnionTypes().filter(t => !t.isUndefined());
+      if (members.length === 1) {
+        type = members[0];
+      } else if (members.length < type.getUnionTypes().length) {
+        stripTopLevelUndefined = true;
+      }
+    }
+    let text = cleanTypeString(
+      type.getText(
+        locationNode,
+        ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope | ts.TypeFormatFlags.NoTruncation
+      )
+    );
+    // Match the declared style, which refers to React types without the namespace.
+    text = text.replace(/\bReact\.(?=[A-Z])/g, '');
+    if (stripTopLevelUndefined) {
+      text = text.replace(/\s*\|\s*undefined$/, '');
+    }
+    // An unconstrained parameter instantiates to `any`/`unknown`, which says less than the original.
+    let anyPattern = /(^|[^\w$])(any|unknown)(?![\w$])/;
+    if (
+      !text ||
+      text.length > MAX_INSTANTIATED_TYPE_LENGTH ||
+      (anyPattern.test(text) && !anyPattern.test(rawTypeText))
+    ) {
+      return rawTypeText;
+    }
+    return text;
   } catch {
     return rawTypeText;
   }
@@ -812,7 +873,11 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
       let rawPropTypeText = typeNode
         ? cleanTypeString(typeNode.getText())
         : cleanTypeString(sym.getTypeAtLocation(targetPropsDecl).getText(targetPropsDecl));
-      let propTypeText = expandSmallStringUnionAlias(sym, targetPropsDecl, rawPropTypeText);
+      let propTypeText = expandSmallStringUnionAlias(
+        sym,
+        targetPropsDecl,
+        substituteInheritedTypeParameters(sym, decl, targetPropsDecl, rawPropTypeText)
+      );
 
       let required = !(decl.hasQuestionToken?.() ?? true);
       if (name === 'slot') {
@@ -969,7 +1034,11 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
         let rawType = typeNode
           ? cleanTypeString(typeNode.getText())
           : cleanTypeString(propSym.getTypeAtLocation(locationNode).getText(locationNode));
-        let typeStr = expandSmallStringUnionAlias(propSym, locationNode, rawType);
+        let typeStr = expandSmallStringUnionAlias(
+          propSym,
+          locationNode,
+          substituteInheritedTypeParameters(propSym, pDecl, locationNode, rawType)
+        );
         members.push({
           name,
           type: typeStr,

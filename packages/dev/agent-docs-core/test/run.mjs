@@ -56,6 +56,7 @@ try {
       's2:styling',
       's2:style-macro',
       'Button/useButton',
+      'ComboBox/useComboBox',
       'ListBox/useListBox',
       'react-stately:useListData',
       'react-stately:useTreeData',

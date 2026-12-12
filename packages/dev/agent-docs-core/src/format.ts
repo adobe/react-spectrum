@@ -61,7 +61,7 @@ export function formatResolutionMarkdown(resolution: ResolutionState): string {
   lines.push('|---|---|---|---|---|---|---|');
   for (const prov of Object.values(resolution.packages)) {
     lines.push(
-      `| \`${prov.packageName}\` | \`${prov.packageVersion}\` | \`${prov.requestedVersion}\` | ${prov.source} | \`${prov.importer}\` | \`${prov.snapshotId}\` | ${prov.exactMatch ? 'yes' : 'no (same-minor)'} |`
+      `| \`${prov.packageName}\` | \`${prov.packageVersion}\` | \`${prov.requestedVersion}\` | ${prov.source} | \`${prov.importer}\` | \`${prov.snapshotId}\` | ${prov.workspaceVersion ? `no (workspace has \`${prov.workspaceVersion}\`)` : prov.exactMatch ? 'yes' : 'no (same-minor)'} |`
     );
   }
 

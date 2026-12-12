@@ -282,9 +282,16 @@ export function matchPackageSliceInIndex(
     };
   }
 
+  // Closest published version: the highest one below the request, otherwise the lowest one above it.
+  const closest =
+    availableVersions.find(v => compareSemverAsc(v, requestedVersion) < 0) ||
+    availableVersions[availableVersions.length - 1];
+  const nextStep = closest
+    ? ` To read the closest published docs anyway, pass --version ${packageName}@${closest} (results will be flagged as differing from the workspace).`
+    : '';
   throw new AgentDocsError(
     'ERR_EXACT_PATCH_UNAVAILABLE',
-    `No compatible documentation snapshot is available for ${packageName}@${requestedVersion}. Published snapshots for ${packageName}: ${availableVersions.join(', ') || 'none'}. Refusing to silently substitute latest docs.`,
+    `No compatible documentation snapshot is available for ${packageName}@${requestedVersion}. Published snapshots for ${packageName}: ${availableVersions.join(', ') || 'none'}. Refusing to silently substitute latest docs.${nextStep}`,
     EXIT_CODES.NOT_FOUND,
     {
       suggestions: availableVersions.slice(0, 5),
@@ -712,10 +719,13 @@ function matchEffectiveRequests(
   const deferredAuxErrors: AgentDocsError[] = [];
 
   for (const [pkgName, req] of effectiveRequest.entries()) {
+    // Only packages the workspace depends on directly (or explicit overrides) are primary. A
+    // react-aria-components version pulled in by @react-spectrum/s2 is auxiliary: if it has no
+    // published snapshot, warn instead of failing every command for an S2-only app.
     const isPrimary =
-      pkgName === '@react-spectrum/s2' ||
-      pkgName === 'react-aria-components' ||
-      req.source === 'override';
+      req.source === 'override' ||
+      ((pkgName === '@react-spectrum/s2' || pkgName === 'react-aria-components') &&
+        req.importer === 'workspace');
     const isSnapshotOmittedWorkspacePkg =
       Boolean(options.snapshotOverride) &&
       req.source !== 'override' &&
@@ -827,6 +837,39 @@ function backfillAuxiliaryPackages(
 }
 
 /**
+ * An explicit `--version` / `--snapshot` override can select docs for a different version than the
+ * workspace actually uses (e.g. `--version latest` in an app locked to an older release). Record the
+ * workspace version and warn on every call, so results are never presented as matching the app.
+ */
+function flagOverridesThatDifferFromWorkspace(
+  resolvedPackages: Record<string, ResolvedPackageProvenance>,
+  instances: PackageInstanceResolution[],
+  warnings: DocWarning[]
+): void {
+  for (const prov of Object.values(resolvedPackages)) {
+    if (prov.source !== 'override') {
+      continue;
+    }
+    const workspaceInstance = instances.find(
+      inst => inst.packageName === prov.packageName && inst.importer === 'workspace'
+    );
+    if (!workspaceInstance || workspaceInstance.version === prov.packageVersion) {
+      continue;
+    }
+    prov.workspaceVersion = workspaceInstance.version;
+    warnings.push({
+      code: 'WARN_VERSION_DIFFERS_FROM_WORKSPACE',
+      packageName: prov.packageName,
+      message: `Showing docs for ${prov.packageName}@${prov.packageVersion}, but the workspace uses ${prov.packageName}@${workspaceInstance.version} (${workspaceInstance.source}). APIs and props may not exist in the installed version; compare with \`diff --from ${workspaceInstance.version} --to ${prov.packageVersion}\` when that version is published, or upgrade the dependency.`,
+      details: {
+        workspaceVersion: workspaceInstance.version,
+        docsVersion: prov.packageVersion
+      }
+    });
+  }
+}
+
+/**
  * Resolves workspace dependencies per documented package, preserving importer context
  * (detecting divergent direct vs. nested package instances) and lockfile fallbacks.
  */
@@ -889,6 +932,7 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
     warnings
   );
   backfillAuxiliaryPackages(index, effectiveRequest, resolvedPackages, options, snapshotSlices);
+  flagOverridesThatDifferFromWorkspace(resolvedPackages, instances, warnings);
 
   return {
     cwd,

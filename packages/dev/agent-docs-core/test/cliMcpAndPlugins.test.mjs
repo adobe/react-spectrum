@@ -2209,6 +2209,45 @@ test('read sections, tokens matching, render props, nested sections, API extract
   assert.ok(modalOverlayApi.exports[0].events.length < 15);
   assert.ok(modalOverlayApi.exports[0].events.some(e => e.name === 'onOpenChange'));
 
+  // Inherited generic props are printed as instantiated on the component, not with the parent
+  // interface's type parameter names (`ValueBase<T, C>` would otherwise leak `T` and `C`).
+  const propType = (api, name) =>
+    [...api.exports[0].props, ...api.exports[0].events].find(p => p.name === name)?.type;
+  assert.equal(propType(modalOverlayApi, 'children'), 'ChildrenOrFunction<ModalRenderProps>');
+  const racComboTypes = JSON.parse(ra('api', 'rac:ComboBox', '--export', 'ComboBox', '--json'));
+  assert.notEqual(propType(racComboTypes, 'value'), 'T');
+  assert.doesNotMatch(propType(racComboTypes, 'onChange'), /\(value: C\)/);
+  assert.equal(propType(racComboTypes, 'style'), 'StyleOrFunction<ComboBoxRenderProps>');
+
+  // Hook pages import state hooks from react-stately, not react-aria
+  const useComboBoxImports = JSON.parse(
+    ra('read', 'react-aria:ComboBox/useComboBox', '--sections', 'usage', '--json')
+  ).results[0].entry.imports;
+  assert.ok(
+    useComboBoxImports.some(line => /\buseComboBox\b/.test(line) && /from 'react-aria'/.test(line)),
+    useComboBoxImports.join('\n')
+  );
+  assert.ok(
+    useComboBoxImports.some(
+      line => /\buseComboBoxState\b/.test(line) && /from 'react-stately'/.test(line)
+    ),
+    useComboBoxImports.join('\n')
+  );
+  assert.ok(
+    !useComboBoxImports.some(
+      line => /\buseComboBoxState\b/.test(line) && /from 'react-aria'/.test(line)
+    )
+  );
+
+  // Playground examples keep their initialProps (required props and accessible labels)
+  const alertDialogMd = s2('read', 's2:Dialog', '--section', 'alert-dialog');
+  assert.match(alertDialogMd, /title="Publish Document"/);
+  assert.match(alertDialogMd, /primaryActionLabel="Publish"/);
+  assert.match(alertDialogMd, /Would you like to publish this document now/);
+  assert.doesNotMatch(alertDialogMd, /\{props\.children\}|PROPS/);
+  const s2ComboMd = s2('read', 's2:ComboBox', '--sections', 'usage', '--max-tokens', '1500');
+  assert.match(s2ComboMd, /<ComboBox label="Ice cream flavor" placeholder="Select a flavor">/);
+
   const racComboApi = JSON.parse(ra('api', 'rac:ComboBox', '--export', 'ComboBox', '--json'));
   assert.ok(
     !racComboApi.exports[0].constraints.some(c => c.props.includes('selectedKey')),

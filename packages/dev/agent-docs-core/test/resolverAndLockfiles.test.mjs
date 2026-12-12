@@ -826,6 +826,127 @@ test('ranks SemVer prereleases below stable releases and compares numeric prerel
   ]);
 });
 
+test('treats S2-inferred RAC as auxiliary and flags version overrides that differ from the workspace', async () => {
+  const {resolveWorkspace, formatResolutionMarkdown} = await corePromise;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-override-flags-'));
+  try {
+    const snapshotSource = path.join(tmp, 'snapshots');
+    fs.mkdirSync(snapshotSource);
+    const pointer = packageVersion => ({
+      packageVersion,
+      snapshotId: 'snapshot',
+      sliceRelPath: 'unused',
+      sliceSha256: 'unused'
+    });
+    fs.writeFileSync(
+      path.join(snapshotSource, 'index.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        latest: {'@react-spectrum/s2': '1.9.0', 'react-aria-components': '1.23.0'},
+        packages: {
+          '@react-spectrum/s2': {'1.9.0': pointer('1.9.0')},
+          'react-aria-components': {'1.23.0': pointer('1.23.0')}
+        },
+        snapshots: {
+          snapshot: {
+            snapshotId: 'snapshot',
+            packages: {'@react-spectrum/s2': '1.9.0', 'react-aria-components': '1.23.0'}
+          }
+        }
+      })
+    );
+    const cacheDir = path.join(tmp, 'cache');
+
+    // 1. An S2-only app whose s2 depends on an undocumented RAC version still resolves.
+    const s2App = path.join(tmp, 's2-app');
+    fs.mkdirSync(s2App);
+    fs.writeFileSync(
+      path.join(s2App, 'package.json'),
+      JSON.stringify({name: 's2-app', dependencies: {'@react-spectrum/s2': '^1.9.0'}})
+    );
+    fs.writeFileSync(
+      path.join(s2App, 'pnpm-lock.yaml'),
+      [
+        "lockfileVersion: '9.0'",
+        'importers:',
+        '  .:',
+        '    dependencies:',
+        "      '@react-spectrum/s2':",
+        '        specifier: ^1.9.0',
+        '        version: 1.9.0(react@19.0.0)',
+        'packages:',
+        "  '@react-spectrum/s2@1.9.0':",
+        '    resolution: {integrity: sha512-x}',
+        'snapshots:',
+        "  '@react-spectrum/s2@1.9.0(react@19.0.0)':",
+        '    dependencies:',
+        '      react-aria-components: 1.22.0(react@19.0.0)',
+        ''
+      ].join('\n')
+    );
+    const s2Only = await resolveWorkspace({cwd: s2App, snapshotSource, cacheDir});
+    assert.equal(s2Only.packages['@react-spectrum/s2'].packageVersion, '1.9.0');
+    assert.equal(s2Only.packages['react-aria-components'], undefined);
+    assert.ok(
+      s2Only.warnings.some(
+        w =>
+          w.code === 'WARN_AUX_PACKAGE_SLICE_UNAVAILABLE' &&
+          w.packageName === 'react-aria-components'
+      )
+    );
+
+    // 2. A direct RAC dependency with no snapshot still fails, and says how to proceed.
+    const racApp = path.join(tmp, 'rac-app');
+    fs.mkdirSync(path.join(racApp, 'node_modules/react-aria-components'), {recursive: true});
+    fs.writeFileSync(
+      path.join(racApp, 'package.json'),
+      JSON.stringify({name: 'rac-app', dependencies: {'react-aria-components': '1.10.0'}})
+    );
+    fs.writeFileSync(
+      path.join(racApp, 'node_modules/react-aria-components/package.json'),
+      JSON.stringify({name: 'react-aria-components', version: '1.10.0'})
+    );
+    await assert.rejects(
+      () => resolveWorkspace({cwd: racApp, snapshotSource, cacheDir}),
+      err =>
+        err.code === 'ERR_EXACT_PATCH_UNAVAILABLE' &&
+        err.message.includes('pass --version react-aria-components@1.23.0')
+    );
+
+    // 3. `--version latest` reads newer docs, but flags that the workspace uses another version.
+    for (const versionOverride of ['latest', 'react-aria-components@1.23.0']) {
+      const overridden = await resolveWorkspace({
+        cwd: racApp,
+        snapshotSource,
+        cacheDir,
+        versionOverride,
+        defaultLibrary: 'rac'
+      });
+      const rac = overridden.packages['react-aria-components'];
+      assert.equal(rac.packageVersion, '1.23.0');
+      assert.equal(rac.workspaceVersion, '1.10.0');
+      const warning = overridden.warnings.find(
+        w => w.code === 'WARN_VERSION_DIFFERS_FROM_WORKSPACE'
+      );
+      assert.ok(warning, JSON.stringify(overridden.warnings));
+      assert.equal(warning.packageName, 'react-aria-components');
+      assert.match(formatResolutionMarkdown(overridden), /no \(workspace has `1\.10\.0`\)/);
+    }
+
+    // 4. An override that matches the workspace version is not flagged.
+    const matching = await resolveWorkspace({
+      cwd: s2App,
+      snapshotSource,
+      cacheDir,
+      versionOverride: '@react-spectrum/s2@1.9.0'
+    });
+    assert.equal(matching.packages['@react-spectrum/s2'].workspaceVersion, undefined);
+    assert.ok(!matching.warnings.some(w => w.code === 'WARN_VERSION_DIFFERS_FROM_WORKSPACE'));
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
 test('picks closest higher same-minor fallback, treats --version latest order-independently, and adds @internationalized/* for react-aria-only workspaces', async () => {
   const {resolveWorkspace} = await corePromise;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-resolver-edge-'));

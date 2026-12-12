@@ -64,6 +64,183 @@ function getJsxAttrString(node, attrName) {
   return attr.value?.value ?? null;
 }
 
+/**
+ * Converts a docs playground `initialProps={{...}}` object into JSX attribute strings, mirroring how
+ * the docs site renders `/* PROPS *\/` (`CodeProps` in VisualExampleClient). String `children` is
+ * returned separately. Dynamic values (identifiers, calls) can't be rendered statically and are skipped.
+ */
+export function parseInitialProps(initialPropsExpr, propsObject = null) {
+  let attrs = [];
+  let childrenText = null;
+  if (!initialPropsExpr.startsWith('{') || !initialPropsExpr.endsWith('}')) {
+    return {attrs, childrenText};
+  }
+  try {
+    let sf = ts.createSourceFile(
+      'example.tsx',
+      `const __p = (${initialPropsExpr});`,
+      ts.ScriptTarget.Latest
+    );
+    let stmt = sf.statements[0];
+    let decl = ts.isVariableStatement(stmt) ? stmt.declarationList.declarations[0] : null;
+    let init = decl?.initializer;
+    if (init && ts.isParenthesizedExpression(init)) {
+      init = init.expression;
+    }
+    if (!init || !ts.isObjectLiteralExpression(init)) {
+      return {attrs, childrenText};
+    }
+    if (propsObject) {
+      // e.g. `propsObject="layoutOptions"` renders `layoutOptions={{rowSize: 32, gap: 4}}`
+      let compact = init.getText(sf).replace(/\s+/g, ' ').trim();
+      return {attrs: [`${propsObject}={${compact}}`], childrenText};
+    }
+    for (let prop of init.properties) {
+      if (!ts.isPropertyAssignment(prop)) {
+        continue;
+      }
+      let propName =
+        ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
+      if (!propName) {
+        continue;
+      }
+      let val = prop.initializer;
+      if (propName === 'children') {
+        if (ts.isStringLiteral(val)) {
+          childrenText = val.text;
+        }
+      } else if (ts.isStringLiteral(val) || ts.isNoSubstitutionTemplateLiteral(val)) {
+        attrs.push(`${propName}=${JSON.stringify(val.text)}`);
+      } else if (val.kind === ts.SyntaxKind.TrueKeyword) {
+        attrs.push(propName);
+      } else if (val.kind === ts.SyntaxKind.FalseKeyword) {
+        attrs.push(`${propName}={false}`);
+      } else if (
+        ts.isNumericLiteral(val) ||
+        (ts.isPrefixUnaryExpression(val) && ts.isNumericLiteral(val.operand))
+      ) {
+        attrs.push(`${propName}={${val.getText(sf)}}`);
+      } else if (ts.isArrayLiteralExpression(val) || ts.isObjectLiteralExpression(val)) {
+        let compact = val.getText(sf).replace(/\s+/g, ' ').trim();
+        if (compact.length <= 80) {
+          attrs.push(`${propName}={${compact}}`);
+        }
+      }
+    }
+  } catch {
+    // Unparseable initialProps: render no props, like a bare playground.
+  }
+  return {attrs, childrenText};
+}
+
+/** Extracts the balanced `{...}` value of a `name={...}` attribute from a code fence meta string. */
+function getMetaBraceAttr(metaStr, attrName) {
+  let start = metaStr.search(new RegExp(`(?:^|\\s)${attrName}=\\{`));
+  if (start < 0) {
+    return null;
+  }
+  let open = metaStr.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < metaStr.length; i++) {
+    if (metaStr[i] === '{') {
+      depth++;
+    } else if (metaStr[i] === '}') {
+      depth--;
+      if (depth === 0) {
+        return metaStr.slice(open + 1, i).trim();
+      }
+    }
+  }
+  return null;
+}
+
+const PROPS_MARKER_REGEX_SOURCE = String.raw`(\{\.\.\.props\}[ \t]*)?\/\*\s*PROPS\s*\*\/`;
+
+/** Returns the source of the JSX opening tag that contains `index` (from `<` to its closing `>`). */
+function enclosingOpeningTag(code, index) {
+  let start = code.lastIndexOf('<', index);
+  let depth = 0;
+  for (let i = index; i < code.length; i++) {
+    let ch = code[i];
+    if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+    } else if (ch === '>' && depth === 0) {
+      return code.slice(Math.max(start, 0), i + 1);
+    }
+  }
+  return code.slice(Math.max(start, 0));
+}
+
+/**
+ * Fills a playground example's `/* PROPS *\/` marker with its `initialProps`, so extracted examples
+ * keep required props (e.g. AlertDialog `title`) and accessible labels (e.g. ComboBox `label`) that
+ * the docs site injects at render time. Also inlines `{props.children}` when initialProps has
+ * string children. Props the element already sets explicitly are not duplicated, and a
+ * `{...props}` spread is kept only when the example declares a `props` parameter.
+ */
+export function inlinePlaygroundProps(code, metaStr) {
+  let markerRegex = new RegExp(PROPS_MARKER_REGEX_SOURCE, 'g');
+  if (!markerRegex.test(code)) {
+    return code;
+  }
+  let propsObjectMatch = (metaStr || '').match(/propsObject="([\w$]+)"/);
+  let {attrs, childrenText} = parseInitialProps(
+    getMetaBraceAttr(metaStr || '', 'initialProps') || '',
+    propsObjectMatch?.[1] || null
+  );
+  let hasPropsParam = /\(\s*props\s*[,:)]/.test(code);
+
+  let out = '';
+  let last = 0;
+  markerRegex.lastIndex = 0;
+  let match;
+  while ((match = markerRegex.exec(code)) !== null) {
+    let markerStart = match.index;
+    let markerEnd = markerStart + match[0].length;
+    let tag = enclosingOpeningTag(code, markerStart).replace(match[0], '');
+    let elementAttrs = attrs.filter(attr => {
+      let name = attr.match(/^[\w$-]+/)?.[0];
+      return !name || !new RegExp(`(^|[\\s{])${name.replace(/\$/g, '\\$')}=`).test(tag);
+    });
+    let spread = match[1] && hasPropsParam ? ['{...props}'] : [];
+    let items = [...spread, ...elementAttrs];
+
+    let lineStart = code.lastIndexOf('\n', markerStart - 1) + 1;
+    let lineEndIdx = code.indexOf('\n', markerEnd);
+    let lineEnd = lineEndIdx === -1 ? code.length : lineEndIdx;
+    let before = code.slice(lineStart, markerStart);
+    let after = code.slice(markerEnd, lineEnd);
+    if (/^[ \t]*$/.test(before) && /^[ \t]*$/.test(after)) {
+      // Marker on its own line: one attribute per line at the marker's indentation, or drop the line.
+      out += code.slice(last, lineStart);
+      out += items.map(item => `${before}${item}`).join('\n');
+      if (items.length === 0) {
+        last = lineEndIdx === -1 ? code.length : lineEndIdx + 1;
+        continue;
+      }
+      last = lineEnd;
+    } else {
+      // Inline marker, e.g. `<ComboBox/* PROPS */>` or `<Sheet {...props}/* PROPS */>`.
+      let text = items.map(item => ` ${item}`).join('');
+      if (/[ \t]$/.test(code.slice(last, markerStart))) {
+        text = text.trimStart();
+        if (text && /^[^ \t>/]/.test(after)) {
+          text += ' ';
+        }
+      }
+      out += code.slice(last, markerStart) + text;
+      last = markerEnd;
+    }
+  }
+  out += code.slice(last);
+  if (childrenText !== null) {
+    out = out.replace(/\{props\.children\}/g, childrenText);
+  }
+  return out;
+}
+
 function synthesizeVisualExampleNodes(node, defaultPackageName, supportsSubpathExports) {
   let compExpr = (getJsxAttrString(node, 'component') || '').trim();
   let explicitName = (getJsxAttrString(node, 'name') || '').trim();
@@ -78,55 +255,9 @@ function synthesizeVisualExampleNodes(node, defaultPackageName, supportsSubpathE
       ? `${defaultPackageName}/${componentName}`
       : defaultPackageName);
 
-  let jsxProps = [];
-  let childrenText = null;
-  let initialPropsExpr = (getJsxAttrString(node, 'initialProps') || '').trim();
-  if (initialPropsExpr.startsWith('{') && initialPropsExpr.endsWith('}')) {
-    try {
-      let sf = ts.createSourceFile(
-        'example.tsx',
-        `const __p = (${initialPropsExpr});`,
-        ts.ScriptTarget.Latest
-      );
-      let stmt = sf.statements[0];
-      let decl = ts.isVariableStatement(stmt) ? stmt.declarationList.declarations[0] : null;
-      let init = decl?.initializer;
-      if (init && ts.isParenthesizedExpression(init)) {
-        init = init.expression;
-      }
-      if (init && ts.isObjectLiteralExpression(init)) {
-        for (let prop of init.properties) {
-          if (!ts.isPropertyAssignment(prop)) {
-            continue;
-          }
-          let propName =
-            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
-          if (!propName) {
-            continue;
-          }
-          let val = prop.initializer;
-          if (propName === 'children' && ts.isStringLiteral(val)) {
-            childrenText = val.text;
-          } else if (ts.isStringLiteral(val)) {
-            jsxProps.push(`${propName}=${JSON.stringify(val.text)}`);
-          } else if (val.kind === ts.SyntaxKind.TrueKeyword) {
-            jsxProps.push(propName);
-          } else if (val.kind === ts.SyntaxKind.FalseKeyword) {
-            jsxProps.push(`${propName}={false}`);
-          } else if (ts.isNumericLiteral(val)) {
-            jsxProps.push(`${propName}={${val.text}}`);
-          } else if (ts.isArrayLiteralExpression(val) || ts.isObjectLiteralExpression(val)) {
-            let compact = val.getText(sf).replace(/\s+/g, ' ').trim();
-            if (compact.length <= 60) {
-              jsxProps.push(`${propName}={${compact}}`);
-            }
-          }
-        }
-      }
-    } catch {
-      // Fall back to bare component tag if initialProps contains dynamic expressions
-    }
-  }
+  let {attrs: jsxProps, childrenText} = parseInitialProps(
+    (getJsxAttrString(node, 'initialProps') || '').trim()
+  );
 
   let propsSuffix = jsxProps.length > 0 ? ` ${jsxProps.join(' ')}` : '';
   let jsxTag =
@@ -258,6 +389,45 @@ export function parseEsmMetadata(rawMdx) {
   }
 
   return {tags, section, description, docsImports};
+}
+
+function getPackageRootExports(ctx, packageName) {
+  ctx.rootExportsCache ??= new Map();
+  if (ctx.rootExportsCache.has(packageName)) {
+    return ctx.rootExportsCache.get(packageName);
+  }
+  let names = null;
+  let pkgMeta = ctx.packagesByName?.get(packageName);
+  if (pkgMeta?.entry && ctx.project) {
+    let sf =
+      ctx.project.getSourceFile(pkgMeta.entry) ||
+      ctx.project.addSourceFileAtPathIfExists(pkgMeta.entry);
+    if (sf) {
+      names = new Set(sf.getExportedDeclarations().keys());
+    }
+  }
+  ctx.rootExportsCache.set(packageName, names);
+  return names;
+}
+
+/**
+ * Picks the public package a documented export should be imported from. Prefers the page's own
+ * package when it exports the name (e.g. `useAsyncList` from `@react-spectrum/s2`), otherwise the
+ * umbrella package of the docs source (e.g. `useComboBoxState`, documented via
+ * `docs:@react-stately/combobox`, comes from `react-stately` rather than `react-aria`).
+ */
+export function resolvePublicImportSource(ctx, exportName, docsPackageName, defaultPackageName) {
+  let umbrella = /^@react-stately\//.test(docsPackageName)
+    ? 'react-stately'
+    : /^@react-aria\//.test(docsPackageName)
+      ? 'react-aria'
+      : docsPackageName;
+  for (let candidate of [defaultPackageName, umbrella]) {
+    if (candidate && getPackageRootExports(ctx, candidate)?.has(exportName)) {
+      return candidate;
+    }
+  }
+  return defaultPackageName;
 }
 
 export function getReactAriaPageLibrary(rawMdx, pageName, slug) {
@@ -536,8 +706,8 @@ export function parseMdxIntoStructuredDoc({
       }
 
       if (node.type === 'code') {
-        let codeVal = cleanCodeSnippet(node.value || '');
         let metaStr = node.meta || '';
+        let codeVal = cleanCodeSnippet(inlinePlaygroundProps(node.value || '', metaStr));
         if (metaStr.includes('hidden')) {
           parent.children.splice(index, 1);
           return index;
@@ -850,10 +1020,17 @@ export function parseMdxIntoStructuredDoc({
     recordExport(baseSlug, defaultPackageName);
   }
   let exportsIR = [];
+  // Public package each documented export is imported from (e.g. `useComboBoxState`, documented
+  // via `docs:@react-stately/combobox`, comes from `react-stately`, not the page's `react-aria`).
+  let exportImportSources = new Map();
   for (let ref of referencedExports) {
     let exp = extractExportIR(ctx, ref.pkgName, ref.name, library);
     if (exp) {
       exportsIR.push(exp);
+      exportImportSources.set(
+        exp.name,
+        resolvePublicImportSource(ctx, exp.name, ref.pkgName, defaultPackageName)
+      );
     }
   }
 
@@ -1027,12 +1204,22 @@ export function parseMdxIntoStructuredDoc({
   );
 
   if (imports.length === 0 && exportsIR.length > 0 && kind !== 'guide') {
-    let mainNames = exportsIR.slice(0, 4).map(e => e.name);
-    let importTarget =
-      supportsSubpathExports && /^[A-Z]/.test(baseSlug)
-        ? `${defaultPackageName}/${baseSlug}`
-        : defaultPackageName;
-    imports.push(`import {${mainNames.join(', ')}} from '${importTarget}';`);
+    // List the page's own export first, then group the rest by the package they are imported from.
+    let mainNames = [...exportsIR]
+      .sort((a, b) => Number(b.name === baseSlug) - Number(a.name === baseSlug))
+      .slice(0, 4)
+      .map(e => e.name);
+    let namesBySource = new Map();
+    for (let name of mainNames) {
+      let source = exportImportSources.get(name) || defaultPackageName;
+      if (source === defaultPackageName && supportsSubpathExports && /^[A-Z]/.test(baseSlug)) {
+        source = `${defaultPackageName}/${baseSlug}`;
+      }
+      namesBySource.set(source, [...(namesBySource.get(source) || []), name]);
+    }
+    for (let [source, names] of namesBySource) {
+      imports.push(`import {${names.join(', ')}} from '${source}';`);
+    }
   }
 
   // Synthesize concise version-accurate composition rules

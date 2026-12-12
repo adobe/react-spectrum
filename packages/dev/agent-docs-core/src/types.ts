@@ -307,6 +307,11 @@ export interface ResolvedPackageProvenance {
   snapshotId: string;
   exactMatch: boolean;
   matchedViaVerifiedPatch?: string;
+  /**
+   * Version the workspace actually uses when a `--version` / `--snapshot` override selected docs
+   * for a different version (see `WARN_VERSION_DIFFERS_FROM_WORKSPACE`).
+   */
+  workspaceVersion?: string;
   slicePath: string;
   sliceSha256: string;
   availableVersions?: string[];
