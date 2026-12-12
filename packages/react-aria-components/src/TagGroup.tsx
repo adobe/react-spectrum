@@ -10,8 +10,18 @@
  * governing permissions and limitations under the License.
  */
 
+import {
+  AriaLabelingProps,
+  FocusEvents,
+  forwardRefType,
+  GlobalDOMAttributes,
+  HoverEvents,
+  Key,
+  LinkDOMProps,
+  PressEvents,
+  RefObject
+} from '@react-types/shared';
 import {AriaTagGroupProps, useTag, useTagGroup} from 'react-aria/useTagGroup';
-
 import {ButtonContext} from './Button';
 import {
   ClassNameOrFunction,
@@ -38,16 +48,6 @@ import {
   usePersistedKeys
 } from './Collection';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {
-  FocusEvents,
-  forwardRefType,
-  GlobalDOMAttributes,
-  HoverEvents,
-  Key,
-  LinkDOMProps,
-  PressEvents,
-  RefObject
-} from '@react-types/shared';
 import {ItemNode} from 'react-aria/private/collections/BaseCollection';
 import {LabelContext} from './Label';
 import {ListState, UNSTABLE_useFilteredListState, useListState} from 'react-stately/useListState';
@@ -295,6 +295,7 @@ export interface TagProps
     LinkDOMProps,
     HoverEvents,
     FocusEvents,
+    AriaLabelingProps,
     PressEvents,
     Omit<GlobalDOMAttributes<HTMLDivElement>, 'onClick'> {
   /**
@@ -329,7 +330,11 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
     let state = useContext(ListStateContext)!;
     let ref = useObjectRef<HTMLDivElement>(forwardedRef);
     let {focusProps, isFocusVisible} = useFocusRing({within: false});
-    let {rowProps, gridCellProps, removeButtonProps, ...states} = useTag({item}, state, ref);
+    let {rowProps, gridCellProps, removeButtonProps, descriptionProps, ...states} = useTag(
+      {item},
+      state,
+      ref
+    );
 
     let {hoverProps, isHovered} = useHover({
       isDisabled: !states.allowsSelection && !states.hasAction,
@@ -397,7 +402,7 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
                 {
                   slots: {
                     [DEFAULT_SLOT]: {},
-                    description: states.descriptionProps
+                    description: descriptionProps
                   }
                 }
               ],

@@ -111,9 +111,6 @@ export function useTag<T>(
 
   let domProps = filterDOMProps(item.props, {labelable: true});
   let linkProps = useSyntheticLinkProps(item.props);
-  let ariaDescribedBy =
-    [domProps['aria-describedby'], descProps['aria-describedby']].filter(Boolean).join(' ') ||
-    undefined;
   let {focusableProps} = useFocusable(
     {
       ...item.props,
@@ -121,6 +118,16 @@ export function useTag<T>(
     },
     ref
   );
+
+  let descriptions = [
+    domProps['aria-describedby'],
+    focusableProps['aria-describedby'],
+    descProps['aria-describedby']
+  ].flatMap(value => value?.split(/\s+/).filter(Boolean) ?? []);
+  let ariaDescribedBy = [...new Set(descriptions)].join(' ') || undefined;
+  let ariaLabelledBy = domProps['aria-labelledby']
+    ? [domProps['aria-labelledby'], descriptionProps.id].filter(Boolean).join(' ')
+    : rowProps['aria-labelledby'];
 
   return {
     removeButtonProps: {
@@ -133,7 +140,8 @@ export function useTag<T>(
     rowProps: mergeProps(focusableProps, rowProps, domProps, linkProps, {
       tabIndex,
       ...(onRemove ? keyboardProps : {}),
-      'aria-describedby': ariaDescribedBy
+      'aria-describedby': ariaDescribedBy,
+      'aria-labelledby': ariaLabelledBy
     }),
     gridCellProps: mergeProps(gridCellProps, {
       'aria-errormessage': props['aria-errormessage'],

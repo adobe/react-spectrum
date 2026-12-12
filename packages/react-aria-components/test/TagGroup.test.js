@@ -18,6 +18,7 @@ import {
   render
 } from '@react-spectrum/test-utils-internal';
 import {Button} from '../src/Button';
+import {FocusableProvider} from 'react-aria/private/interactions/useFocusable';
 import {Label} from '../src/Label';
 import React, {useRef} from 'react';
 import {RouterProvider} from 'react-aria/private/utils/openLink';
@@ -166,23 +167,29 @@ describe('TagGroup', () => {
 
   it('keeps a tag description and merges it with the remove hint', async () => {
     let {getAllByRole} = render(
-      <TagGroup onRemove={() => {}}>
-        <Label>Test</Label>
-        <TagList>
-          <Tag id="cat" textValue="Cat" aria-describedby="status-1">
-            Cat
-          </Tag>
-        </TagList>
-      </TagGroup>
+      <FocusableProvider aria-describedby="focus-hint">
+        <TagGroup onRemove={() => {}}>
+          <Label>Test</Label>
+          <TagList>
+            <Tag id="cat" textValue="Cat" aria-describedby="status-1">
+              Cat
+            </Tag>
+          </TagList>
+        </TagGroup>
+      </FocusableProvider>
     );
 
     let tag = getAllByRole('row')[0];
-    expect(tag).toHaveAttribute('aria-describedby', 'status-1');
+    expect(tag).toHaveAttribute('aria-describedby', 'status-1 focus-hint');
 
     await user.tab();
     act(() => jest.runAllTimers());
 
-    expect(tag.getAttribute('aria-describedby')).toContain('status-1');
+    expect(tag.getAttribute('aria-describedby').split(' ')).toEqual([
+      'status-1',
+      'focus-hint',
+      expect.stringMatching(/^react-aria-description-/)
+    ]);
   });
 
   it('links a description slot inside a tag to the row', () => {
@@ -205,6 +212,32 @@ describe('TagGroup', () => {
       .find(element => element?.textContent === 'Over 25 MB');
 
     expect(description).toBeTruthy();
+  });
+
+  it('preserves a custom label alongside the description slot without exposing description props', () => {
+    let children = jest.fn(() => <Text slot="description">Over 25 MB</Text>);
+    let {getAllByRole, getByText} = render(
+      <div>
+        <span id="custom-tag-label">Upload status</span>
+        <TagGroup>
+          <Label>Test</Label>
+          <TagList>
+            <Tag id="status" textValue="Status" aria-labelledby="custom-tag-label">
+              {children}
+            </Tag>
+          </TagList>
+        </TagGroup>
+      </div>
+    );
+
+    let tag = getAllByRole('row')[0];
+    expect(tag.getAttribute('aria-labelledby').split(' ')).toEqual([
+      'custom-tag-label',
+      getByText('Over 25 MB').id
+    ]);
+    expect(tag).toHaveAccessibleName('Upload status Over 25 MB');
+    expect(children).toHaveBeenCalled();
+    expect(children.mock.calls.at(-1)[0]).not.toHaveProperty('descriptionProps');
   });
 
   it('should support hover', async () => {
