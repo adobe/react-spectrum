@@ -17,6 +17,7 @@ import {getNonce} from '../utils/getNonce';
 import {getScrollParent} from '../utils/getScrollParent';
 import {isIOS, isWebKit} from '../utils/platform';
 import {isScrollable} from '../utils/isScrollable';
+import React from 'react';
 import {runAfterKeyboard, runAfterKeyboardTransition} from '../utils/runAfterKeyboard';
 import {supportsKeyboard, willOpenKeyboard} from '../utils/keyboard';
 import {useLayoutEffect} from '../utils/useLayoutEffect';
@@ -39,6 +40,10 @@ const visualViewport = typeof document !== 'undefined' && window.visualViewport;
 let preventScrollCount = 0;
 let restore;
 
+// React applies a native autoFocus during the commit, before the layout effects of the components above
+// the element. Insertion effects run earlier, so the focus override is in place by then (React 18+).
+const useEarlyEffect = React['useInsertionEffect'] ?? useLayoutEffect;
+
 /**
  * Prevents scrolling on the document body on mount, and
  * restores it on unmount. Also ensures that content does not
@@ -47,7 +52,7 @@ let restore;
 export function usePreventScroll(options: PreventScrollOptions = {}): void {
   let {isDisabled, UNSTABLE_overrideFocus} = options;
 
-  useLayoutEffect(() => {
+  useEarlyEffect(() => {
     if (isDisabled) {
       return;
     }
