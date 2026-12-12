@@ -25,6 +25,7 @@ import {getOwnerWindow} from '../utils/domHelpers';
 import {mergeProps} from '../utils/mergeProps';
 import {radioGroupData} from './utils';
 import {RadioGroupProps, RadioGroupState} from 'react-stately/useRadioGroupState';
+import {useCallback, useState} from 'react';
 import {useField} from '../label/useField';
 import {useFocusWithin} from '../interactions/useFocusWithin';
 import {useId} from '../utils/useId';
@@ -76,13 +77,38 @@ export function useRadioGroup(props: AriaRadioGroupProps, state: RadioGroupState
 
   let domProps = filterDOMProps(props, {labelable: true});
 
+  let [enabledValues, setEnabledValues] = useState(() => new Set<string>());
+  let registerRadio = useCallback((value: string) => {
+    setEnabledValues(values => new Set(values).add(value));
+    return () => {
+      setEnabledValues(values => {
+        let next = new Set(values);
+        next.delete(value);
+        return next;
+      });
+    };
+  }, []);
+  // Keep the form value, but treat an unavailable selection like no selection for tabbing.
+  let selectedFocusValue =
+    state.selectedValue == null ||
+    enabledValues.size === 0 ||
+    enabledValues.has(state.selectedValue)
+      ? state.selectedValue
+      : null;
+  let lastFocusedValue =
+    state.lastFocusedValue == null ||
+    enabledValues.size === 0 ||
+    enabledValues.has(state.lastFocusedValue)
+      ? state.lastFocusedValue
+      : null;
+
   // When the radio group loses focus, reset the focusable radio to null if
-  // there is no selection. This allows tabbing into the group from either
+  // there is no focusable selection. This allows tabbing into the group from either
   // direction to go to the first or last radio.
   let {focusWithinProps} = useFocusWithin({
     onBlurWithin(e) {
       props.onBlur?.(e);
-      if (!state.selectedValue) {
+      if (selectedFocusValue == null) {
         state.setLastFocusedValue(null);
       }
     },
@@ -148,7 +174,10 @@ export function useRadioGroup(props: AriaRadioGroupProps, state: RadioGroupState
     form,
     descriptionId: descriptionProps.id,
     errorMessageId: errorMessageProps.id,
-    validationBehavior
+    validationBehavior,
+    selectedFocusValue,
+    lastFocusedValue,
+    registerRadio
   });
 
   return {

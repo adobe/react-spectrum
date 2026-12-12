@@ -18,6 +18,9 @@ interface RadioGroupData {
   descriptionId: string | undefined;
   errorMessageId: string | undefined;
   validationBehavior: 'aria' | 'native';
+  selectedFocusValue: string | null;
+  lastFocusedValue: string | null;
+  registerRadio(value: string): () => void;
 }
 
 export const radioGroupData: WeakMap<RadioGroupState, RadioGroupData> = new WeakMap<
