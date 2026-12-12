@@ -681,11 +681,26 @@ describe('Slider', () => {
     expect(slider).toHaveValue('0.9');
     expect(input).toHaveValue('90%');
 
-    // ArrowUp/ArrowDown in NumberField steps slider value
+    // ArrowUp/ArrowDown in NumberField steps slider value by step,
+    // PageUp/PageDown steps by the slider's pageSize (0.1 / 10%)
     await user.click(input);
     await user.keyboard('{ArrowDown}');
     expect(slider).toHaveValue('0.89');
     expect(input).toHaveValue('89%');
+
+    onChange.mockClear();
+    onChangeEnd.mockClear();
+    await user.keyboard('{PageDown}');
+    expect(slider).toHaveValue('0.79');
+    expect(input).toHaveValue('79%');
+    expect(onChange).toHaveBeenLastCalledWith(0.79);
+    expect(onChangeEnd).toHaveBeenLastCalledWith(0.79);
+
+    await user.keyboard('{PageUp}');
+    expect(slider).toHaveValue('0.89');
+    expect(input).toHaveValue('89%');
+    expect(onChange).toHaveBeenLastCalledWith(0.89);
+    expect(onChangeEnd).toHaveBeenLastCalledWith(0.89);
   });
 
   it('should support disabled state, aria-label, and form reset/submit with composed NumberField', async () => {
@@ -876,6 +891,14 @@ describe('Slider', () => {
     await user.click(minInput);
     await user.clear(minInput);
     await user.keyboard('80{Enter}');
+    expect(sliders[0]).toHaveValue('60');
+    expect(minInput).toHaveValue('60');
+
+    // PageDown/PageUp step by the slider's pageSize (10) and clamp to the sibling thumb
+    await user.keyboard('{PageDown}');
+    expect(sliders[0]).toHaveValue('50');
+    expect(minInput).toHaveValue('50');
+    await user.keyboard('{PageUp}{PageUp}');
     expect(sliders[0]).toHaveValue('60');
     expect(minInput).toHaveValue('60');
 

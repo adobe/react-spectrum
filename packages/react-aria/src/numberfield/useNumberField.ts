@@ -121,8 +121,10 @@ export function useNumberField(
 
   let {
     increment,
+    incrementPage,
     incrementToMax,
     decrement,
+    decrementPage,
     decrementToMin,
     numberValue,
     inputValue,
@@ -172,8 +174,10 @@ export function useNumberField(
     maxValue,
     minValue,
     onIncrement: increment,
+    onIncrementPage: incrementPage,
     onIncrementToMax: incrementToMax,
     onDecrement: decrement,
+    onDecrementPage: decrementPage,
     onDecrementToMin: decrementToMin,
     value: numberValue,
     textValue
