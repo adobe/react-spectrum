@@ -228,8 +228,8 @@ let HiddenBreadcrumbs = function (props: {
         position: 'absolute',
         top: 0,
         bottom: 0,
-        start: 0,
-        end: 0,
+        insetStart: 0,
+        insetEnd: 0,
         visibility: 'hidden',
         overflow: 'hidden',
         opacity: 0
@@ -323,10 +323,7 @@ const linkStyles = style<LinkRenderProps & {size?: 'M' | 'L'; isCurrent?: boolea
     default: 'pointer',
     isDisabled: 'default'
   },
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: 'Highlight'
-  },
+  outlineColor: 'focus-ring',
   disableTapHighlight: true
 });
 

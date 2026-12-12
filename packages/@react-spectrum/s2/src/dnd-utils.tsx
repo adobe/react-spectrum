@@ -123,10 +123,7 @@ let dragButton = style<{
     default: 'none',
     isFocusVisible: 'solid'
   },
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: 'Highlight'
-  },
+  outlineColor: 'focus-ring',
   outlineWidth: 2,
   '--iconPrimary': {
     type: 'fill',

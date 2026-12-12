@@ -32,7 +32,7 @@ let scrollThreadStyles = style({
 let chatFlexStyles = style({
   display: 'flex',
   flexDirection: 'column',
-  flex: 1,
+  flexGrow: 1,
   minHeight: 0,
   overflow: 'hidden'
 });
