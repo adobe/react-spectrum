@@ -20,6 +20,7 @@ import {Label} from '../src/Label';
 import {Meta, StoryObj} from '@storybook/react';
 import React from 'react';
 import styles from '../example/index.css';
+import {Text} from '../src/Text';
 import {TextField} from '../src/TextField';
 import './styles.css';
 
@@ -39,6 +40,22 @@ export const TextfieldExample: TextFieldStory = {
       </TextField>
     );
   }
+};
+
+export const CustomFieldContainer: TextFieldStory = {
+  render: args => (
+    <TextField
+      {...args}
+      render={({children, ...props}) => (
+        <div {...props}>
+          <Label>First name</Label>
+          {children}
+          <Text slot="description">Use your preferred name.</Text>
+        </div>
+      )}>
+      <Input />
+    </TextField>
+  )
 };
 
 export const TextFieldSubmitExample: TextFieldStory = {

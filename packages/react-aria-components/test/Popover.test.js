@@ -149,14 +149,25 @@ describe('Popover', () => {
     expect(dialog).toHaveTextContent('Popover at bottom');
   });
 
-  it('should support custom render function', async () => {
-    let {getByRole} = render(
-      <TestPopover render={props => <div {...props} data-custom="true" />} />
+  it('positions an arrow supplied by the custom render function', async () => {
+    let {getByRole, getByTestId} = render(
+      <DialogTrigger>
+        <Button />
+        <Popover
+          placement="top"
+          render={props => (
+            <div {...props}>
+              <OverlayArrow data-testid="arrow" />
+              {props.children}
+            </div>
+          )}>
+          <Dialog>Popover</Dialog>
+        </Popover>
+      </DialogTrigger>
     );
-    let button = getByRole('button');
-    await user.click(button);
-    let dialog = getByRole('dialog').parentElement;
-    expect(dialog).toHaveAttribute('data-custom', 'true');
+
+    await user.click(getByRole('button'));
+    expect(getByTestId('arrow')).toHaveAttribute('data-placement', 'top');
   });
 
   it('should support being used standalone', () => {
@@ -199,11 +210,17 @@ describe('Popover', () => {
         <Button>
           <SelectValue />
         </Button>
-        <Popover data-testid="outer">
+        <Popover
+          data-testid="outer"
+          render={props => (
+            <div {...props}>
+              {props.children}
+              <NestedPopover />
+            </div>
+          )}>
           <ListBox>
             <ListBoxItem id="a">a</ListBoxItem>
           </ListBox>
-          <NestedPopover />
         </Popover>
       </Select>
     );
