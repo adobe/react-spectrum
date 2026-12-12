@@ -119,7 +119,10 @@ function Example() {
       }
     },
     /*- end focus -*/
-    onKeyDown: e => add(`child onKeyDown: ${e.key}`)
+    onKeyDown: e => {
+      add(`child onKeyDown: ${e.key}`);
+      e.continuePropagation();
+    }
   });
 
   return (
