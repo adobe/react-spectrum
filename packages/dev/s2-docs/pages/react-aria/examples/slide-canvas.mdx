@@ -1,0 +1,136 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'slide canvas',
+  'presentation',
+  'canvas',
+  'useMove',
+  'useKeyboard',
+  'useResizeObserver',
+  'useFocusRing',
+  'Toolbar',
+  'Menu',
+  'TextField',
+  'NumberField',
+  'Select',
+  'ColorPicker',
+  'ColorSwatchPicker',
+  'Slider',
+  'ToggleButtonGroup',
+  'VisuallyHidden',
+  'LiveAnnouncer'
+];
+export const description = 'A slide canvas with movable and resizable text and shape objects, alignment snap guides, and a properties inspector.';
+
+# Slide Canvas
+
+<PageDescription>An accessible slide editor with movable and resizable text and shape objects, alignment snap guides, inline text editing, and a properties inspector.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideCanvas.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideObjectItem.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/PropertiesPanel.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/use2DSlider.ts', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/geometry.ts', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideCanvas.css']} type="vanilla" expanded
+"use client";
+import {SlideCanvas} from './slide-canvas/SlideCanvas';
+
+const INITIAL_BACKGROUND = '#FFFFFF';
+///- begin collapse -///
+const INITIAL_OBJECTS: SlideObject[] = [
+  {
+    id: 'obj-title',
+    type: 'text',
+    x: 64,
+    y: 112,
+    width: 420,
+    height: 156,
+    text: 'Design at the\nspeed of thought',
+    fontSize: 48,
+    fontWeight: 'bold',
+    align: 'left',
+    color: '#0F172A'
+  },
+  {
+    id: 'obj-subtitle',
+    type: 'text',
+    x: 64,
+    y: 282,
+    width: 400,
+    height: 100,
+    text: 'Move, resize, and style text and shapes directly on an accessible 16:9 canvas.',
+    fontSize: 20,
+    fontWeight: 'normal',
+    align: 'left',
+    color: '#475569'
+  },
+  {
+    id: 'obj-hero',
+    type: 'shape',
+    shape: 'rounded',
+    x: 536,
+    y: 82,
+    width: 356,
+    height: 224,
+    fill: '#4F46E5',
+    opacity: 1,
+    label: 'Interactive Canvas'
+  },
+  {
+    id: 'obj-circle',
+    type: 'shape',
+    shape: 'ellipse',
+    x: 536,
+    y: 334,
+    width: 164,
+    height: 126,
+    fill: '#0EA5E9',
+    opacity: 1,
+    label: 'Shapes'
+  },
+  {
+    id: 'obj-diamond',
+    type: 'shape',
+    shape: 'diamond',
+    x: 726,
+    y: 328,
+    width: 166,
+    height: 138,
+    fill: '#F59E0B',
+    opacity: 1,
+    label: 'Layers'
+  }
+];
+///- end collapse -///
+
+<SlideCanvas
+  defaultObjects={INITIAL_OBJECTS}
+  defaultBackground={INITIAL_BACKGROUND}
+  defaultSelectedId="obj-title" />
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useMove',
+    'react-aria/useKeyboard',
+    'react-aria/useResizeObserver',
+    'react-aria/useFocusRing',
+    'react-aria/Toolbar',
+    'react-aria/Menu',
+    'react-aria/TextField',
+    'react-aria/NumberField',
+    'react-aria/Select',
+    'react-aria/ColorPicker',
+    'react-aria/ColorSwatchPicker',
+    'react-aria/Slider',
+    'react-aria/ToggleButtonGroup',
+    'react-aria/VisuallyHidden',
+    'react-aria/LiveAnnouncer'
+  ]} />

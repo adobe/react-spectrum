@@ -28,6 +28,8 @@ import scrubbableNumberFieldDark from 'url:../pages/react-aria/examples/scrubbab
 import seatMap from 'url:../pages/react-aria/examples/seat-map.png?as=avif&quality=50';
 import seatMapDark from 'url:../pages/react-aria/examples/seat-map-dark.png?as=avif&quality=50';
 import {size, style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import slideCanvas from 'url:../pages/react-aria/examples/slide-canvas.png?as=avif&quality=50';
+import slideCanvasDark from 'url:../pages/react-aria/examples/slide-canvas-dark.png?as=avif&quality=50';
 import splitPane from 'url:../pages/react-aria/examples/split-pane.png?as=avif&quality=50';
 import splitPaneDark from 'url:../pages/react-aria/examples/split-pane-dark.png?as=avif&quality=50';
 import spreadsheet from 'url:../pages/react-aria/examples/spreadsheet.png?as=avif&quality=50';
@@ -56,6 +58,7 @@ export const images: Record<string, [string, string]> = {
   'ripple-button': [rippleButton, rippleButton],
   'scrubbable-number-field': [scrubbableNumberField, scrubbableNumberFieldDark],
   'seat-map': [seatMap, seatMapDark],
+  'slide-canvas': [slideCanvas, slideCanvasDark],
   'split-pane': [splitPane, splitPaneDark],
   spreadsheet: [spreadsheet, spreadsheetDark],
   'star-rating': [starRating, starRatingDark],
