@@ -15,8 +15,7 @@
     "build:react-aria-parcel3": "LIBRARY=react-aria parcel3 build ssg-react-aria.tsx --config .parcelrc-s2-docs-v3 --dist-dir dist/react-aria --public-url $PUBLIC_URL && node dist/react-aria/server/ssg-react-aria.js && rm -rf dist/react-aria/server",
     "generate:og": "node scripts/generateOGImages.mjs",
     "generate:illustrations": "node scripts/generateComponentIllustrations.mjs",
-    "generate:md": "node scripts/generateMarkdownDocs.mjs",
-    "generate:mcpb": "node scripts/generateMcpb.mjs"
+    "generate:md": "node scripts/generateMarkdownDocs.mjs"
   },
   "dependencies": {
     "@babel/parser": "^7.26.3",

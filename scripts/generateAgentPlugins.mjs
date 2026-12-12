@@ -18,7 +18,8 @@
  * `plugins/react-aria` (Recommended lightweight CLI-skill bundle — NO MCP process) -
  * `plugins/react-spectrum-mcp` (Optional MCP-enabled bundle for clients without shell execution) -
  * `plugins/react-aria-mcp` (Optional MCP-enabled bundle for clients without shell execution) -
- * `plugins/marketplace.json` (Multi-plugin catalog manifest)
+ * `.claude-plugin/marketplace.json` (Multi-plugin catalog manifest at the repo root, so
+ * `/plugin marketplace add adobe/react-spectrum` can discover it)
  */
 
 import {execFileSync} from 'node:child_process';
@@ -29,6 +30,30 @@ import path from 'node:path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
+// The marketplace lives at `<root>/.claude-plugin/marketplace.json`, beside the `plugins/` directory.
+const marketplacePathFor = pluginsRoot =>
+  path.join(path.dirname(pluginsRoot), '.claude-plugin', 'marketplace.json');
+// Keys accepted by Claude Code's marketplace schema (`claude plugin validate`).
+const MARKETPLACE_ROOT_KEYS = new Set(['$schema', 'name', 'owner', 'metadata', 'plugins']);
+const MARKETPLACE_PLUGIN_KEYS = new Set([
+  'name',
+  'source',
+  'description',
+  'version',
+  'author',
+  'homepage',
+  'repository',
+  'license',
+  'keywords',
+  'category',
+  'tags',
+  'strict',
+  'commands',
+  'agents',
+  'hooks',
+  'mcpServers',
+  'lspServers'
+]);
 
 async function loadSkillsContentModule() {
   const sourcePath = path.join(REPO_ROOT, 'packages/dev/agent-docs-core/src/skillsContent.ts');
@@ -130,7 +155,8 @@ function createPluginBundleConfig({
 
 export async function generateAllAgentPlugins({
   pluginsOutRoot = path.join(REPO_ROOT, 'plugins'),
-  coreSkillsOutRoot = path.join(REPO_ROOT, 'packages/dev/agent-docs-core/skills')
+  coreSkillsOutRoot = path.join(REPO_ROOT, 'packages/dev/agent-docs-core/skills'),
+  marketplaceOutPath = marketplacePathFor(pluginsOutRoot)
 } = {}) {
   const {EVERGREEN_SKILL_METADATA, getEvergreenSkillMarkdown} = await loadSkillsContentModule();
   const s2CliSkillMd = getEvergreenSkillMarkdown('s2', 'cli');
@@ -233,24 +259,28 @@ export async function generateAllAgentPlugins({
     }
   }
 
-  writeJsonFile(path.join(pluginsOutRoot, 'marketplace.json'), {
+  // Sources are relative to the marketplace root (the repo root), where `.claude-plugin/` lives.
+  writeJsonFile(marketplaceOutPath, {
     name: 'adobe-react-spectrum-plugins',
     owner: {
       name: 'Adobe',
       url: 'https://github.com/adobe/react-spectrum'
     },
+    metadata: {
+      description:
+        'Version-matched documentation, APIs, and styling tools for React Spectrum S2 and React Aria, as CLI skills or MCP servers.'
+    },
     plugins: bundles.map(b => ({
       name: b.pluginName,
-      source: `./${b.pluginDirName}`,
+      source: `./${path.basename(pluginsOutRoot)}/${b.pluginDirName}`,
       description: b.portableManifest.description,
-      version: b.portableManifest.version,
-      recommended: !b.mcpConfig
+      version: b.portableManifest.version
     }))
   });
 
   execFileSync('yarn', ['format', ...jsonFiles], {cwd: REPO_ROOT, stdio: 'pipe'});
 
-  const validation = validateGeneratedPlugins(pluginsOutRoot);
+  const validation = validateGeneratedPlugins(pluginsOutRoot, marketplaceOutPath);
   if (!validation.ok) {
     throw new Error(`Plugin validation failed:\n  - ${validation.errors.join('\n  - ')}`);
   }
@@ -301,19 +331,29 @@ function diffFileMaps(label, actualMap, expectedMap) {
  */
 export async function checkGeneratedPluginsFreshness({
   pluginsRoot = path.join(REPO_ROOT, 'plugins'),
-  coreSkillsRoot = path.join(REPO_ROOT, 'packages/dev/agent-docs-core/skills')
+  coreSkillsRoot = path.join(REPO_ROOT, 'packages/dev/agent-docs-core/skills'),
+  marketplacePath = marketplacePathFor(pluginsRoot)
 } = {}) {
-  const validation = validateGeneratedPlugins(pluginsRoot);
+  const validation = validateGeneratedPlugins(pluginsRoot, marketplacePath);
   const errors = [...validation.errors];
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-plugin-check-'));
   try {
     const expectedPluginsRoot = path.join(tmpDir, 'plugins');
     const expectedSkillsRoot = path.join(tmpDir, 'skills');
+    const expectedMarketplacePath = marketplacePathFor(expectedPluginsRoot);
     await generateAllAgentPlugins({
       pluginsOutRoot: expectedPluginsRoot,
       coreSkillsOutRoot: expectedSkillsRoot
     });
+
+    // A missing marketplace is already reported by validateGeneratedPlugins.
+    if (
+      fs.existsSync(marketplacePath) &&
+      fs.readFileSync(marketplacePath, 'utf8') !== fs.readFileSync(expectedMarketplacePath, 'utf8')
+    ) {
+      errors.push('.claude-plugin/marketplace.json: content is out of date with generator');
+    }
 
     errors.push(
       ...diffFileMaps(
@@ -339,7 +379,10 @@ export async function checkGeneratedPluginsFreshness({
  * Claude Code plugin conventions, including duplicate-MCP prevention and version-neutrality
  * checks.
  */
-export function validateGeneratedPlugins(pluginsRoot = path.join(REPO_ROOT, 'plugins')) {
+export function validateGeneratedPlugins(
+  pluginsRoot = path.join(REPO_ROOT, 'plugins'),
+  marketplacePath = marketplacePathFor(pluginsRoot)
+) {
   const errors = [];
   const expectedBundles = [
     {dir: 'react-spectrum', expectsMcp: false, skill: 'react-spectrum-s2'},
@@ -445,12 +488,56 @@ export function validateGeneratedPlugins(pluginsRoot = path.join(REPO_ROOT, 'plu
     }
   }
 
-  const marketplacePath = path.join(pluginsRoot, 'marketplace.json');
   if (!fs.existsSync(marketplacePath)) {
-    errors.push('missing plugins/marketplace.json');
+    errors.push('missing .claude-plugin/marketplace.json');
+  } else {
+    errors.push(...validateMarketplace(marketplacePath, pluginsRoot, expectedBundles));
   }
 
   return {ok: errors.length === 0, errors};
+}
+
+function validateMarketplace(marketplacePath, pluginsRoot, expectedBundles) {
+  const errors = [];
+  let marketplace;
+  try {
+    marketplace = JSON.parse(fs.readFileSync(marketplacePath, 'utf8'));
+  } catch (err) {
+    return [`marketplace.json: invalid JSON (${err.message})`];
+  }
+  for (const key of Object.keys(marketplace)) {
+    if (!MARKETPLACE_ROOT_KEYS.has(key)) {
+      errors.push(`marketplace.json: unrecognized key '${key}'`);
+    }
+  }
+  if (typeof marketplace.owner?.name !== 'string') {
+    errors.push('marketplace.json: owner.name is required');
+  }
+  const plugins = Array.isArray(marketplace.plugins) ? marketplace.plugins : [];
+  const marketplaceRoot = path.dirname(path.dirname(marketplacePath));
+  for (const plugin of plugins) {
+    for (const key of Object.keys(plugin)) {
+      if (!MARKETPLACE_PLUGIN_KEYS.has(key)) {
+        errors.push(`marketplace.json: plugin '${plugin.name}' has unrecognized key '${key}'`);
+      }
+    }
+    if (typeof plugin.source !== 'string' || !plugin.source.startsWith('./')) {
+      errors.push(`marketplace.json: plugin '${plugin.name}' source must be a './' relative path`);
+      continue;
+    }
+    const expectedDir = path.join(pluginsRoot, path.basename(plugin.source));
+    if (path.resolve(marketplaceRoot, plugin.source) !== path.resolve(expectedDir)) {
+      errors.push(
+        `marketplace.json: plugin '${plugin.name}' source '${plugin.source}' does not point to ${path.relative(marketplaceRoot, expectedDir)}`
+      );
+    }
+  }
+  for (const spec of expectedBundles) {
+    if (!plugins.some(p => typeof p.source === 'string' && path.basename(p.source) === spec.dir)) {
+      errors.push(`marketplace.json: missing entry for plugins/${spec.dir}`);
+    }
+  }
+  return errors;
 }
 
 async function main() {

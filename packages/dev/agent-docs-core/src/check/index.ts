@@ -255,7 +255,7 @@ export function formatCheckMarkdown(result: Omit<CheckResult, 'markdown'>): stri
 }
 
 export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise<CheckResult> {
-  const cwd = canonicalizePath(options.cwd || process.cwd());
+  const cwd = canonicalizePath(options.cwd || options.resolution?.cwd || process.cwd());
 
   if (options.rule) {
     const validIds = ALL_CHECK_RULES.map(r => r.id);

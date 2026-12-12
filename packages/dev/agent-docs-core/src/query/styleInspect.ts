@@ -1058,7 +1058,7 @@ function probeSilentDrops(
 }
 
 export async function inspectStyle(options: InspectStyleOptions): Promise<StyleInspectResult> {
-  const cwd = path.resolve(options.cwd || process.cwd());
+  const cwd = path.resolve(options.cwd || options.resolution?.cwd || process.cwd());
   const rawTarget = (options.target || '').trim();
   if (!rawTarget) {
     throw new AgentDocsError(

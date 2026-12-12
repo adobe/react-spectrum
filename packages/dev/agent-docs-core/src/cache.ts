@@ -57,6 +57,38 @@ export function resolveDefaultCacheDir(explicitCacheDir?: string): string {
   return path.join(xdg, 'adobe-spectrum-agent-docs');
 }
 
+/**
+ * Marker file written to the root of every cache directory this package creates.
+ * `cache clear` refuses to recursively delete a directory that has neither this marker
+ * nor only recognized cache entries, so a mistaken `--cache-dir` can never wipe a project.
+ */
+const CACHE_MARKER_FILE = '.adobe-spectrum-agent-docs-cache';
+
+function ensureCacheRoot(cacheDir: string): void {
+  fs.mkdirSync(cacheDir, {recursive: true});
+  const markerPath = path.join(cacheDir, CACHE_MARKER_FILE);
+  if (!fs.existsSync(markerPath)) {
+    try {
+      fs.writeFileSync(
+        markerPath,
+        'Cache directory for @react-spectrum/cli, @react-aria/cli, and the React Spectrum MCP servers.\n'
+      );
+    } catch {
+      // A missing marker only makes `cache clear` stricter; never fail a query over it.
+    }
+  }
+}
+
+function isRecognizedCacheEntry(entry: fs.Dirent): boolean {
+  if (entry.name === CACHE_MARKER_FILE) {
+    return entry.isFile();
+  }
+  if (entry.name === 'slices' || entry.name === 'manifests') {
+    return entry.isDirectory();
+  }
+  return entry.isFile() && /^index-[0-9a-f]+(\.meta)?\.json(\.tmp-.+)?$/.test(entry.name);
+}
+
 export function resolveSnapshotSource(explicitSource?: string): string {
   return (
     explicitSource ||
@@ -378,7 +410,7 @@ export async function loadSnapshotIndex(options: CacheAccessOptions = {}): Promi
     );
   }
 
-  fs.mkdirSync(cacheDir, {recursive: true});
+  ensureCacheRoot(cacheDir);
   const sourceHash = crypto.createHash('sha256').update(source).digest('hex').slice(0, 12);
   const cachedIndexPath = path.join(cacheDir, `index-${sourceHash}.json`);
   const cachedMetaPath = path.join(cacheDir, `index-${sourceHash}.meta.json`);
@@ -540,6 +572,7 @@ export async function loadSnapshotManifest(
   );
   const manifest = parseAndValidateManifest(raw, snapshot, maxManifestBytes);
   if (!local) {
+    ensureCacheRoot(cacheDir);
     fs.mkdirSync(path.dirname(cachedPath), {recursive: true});
     writeFileAtomic(cachedPath, raw);
   }
@@ -636,6 +669,7 @@ export async function ensurePackageSliceExtracted(
   const offline = Boolean(options.offline || process.env.RSP_AGENT_DOCS_OFFLINE === '1');
 
   const slicesRoot = path.resolve(cacheDir, 'slices');
+  ensureCacheRoot(cacheDir);
   fs.mkdirSync(slicesRoot, {recursive: true});
 
   const sliceKey = sanitizePackageCacheSeg(packageName, packageVersion, pointer.sliceSha256);
@@ -880,6 +914,30 @@ export function clearCacheDir(options: {cacheDir?: string} = {}): CacheClearResu
       `Refusing to clear unsafe cache directory '${resolved}'.`,
       EXIT_CODES.INVALID_ARGS
     );
+  }
+  if (fs.existsSync(resolved) && !fs.statSync(resolved).isDirectory()) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Refusing to clear '${resolved}': it is not a directory.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+  if (fs.existsSync(resolved) && !fs.existsSync(path.join(resolved, CACHE_MARKER_FILE))) {
+    const unexpected = fs
+      .readdirSync(resolved, {withFileTypes: true})
+      .filter(entry => !isRecognizedCacheEntry(entry))
+      .map(entry => entry.name);
+    if (unexpected.length > 0) {
+      const shown = unexpected
+        .slice(0, 5)
+        .map(name => `'${name}'`)
+        .join(', ');
+      throw new AgentDocsError(
+        'ERR_INVALID_ARGS',
+        `Refusing to clear '${resolved}': it does not look like an agent docs cache (unexpected entries: ${shown}${unexpected.length > 5 ? ', ...' : ''}). Check --cache-dir / RSP_AGENT_DOCS_CACHE_DIR.`,
+        EXIT_CODES.INVALID_ARGS
+      );
+    }
   }
   const status = getCacheStatus({cacheDir: resolved});
   if (!status.exists) {

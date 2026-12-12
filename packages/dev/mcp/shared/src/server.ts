@@ -262,8 +262,12 @@ async function resolveMcpQueryOptions(
         EXIT_CODES.INVALID_ARGS
       );
     }
+    const resolution = parsed.data as ResolutionState;
     return {
-      resolution: parsed.data as ResolutionState,
+      // Keep the workspace directory so file-based tools (check, inspect) run against the
+      // resolved workspace rather than the server process's working directory.
+      cwd: resolution.cwd,
+      resolution,
       offline: toolArgs.offline,
       strictVersion: toolArgs.strictVersion,
       allowLatestFallback: toolArgs.allowLatestFallback,
@@ -315,6 +319,7 @@ async function resolveMcpQueryOptions(
   });
   if (fromRoots.resolution) {
     return {
+      cwd: fromRoots.cwd ?? fromRoots.resolution.cwd,
       resolution: fromRoots.resolution,
       offline: toolArgs.offline,
       strictVersion: toolArgs.strictVersion,

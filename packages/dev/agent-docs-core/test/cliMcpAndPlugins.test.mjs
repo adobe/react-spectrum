@@ -1316,6 +1316,38 @@ test('MCP multi-root discovery ignores unrelated roots under allowLatestFallback
     const multiRootPayload = JSON.parse(multiRootRes.content[0].text);
     assert.equal(multiRootPayload.resolution.workspacePackageName, 'spectrum-app');
 
+    // 1b. File-based tools run against the discovered root (or a reused `resolution`), never the
+    //     server process's working directory.
+    fs.mkdirSync(path.join(appRoot, 'src'), {recursive: true});
+    fs.writeFileSync(
+      path.join(appRoot, 'src/Card.tsx'),
+      [
+        "import {style} from '@react-spectrum/s2/style';",
+        'export const cls = style({padding: 16});'
+      ].join('\n')
+    );
+    fs.writeFileSync(path.join(serverStartDir, 'Decoy.tsx'), 'export const x = 1;\n');
+    for (const extraArgs of [{}, {resolution: multiRootPayload.resolution}]) {
+      const checkRes = await client.callTool({
+        name: 'check_s2_styles',
+        arguments: {paths: ['src/Card.tsx'], format: 'json', ...extraArgs}
+      });
+      assert.ok(!checkRes.isError, checkRes.content?.[0]?.text);
+      const checkJson = JSON.parse(checkRes.content[0].text);
+      assert.equal(checkJson.filesChecked, 1);
+      assert.ok(
+        checkJson.diagnostics.some(d => d.rule === 'macro/missing-import-attribute'),
+        JSON.stringify(checkJson.diagnostics)
+      );
+
+      const scanRes = await client.callTool({
+        name: 'check_s2_styles',
+        arguments: {format: 'json', ...extraArgs}
+      });
+      assert.ok(!scanRes.isError, scanRes.content?.[0]?.text);
+      assert.doesNotMatch(scanRes.content[0].text, /Decoy\.tsx/);
+    }
+
     // 2. Explicit version override without `cwd` still discovers `appRoot` via roots/list
     const overrideRes = await client.callTool({
       name: 'resolve_versions',

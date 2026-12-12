@@ -33,6 +33,53 @@ const tarModPromise = import(
   pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/tarArchive.mjs')).href
 );
 
+test('cache clear refuses directories that do not look like an agent docs cache', async () => {
+  const {clearCacheDir} = await corePromise;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-cache-clear-'));
+  try {
+    // A project directory passed by mistake is left untouched.
+    const project = path.join(tmp, 'project');
+    fs.mkdirSync(path.join(project, 'src'), {recursive: true});
+    fs.writeFileSync(path.join(project, 'src/app.tsx'), 'important');
+    fs.writeFileSync(path.join(project, 'package.json'), '{}');
+    assert.throws(
+      () => clearCacheDir({cacheDir: project}),
+      err =>
+        err.code === 'ERR_INVALID_ARGS' &&
+        /does not look like an agent docs cache/.test(err.message)
+    );
+    assert.equal(fs.readFileSync(path.join(project, 'src/app.tsx'), 'utf8'), 'important');
+
+    // A file is never treated as a cache directory.
+    const file = path.join(tmp, 'file.txt');
+    fs.writeFileSync(file, 'x');
+    assert.throws(
+      () => clearCacheDir({cacheDir: file}),
+      err => err.code === 'ERR_INVALID_ARGS'
+    );
+    assert.ok(fs.existsSync(file));
+
+    // A legacy cache without the marker, holding only recognized entries, can still be cleared.
+    const legacy = path.join(tmp, 'legacy-cache');
+    fs.mkdirSync(path.join(legacy, 'slices/pkg@1.0.0-abc'), {recursive: true});
+    fs.mkdirSync(path.join(legacy, 'manifests'), {recursive: true});
+    fs.writeFileSync(path.join(legacy, 'index-0123456789ab.json'), '{}');
+    fs.writeFileSync(path.join(legacy, 'index-0123456789ab.meta.json'), '{}');
+    assert.equal(clearCacheDir({cacheDir: legacy}).cleared, true);
+    assert.ok(!fs.existsSync(legacy));
+
+    // A marked cache directory is cleared even if it holds other files.
+    const marked = path.join(tmp, 'marked-cache');
+    fs.mkdirSync(marked);
+    fs.writeFileSync(path.join(marked, '.adobe-spectrum-agent-docs-cache'), '');
+    fs.writeFileSync(path.join(marked, 'stray.tmp'), 'x');
+    assert.equal(clearCacheDir({cacheDir: marked}).cleared, true);
+    assert.ok(!fs.existsSync(marked));
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
 function buildMaliciousTarGz(entryName, typeFlagChar = '0') {
   const payload = Buffer.from('malicious', 'utf8');
   const header = Buffer.alloc(512, 0);
