@@ -42,6 +42,7 @@ import {
   weirdColorToken
 } from './tokens' with {type: 'macro'};
 import type * as CSS from 'csstype';
+import {formatInvalidColorState, suggestValue, validateColorOpacity} from './diagnostics';
 
 interface MacroContext {
   addAsset(asset: {type: string; content: string}): void;
@@ -196,9 +197,17 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
     this.mapping = mapping;
   }
 
-  toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
-    let [colorWithOpacity, state] = value.split(':');
-    let [color, opacity] = colorWithOpacity.split('/');
+  toCSSValue(value: Color<C>, sourceProperty?: string): PropertyValueDefinition<Value> {
+    let propertyName = sourceProperty || this.property;
+    if (typeof value !== 'string') {
+      let hint = suggestValue(value, Object.keys(this.mapping), {
+        allowArbitrary: true,
+        arbitraryLabel: 'CSS color'
+      });
+      throw new Error(`Invalid color ${value} for property "${propertyName}".${hint}`);
+    }
+    let [colorWithOpacity, state, ...extra] = value.split(':');
+    let [color, ...opacityParts] = colorWithOpacity.split('/');
     let token: string | ColorToken | ColorRef | undefined = Object.prototype.hasOwnProperty.call(
       this.mapping,
       color
@@ -206,7 +215,21 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
       ? this.mapping[color]
       : undefined;
     if (!token) {
-      throw new Error('Invalid color ' + value);
+      let hint = suggestValue(color, Object.keys(this.mapping), {
+        allowArbitrary: true,
+        arbitraryLabel: 'CSS color'
+      });
+      throw new Error(`Invalid color ${value} for property "${propertyName}".${hint}`);
+    }
+
+    let opacity = validateColorOpacity(color, opacityParts, value, propertyName);
+
+    if (
+      extra.length > 0 ||
+      (state !== undefined && state !== 'hovered' && state !== 'pressed' && state !== 'focused')
+    ) {
+      let fullState = [state, ...extra].join(':');
+      throw new Error(formatInvalidColorState(value, colorWithOpacity, fullState, propertyName));
     }
 
     if (state === 'hovered' || state === 'pressed' || state === 'focused') {
@@ -274,17 +297,29 @@ type SpectrumColor = Color<BaseColor> | ArbitraryValue;
  * @returns A CSS color string.
  */
 export function color(value: SpectrumColor): string {
+  if (typeof value !== 'string') {
+    let hint = suggestValue(value, Object.keys(baseColors), {
+      allowArbitrary: true,
+      arbitraryLabel: 'CSS color'
+    });
+    throw new Error(`Invalid color ${value}.${hint}`);
+  }
   let arbitrary = parseArbitraryValue(value);
   if (arbitrary) {
     return arbitrary;
   }
-  let [colorValue, opacity] = value.split('/');
+  let [colorValue, ...opacityParts] = value.split('/');
   let token = Object.prototype.hasOwnProperty.call(baseColors, colorValue)
     ? baseColors[colorValue]
     : undefined;
   if (!token) {
-    throw new Error('Invalid color ' + value);
+    let hint = suggestValue(colorValue, Object.keys(baseColors), {
+      allowArbitrary: true,
+      arbitraryLabel: 'CSS color'
+    });
+    throw new Error(`Invalid color ${value}.${hint}`);
   }
+  let opacity = validateColorOpacity(colorValue, opacityParts, value);
   return colorTokenToString(resolveColorToken(token), opacity);
 }
 

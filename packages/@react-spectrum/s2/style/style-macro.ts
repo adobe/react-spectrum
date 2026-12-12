@@ -27,6 +27,14 @@ import type {
   ThemeProperties,
   Value
 } from './types';
+import {
+  formatInvalidCondition,
+  formatLocation,
+  type MacroLocation,
+  suggestProperty,
+  suggestValue,
+  validateColorOpacity
+} from './diagnostics';
 import fs from 'fs';
 import propertyInfo from './properties.json';
 
@@ -87,10 +95,14 @@ export class MappedProperty<T extends CSSValue>
     this.mapping = mapping;
   }
 
-  toCSSValue(value: T): PropertyValueDefinition<Value> {
+  toCSSValue(value: T, sourceProperty?: string): PropertyValueDefinition<Value> {
+    let propertyName = sourceProperty || this.property;
     if (Array.isArray(this.mapping)) {
       if (!this.mapping.includes(String(value))) {
-        throw new Error('Invalid style value: ' + value);
+        let hint = suggestValue(value, this.mapping, {
+          allowNumeric: this instanceof SizingProperty
+        });
+        throw new Error(`Invalid style value: ${value} for property "${propertyName}".${hint}`);
       }
       return value;
     } else {
@@ -99,7 +111,10 @@ export class MappedProperty<T extends CSSValue>
         ? this.mapping[key]
         : undefined;
       if (res == null) {
-        throw new Error('Invalid style value: ' + value);
+        let hint = suggestValue(value, Object.keys(this.mapping), {
+          allowNumeric: this instanceof SizingProperty
+        });
+        throw new Error(`Invalid style value: ${value} for property "${propertyName}".${hint}`);
       }
       return res;
     }
@@ -111,10 +126,15 @@ export class ColorProperty<C extends string>
   extends MappedProperty<C>
   implements Property<Color<C>>
 {
-  toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
-    let [color, opacity] = value.split('/');
-    return mapConditionalValue(super.toCSSValue(color as C), value => {
-      return opacity != null && opacity !== '' ? `rgb(from ${value} r g b / ${opacity}%)` : value;
+  toCSSValue(value: Color<C>, sourceProperty?: string): PropertyValueDefinition<Value> {
+    if (typeof value !== 'string') {
+      return super.toCSSValue(value, sourceProperty);
+    }
+    let [color, ...opacityParts] = value.split('/');
+    let resolved = super.toCSSValue(color as C, sourceProperty);
+    let opacity = validateColorOpacity(color, opacityParts, value, sourceProperty || this.property);
+    return mapConditionalValue(resolved, value => {
+      return opacity !== undefined ? `rgb(from ${value} r g b / ${opacity}%)` : value;
     });
   }
 }
@@ -149,7 +169,7 @@ export class PercentageProperty<T extends CSSValue>
     super(property, mapping);
   }
 
-  toCSSValue(value: T | LengthPercentage): PropertyValueDefinition<Value> {
+  toCSSValue(value: T | LengthPercentage, sourceProperty?: string): PropertyValueDefinition<Value> {
     if (
       typeof value === 'string' &&
       /^-?\d+(?:\.\d+)?(%|vw|svw|dvw|vh|svh|dvh|vmin|svmin|dvmin|vmax|svmax|dvmax|cqw|cqh|cqmin|cqmax|lh|rlh)$/.test(
@@ -159,7 +179,7 @@ export class PercentageProperty<T extends CSSValue>
       return value;
     }
 
-    return super.toCSSValue(value as T);
+    return super.toCSSValue(value as T, sourceProperty);
   }
 }
 
@@ -178,12 +198,15 @@ export class SizingProperty<T extends CSSValue>
     this.numberToCSS = numberToCSS;
   }
 
-  toCSSValue(value: T | LengthPercentage | number): PropertyValueDefinition<Value> {
+  toCSSValue(
+    value: T | LengthPercentage | number,
+    sourceProperty?: string
+  ): PropertyValueDefinition<Value> {
     if (typeof value === 'number') {
       return value === 0 ? '0px' : this.numberToCSS(value);
     }
 
-    return super.toCSSValue(value);
+    return super.toCSSValue(value, sourceProperty);
   }
 }
 
@@ -208,12 +231,12 @@ export class ExpandedProperty<T extends Value> implements Property<T> {
     }
   }
 
-  toCSSValue(value: T): PropertyValueDefinition<Value> {
+  toCSSValue(value: T, sourceProperty?: string): PropertyValueDefinition<Value> {
     if (!this.mapping) {
       return value;
     }
 
-    return this.mapping.toCSSValue(value);
+    return this.mapping.toCSSValue(value, sourceProperty);
   }
 
   toCSSProperties(
@@ -298,6 +321,7 @@ function classNamePrefix(property: string, cssProperty: string) {
 
 interface MacroContext {
   addAsset(asset: {type: string; content: string}): void;
+  loc?: MacroLocation;
 }
 
 let isCompilingDependencies: boolean | null | string = false;
@@ -331,6 +355,22 @@ export function createTheme<T extends Theme>(
       throw new Error('The style macro must be imported with {type: "macro"}.');
     }
 
+    try {
+      return compileStyle(this, style, allowedOverrides);
+    } catch (err) {
+      let locText = formatLocation(this?.loc);
+      if (locText && err instanceof Error && !err.message.includes(locText)) {
+        err.message += locText;
+      }
+      throw err;
+    }
+  };
+
+  function compileStyle(
+    ctx: MacroContext | void,
+    style: any,
+    allowedOverrides?: readonly (Extract<keyof ThemeProperties<T>, string> | CustomProperty)[]
+  ) {
     // Generate rules for each property.
     let rules = new Map<string, Rule>();
     let values = new Map();
@@ -341,16 +381,21 @@ export function createTheme<T extends Theme>(
       rules.set(key, new GroupRule(value[1]));
     };
 
-    hasConditions = false;
-    for (let key in style) {
-      let value = style[key]!;
+    let compileProperty = (key: string, value: any) => {
       let themeProperty = key;
       values.set(key, value);
 
       // Get the type of custom properties in the theme.
       if (key.startsWith('--')) {
-        if (!value || typeof value !== 'object') {
-          throw new Error('Invalid value for custom property ' + key);
+        if (
+          !value ||
+          typeof value !== 'object' ||
+          Array.isArray(value) ||
+          typeof value.type !== 'string'
+        ) {
+          throw new Error(
+            `Invalid value for custom property ${key}. Expected {type: '<themeProperty>', value: ...}.`
+          );
         }
         themeProperty = value.type;
         value = value.value;
@@ -380,19 +425,75 @@ export function createTheme<T extends Theme>(
           for (let k in expanded) {
             let v = expanded[k];
             values.set(k, v);
-            setRules(k, compileValue(k, k, v));
+            setRules(k, compileValue(k, k, v, key));
           }
         } else {
           for (let prop of shorthand) {
             values.set(prop, value);
-            setRules(prop, compileValue(prop, prop, value));
+            setRules(prop, compileValue(prop, prop, value, key));
           }
         }
       } else if (Object.prototype.hasOwnProperty.call(theme.properties, themeProperty)) {
-        setRules(key, compileValue(key, themeProperty, value));
+        setRules(key, compileValue(key, themeProperty, value, key));
       } else {
-        throw new Error('Unknown property ' + themeProperty);
+        let validProperties = [...Object.keys(theme.properties), ...Object.keys(theme.shorthands)];
+        let hint = suggestProperty(themeProperty, validProperties);
+        throw new Error(`Unknown property ${themeProperty}.${hint}`);
       }
+    };
+
+    hasConditions = false;
+    let errors: string[] = [];
+    for (let key in style) {
+      try {
+        compileProperty(key, style[key]!);
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    let allowedOverridesSet = new Set<string>();
+    if (allowedOverrides?.length) {
+      for (let property of allowedOverrides) {
+        let shorthand = Object.prototype.hasOwnProperty.call(theme.shorthands, property)
+          ? theme.shorthands[property]
+          : undefined;
+        let props = Array.isArray(shorthand)
+          ? shorthand
+          : typeof shorthand === 'function'
+            ? Object.keys(shorthand(''))
+            : [property];
+        for (let property of props) {
+          if (property.startsWith('--')) {
+            allowedOverridesSet.add(property);
+            continue;
+          }
+
+          let prop = properties.get(property);
+          if (!prop) {
+            let hint = suggestProperty(property, [
+              ...Object.keys(theme.properties),
+              ...Object.keys(theme.shorthands)
+            ]);
+            errors.push(`Invalid property ${property} in allowedOverrides.${hint}`);
+            continue;
+          }
+          for (let property of prop.cssProperties) {
+            allowedOverridesSet.add(property);
+          }
+        }
+      }
+    }
+
+    if (errors.length > 0) {
+      dependencies.clear();
+      if (errors.length === 1) {
+        throw new Error(errors[0]);
+      }
+      let locText = formatLocation(ctx?.loc);
+      throw new Error(
+        `Found ${errors.length} style errors${locText}:\n${errors.map(e => `- ${e}`).join('\n')}`
+      );
     }
 
     // For properties referenced by self(), rewrite the declarations to assign
@@ -443,37 +544,11 @@ export function createTheme<T extends Theme>(
     // If allowed overrides are provided, generate code to match the input override string and include only allowed classes.
     // Also generate a variable for each overridable property that overlaps with the style definition. If those are defined,
     // the defaults from the style definition are omitted.
-    let allowedOverridesSet = new Set<string>();
     let js =
       process.env.NODE_ENV !== 'production'
         ? 'let rules = " ", currentRules = {};\n'
         : 'let rules = " ";\n';
     if (allowedOverrides?.length) {
-      for (let property of allowedOverrides) {
-        let shorthand = Object.prototype.hasOwnProperty.call(theme.shorthands, property)
-          ? theme.shorthands[property]
-          : undefined;
-        let props = Array.isArray(shorthand)
-          ? shorthand
-          : typeof shorthand === 'function'
-            ? Object.keys(shorthand(''))
-            : [property];
-        for (let property of props) {
-          if (property.startsWith('--')) {
-            allowedOverridesSet.add(property);
-            continue;
-          }
-
-          let prop = properties.get(property);
-          if (!prop) {
-            throw new Error(`Invalid property ${property} in allowedOverrides`);
-          }
-          for (let property of prop.cssProperties) {
-            allowedOverridesSet.add(property);
-          }
-        }
-      }
-
       let loop = '';
       let overrideVars = new Set<string>();
       let addOverrideVar = (cssProperty: string) => {
@@ -549,8 +624,7 @@ export function createTheme<T extends Theme>(
       css += rules.join('\n\n');
       css += '}\n\n';
     }
-    // @ts-expect-error
-    let loc = this?.loc?.filePath + ':' + this?.loc?.line + ':' + this?.loc?.col;
+    let loc = ctx?.loc?.filePath + ':' + ctx?.loc?.line + ':' + ctx?.loc?.col;
     if (isStatic && process.env.NODE_ENV !== 'production') {
       let id = toBase62(hash(className + loc));
       css += `.-macro-static-${id} {
@@ -559,8 +633,8 @@ export function createTheme<T extends Theme>(
       className += ` -macro-static-${id}`;
     }
 
-    if (this && typeof this.addAsset === 'function') {
-      this.addAsset({
+    if (ctx && typeof ctx.addAsset === 'function') {
+      ctx.addAsset({
         type: 'css',
         content: css
       });
@@ -598,12 +672,13 @@ export function createTheme<T extends Theme>(
       return new Function('props', 'overrides', js) as any;
     }
     return new Function('props', js) as any;
-  };
+  }
 
   function compileValue(
     property: string,
     themeProperty: string,
-    value: StyleValue<Value, Condition<T>, any>
+    value: StyleValue<Value, Condition<T>, any>,
+    sourceProperty?: string
   ) {
     return conditionalToRules(
       value as any,
@@ -611,9 +686,22 @@ export function createTheme<T extends Theme>(
       new Set(),
       new Set(),
       (value, priority, conditions, skipConditions) => {
-        return compileRule(property, themeProperty, value, priority, conditions, skipConditions);
-      }
+        return compileRule(
+          property,
+          themeProperty,
+          value,
+          priority,
+          conditions,
+          skipConditions,
+          sourceProperty
+        );
+      },
+      sourceProperty || property
     );
+  }
+
+  function hasThemeCondition(condition: string): boolean {
+    return Object.prototype.hasOwnProperty.call(theme.conditions, condition);
   }
 
   function conditionalToRules<P extends CustomValue | any[]>(
@@ -626,7 +714,8 @@ export function createTheme<T extends Theme>(
       priority: number,
       conditions: Set<string>,
       skipConditions: Set<string>
-    ) => [number, Rule[]]
+    ) => [number, Rule[]],
+    property?: string
   ): [number, Rule[]] {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       let rules: Rule[] = [];
@@ -638,25 +727,36 @@ export function createTheme<T extends Theme>(
           continue;
         }
         let val = value[condition];
-        let isCSSCondition = condition in theme.conditions || /^[@:]/.test(condition);
+        if (val === undefined) {
+          continue;
+        }
+        let isCSSCondition = hasThemeCondition(condition) || /^[@:]/.test(condition);
         if (isCSSCondition) {
           // Only skip this CSS condition in earlier branches if the later override is unconditional
           // (either a non-object value or an object with a default branch).
-          if (!(val && typeof val === 'object' && !Array.isArray(val)) || 'default' in val) {
+          if (
+            !(val && typeof val === 'object' && !Array.isArray(val)) ||
+            val.default !== undefined
+          ) {
             subSkipConditions.add(condition);
           }
         } else if (/^is[A-Z]/.test(condition) || /^allows[A-Z]/.test(condition)) {
           subSkipConditions.add(condition);
         } else if (val && typeof val === 'object' && !Array.isArray(val)) {
           for (let key in val) {
-            subSkipConditions.add(`${condition} === ${JSON.stringify(key)}`);
+            // oxlint-disable-next-line max-depth
+            if (val[key] !== undefined) {
+              subSkipConditions.add(`${condition} === ${JSON.stringify(key)}`);
+            }
           }
         }
       }
 
       // Skip the default condition if we're already filtering by one of the other possible conditions.
       // For example, if someone specifies `dark: 'gray-400'`, only include the dark version of `gray-400` from the theme.
-      let skipDefault = Object.keys(value).some(k => currentConditions.has(k));
+      let skipDefault = Object.keys(value).some(
+        k => value[k] !== undefined && currentConditions.has(k)
+      );
       let wasCSSCondition = false;
       let priority = parentPriority;
 
@@ -666,11 +766,14 @@ export function createTheme<T extends Theme>(
         }
 
         let val = value[condition];
+        if (val === undefined) {
+          continue;
+        }
 
         // If a theme condition comes after runtime conditions, create a new grouping.
         // This makes the CSS class unconditional so it appears outside the `else` block in the JS.
         // The @layer order in the generated CSS will ensure that it overrides classes applied by runtime conditions.
-        let isCSSCondition = condition in theme.conditions || /^[@:]/.test(condition);
+        let isCSSCondition = hasThemeCondition(condition) || /^[@:]/.test(condition);
         let isBooleanCondition = /^is[A-Z]/.test(condition) || /^allows[A-Z]/.test(condition);
         if (isCSSCondition || isBooleanCondition) {
           subSkipConditions.delete(condition);
@@ -704,16 +807,19 @@ export function createTheme<T extends Theme>(
             branchValue &&
             typeof branchValue === 'object' &&
             !Array.isArray(branchValue) &&
-            !('default' in branchValue)
+            branchValue.default === undefined
           ) {
-            branchValue = {default: value.default, ...branchValue};
+            let merged = {default: value.default, ...branchValue};
+            merged.default = value.default;
+            branchValue = merged;
           }
           let [subPriority, subRules] = conditionalToRules(
             branchValue,
             rulePriority,
             subConditions,
             subSkipConditions,
-            fn
+            fn,
+            property
           );
           rules.push(...compileCondition(currentConditions, condition, priority, subRules));
           priority = Math.max(priority, subPriority);
@@ -721,7 +827,7 @@ export function createTheme<T extends Theme>(
           for (let key in val) {
             let variantCondition = `${condition} === ${JSON.stringify(key)}`;
             // oxlint-disable-next-line max-depth
-            if (skipConditions.has(variantCondition)) {
+            if (skipConditions.has(variantCondition) || val[key] === undefined) {
               continue;
             }
             subSkipConditions.delete(variantCondition);
@@ -734,22 +840,29 @@ export function createTheme<T extends Theme>(
               branchValue &&
               typeof branchValue === 'object' &&
               !Array.isArray(branchValue) &&
-              !('default' in branchValue)
+              branchValue.default === undefined
             ) {
-              branchValue = {default: value.default, ...branchValue};
+              let merged = {default: value.default, ...branchValue};
+              merged.default = value.default;
+              branchValue = merged;
             }
             let [subPriority, subRules] = conditionalToRules(
               branchValue,
               rulePriority,
               currentConditions,
               subSkipConditions,
-              fn
+              fn,
+              property
             );
             rules.push(
               ...compileCondition(currentConditions, variantCondition, priority, subRules)
             );
             priority = Math.max(priority, subPriority);
           }
+        } else {
+          throw new Error(
+            formatInvalidCondition(condition, property, Object.keys(theme.conditions))
+          );
         }
       }
       return [priority, rules];
@@ -769,9 +882,10 @@ export function createTheme<T extends Theme>(
       return [new GroupRule(rules)];
     }
 
-    if (condition in theme.conditions || /^[@:]/.test(condition)) {
+    if (hasThemeCondition(condition) || /^[@:]/.test(condition)) {
       // Conditions starting with : are CSS pseudo classes. Nest them inside the parent rule.
-      let prelude = theme.conditions[condition] || condition;
+      let prelude =
+        (hasThemeCondition(condition) ? theme.conditions[condition] : undefined) || condition;
       let preludes = Array.isArray(prelude) ? prelude : [prelude];
       let compiled = preludes.map((prelude, i) => {
         let branchRules = i > 0 || prelude.startsWith(':') ? rules.map(rule => rule.copy()) : rules;
@@ -802,14 +916,17 @@ export function createTheme<T extends Theme>(
     value: Value,
     priority: number,
     conditions: Set<string>,
-    skipConditions: Set<string>
+    skipConditions: Set<string>,
+    sourceProperty?: string
   ): [number, Rule[]] {
     let propertyFunction = properties.get(themeProperty);
     if (propertyFunction) {
       // Expand value to conditional CSS values, and then to rules.
       let propertyValue = value;
       let arbitrary = parseArbitraryValue(value);
-      let cssValue = arbitrary ? arbitrary : propertyFunction.toCSSValue(value);
+      let cssValue = arbitrary
+        ? arbitrary
+        : propertyFunction.toCSSValue(value, sourceProperty || property);
       let cssProperties = propertyFunction.toCSSProperties(
         property.startsWith('--') ? property : null,
         cssValue
@@ -834,7 +951,11 @@ export function createTheme<T extends Theme>(
               value = value.replace(/self\(([a-zA-Z]+)/g, (_, v) => {
                 let prop = properties.get(v);
                 if (!prop) {
-                  throw new Error(`self(${v}) is invalid. ${v} is not a known property.`);
+                  let singleCssProps = [...properties.entries()]
+                    .filter(([, p]) => p.cssProperties.length === 1)
+                    .map(([k]) => k);
+                  let hint = suggestProperty(v, singleCssProps);
+                  throw new Error(`self(${v}) is invalid. ${v} is not a known property.${hint}`);
                 }
                 let cssProperties = prop.cssProperties;
                 if (cssProperties.length !== 1) {
@@ -856,7 +977,9 @@ export function createTheme<T extends Theme>(
             let className = classNamePrefix(key, cssProperty);
             if (conditions.size > 0) {
               for (let condition of conditions) {
-                let prelude = theme.conditions[condition] || condition;
+                let prelude =
+                  (hasThemeCondition(condition) ? theme.conditions[condition] : undefined) ||
+                  condition;
                 let preludes = Array.isArray(prelude) ? prelude : [prelude];
                 for (let prelude of preludes) {
                   className +=
