@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "カラースウォッチ",
   "dropzoneLabel": "ドロップゾーン",
+  "progressListItemCompleted": "Completed",
+  "progressListItemCurrent": "Current",
+  "progressListItemNotCompleted": "Not completed",
+  "progressListItemRoleDescription": "step",
   "selectPlaceholder": "項目を選択",
   "tableResizer": "サイズ変更ツール"
 }

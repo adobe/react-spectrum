@@ -12,6 +12,7 @@
 
 import {
   AriaLabelingProps,
+  DOMAttributes,
   FocusEvents,
   forwardRefType,
   GlobalDOMAttributes,
@@ -276,10 +277,12 @@ export const Tabs = /*#__PURE__*/ (forwardRef as forwardRefType)(function Tabs(
 interface TabsInnerProps {
   props: TabsProps;
   collection: ICollection<Node<any>>;
-  tabsRef: RefObject<HTMLDivElement | null>;
+  tabsRef: ForwardedRef<HTMLDivElement>;
 }
 
-function TabsInner({props, tabsRef: ref, collection}: TabsInnerProps) {
+// Renders tabs from a collection that has already been built, so that a component that builds the
+// collection itself (e.g. Wizard) doesn't build it again.
+export function TabsInner({props, tabsRef: ref, collection}: TabsInnerProps): JSX.Element {
   let {orientation = 'horizontal'} = props;
   let state = useTabListState({
     ...props,
@@ -343,15 +346,19 @@ interface TabListInnerProps<T> {
 function TabListInner<T>({props, forwardedRef: ref}: TabListInnerProps<T>) {
   let state = useContext(TabListStateContext)!;
   let {CollectionRoot} = useContext(CollectionRendererContext);
-  let {orientation = 'horizontal', keyboardActivation = 'automatic'} =
-    useSlottedContext(TabsContext)!;
+  let {
+    orientation = 'horizontal',
+    keyboardActivation = 'automatic',
+    shouldFocusWrap
+  } = useSlottedContext(TabsContext)!;
   let objectRef = useObjectRef(ref);
 
   let {tabListProps} = useTabList(
     {
       ...props,
       orientation,
-      keyboardActivation
+      keyboardActivation,
+      shouldFocusWrap
     },
     state,
     objectRef
@@ -394,59 +401,83 @@ class TabItemNode extends CollectionNode<unknown> {
  */
 export const Tab = /*#__PURE__*/ createLeafComponent(
   TabItemNode,
-  (props: TabProps, forwardedRef: ForwardedRef<HTMLDivElement>, item: Node<unknown>) => {
-    let state = useContext(TabListStateContext)!;
-    let ref = useObjectRef<any>(forwardedRef);
-    let {tabProps, isSelected, isDisabled, isPressed} = useTab(
-      {key: item.key, ...props},
-      state,
-      ref
-    );
-    let {focusProps, isFocused, isFocusVisible} = useFocusRing();
-    let {hoverProps, isHovered} = useHover({
-      isDisabled,
-      onHoverStart: props.onHoverStart,
-      onHoverEnd: props.onHoverEnd,
-      onHoverChange: props.onHoverChange
-    });
-
-    let renderProps = useRenderProps<TabRenderProps, any>({
-      ...props,
-      id: undefined,
-      children: item.rendered,
-      defaultClassName: 'react-aria-Tab',
-      values: {
-        isSelected,
-        isDisabled,
-        isFocused,
-        isFocusVisible,
-        isPressed,
-        isHovered
-      }
-    });
-
-    let ElementType = item.props.href ? dom.a : dom.div;
-    let DOMProps = filterDOMProps(props as any, {global: true});
-    delete DOMProps.id;
-    delete DOMProps.onClick;
-
-    return (
-      <ElementType
-        {...mergeProps(DOMProps, renderProps, tabProps, focusProps, hoverProps)}
-        ref={ref}
-        data-selected={isSelected || undefined}
-        data-disabled={isDisabled || undefined}
-        data-focused={isFocused || undefined}
-        data-focus-visible={isFocusVisible || undefined}
-        data-pressed={isPressed || undefined}
-        data-hovered={isHovered || undefined}>
-        <SelectionIndicatorContext.Provider value={{isSelected}}>
-          {renderProps.children}
-        </SelectionIndicatorContext.Provider>
-      </ElementType>
-    );
-  }
+  (props: TabProps, forwardedRef: ForwardedRef<HTMLDivElement>, item: Node<unknown>) => (
+    <TabInner props={props} forwardedRef={forwardedRef} item={item} />
+  )
 );
+
+interface TabInnerProps {
+  props: TabProps;
+  forwardedRef: ForwardedRef<HTMLDivElement>;
+  item: Node<unknown>;
+  // Props for the tab element that aren't filtered like the props above, e.g. the focus handlers
+  // of a Wizard step.
+  elementProps?: DOMAttributes;
+}
+
+// Renders a tab for an item in the collection. Wizard also renders its steps with it.
+export function TabInner({props, forwardedRef, item, elementProps}: TabInnerProps): JSX.Element {
+  let state = useContext(TabListStateContext)!;
+  let ref = useObjectRef<any>(forwardedRef);
+  let {tabProps, isSelected, isDisabled, isPressed} = useTab({key: item.key, ...props}, state, ref);
+  let {focusProps, isFocused, isFocusVisible} = useFocusRing();
+  let {hoverProps, isHovered} = useHover({
+    isDisabled,
+    onHoverStart: props.onHoverStart,
+    onHoverEnd: props.onHoverEnd,
+    onHoverChange: props.onHoverChange
+  });
+
+  let renderProps = useRenderProps<TabRenderProps, any>({
+    ...props,
+    id: undefined,
+    defaultClassName: 'react-aria-Tab',
+    values: {
+      isSelected,
+      isDisabled,
+      isFocused,
+      isFocusVisible,
+      isPressed,
+      isHovered
+    }
+  });
+
+  let ElementType = item.props.href ? dom.a : dom.div;
+  let DOMProps = filterDOMProps(props as any, {
+    global: true,
+    propNames: new Set(['aria-current'])
+  });
+  delete DOMProps.id;
+  delete DOMProps.onClick;
+
+  // useTab labels the tab with the props of its item. Wizard steps change those labels to include
+  // whether the step is completed, so the props passed here take precedence.
+  let labelProps = {'aria-label': props['aria-label'], 'aria-labelledby': props['aria-labelledby']};
+
+  return (
+    <ElementType
+      {...mergeProps(
+        DOMProps,
+        renderProps,
+        tabProps,
+        labelProps,
+        focusProps,
+        hoverProps,
+        elementProps
+      )}
+      ref={ref}
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focused={isFocused || undefined}
+      data-focus-visible={isFocusVisible || undefined}
+      data-pressed={isPressed || undefined}
+      data-hovered={isHovered || undefined}>
+      <SelectionIndicatorContext.Provider value={{isSelected}}>
+        {renderProps.children}
+      </SelectionIndicatorContext.Provider>
+    </ElementType>
+  );
+}
 
 export interface TabPanelsProps<T>
   extends
@@ -488,42 +519,52 @@ export const TabPanels = /*#__PURE__*/ createHideableComponent(function TabPanel
       );
     }
 
+    let raf: number | undefined;
     if (
       hasTransition.current &&
       selectedKeyRef.current != null &&
       selectedKeyRef.current !== state.selectedKey
     ) {
-      // Measure auto size.
-      el.style.setProperty('--tab-panel-width', 'auto');
-      el.style.setProperty('--tab-panel-height', 'auto');
-      let {width, height} = el.getBoundingClientRect();
+      // Wait until the next frame to measure, so that content which renders in a follow-up update
+      // (e.g. the TabList and TabPanel of a nested Tabs) is included. This runs before paint.
+      raf = requestAnimationFrame(() => {
+        // Measure auto size.
+        el.style.setProperty('--tab-panel-width', 'auto');
+        el.style.setProperty('--tab-panel-height', 'auto');
+        let {width, height} = el.getBoundingClientRect();
 
-      if (
-        prevSize.current &&
-        (prevSize.current.width !== width || prevSize.current.height !== height)
-      ) {
-        // Revert to previous size.
-        el.style.setProperty('--tab-panel-width', prevSize.current.width + 'px');
-        el.style.setProperty('--tab-panel-height', prevSize.current.height + 'px');
+        if (
+          prevSize.current &&
+          (prevSize.current.width !== width || prevSize.current.height !== height)
+        ) {
+          // Revert to previous size.
+          el.style.setProperty('--tab-panel-width', prevSize.current.width + 'px');
+          el.style.setProperty('--tab-panel-height', prevSize.current.height + 'px');
 
-        // Force style re-calculation to trigger animations.
-        window.getComputedStyle(el).height;
+          // Force style re-calculation to trigger animations.
+          window.getComputedStyle(el).height;
 
-        // Animate to current pixel size.
-        el.style.setProperty('--tab-panel-width', width + 'px');
-        el.style.setProperty('--tab-panel-height', height + 'px');
+          // Animate to current pixel size.
+          el.style.setProperty('--tab-panel-width', width + 'px');
+          el.style.setProperty('--tab-panel-height', height + 'px');
 
-        // When animations complete, revert back to auto size.
-        Promise.all(el.getAnimations().map(a => a.finished))
-          .then(() => {
-            el.style.setProperty('--tab-panel-width', 'auto');
-            el.style.setProperty('--tab-panel-height', 'auto');
-          })
-          .catch(() => {});
-      }
+          // When animations complete, revert back to auto size.
+          Promise.all(el.getAnimations().map(a => a.finished))
+            .then(() => {
+              el.style.setProperty('--tab-panel-width', 'auto');
+              el.style.setProperty('--tab-panel-height', 'auto');
+            })
+            .catch(() => {});
+        }
+      });
     }
 
     selectedKeyRef.current = state.selectedKey;
+    return () => {
+      if (raf != null) {
+        cancelAnimationFrame(raf);
+      }
+    };
   }, [ref, state.selectedKey]);
 
   // Store previous size before DOM updates occur.
@@ -543,12 +584,20 @@ export const TabPanels = /*#__PURE__*/ createHideableComponent(function TabPanel
   let DOMProps = filterDOMProps(props, {labelable: true, global: true});
   delete DOMProps.id;
 
+  // Define the size variables on every TabPanels so that a nested TabPanels does not inherit
+  // the pixel values of an outer TabPanels while it is animating.
+  let style = {
+    '--tab-panel-width': 'auto',
+    '--tab-panel-height': 'auto',
+    ...props.style
+  };
+
   return (
     <dom.div
       render={props.render}
       {...DOMProps}
       ref={ref}
-      style={props.style}
+      style={style}
       className={props.className || 'react-aria-TabPanels'}>
       <Collection {...props} />
     </dom.div>

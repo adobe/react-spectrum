@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Uzorci boja",
   "dropzoneLabel": "Zona spuštanja",
+  "progressListItemCompleted": "Completed",
+  "progressListItemCurrent": "Current",
+  "progressListItemNotCompleted": "Not completed",
+  "progressListItemRoleDescription": "step",
   "selectPlaceholder": "Odaberite stavku",
   "tableResizer": "Promjena veličine"
 }
