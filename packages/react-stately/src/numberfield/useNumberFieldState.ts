@@ -24,7 +24,7 @@ import {
 } from '@react-types/shared';
 import {FormValidationState, useFormValidationState} from '../form/useFormValidationState';
 import {NumberFormatter, NumberParser} from '@internationalized/number';
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useMemo, useRef, useState} from 'react';
 import {useControlledState} from '../utils/useControlledState';
 
 export interface NumberFieldProps
@@ -208,7 +208,20 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   }
 
   let parsedValue = useMemo(() => numberParser.parse(inputValue), [numberParser, inputValue]);
+  // Whether the input was edited since the last commit or step. It's a ref so that a commit running
+  // from an out-of-date render (e.g. a blur fired while React commits the render that disabled the
+  // field) sees the latest answer instead of reverting a newer value.
+  let isEditedRef = useRef(false);
+  let setEditedInputValue = (val: string) => {
+    isEditedRef.current = true;
+    setInputValue(val);
+  };
+
   let commit = (overrideValue?: string) => {
+    if (overrideValue === undefined && !isEditedRef.current) {
+      return;
+    }
+    isEditedRef.current = false;
     let newInputValue = overrideValue === undefined ? inputValue : overrideValue;
     let newParsedValue = parsedValue;
     if (overrideValue !== undefined) {
@@ -266,6 +279,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   };
 
   let increment = () => {
+    isEditedRef.current = false;
     let newValue = safeNextStep('+', minValue);
 
     // if we've arrived at the same value that was previously in the state, the
@@ -281,6 +295,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   };
 
   let decrement = () => {
+    isEditedRef.current = false;
     let newValue = safeNextStep('-', maxValue);
 
     if (newValue === numberValue) {
@@ -292,6 +307,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   };
 
   let incrementToMax = () => {
+    isEditedRef.current = false;
     if (maxValue != null) {
       setNumberValue(snapValueToStep(maxValue, minValue, maxValue, clampStep));
       validation.commitValidation();
@@ -299,6 +315,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   };
 
   let decrementToMin = () => {
+    isEditedRef.current = false;
     if (minValue != null) {
       setNumberValue(minValue);
       validation.commitValidation();
@@ -345,7 +362,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     numberValue: parsedValue,
     defaultNumberValue: isNaN(defaultValue) ? initialValue : defaultValue,
     setNumberValue,
-    setInputValue,
+    setInputValue: setEditedInputValue,
     inputValue,
     commit
   };
