@@ -2108,6 +2108,7 @@ describe('Table', () => {
 
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(5);
+      expect(rows[0]).not.toHaveAttribute('aria-level');
       expect(rows[0]).toHaveAttribute('class', 'react-aria-DropIndicator');
       expect(rows[0]).not.toHaveAttribute('data-drop-target', 'true');
       expect(rows[0]).toHaveTextContent('Test');
@@ -2832,6 +2833,7 @@ describe('Table', () => {
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(7);
       let loader = rows[6];
+      expect(loader).not.toHaveAttribute('aria-level');
 
       let cell = within(loader).getByRole('rowheader');
       expect(cell).toHaveAttribute('colspan', '3');
