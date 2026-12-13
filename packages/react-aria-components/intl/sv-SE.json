@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Färgrutor",
   "dropzoneLabel": "DropZone",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Slutförd",
+  "progressListItemCurrent": "Aktuell",
+  "progressListItemNotCompleted": "Ej slutförd",
+  "progressListItemRoleDescription": "steg",
   "selectPlaceholder": "Välj en artikel",
   "tableResizer": "Storleksändrare"
 }

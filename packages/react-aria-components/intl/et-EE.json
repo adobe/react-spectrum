@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Värvinäidised",
   "dropzoneLabel": "DropZone",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Lõpetatud",
+  "progressListItemCurrent": "Praegune",
+  "progressListItemNotCompleted": "Lõpetamata",
+  "progressListItemRoleDescription": "samm",
   "selectPlaceholder": "Valige üksus",
   "tableResizer": "Suuruse muutja"
 }
