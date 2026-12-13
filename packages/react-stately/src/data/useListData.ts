@@ -407,9 +407,8 @@ function move<T>(
     return state;
   }
 
-  remaining.splice(toIndex, 0, ...moved);
   return {
     ...state,
-    items: remaining
+    items: [...remaining.slice(0, toIndex), ...moved, ...remaining.slice(toIndex)]
   };
 }

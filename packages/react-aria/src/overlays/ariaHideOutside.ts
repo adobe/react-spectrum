@@ -52,30 +52,15 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
   let opts = options instanceof windowObj.Element ? {root: options} : options;
   let root = opts?.root ?? document.body;
   let shouldUseInert = opts?.shouldUseInert && supportsInert;
-  let visibleNodes = new Set<Element>();
+  let visibleNodes = new Set<Element>(targets);
   let visibleAncestors = new Set<Element>();
   let hiddenNodes = new Set<Element>();
-
-  let addVisibleNode = (node: Element) => {
-    visibleNodes.add(node);
-    let parent = getParentElement(node);
-    while (parent) {
-      visibleAncestors.add(parent);
-      if (parent === root) {
-        break;
-      }
-      parent = getParentElement(parent);
-    }
-  };
-  for (let target of targets) {
-    addVisibleNode(target);
-  }
 
   let refreshVisibleAncestors = () => {
     visibleAncestors.clear();
     for (let node of visibleNodes) {
       let parent = getParentElement(node);
-      while (parent) {
+      while (parent && !visibleAncestors.has(parent)) {
         visibleAncestors.add(parent);
         if (parent === root) {
           break;
@@ -133,15 +118,16 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
   }
 
-  let walk = (root: Element) => {
+  let collectVisibleNodes = (root: Element) => {
     // Keep live announcer and top layer elements (e.g. toasts) visible.
     for (let element of root.querySelectorAll(
       '[data-live-announcer], [data-react-aria-top-layer]'
     )) {
-      addVisibleNode(element);
+      visibleNodes.add(element);
     }
-    refreshVisibleAncestors();
+  };
 
+  let walk = (root: Element) => {
     let acceptNode = (node: Element) => {
       // Skip this node and its children if it is one of the target nodes, or a live announcer.
       // Also skip children of already hidden nodes, as aria-hidden is recursive. An exception is
@@ -204,9 +190,12 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     observerStack[observerStack.length - 1].disconnect();
   }
 
+  collectVisibleNodes(root);
+  refreshVisibleAncestors();
   walk(root);
 
-  let observer = new MutationObserver(changes => {
+  let handleMutations = (changes: MutationRecord[]) => {
+    let addedNodes: Element[] = [];
     for (let change of changes) {
       if (change.type !== 'childList') {
         continue;
@@ -220,9 +209,10 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
             (node instanceof HTMLElement || node instanceof SVGElement) &&
             isAlwaysVisibleNode(node)
           ) {
-            addVisibleNode(node);
+            visibleNodes.add(node);
           } else if (node instanceof Element) {
-            walk(node);
+            collectVisibleNodes(node);
+            addedNodes.push(node);
           }
         }
       }
@@ -237,45 +227,22 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
         }
       }
     }
-  });
 
+    if (addedNodes.length > 0) {
+      refreshVisibleAncestors();
+      for (let node of addedNodes) {
+        walk(node);
+      }
+    }
+  };
+
+  let observer = new MutationObserver(handleMutations);
   observer.observe(root, {childList: true, subtree: true});
   let shadowObservers = new Set<MutationObserver>();
   if (shadowDOM()) {
     for (let shadowRoot of shadowRootsToWatch) {
       // Disconnect single target instead of all https://github.com/whatwg/dom/issues/126
-      let shadowObserver = new MutationObserver(changes => {
-        for (let change of changes) {
-          if (change.type !== 'childList') {
-            continue;
-          }
-
-          // If the parent element of the added nodes is not within one of the targets,
-          // and not already inside a hidden node, hide all of the new children.
-          if (change.target.isConnected && !isInsideVisibleOrHidden(change.target)) {
-            for (let node of change.addedNodes) {
-              if (
-                (node instanceof HTMLElement || node instanceof SVGElement) &&
-                isAlwaysVisibleNode(node)
-              ) {
-                addVisibleNode(node);
-              } else if (node instanceof Element) {
-                walk(node);
-              }
-            }
-          }
-
-          if (shadowDOM()) {
-            // if any of the observed shadow roots were removed, stop observing them
-            for (let shadowRoot of shadowRootsToWatch) {
-              if (!shadowRoot.isConnected) {
-                observer.disconnect();
-                break;
-              }
-            }
-          }
-        }
-      });
+      let shadowObserver = new MutationObserver(handleMutations);
       shadowObserver.observe(shadowRoot, {childList: true, subtree: true});
       shadowObservers.add(shadowObserver);
     }

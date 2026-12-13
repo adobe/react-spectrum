@@ -502,6 +502,20 @@ describe('useListData', function () {
     expect(result.current.items[2]).toBe(initialResult.items[2]);
   });
 
+  it.each(['moveBefore', 'moveAfter'])('should move a large group with %s', function (method) {
+    let initialItems = Array.from({length: 150000}, (_, id) => ({id}));
+    let {result} = renderHook(() => useListData({initialItems}));
+    let keys = initialItems.slice(1).map(item => item.id);
+
+    act(() => {
+      result.current[method](0, keys);
+    });
+
+    expect(result.current.items).toEqual(
+      method === 'moveBefore' ? [...initialItems.slice(1), initialItems[0]] : initialItems
+    );
+  });
+
   describe('moveBefore', function () {
     it('should move an item before another item from before', function () {
       let {result} = renderHook(() => useListData({initialItems: many, getKey}));
