@@ -148,6 +148,27 @@ package itself). `diff` is always plain text.
   versions, git state, per-package types-entry status, and workspace dep
   resolution as JSON for debugging CI vs local discrepancies.
 
+### Repo targets (yarn / make)
+
+From the repo root, the full flow is wrapped by `scripts/tsdiff.sh` (and the
+matching `make`/`yarn` targets), so you don't need to chain staging, baseline
+builds, and `compare` by hand:
+
+```sh
+yarn tsdiff               # or: make tsdiff — branch + base + compare
+yarn tsdiff:branch        # stage the branch and extract dist/branch-api
+yarn tsdiff:base          # build the merge-base ref and extract dist/base-api
+yarn tsdiff:compare       # diff dist/base-api vs dist/branch-api
+```
+
+Useful flags (also via `./scripts/tsdiff.sh` or `make ... ARGS="..."`):
+
+- `--skip-build` — skip `make build` for the branch side (reuse the existing build)
+- `--keep` — keep the baseline worktree/staged workspace for debugging
+- `--ref <ref>` — baseline ref (default: `git merge-base HEAD origin/main`, also `BASE_REF` env var)
+
+Example: `yarn tsdiff:branch --skip-build`
+
 ### Typical workflows
 
 ```sh

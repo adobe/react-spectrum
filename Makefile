@@ -1,4 +1,4 @@
-.PHONY: clean test lint build sync-starter-css check-starter-css
+.PHONY: clean test lint build sync-starter-css check-starter-css tsdiff tsdiff-branch tsdiff-base tsdiff-compare
 
 SHELL := /bin/bash
 PATH := ./node_modules/.bin:$(PATH)
@@ -126,6 +126,18 @@ build:
 	node scripts/fixUseClient.js
 	node scripts/moveTypes.mjs
 	rm -rf types
+
+tsdiff:
+	./scripts/tsdiff.sh $(ARGS)
+
+tsdiff-branch:
+	./scripts/tsdiff.sh branch $(ARGS)
+
+tsdiff-base:
+	./scripts/tsdiff.sh base $(ARGS)
+
+tsdiff-compare:
+	./scripts/tsdiff.sh compare $(ARGS)
 
 website:
 	yarn build:docs --public-url /reactspectrum/$$(git rev-parse HEAD)/docs --dist-dir dist/$$(git rev-parse HEAD)/docs
