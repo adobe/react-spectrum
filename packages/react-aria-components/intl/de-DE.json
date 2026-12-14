@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Farbfelder",
   "dropzoneLabel": "Ablegebereich",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Abgeschlossen",
+  "progressListItemCurrent": "Aktuell",
+  "progressListItemNotCompleted": "Nicht abgeschlossen",
+  "progressListItemRoleDescription": "Schritt",
   "selectPlaceholder": "Element wählen",
   "tableResizer": "Größenanpassung"
 }

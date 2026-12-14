@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "色票",
   "dropzoneLabel": "放置區",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "已完成",
+  "progressListItemCurrent": "目前",
+  "progressListItemNotCompleted": "未完成",
+  "progressListItemRoleDescription": "步驟",
   "selectPlaceholder": "選取項目",
   "tableResizer": "大小調整器"
 }
