@@ -72,6 +72,7 @@ import {
 import {Tooltip, TooltipTrigger} from '@react-spectrum/s2/Tooltip';
 import {useControlledState} from 'react-stately/useControlledState';
 import {useEffectEvent} from 'react-aria/private/utils/useEffectEvent';
+import {useEvent} from 'react-aria/private/utils/useEvent';
 import {useFocusableRef} from './useDOMRef';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
 import {useKeyboard} from 'react-aria/useKeyboard';
@@ -630,12 +631,11 @@ export function PromptTokenField(props: PromptTokenFieldProps) {
           role="presentation"
           onKeyDown={onKeyDownProp}
           onKeyUp={onKeyUpProp}
-          style={{width: '100%'}}>
+          className={style({flexGrow: 1, minWidth: 0})}>
           <TokenField
             value={prompt}
             onChange={setPrompt}
             allowsNewlines
-            className={style({flexGrow: 1})}
             aria-label={stringFormatter.format('promptfield.label')}
             isReadOnly={isListening}
             onSubmit={onSubmit}
@@ -815,27 +815,28 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
     key = `${filterAnchor.index}:${filterAnchor.offset}`;
   }
 
-  // Keep the popover closed after the user closes it (for example, with Escape).
-  // Clear this state when the prompt text, trigger position, or focus changes.
-  let [dismissed, setDismissed] = useState<{
+  // Keep completions closed across caret and focus changes until the prompt text changes.
+  let [lastClosedWith, setLastClosedWith] = useState<{
     segments: typeof prompt.segments;
-    key: string;
   } | null>(null);
-  let isDismissed =
-    dismissed != null &&
-    isFocused &&
-    dismissed.segments === prompt.segments &&
-    dismissed.key === key;
-  if (dismissed != null && !isDismissed) {
-    setDismissed(null);
+  let isClosed = lastClosedWith != null && lastClosedWith.segments === prompt.segments;
+  if (lastClosedWith != null && lastClosedWith.segments !== prompt.segments) {
+    setLastClosedWith(null);
   }
 
   let isOpen =
-    !isDismissed &&
+    !isClosed &&
     isFocused &&
     filterAnchor != null &&
     resolvedItems != null &&
     resolvedItems.length > 0;
+
+  // Blur hides the controlled popover without calling onOpenChange.
+  useEvent(inputRef, 'blur', e => {
+    if (e.isTrusted && isOpen) {
+      setLastClosedWith({segments: prompt.segments});
+    }
+  });
 
   // Cache items so that popover content doesn't flicker to empty while animating out
   let [menuItems, setMenuItems] = useState(resolvedItems);
@@ -849,7 +850,7 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
       isOpen={isOpen}
       onOpenChange={open => {
         if (!open) {
-          setDismissed({segments: prompt.segments, key});
+          setLastClosedWith({segments: prompt.segments});
         }
       }}
       isNonModal

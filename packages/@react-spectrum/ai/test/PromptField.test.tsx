@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {act, screen, waitFor} from '@react-spectrum/test-utils-internal';
+import {act, fireEvent, screen, waitFor} from '@react-spectrum/test-utils-internal';
 import {
   AttachFileMenuItem,
   InsertMenuButton,
@@ -602,7 +602,7 @@ describeOrSkip('PromptField', () => {
     expect(onKeyDown).not.toHaveBeenCalled();
   });
 
-  describe('dismissing completions with Escape', () => {
+  describe('dismissing completions', () => {
     it('only fires onKeyDown for Escape after the completion menu is dismissed', async () => {
       let onKeyDown = jest.fn();
       let {getByRole} = render(
@@ -690,8 +690,47 @@ describeOrSkip('PromptField', () => {
       expect(await findMenuItem('New Customers')).toBeInTheDocument();
     });
 
-    it('reopens after blurring and refocusing the field', async () => {
-      let {user, textbox} = renderPromptField();
+    it.each(['Escape', 'scroll'])(
+      'stays closed after %s when leaving and returning to the same trigger',
+      async closeMethod => {
+        let {user, textbox, getValue, setValue} = renderPromptField();
+        await user.click(textbox);
+        await user.keyboard('@ne');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+        if (closeMethod === 'Escape') {
+          await user.keyboard('{Escape}');
+        } else {
+          fireEvent.scroll(textbox);
+        }
+        await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+        act(() => {
+          let pos = {index: 0, offset: 0};
+          setValue(
+            v =>
+              v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+          );
+        });
+        expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+        act(() => {
+          let pos = {index: 0, offset: 3};
+          setValue(
+            v =>
+              v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+          );
+        });
+        expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+        await user.keyboard('w');
+        expect(getValue().toString()).toBe('@new');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+      }
+    );
+
+    it('stays closed after blurring and refocusing until the text changes', async () => {
+      let {user, textbox, getValue} = renderPromptField();
       await user.click(textbox);
       await user.keyboard('@ne');
       expect(await findMenuItem('New Customers')).toBeInTheDocument();
@@ -703,10 +742,83 @@ describeOrSkip('PromptField', () => {
       await user.tab();
       expect(textbox).not.toHaveFocus();
       await user.click(textbox);
+      expect(textbox).toHaveFocus();
+      expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+      await user.keyboard('{End}w');
+      expect(getValue().toString()).toBe('@new');
       expect(await findMenuItem('New Customers')).toBeInTheDocument();
     });
 
-    it('reopens when moving to a different trigger anchor', async () => {
+    it.each(['clicking outside', 'tabbing away'])(
+      'stays closed after %s until the text changes',
+      async blurMethod => {
+        let {user, textbox, getValue, setValue} = renderPromptField();
+        await user.click(textbox);
+        await user.keyboard('@ne');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+        if (blurMethod === 'clicking outside') {
+          await user.click(document.body);
+        } else {
+          await user.tab();
+        }
+        expect(textbox).not.toHaveFocus();
+        await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+        await user.click(textbox);
+        expect(textbox).toHaveFocus();
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        for (let offset of [2, 3]) {
+          act(() => {
+            let pos = {index: 0, offset};
+            setValue(
+              v =>
+                v.withSelectedRange(
+                  new PromptFieldValue.SelectedRange(pos, pos)
+                ) as PromptFieldValue
+            );
+          });
+          expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        }
+
+        await user.keyboard('{End}w');
+        expect(getValue().toString()).toBe('@new');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+      }
+    );
+
+    it.each(['Escape', 'scroll'])(
+      'stays closed after %s when moving to a different incomplete mention until edited',
+      async closeMethod => {
+        let {user, textbox, getValue, setValue} = renderPromptField();
+        await user.click(textbox);
+        await user.keyboard('@we @ne');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+        if (closeMethod === 'Escape') {
+          await user.keyboard('{Escape}');
+        } else {
+          fireEvent.scroll(textbox);
+        }
+        await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+        act(() => {
+          let pos = {index: 0, offset: 3};
+          setValue(
+            v =>
+              v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+          );
+        });
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+        await user.keyboard('l');
+        expect(getValue().toString()).toBe('@wel @ne');
+        expect(await findMenuItem('Welcome Flow')).toBeInTheDocument();
+      }
+    );
+
+    it('stays closed when moving to a different placeholder until edited', async () => {
       let {user, textbox, setValue} = renderPromptField({
         initialValue: new PromptFieldValue([
           {type: 'text', text: 'Compare '},
@@ -748,8 +860,10 @@ describeOrSkip('PromptField', () => {
       await user.keyboard('{Escape}');
       await waitFor(() => expect(queryMenuItem('Welcome Flow')).not.toBeInTheDocument());
 
-      // Moving to another placeholder clears dismissal and opens its completions.
       await user.keyboard('{Tab}');
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      await user.keyboard('n');
       expect(await findMenuItem('New Customers')).toBeInTheDocument();
     });
   });
