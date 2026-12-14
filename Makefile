@@ -1,4 +1,4 @@
-.PHONY: clean test lint build sync-starter-css check-starter-css tsdiff tsdiff-branch tsdiff-base tsdiff-compare
+.PHONY: clean test lint build sync-starter-css check-starter-css tsdiff tsdiff-skip-build tsdiff-published tsdiff-branch tsdiff-base tsdiff-compare
 
 SHELL := /bin/bash
 PATH := ./node_modules/.bin:$(PATH)
@@ -129,6 +129,12 @@ build:
 
 tsdiff:
 	./scripts/tsdiff.sh $(ARGS)
+
+tsdiff-skip-build:
+	./scripts/tsdiff.sh --skip-build $(ARGS)
+
+tsdiff-published:
+	./scripts/tsdiff.sh --published $(ARGS)
 
 tsdiff-branch:
 	./scripts/tsdiff.sh branch $(ARGS)

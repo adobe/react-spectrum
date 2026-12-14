@@ -17,7 +17,6 @@ branch (local): @fixture/a
 #### @fixture/a:d (removed)
 ```diff
 -d {
--
 -  d: I
 -}
 ```
@@ -25,7 +24,6 @@ branch (local): @fixture/a
 #### @fixture/a:e (removed)
 ```diff
 -e {
--
 -  e: X
 -}
 ```
@@ -33,7 +31,6 @@ branch (local): @fixture/a
 #### @fixture/a:oldP (removed)
 ```diff
 -oldP {
--
 -  oldP: I
 -}
 ```

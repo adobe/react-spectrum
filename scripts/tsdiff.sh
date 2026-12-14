@@ -16,43 +16,76 @@
 # removed packages.
 #
 # Usage:
-#   scripts/tsdiff.sh [--skip-build] [--keep] [--ref <ref>] <branch|base|compare|all>
+#   scripts/tsdiff.sh [options] [branch|base|compare|all] [-- <compare args>]
 #
-#   --skip-build   Reuse this checkout's existing build (skip `make build`).
-#   --keep         Keep the baseline worktree/staged workspace for debugging.
-#   --ref <ref>    Baseline ref to build (default: merge-base of HEAD and origin/main).
+#   --skip-build     Reuse this checkout's existing build (skip `make build`).
+#   --skip-base      Skip building the baseline API (reuse existing dist/base-api).
+#   --published      Use published npm packages as the baseline instead of a git ref.
+#   --keep           Keep the baseline worktree/staged workspace for debugging.
+#   --ref <ref>      Baseline ref to build (default: merge-base of HEAD and origin/main).
+#   --package <pkg>  Filter `compare` to a specific package (substring match).
+#   --interface <n>  Filter `compare` to a specific interface name.
+#   --ci             Output GitHub-flavored markdown in `compare`.
+#   --json           Output JSON in `compare`.
+#   --verbose, -v    Print extra debug info in `compare`.
 #
 # Environment:
 #   TSDIFF         tsdiff binary. Default: packages/dev/tsdiff/target/release/tsdiff
 #   BRANCH_API_DIR Branch API output dir. Default: dist/branch-api
 #   BASE_API_DIR   Baseline API output dir. Default: dist/base-api
 #   BASE_REF       Baseline ref (overrides --ref and the merge-base default).
+#   SKIP_BUILD     Set to 1 to skip `make build` for the branch side.
+#   SKIP_BASE      Set to 1 to reuse existing BASE_API_DIR in `all`.
+#   PUBLISHED      Set to 1 to use published npm packages as the baseline.
+#   KEEP           Set to 1 to keep the baseline worktree/staged workspace.
 #
-# Example:
-#   scripts/tsdiff.sh all
-#   scripts/tsdiff.sh --skip-build --ref main compare
+# Examples:
+#   yarn tsdiff                          # build branch + merge-base + compare
+#   yarn tsdiff:skip-build               # reuse branch build + merge-base + compare
+#   yarn tsdiff:published --skip-build   # reuse branch build + published npm + compare
+#   yarn tsdiff:compare --package button # filter comparison output
 
 set -euo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
-TSDIFF=${TSDIFF:-$repo_root/packages/dev/tsdiff/target/release/tsdiff}
+default_tsdiff="$repo_root/packages/dev/tsdiff/target/release/tsdiff"
+TSDIFF=${TSDIFF:-$default_tsdiff}
 BRANCH_API_DIR=${BRANCH_API_DIR:-dist/branch-api}
 BASE_API_DIR=${BASE_API_DIR:-dist/base-api}
 
 usage() {
   cat <<'EOF'
-usage: scripts/tsdiff.sh [--skip-build] [--keep] [--ref <ref>] <branch|base|compare|all>
+usage: scripts/tsdiff.sh [options] [branch|base|compare|all] [-- <compare args>]
 
-Runs the tsdiff API comparison flow. See the script header for details.
+Commands:
+  all       Extract branch API, build baseline API, and compare (default)
+  branch    Stage and extract this branch's API (dist/branch-api)
+  base      Build and extract the baseline API (dist/base-api)
+  compare   Diff dist/base-api against dist/branch-api
+
+Options:
+  --skip-build       Reuse this checkout's existing build (skip `make build`)
+  --skip-base        Reuse existing dist/base-api when running `all`
+  --published        Use published npm packages for the baseline instead of a git ref
+  --keep             Keep the baseline worktree/staged workspace for debugging
+  --ref <ref>        Baseline git ref (default: merge-base of HEAD and origin/main)
+  --package <pkg>    Filter `compare` output to a package (substring match)
+  --interface <name> Filter `compare` output to an interface name
+  --ci               Output GitHub-flavored markdown in `compare`
+  --json             Output JSON in `compare`
+  -v, --verbose      Print extra debug info in `compare`
 EOF
 }
 
 cmd=all
-skip_build=0
-keep=0
+skip_build=${SKIP_BUILD:-0}
+skip_base=${SKIP_BASE:-0}
+published=${PUBLISHED:-0}
+keep=${KEEP:-0}
 ref=
+compare_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     branch | base | compare | all)
@@ -61,6 +94,14 @@ while [ $# -gt 0 ]; do
       ;;
     --skip-build)
       skip_build=1
+      shift
+      ;;
+    --skip-base)
+      skip_base=1
+      shift
+      ;;
+    --published)
+      published=1
       shift
       ;;
     --keep)
@@ -75,6 +116,21 @@ while [ $# -gt 0 ]; do
       ref=${1#--ref=}
       shift
       ;;
+    --package | --interface)
+      compare_args+=("$1" "${2:?$1 requires a value}")
+      shift 2
+      ;;
+    --package=* | --interface=* | --ci | --json | --verbose | -v)
+      compare_args+=("$1")
+      shift
+      ;;
+    --)
+      shift
+      while [ $# -gt 0 ]; do
+        compare_args+=("$1")
+        shift
+      done
+      ;;
     -h | --help)
       usage
       exit 0
@@ -88,9 +144,14 @@ while [ $# -gt 0 ]; do
 done
 
 if ! [ -x "$TSDIFF" ]; then
-  echo "error: tsdiff binary not found: $TSDIFF" >&2
-  echo "Run \`cargo build --release\` in packages/dev/tsdiff, or set TSDIFF." >&2
-  exit 1
+  if [ "$TSDIFF" = "$default_tsdiff" ] && command -v cargo > /dev/null 2>&1; then
+    echo "==> Building tsdiff binary (packages/dev/tsdiff)"
+    (cd "$repo_root/packages/dev/tsdiff" && cargo build --release)
+  else
+    echo "error: tsdiff binary not found: $TSDIFF" >&2
+    echo "Run \`cargo build --release\` in packages/dev/tsdiff, or set TSDIFF." >&2
+    exit 1
+  fi
 fi
 
 branch() {
@@ -110,6 +171,13 @@ branch() {
 }
 
 base() {
+  if [ "$published" -eq 1 ]; then
+    echo "==> Fetching published npm API ($BASE_API_DIR)"
+    "$TSDIFF" get-published-api --repo-root "$repo_root" --output "$BASE_API_DIR" --config tsdiff.json
+    echo "==> Baseline API written to $BASE_API_DIR"
+    return
+  fi
+
   local ref=${ref:-${BASE_REF:-}}
   if [ -z "$ref" ]; then
     ref=$(git merge-base HEAD origin/main 2>/dev/null) || {
@@ -124,13 +192,13 @@ base() {
   if [ "$keep" -eq 1 ]; then
     keep_args=(--keep)
   fi
-  scripts/build-ref-api.sh --fetch "${keep_args[@]}" "$ref" "$BASE_API_DIR" -- --config tsdiff.json
+  scripts/build-ref-api.sh --fetch ${keep_args[@]+"${keep_args[@]}"} "$ref" "$BASE_API_DIR" -- --config tsdiff.json
   echo "==> Baseline API written to $BASE_API_DIR"
 }
 
 compare() {
   echo "==> Comparing $BASE_API_DIR against $BRANCH_API_DIR"
-  "$TSDIFF" compare --base-api-dir "$BASE_API_DIR" --branch-api-dir "$BRANCH_API_DIR" --config tsdiff.json --ci
+  "$TSDIFF" compare --base-api-dir "$BASE_API_DIR" --branch-api-dir "$BRANCH_API_DIR" --config tsdiff.json ${compare_args[@]+"${compare_args[@]}"}
 }
 
 case "$cmd" in
@@ -139,7 +207,9 @@ case "$cmd" in
   compare) compare ;;
   all)
     branch
-    base
+    if [ "$skip_base" -ne 1 ]; then
+      base
+    fi
     compare
     ;;
   *)

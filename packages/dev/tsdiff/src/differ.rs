@@ -688,16 +688,11 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> 
         return String::new();
     }
 
-    // Collect all (tag, formatted_line) pairs, dropping blank Equal lines
-    // (the blank line inserted between the interface header and its properties).
     let all_lines: Vec<(ChangeTag, String)> = text_diff
         .iter_all_changes()
-        .filter_map(|change| {
+        .map(|change| {
             let line = change.to_string_lossy();
             let line = line.trim_end_matches('\n');
-            if line.is_empty() && change.tag() == ChangeTag::Equal {
-                return None;
-            }
             let formatted = match change.tag() {
                 ChangeTag::Delete => {
                     if is_ci {
@@ -715,7 +710,7 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> 
                 }
                 ChangeTag::Equal => format!(" {line}"),
             };
-            Some((change.tag(), formatted))
+            (change.tag(), formatted)
         })
         .collect();
 
@@ -1603,30 +1598,40 @@ fn extract_changed_lines(diff_text: &str) -> (HashSet<String>, HashSet<String>) 
 
 /// Best-effort member key for pairing `- prop: A` / `+ prop: B` lines within an
 /// unordered interface or enum diff so a modified member isn't half-stripped.
-fn member_key(stripped_line: &str) -> Option<&str> {
+fn member_key(stripped_line: &str) -> Option<String> {
     let body = stripped_line
         .strip_prefix('+')
         .or_else(|| stripped_line.strip_prefix('-'))?;
     let body = body.strip_prefix("  ")?;
-    let body = body.strip_prefix("static ").unwrap_or(body);
+    let (is_static, body) = match body.strip_prefix("static ") {
+        Some(rest) => (true, rest),
+        None => (false, body),
+    };
     let body = body.strip_prefix("readonly ").unwrap_or(body);
+    let qualify = |key: &str| {
+        if is_static {
+            format!("static {key}")
+        } else {
+            key.to_string()
+        }
+    };
     // Interface property: `name?: ...` or `name: ...`
     if let Some((head, _)) = body.split_once(':') {
         let key = head.strip_suffix('?').unwrap_or(head).trim();
         if !key.is_empty() && !key.contains(' ') {
-            return Some(key);
+            return Some(qualify(key));
         }
     }
     // Enum member: `Name = ...` or `Name`
     if let Some((head, _)) = body.split_once(" = ") {
         let key = head.trim();
         if !key.is_empty() && !key.contains(' ') {
-            return Some(key);
+            return Some(qualify(key));
         }
     }
     let trimmed = body.trim();
     if !trimmed.is_empty() && !trimmed.contains(' ') && !trimmed.ends_with('{') && trimmed != "}" {
-        return Some(trimmed);
+        return Some(qualify(trimmed));
     }
     None
 }
@@ -1743,18 +1748,22 @@ fn filter_propagation(
     };
 
     // Reclassify based on residual lines alone: if every residual line is an
-    // added optional member (`+  foo?: ...`) or added enum member (no `:`),
-    // it's additive; otherwise breaking.
+    // added optional member (`+  foo?: ...`) or added enum member (`+  A = ...`
+    // or `+  A`), it's additive; otherwise breaking.
     let all_additive = residual_indices.iter().all(|&idx| {
         let line = &cleaned[idx];
         let Some(body) = line.strip_prefix("+  ") else {
             return false;
         };
-        if let Some((head, _)) = body.split_once(':') {
-            head.ends_with('?')
-        } else {
-            // Enum member addition (no colon)
-            true
+        if body.starts_with(' ') || body == "}" {
+            return false;
+        }
+        let colon = body.find(':');
+        let eq = body.find(" = ");
+        match (colon, eq) {
+            (Some(c), Some(e)) if e < c => true,
+            (Some(c), _) => body[..c].ends_with('?'),
+            (None, _) => true,
         }
     });
     let residual_kind = if all_additive {
@@ -1792,10 +1801,9 @@ fn fold_diff_if_needed(diff_text: &str, is_ci: bool, max_lines: usize) -> String
         return diff_text.to_string();
     }
     format!(
-        "<details>\n  <summary>Show diff ({} : +{added}/-{removed})</summary>\n\n{diff_text}\n\n</details>",
+        "<details>\n  <summary>Show diff ({}: +{added}/-{removed})</summary>\n\n{diff_text}\n\n</details>",
         plural(total, "line")
     )
-    .replace(" :", ":")
 }
 
 /// Dependent export names, by package in report order.
@@ -3055,5 +3063,185 @@ mod tests {
                 < out.find("#### @pkg/zzz:AddFirst").unwrap(),
             "breaking entry should precede additive entry within a package:\n{out}"
         );
+    }
+
+    #[test]
+    fn test_added_and_removed_exports_have_no_blank_line_after_header() {
+        let mut params = IndexMap::new();
+        params.insert(
+            "props".into(),
+            TypeNode::Parameter {
+                name: Some("props".into()),
+                value: Box::new(TypeNode::Identifier {
+                    name: "CalendarMonthPickerProps".into(),
+                }),
+                optional: false,
+                rest: false,
+            },
+        );
+        let hook = TypeNode::Function {
+            id: None,
+            name: Some("useCalendarMonthPicker".into()),
+            parameters: ParameterMap::Map(params),
+            return_type: Some(Box::new(TypeNode::Identifier {
+                name: "CalendarMonthPickerAria".into(),
+            })),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+
+        let empty = ApiJson::default();
+        let with_hook = api("useCalendarMonthPicker", hook);
+
+        let added = diff_package("@pkg", &empty, &with_hook, true);
+        assert_eq!(
+            added.diffs[0].diff_text,
+            [
+                "```diff",
+                "+useCalendarMonthPicker {",
+                "+  props: CalendarMonthPickerProps",
+                "+  returnVal: CalendarMonthPickerAria",
+                "+}",
+                "```",
+            ]
+            .join("\n")
+        );
+
+        let removed = diff_package("@pkg", &with_hook, &empty, true);
+        assert_eq!(
+            removed.diffs[0].diff_text,
+            [
+                "```diff",
+                "-useCalendarMonthPicker {",
+                "-  props: CalendarMonthPickerProps",
+                "-  returnVal: CalendarMonthPickerAria",
+                "-}",
+                "```",
+            ]
+            .join("\n")
+        );
+    }
+
+    #[test]
+    fn test_empty_interface_adding_and_removing_only_property_has_no_blank_diff_lines() {
+        let empty_iface = api("Empty", iface_named(Some("Empty"), vec![]));
+        let one_prop = api(
+            "Empty",
+            iface_named(Some("Empty"), vec![("a", true, string())]),
+        );
+
+        let added_prop = diff_package("@pkg", &empty_iface, &one_prop, true);
+        assert_eq!(
+            added_prop.diffs[0].diff_text,
+            "```diff\n Empty {\n+  a?: string\n }\n```"
+        );
+
+        let removed_prop = diff_package("@pkg", &one_prop, &empty_iface, true);
+        assert_eq!(
+            removed_prop.diffs[0].diff_text,
+            "```diff\n Empty {\n-  a?: string\n }\n```"
+        );
+    }
+
+    #[test]
+    fn test_fold_diff_if_needed_preserves_space_colon_in_diff_body() {
+        let diff = [
+            "```diff",
+            " Conditional {",
+            "-  a: T extends 'x' ? 1 : 2",
+            "+  a: T extends 'x' ? 1 : 3",
+            "+  b?: 'label : value'",
+            " }",
+            "```",
+        ]
+        .join("\n");
+        let folded = fold_diff_if_needed(&diff, true, 2);
+        assert!(
+            folded.contains("<summary>Show diff (5 lines: +2/-1)</summary>"),
+            "{folded}"
+        );
+        assert!(
+            folded.contains("-  a: T extends 'x' ? 1 : 2"),
+            "conditional ` : ` should not be rewritten:\n{folded}"
+        );
+        assert!(
+            folded.contains("+  a: T extends 'x' ? 1 : 3"),
+            "conditional ` : ` should not be rewritten:\n{folded}"
+        );
+        assert!(
+            folded.contains("+  b?: 'label : value'"),
+            "literal ` : ` should not be rewritten:\n{folded}"
+        );
+    }
+
+    #[test]
+    fn test_propagation_keeps_static_and_instance_members_distinct() {
+        let ancestor_deleted: HashSet<String> = ["-  value: string".to_string()].into();
+        let ancestor_added: HashSet<String> = ["+  value: number".to_string()].into();
+        let diff = [
+            "```diff",
+            " Widget {",
+            "-  static value: boolean",
+            "+  static value: string",
+            "-  value: string",
+            "+  value: number",
+            " }",
+            "```",
+        ]
+        .join("\n");
+        match filter_propagation(&diff, true, true, &ancestor_deleted, &ancestor_added) {
+            PropagationOutcome::Partial {
+                residual_diff,
+                residual_kind,
+            } => {
+                assert_eq!(residual_kind, ChangeKind::Breaking);
+                assert!(
+                    residual_diff.contains("-  static value: boolean"),
+                    "{residual_diff}"
+                );
+                assert!(
+                    residual_diff.contains("+  static value: string"),
+                    "{residual_diff}"
+                );
+                assert!(
+                    !residual_diff.contains("-  value: string"),
+                    "{residual_diff}"
+                );
+                assert!(
+                    !residual_diff.contains("+  value: number"),
+                    "{residual_diff}"
+                );
+            }
+            _ => panic!("expected partial propagation isolating static member"),
+        }
+    }
+
+    #[test]
+    fn test_propagation_residual_enum_member_with_colon_is_additive() {
+        let ancestor_deleted: HashSet<String> = HashSet::new();
+        let ancestor_added: HashSet<String> = ["+  A = 'a'".to_string()].into();
+        let diff = [
+            "```diff",
+            " enum Endpoints {",
+            "+  A = 'a'",
+            "+  Url = 'https://example.com'",
+            " }",
+            "```",
+        ]
+        .join("\n");
+        match filter_propagation(&diff, true, true, &ancestor_deleted, &ancestor_added) {
+            PropagationOutcome::Partial {
+                residual_diff,
+                residual_kind,
+            } => {
+                assert_eq!(residual_kind, ChangeKind::Additive);
+                assert!(
+                    residual_diff.contains("+  Url = 'https://example.com'"),
+                    "{residual_diff}"
+                );
+            }
+            _ => panic!("expected partial propagation with additive enum member"),
+        }
     }
 }

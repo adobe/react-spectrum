@@ -467,8 +467,10 @@ fn rebuild_single(
             ..
         } => {
             let mut params = Vec::new();
+            let saved_depth = ctx.depth;
+            ctx.depth = 2;
 
-            for (_, param) in parameters.iter_ordered() {
+            for (map_key, param) in parameters.iter_ordered() {
                 if let TypeNode::Parameter {
                     name: param_name,
                     value,
@@ -476,7 +478,11 @@ fn rebuild_single(
                     rest,
                 } = param
                 {
-                    let name = param_name.as_deref().unwrap_or("arg");
+                    let name = param_name
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| (!map_key.is_empty()).then_some(map_key))
+                        .unwrap_or("arg");
                     let name = if *rest {
                         format!("...{name}")
                     } else {
@@ -498,6 +504,7 @@ fn rebuild_single(
                 Some(ret) => render_type(ret, ctx),
                 None => "undefined".into(),
             };
+            ctx.depth = saved_depth;
 
             RebuiltExport::Function {
                 type_params: format_type_params(type_parameters, ctx),
@@ -569,7 +576,10 @@ fn rebuild_single(
                     }
                 }
                 _ => {
+                    let saved_depth = ctx.depth;
+                    ctx.depth = 2;
                     let val = render_type(value, ctx);
+                    ctx.depth = saved_depth;
                     let mut properties = IndexMap::new();
                     properties.insert(
                         name.as_deref().unwrap_or(key).to_string(),
@@ -618,7 +628,10 @@ fn rebuild_single(
         // entry keeps the value in the comparison instead of collapsing the
         // export to UNTYPED.
         other => {
+            let saved_depth = ctx.depth;
+            ctx.depth = 2;
             let rendered = render_type(other, ctx);
+            ctx.depth = saved_depth;
             if rendered.is_empty() {
                 return RebuiltExport::Untyped;
             }
@@ -811,8 +824,7 @@ fn format_header(name: &str, type_params: Option<&str>, extends: Option<&str>) -
         header.push(' ');
         header.push_str(part);
     }
-    // Extra blank line after header so interface names always diff together
-    header.push_str(" {\n\n");
+    header.push_str(" {\n");
     header
 }
 
@@ -834,7 +846,6 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
 /// Format an entire interface for diffing. The format is:
 /// ```text
 /// Name <TypeParams> extends Foo {
-///
 ///   propA?: string
 ///   propB: number = 42
 /// }
@@ -863,7 +874,11 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
                 .into_iter()
                 .map(|(name, v)| format_prop(name, v))
                 .collect();
-            format!("{header}{}\n}}\n", props.join("\n"))
+            if props.is_empty() {
+                format!("{header}}}\n")
+            } else {
+                format!("{header}{}\n}}\n", props.join("\n"))
+            }
         }
         RebuiltExport::Function {
             type_params,
@@ -891,10 +906,15 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
                     None => format!("  {member}"),
                 })
                 .collect();
-            format!("{keyword} {name} {{\n\n{}\n}}\n", lines.join("\n"))
+            let header = format!("{keyword} {name} {{\n");
+            if lines.is_empty() {
+                format!("{header}}}\n")
+            } else {
+                format!("{header}{}\n}}\n", lines.join("\n"))
+            }
         }
         RebuiltExport::Untyped => {
-            format!("{name} {{\n\n  UNTYPED\n}}\n")
+            format!("{name} {{\n  UNTYPED\n}}\n")
         }
     }
 }
@@ -998,10 +1018,7 @@ mod tests {
             vec![alias("pkg:Mode", TypeNode::String { value: None })],
         );
         let api = rebuild_api(&json);
-        assert_eq!(
-            api.exports["Mode"].format(),
-            "Mode {\n\n  Mode: string\n}\n"
-        );
+        assert_eq!(api.exports["Mode"].format(), "Mode {\n  Mode: string\n}\n");
         assert_eq!(api.exported_ids["pkg:Mode"], "Mode");
         assert!(api.referenced.is_empty());
     }
@@ -1014,11 +1031,11 @@ mod tests {
             vec![alias("pkg:Size", TypeNode::String { value: None })],
         );
         let api = rebuild_api(&json);
-        assert_eq!(api.exports["x"].format(), "x {\n\n  x: Size\n}\n");
+        assert_eq!(api.exports["x"].format(), "x {\n  x: Size\n}\n");
         assert!(api.exported_ids.is_empty());
         assert_eq!(
             api.referenced["pkg:Size"].format(),
-            "Size {\n\n  Size: string\n}\n"
+            "Size {\n  Size: string\n}\n"
         );
     }
 
@@ -1323,7 +1340,7 @@ mod tests {
         let (name, rebuilt) = rebuild(node);
         assert_eq!(
             format_interface(&name, &rebuilt),
-            "f {\n\n  unknown: string\n  b?: number\n  unknown: boolean\n  ...a: any\n  returnVal: void\n}\n"
+            "f {\n  unknown: string\n  b?: number\n  unknown: boolean\n  ...a: any\n  returnVal: void\n}\n"
         );
     }
 
@@ -1631,7 +1648,7 @@ mod tests {
         let links = IndexMap::new();
         let mut ctx = RenderContext::new();
         let out = rebuild_single("x", &TypeNode::Unknown, &links, &mut ctx);
-        assert_eq!(format_interface("x", &out), "x {\n\n  x: unknown\n}\n");
+        assert_eq!(format_interface("x", &out), "x {\n  x: unknown\n}\n");
     }
 
     #[test]
@@ -1645,7 +1662,217 @@ mod tests {
         let out = rebuild_single("x", &node, &links, &mut ctx);
         assert_eq!(
             format_interface("x", &out),
-            "x {\n\n  x: /* unsupported: someFutureNode */\n}\n"
+            "x {\n  x: /* unsupported: someFutureNode */\n}\n"
+        );
+    }
+
+    #[test]
+    fn test_format_interface_has_no_blank_line_after_header() {
+        let mut props = IndexMap::new();
+        props.insert(
+            "a".into(),
+            PropertyData {
+                optional: false,
+                default_val: None,
+                values: vec!["string".into()],
+                modifiers: Modifiers::default(),
+            },
+        );
+        assert_eq!(
+            format_interface(
+                "Props",
+                &RebuiltExport::Interface {
+                    type_params: None,
+                    extends: None,
+                    properties: props,
+                }
+            ),
+            "Props {\n  a: string\n}\n"
+        );
+
+        let func = RebuiltExport::Function {
+            type_params: None,
+            params: vec![(
+                "props".into(),
+                PropertyData {
+                    optional: false,
+                    default_val: None,
+                    values: vec!["CalendarMonthPickerProps".into()],
+                    modifiers: Modifiers::default(),
+                },
+            )],
+            return_type: "CalendarMonthPickerAria".into(),
+        };
+        assert_eq!(
+            format_interface("useCalendarMonthPicker", &func),
+            "useCalendarMonthPicker {\n  props: CalendarMonthPickerProps\n  returnVal: CalendarMonthPickerAria\n}\n"
+        );
+
+        assert_eq!(
+            format_interface(
+                "Direction",
+                &RebuiltExport::Enum {
+                    is_const: false,
+                    members: vec![("Up".into(), Some("'up'".into()))],
+                }
+            ),
+            "enum Direction {\n  Up = 'up'\n}\n"
+        );
+        assert_eq!(
+            format_interface(
+                "Flags",
+                &RebuiltExport::Enum {
+                    is_const: true,
+                    members: vec![("None".into(), Some("0".into()))],
+                }
+            ),
+            "const enum Flags {\n  None = 0\n}\n"
+        );
+        assert_eq!(
+            format_interface("Opaque", &RebuiltExport::Untyped),
+            "Opaque {\n  UNTYPED\n}\n"
+        );
+    }
+
+    #[test]
+    fn test_format_interface_empty_interface_and_enum() {
+        assert_eq!(
+            format_interface(
+                "Empty",
+                &RebuiltExport::Interface {
+                    type_params: None,
+                    extends: None,
+                    properties: IndexMap::new(),
+                }
+            ),
+            "Empty {\n}\n"
+        );
+        assert_eq!(
+            format_interface(
+                "EmptyEnum",
+                &RebuiltExport::Enum {
+                    is_const: false,
+                    members: vec![],
+                }
+            ),
+            "enum EmptyEnum {\n}\n"
+        );
+    }
+
+    #[test]
+    fn test_inline_object_indentation_in_function_alias_and_value_export() {
+        let inline_obj = || {
+            let mut props = IndexMap::new();
+            props.insert(
+                "a".into(),
+                make_property("a", false, None, TypeNode::String { value: None }),
+            );
+            TypeNode::Object {
+                properties: Some(props),
+                exact: false,
+            }
+        };
+
+        let links = IndexMap::new();
+        let mut ctx = RenderContext::new();
+
+        // Top-level function with inline object param and return type.
+        let func = TypeNode::Function {
+            id: None,
+            name: Some("f".into()),
+            parameters: ParameterMap::List(vec![TypeNode::Parameter {
+                name: Some("opts".into()),
+                value: Box::new(inline_obj()),
+                optional: false,
+                rest: false,
+            }]),
+            return_type: Some(Box::new(inline_obj())),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let rebuilt_fn = rebuild_single("f", &func, &links, &mut ctx);
+        assert_eq!(
+            format_interface("f", &rebuilt_fn),
+            "f {\n  opts: {\n    a: string\n  }\n  returnVal: {\n    a: string\n  }\n}\n"
+        );
+
+        // Non-interface type alias containing an inline object.
+        let alias = TypeNode::Alias {
+            id: None,
+            name: Some("MaybeObj".into()),
+            value: Box::new(TypeNode::Union {
+                elements: vec![inline_obj(), TypeNode::Null],
+            }),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let rebuilt_alias = rebuild_single("MaybeObj", &alias, &links, &mut ctx);
+        assert_eq!(
+            format_interface("MaybeObj", &rebuilt_alias),
+            "MaybeObj {\n  MaybeObj: {\n    a: string\n  } | null\n}\n"
+        );
+
+        // Value export (fallback branch) containing an inline object.
+        let arr = TypeNode::Array {
+            element_type: Box::new(inline_obj()),
+        };
+        let rebuilt_arr = rebuild_single("items", &arr, &links, &mut ctx);
+        assert_eq!(
+            format_interface("items", &rebuilt_arr),
+            "items {\n  items: Array<{\n    a: string\n  }>\n}\n"
+        );
+    }
+
+    #[test]
+    fn test_function_empty_param_name_falls_back_to_map_key_or_arg() {
+        let links = IndexMap::new();
+        let mut ctx = RenderContext::new();
+
+        let mut map = IndexMap::new();
+        map.insert(
+            "fallbackKey".into(),
+            TypeNode::Parameter {
+                name: Some(String::new()),
+                value: Box::new(TypeNode::String { value: None }),
+                optional: false,
+                rest: false,
+            },
+        );
+        let from_map = TypeNode::Function {
+            id: None,
+            name: Some("f".into()),
+            parameters: ParameterMap::Map(map),
+            return_type: Some(Box::new(TypeNode::Void)),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let rebuilt = rebuild_single("f", &from_map, &links, &mut ctx);
+        assert_eq!(
+            format_interface("f", &rebuilt),
+            "f {\n  fallbackKey: string\n  returnVal: void\n}\n"
+        );
+
+        let from_list = TypeNode::Function {
+            id: None,
+            name: Some("g".into()),
+            parameters: ParameterMap::List(vec![TypeNode::Parameter {
+                name: Some(String::new()),
+                value: Box::new(TypeNode::Number { value: None }),
+                optional: false,
+                rest: false,
+            }]),
+            return_type: Some(Box::new(TypeNode::Void)),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let rebuilt = rebuild_single("g", &from_list, &links, &mut ctx);
+        assert_eq!(
+            format_interface("g", &rebuilt),
+            "g {\n  arg: number\n  returnVal: void\n}\n"
         );
     }
 }

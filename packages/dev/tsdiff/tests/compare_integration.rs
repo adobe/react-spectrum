@@ -165,7 +165,6 @@ fn removed_package_lists_every_export_as_removed() {
     #### @test/button:ButtonProps (removed)
     ```diff
     -ButtonProps {
-    -
     -  isDisabled?: boolean
     -}
     ```

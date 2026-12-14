@@ -176,19 +176,28 @@ matching `make`/`yarn` targets), so you don't need to chain staging, baseline
 builds, and `compare` by hand:
 
 ```sh
-yarn tsdiff               # or: make tsdiff — branch + base + compare
-yarn tsdiff:branch        # stage the branch and extract dist/branch-api
-yarn tsdiff:base          # build the merge-base ref and extract dist/base-api
-yarn tsdiff:compare       # diff dist/base-api vs dist/branch-api
+yarn tsdiff               # or: make tsdiff — build branch + merge-base + compare
+yarn tsdiff:skip-build    # or: make tsdiff-skip-build — reuse branch build + merge-base + compare
+yarn tsdiff:published     # or: make tsdiff-published — branch + published npm baseline + compare
+yarn tsdiff:branch        # or: make tsdiff-branch — stage the branch and extract dist/branch-api
+yarn tsdiff:base          # or: make tsdiff-base — build the merge-base ref and extract dist/base-api
+yarn tsdiff:compare       # or: make tsdiff-compare — diff dist/base-api vs dist/branch-api
 ```
 
-Useful flags (also via `./scripts/tsdiff.sh` or `make ... ARGS="..."`):
+Useful flags (passed directly to `yarn tsdiff*` or `./scripts/tsdiff.sh`, or via `ARGS="..."` with `make`):
 
 - `--skip-build` — skip `make build` for the branch side (reuse the existing build)
+- `--skip-base` — skip rebuilding `dist/base-api` when running `all` (reuse the existing baseline)
+- `--published` — use published npm packages for the baseline instead of building a git ref
 - `--keep` — keep the baseline worktree/staged workspace for debugging
 - `--ref <ref>` — baseline ref (default: `git merge-base HEAD origin/main`, also `BASE_REF` env var)
+- `--package <pkg>`, `--interface <name>`, `--ci`, `--json`, `-v` — forwarded to `tsdiff compare`
 
-Example: `yarn tsdiff:branch --skip-build`
+Examples:
+- `yarn tsdiff:skip-build` (after `yarn build` / `make build`)
+- `yarn tsdiff:skip-build --skip-base` (re-extract branch and re-compare against an existing `dist/base-api`)
+- `yarn tsdiff:published --skip-build` (compare existing build against published npm)
+- `yarn tsdiff:compare --package button`
 
 ### Typical workflows
 

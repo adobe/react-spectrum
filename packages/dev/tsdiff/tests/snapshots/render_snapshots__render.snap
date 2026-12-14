@@ -4,7 +4,6 @@ expression: build_snapshot()
 ---
 === optional-required-and-default ===
 Props {
-
   falseDefault?: boolean = false
   optional?: string
   required: string
@@ -13,13 +12,11 @@ Props {
 
 === private-and-protected-members-are-dropped ===
 Props {
-
   publicProp: string
 }
 
 === unusual-property-names ===
 Props {
-
   $dollar?: string
   0?: string
   UPPER?: string
@@ -29,20 +26,17 @@ Props {
 
 === index-signature-interface ===
 baseStyleProps {
-
   [key: string]: [StyleName, StyleHandler]
 }
 
 === method-vs-function-valued-property ===
 Api {
-
   asMethod: (x: number) => void
   asProperty: (x: number) => void
 }
 
 === parameter-modifiers-optional-and-rest ===
 fn {
-
   required: string
   opt?: number
   ...rest: Array<string>
@@ -51,19 +45,14 @@ fn {
 
 === empty-interface ===
 Empty {
-
-
 }
 
 === interface-with-only-private-members ===
 AllPrivate {
-
-
 }
 
 === empty-union-and-intersection ===
 Props {
-
   emptyIntersection?: unknown
   emptyTuple?: []
   emptyUnion?: never
@@ -71,133 +60,108 @@ Props {
 
 === object-with-null-properties ===
 Opaque {
-
   Opaque: object
 }
 
 === multiple-extends-with-type-arguments ===
 Props <T> extends AriaLabelingProps, CollectionBase<T> {
-
   id?: string
 }
 
 === deeply-nested-generics ===
 Props <T> {
-
   nested?: Map<string, Array<Node<T>>>
 }
 
 === type-parameters-with-constraint-and-default ===
 Props <T extends object, E = 'div'> {
-
   a?: T
 }
 
 === overloaded-function-export ===
 useSSRSafeId {
-
   useSSRSafeId: (() => string) | ((defaultId?: string) => string)
 }
 
 === alias-chain-through-links ===
 Button {
-
   isDisabled?: boolean
 }
 
 === cyclic-props-link-terminates ===
 Cyclic {
-
   toB?: B
 }
 // referenced: a.d.ts:B
 B {
-
   toA?: A
 }
 // referenced: a.d.ts:A
 A {
-
   toB?: B
 }
 
 === self-referential-interface ===
 Node {
-
   clone: () => this
   parent?: Node
 }
 
 === dangling-link-is-not-invented ===
 Props {
-
   missing?: Gone
 }
 
 === component-with-no-props-only-ref ===
 Divider {
-
-
 }
 
 === component-with-generic-props-application ===
 ListBox {
-
   items?: Iterable<T>
 }
 
 === non-components-keep-their-function-shape ===
 NoParams {
-
   returnVal: void
 }
 TwoParams {
-
   a: A
   b: B
   returnVal: void
 }
 useThing {
-
   props: P
   returnVal: ThingState
 }
 
 === unstable-prefixed-component ===
 UNSTABLE_Thing {
-
   isOpen?: boolean
 }
 
 === primitive-and-literal-const-exports ===
 aBoolean {
-
   aBoolean: boolean
 }
 aLiteral {
-
   aLiteral: 'focus-ring'
 }
 aNumber {
-
   aNumber: 2
 }
 aString {
-
   aString: string
 }
 aSymbol {
-
   aSymbol: symbol
 }
 anArray {
-
   anArray: Array<string>
 }
 
 === nested-object-literal-export ===
 focusRing {
-
   outlineStyle: {
     default: 'none'
     isFocusVisible: 'solid'
@@ -207,10 +171,8 @@ focusRing {
 
 === untagged-export-among-healthy-siblings ===
 Healthy {
-
   a?: string
 }
 SegmentType {
-
   SegmentType: /* unsupported: no type tag */
 }

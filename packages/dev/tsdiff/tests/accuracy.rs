@@ -228,9 +228,9 @@ fn f07_function_export_destructured_params_are_all_compared() {
     ```diff
      f {
        unknown: {
-    -  a: string
-    +  a: number
-     }
+    -    a: string
+    +    a: number
+       }
        unknown: Array<string>
        ...
      }
@@ -421,7 +421,6 @@ fn f21_referenced_declaration_matches_across_a_new_name_collision() {
     #### @test/pkg:b:Options
     ```diff
     +Options {
-    +
     +  b: number
     +}
     ```
@@ -468,7 +467,6 @@ fn f21_referenced_declaration_matches_by_package_and_name() {
     #### @test/pkg:Options
     ```diff
     +Options {
-    +
     +  z: boolean
     +}
     ```
@@ -508,7 +506,6 @@ fn f21_referenced_declaration_becoming_exported_is_reported_once() {
     #### @test/pkg:Options
     ```diff
     +Options {
-    +
     +  a: string
     +}
     ```
@@ -630,7 +627,6 @@ fn u14_added_overload_is_reported() {
     +  returnVal: string
     +}
     +f {
-    +
        a: number
        returnVal: string
      }
@@ -723,7 +719,6 @@ fn u14_deprecated_overload_is_removed() {
        returnVal: void
      }
     -f {
-    -
     -  a: number
     -  returnVal: void
     -}
@@ -732,12 +727,10 @@ fn u14_deprecated_overload_is_removed() {
     #### @test/pkg:g
     ```diff
     -g {
-    -
     -  a: string
     -  returnVal: void
     -}
     -g {
-    -
     -  a: number
     -  returnVal: void
     -}
@@ -881,10 +874,10 @@ fn u14_type_literal_overload_change_is_reported() {
     ```diff
      S {
        S: {
-    -  : (a: string) => string
-    +  : (a: boolean) => string
-       : (a: number) => number
-     }
+    -    : (a: string) => string
+    +    : (a: boolean) => string
+         : (a: number) => number
+       }
      }
     ```
     -----------------------------------
@@ -963,7 +956,6 @@ fn u14_u39_static_and_instance_overloads_keep_every_signature() {
     #### @test/pkg:C
     ```diff
     +C {
-    +
     +  static m: (a: string) => void
     +  static m: (a: number) => void
     +  m: (a: boolean) => void
@@ -1748,7 +1740,6 @@ fn f39c_deprecating_a_const_typed_by_an_alias_removes_only_the_const() {
     #### @test/pkg:defaults
     ```diff
     -defaults {
-    -
     -  defaults: Options
     -}
     ```
@@ -1968,7 +1959,6 @@ fn u26_extending_a_deprecated_base_drops_its_members() {
     #### @test/pkg:Base
     ```diff
     -Base {
-    -
     -  a?: string
     -}
     ```
@@ -2014,7 +2004,6 @@ fn u26_a_value_of_a_deprecated_type_stays() {
     #### @test/pkg:Mode
     ```diff
     -Mode {
-    -
     -  Mode: 'a' | 'b'
     -}
     ```
@@ -2053,9 +2042,9 @@ fn u26_deprecating_a_member_of_a_type_literal_reports_it_as_removed() {
     ```diff
      A {
        A: {
-    -  x: string
-       y: number
-     }
+    -    x: string
+         y: number
+       }
      }
     ```
 
@@ -2063,8 +2052,8 @@ fn u26_deprecating_a_member_of_a_type_literal_reports_it_as_removed() {
     ```diff
      E {
     -  E: {
-    -  x: string
-    -}
+    -    x: string
+    -  }
     +  E: {}
      }
     ```
@@ -2083,9 +2072,9 @@ fn u26_deprecating_a_member_of_a_type_literal_reports_it_as_removed() {
     ```diff
      f {
        o: {
-    -  x: string
-       y: number
-     }
+    -    x: string
+         y: number
+       }
        ...
      }
     ```
@@ -2130,10 +2119,10 @@ fn u26_a_deprecated_signature_of_a_type_literal_method_is_removed() {
     ```diff
      M {
        M: {
-       m: (a: string) => void
-    -  m: (a: number) => void
-    -  n: () => void
-     }
+         m: (a: string) => void
+    -    m: (a: number) => void
+    -    n: () => void
+       }
      }
     ```
     -----------------------------------
@@ -3649,7 +3638,6 @@ fn u38_index_signatures_are_keyed_by_their_key_type() {
     #### @test/pkg:D
     ```diff
     +D {
-    +
     +  [k: string]: unknown
     +  k: 1
     +}
@@ -3658,7 +3646,6 @@ fn u38_index_signatures_are_keyed_by_their_key_type() {
     #### @test/pkg:I
     ```diff
     +I {
-    +
     +  [k: number]: 1
     +  [k: string]: unknown
     +  k: 2
@@ -3673,7 +3660,6 @@ fn u38_index_signatures_are_keyed_by_their_key_type() {
     #### @test/pkg:M
     ```diff
     +M {
-    +
     +  [k: string]: unknown
     +  k: (a: string) => void
     +  k: (a: number) => void
@@ -3966,11 +3952,11 @@ fn u41_a_member_of_type_typeof_another_has_only_its_own_modifiers() {
     ```diff
      L {
        L: {
-    -  g: 'c'
-    -  t: 'c'
-    +  g: 'd'
-    +  t: 'd'
-     }
+    -    g: 'c'
+    -    t: 'c'
+    +    g: 'd'
+    +    t: 'd'
+       }
      }
     ```
 
@@ -4074,11 +4060,11 @@ fn u41_an_interface_setters_destructured_parameter_has_only_its_own_modifiers() 
     ```diff
      T {
        T: {
-       r: {
-    -    a: 1
-    +    a: 2
+         r: {
+    -      a: 1
+    +      a: 2
+         }
        }
-     }
      }
     ```
     -----------------------------------
@@ -4593,9 +4579,9 @@ fn u33_an_optional_method_keeps_its_question_mark() {
     ```diff
      T {
        T: {
-    -  m: () => void
-    +  m?: () => void
-     }
+    -    m: () => void
+    +    m?: () => void
+       }
      }
     ```
 
@@ -4603,9 +4589,9 @@ fn u33_an_optional_method_keeps_its_question_mark() {
     ```diff
      f {
        o: {
-    -  m: () => void
-    +  m?: () => void
-     }
+    -    m: () => void
+    +    m?: () => void
+       }
        returnVal: void
      }
     ```
@@ -4669,7 +4655,6 @@ fn u2_an_added_enum_is_reported_with_its_members() {
     #### @test/pkg:E
     ```diff
     +enum E {
-    +
     +  A
     +  B = -1
     +  C = 16

@@ -66,6 +66,8 @@
     "test:docs": "yarn playwright install && node scripts/testDocs.js",
     "build": "make build",
     "tsdiff": "scripts/tsdiff.sh",
+    "tsdiff:skip-build": "scripts/tsdiff.sh --skip-build",
+    "tsdiff:published": "scripts/tsdiff.sh --published",
     "tsdiff:branch": "scripts/tsdiff.sh branch",
     "tsdiff:base": "scripts/tsdiff.sh base",
     "tsdiff:compare": "scripts/tsdiff.sh compare",

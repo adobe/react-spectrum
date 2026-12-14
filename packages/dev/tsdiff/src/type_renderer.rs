@@ -82,6 +82,9 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             if members.is_empty() {
                 return "never".into();
             }
+            if members.len() == 1 {
+                return render_type(members[0], ctx);
+            }
             let mut rendered: Vec<(bool, String)> = members
                 .into_iter()
                 .map(|m| {
@@ -102,6 +105,9 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             flatten_intersection(types, &mut members);
             if members.is_empty() {
                 return "unknown".into();
+            }
+            if members.len() == 1 {
+                return render_type(members[0], ctx);
             }
             members
                 .into_iter()
@@ -166,6 +172,9 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
                 TypeNode::Identifier { name } => name.clone(),
                 other => render_type(other, ctx),
             };
+            if type_parameters.is_empty() {
+                return base_name;
+            }
             let args = type_parameters
                 .iter()
                 .map(|t| render_type(t, ctx))
@@ -195,10 +204,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             true_type,
             false_type,
         } => {
-            let sep = match false_type.as_ref() {
-                TypeNode::Conditional { .. } => " :\n",
-                _ => " : ",
-            };
             let check = render_operand(check_type, Precedence::Union, ctx);
             // Only a nested conditional is ambiguous after `extends`.
             let extends = match extends_type.as_ref() {
@@ -206,9 +211,8 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
                 other => render_type(other, ctx),
             };
             format!(
-                "{check} extends {extends} ? {}{}{}",
+                "{check} extends {extends} ? {} : {}",
                 render_type(true_type, ctx),
-                sep,
                 render_type(false_type, ctx),
             )
         }
@@ -271,7 +275,7 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             let parts: Vec<String> = elements
                 .iter()
                 .map(|e| match e {
-                    TypeNode::String { value: Some(v) } => v.clone(),
+                    TypeNode::String { value: Some(v) } => escape_template_chunk(v),
                     other => format!("${{{}}}", render_type(other, ctx)),
                 })
                 .collect();
@@ -389,11 +393,11 @@ fn render_operand(node: &TypeNode, min: Precedence, ctx: &mut RenderContext) -> 
 fn render_tuple_element(element: &TypeNode, ctx: &mut RenderContext) -> String {
     match element {
         TypeNode::Parameter {
-            name: None,
+            name,
             value,
             optional,
             rest,
-        } if *optional || *rest => {
+        } if name.as_deref().unwrap_or("").is_empty() && (*optional || *rest) => {
             let value = render_operand(value, Precedence::Primary, ctx);
             if *rest {
                 format!("...{value}")
@@ -446,6 +450,28 @@ fn quote_string(value: &str) -> String {
     out
 }
 
+/// Escape a literal chunk inside a template literal type so newlines, backticks,
+/// backslashes, and `${` cannot break line-based diffs or mimic interpolations.
+fn escape_template_chunk(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '`' => out.push_str("\\`"),
+            '\\' => out.push_str("\\\\"),
+            '$' if chars.peek() == Some(&'{') => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() || c == '\u{2028}' || c == '\u{2029}' => {
+                let _ = write!(out, "\\u{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Render a function parameter as `name?: Type` or `...name: Type`. `key` is
 /// the parameter's key in the legacy map form, used when the node is unnamed.
 fn render_param(key: &str, node: &TypeNode, ctx: &mut RenderContext) -> String {
@@ -493,10 +519,11 @@ fn render_property_lines(node: &TypeNode, ctx: &mut RenderContext) -> Vec<String
     };
     let opt = if *optional { "?" } else { "" };
     let def = format_default(default);
+    let mods = node.modifiers().prefix();
     signatures
         .iter()
         .filter(|signature| !is_access_private(signature.access()))
-        .map(|signature| format!("{name}{opt}: {}{def}", render_type(signature, ctx)))
+        .map(|signature| format!("{mods}{name}{opt}: {}{def}", render_type(signature, ctx)))
         .collect()
 }
 
@@ -532,7 +559,7 @@ fn render_property(node: &TypeNode, ctx: &mut RenderContext) -> String {
             let opt = if *optional { "?" } else { "" };
             let val = render_type(value, ctx);
             let def = format_default(default);
-            format!("{name}{opt}: {val}{def}")
+            format!("{}{name}{opt}: {val}{def}", node.modifiers().prefix())
         }
         _ => render_type(node, ctx),
     }
@@ -1159,5 +1186,169 @@ mod tests {
         assert_eq!(param(Some("x"), true, false), "x?: number");
         assert_eq!(param(Some("x"), false, true), "...x: number");
         assert_eq!(param(None, false, false), "number");
+    }
+
+    #[test]
+    fn test_chained_conditional_stays_single_line() {
+        let inner = TypeNode::Conditional {
+            check_type: Box::new(TypeNode::Identifier { name: "T".into() }),
+            extends_type: Box::new(TypeNode::String {
+                value: Some("b".into()),
+            }),
+            true_type: Box::new(TypeNode::Number {
+                value: Some(serde_json::Number::from(2)),
+            }),
+            false_type: Box::new(TypeNode::Number {
+                value: Some(serde_json::Number::from(3)),
+            }),
+        };
+        let outer = TypeNode::Conditional {
+            check_type: Box::new(TypeNode::Identifier { name: "T".into() }),
+            extends_type: Box::new(TypeNode::String {
+                value: Some("a".into()),
+            }),
+            true_type: Box::new(TypeNode::Number {
+                value: Some(serde_json::Number::from(1)),
+            }),
+            false_type: Box::new(inner),
+        };
+        assert_eq!(render(&outer), "T extends 'a' ? 1 : T extends 'b' ? 2 : 3");
+    }
+
+    #[test]
+    fn test_template_literal_escapes_special_characters() {
+        let node = TypeNode::Template {
+            elements: vec![
+                TypeNode::String {
+                    value: Some("line1\n`tick` \\ ${raw} $ok".into()),
+                },
+                TypeNode::String { value: None },
+            ],
+        };
+        assert_eq!(render(&node), r"`line1\n\`tick\` \\ \${raw} $ok${string}`");
+    }
+
+    #[test]
+    fn test_single_element_union_and_intersection_omit_outer_parens() {
+        let func = TypeNode::Function {
+            id: None,
+            name: None,
+            parameters: ParameterMap::Map(IndexMap::new()),
+            return_type: Some(Box::new(TypeNode::Void)),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        assert_eq!(
+            render(&TypeNode::Union {
+                elements: vec![func.clone()],
+            }),
+            "() => void"
+        );
+        assert_eq!(
+            render(&TypeNode::Intersection {
+                types: vec![TypeNode::Union {
+                    elements: vec![
+                        TypeNode::String { value: None },
+                        TypeNode::Number { value: None },
+                    ],
+                }],
+            }),
+            "number | string"
+        );
+        assert_eq!(
+            render(&TypeNode::Intersection { types: vec![func] }),
+            "() => void"
+        );
+    }
+
+    #[test]
+    fn test_application_with_empty_type_parameters_omits_angle_brackets() {
+        let node = TypeNode::Application {
+            base: Box::new(TypeNode::Identifier { name: "Foo".into() }),
+            type_parameters: vec![],
+        };
+        assert_eq!(render(&node), "Foo");
+    }
+
+    #[test]
+    fn test_tuple_unnamed_empty_string_parameter_keeps_optional_and_rest() {
+        let node = TypeNode::Tuple {
+            elements: vec![
+                TypeNode::Parameter {
+                    name: Some(String::new()),
+                    value: Box::new(TypeNode::String { value: None }),
+                    optional: true,
+                    rest: false,
+                },
+                TypeNode::Parameter {
+                    name: Some(String::new()),
+                    value: Box::new(TypeNode::Array {
+                        element_type: Box::new(TypeNode::Number { value: None }),
+                    }),
+                    optional: false,
+                    rest: true,
+                },
+            ],
+        };
+        assert_eq!(render(&node), "[string?, ...Array<number>]");
+    }
+
+    #[test]
+    fn test_inline_object_method_renders_static_modifier() {
+        let sig = |param_ty: TypeNode| TypeNode::Function {
+            id: None,
+            name: None,
+            parameters: ParameterMap::List(vec![TypeNode::Parameter {
+                name: Some("x".into()),
+                value: Box::new(param_ty),
+                optional: false,
+                rest: false,
+            }]),
+            return_type: Some(Box::new(TypeNode::Void)),
+            type_parameters: vec![],
+            description: None,
+            access: None,
+        };
+        let mut props = IndexMap::new();
+        props.insert(
+            "create".into(),
+            TypeNode::Method {
+                name: "create".into(),
+                value: Box::new(sig(TypeNode::String { value: None })),
+                optional: false,
+                description: None,
+                access: None,
+                default: None,
+                is_static: true,
+                is_abstract: false,
+            },
+        );
+        props.insert(
+            "parse".into(),
+            TypeNode::Method {
+                name: "parse".into(),
+                value: Box::new(TypeNode::Intersection {
+                    types: vec![
+                        sig(TypeNode::String { value: None }),
+                        sig(TypeNode::Number { value: None }),
+                    ],
+                }),
+                optional: false,
+                description: None,
+                access: None,
+                default: None,
+                is_static: true,
+                is_abstract: false,
+            },
+        );
+        let obj = TypeNode::Object {
+            properties: Some(props),
+            exact: false,
+        };
+        assert_eq!(
+            render(&obj),
+            "{\n  static create: (x: string) => void\n  static parse: (x: string) => void\n  static parse: (x: number) => void\n}"
+        );
     }
 }

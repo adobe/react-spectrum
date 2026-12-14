@@ -22,7 +22,6 @@ changed by:
 
 ```diff
 +BProps {
-+
 +  options: Options
 +  shape: Shape
 +  tone: Tone
@@ -36,7 +35,6 @@ changed by:
 #### @fixture/b:Shape (added)
 ```diff
 +Shape {
-+
 +  Shape: 'round' | 'square'
 +}
 ```
@@ -55,7 +53,6 @@ changed by:
 #### @fixture/a:Tone (added)
 ```diff
 +Tone {
-+
 +  Tone: 'accent' | 'neutral'
 +}
 ```

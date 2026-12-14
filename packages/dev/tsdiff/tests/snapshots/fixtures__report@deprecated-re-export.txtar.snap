@@ -17,7 +17,6 @@ branch (local): @fixture/a, @fixture/b
 #### @fixture/a:defaults (removed)
 ```diff
 -defaults {
--
 -  defaults: Options
 -}
 ```
@@ -29,7 +28,6 @@ branch (local): @fixture/a, @fixture/b
 #### @fixture/b:defaults (removed)
 ```diff
 -defaults {
--
 -  defaults: Options
 -}
 ```
