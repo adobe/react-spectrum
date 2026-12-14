@@ -4,6 +4,7 @@ interface SliderData {
   id: string;
   'aria-describedby'?: string;
   'aria-details'?: string;
+  formatAriaValueText?: (value: number) => string;
 }
 
 export const sliderData: WeakMap<SliderState, SliderData> = new WeakMap<SliderState, SliderData>();

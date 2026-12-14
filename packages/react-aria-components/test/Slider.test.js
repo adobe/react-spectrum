@@ -277,6 +277,38 @@ describe('Slider', () => {
     expect(output).toHaveTextContent('30–60');
   });
 
+  it('should support formatAriaValueText', async () => {
+    let levels = ['Low', 'Medium', 'High'];
+    let {getByRole} = renderSlider({
+      minValue: 0,
+      maxValue: 2,
+      defaultValue: 1,
+      formatAriaValueText: value => levels[value]
+    });
+
+    let slider = getByRole('slider');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Medium');
+
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(slider).toHaveAttribute('aria-valuetext', 'High');
+  });
+
+  it('should support formatAriaValueText for each thumb', () => {
+    let {getAllByRole} = render(
+      <Slider defaultValue={[30, 60]} formatAriaValueText={value => `${value} donuts`}>
+        <Label>Test</Label>
+        <SliderTrack>
+          {({state}) => state.values.map((_, i) => <SliderThumb key={i} index={i} />)}
+        </SliderTrack>
+      </Slider>
+    );
+
+    let sliders = getAllByRole('slider');
+    expect(sliders[0]).toHaveAttribute('aria-valuetext', '30 donuts');
+    expect(sliders[1]).toHaveAttribute('aria-valuetext', '60 donuts');
+  });
+
   it('should support three thumbs', () => {
     let {getByRole, getAllByRole} = render(
       <Slider defaultValue={[30, 60, 80]}>

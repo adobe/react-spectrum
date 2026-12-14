@@ -105,6 +105,27 @@ export const SliderCSS: SliderStory = {
   }
 };
 
+const LEVELS = ['Low', 'Medium', 'High'];
+
+export const SliderAriaValueText: SliderStory = {
+  render: props => (
+    <Slider
+      {...props}
+      defaultValue={1}
+      maxValue={2}
+      formatAriaValueText={value => LEVELS[value]}
+      className={styles.slider}>
+      <div className={styles.label}>
+        <Label>Priority</Label>
+        <SliderOutput>{({state}) => LEVELS[state.values[0]]}</SliderOutput>
+      </div>
+      <SliderTrack className={styles.track}>
+        <SliderThumb className={styles.thumb} />
+      </SliderTrack>
+    </Slider>
+  )
+};
+
 const CustomThumb = ({index, children}: {index: number; children: React.ReactNode}) => {
   return (
     <SliderThumb

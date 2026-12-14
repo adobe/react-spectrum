@@ -99,6 +99,35 @@ By default, slider values are percentages between 0 and 100. Use the `minValue`,
     fillOffset: 75
   }} />
 
+### Value labels
+
+Use `formatAriaValueText` when a value is better described by text than by a formatted number, such as a named level. Render the same text in the `<SliderOutput>` so that what is shown matches what assistive technology announces.
+
+```tsx render
+"use client";
+import {Slider, SliderFill, SliderOutput, SliderThumb, SliderTrack} from 'react-aria-components';
+import {Label} from 'vanilla-starter/Form';
+import 'vanilla-starter/Slider.css';
+
+const levels = ['Low', 'Medium', 'High'];
+
+<Slider
+  defaultValue={1}
+  maxValue={2}
+  /*- begin highlight -*/
+  formatAriaValueText={value => levels[value]}>
+  {/*- end highlight -*/}
+  <Label>Priority</Label>
+  <SliderOutput>{({state}) => levels[state.values[0]]}</SliderOutput>
+  <SliderTrack>
+    <div className="track inset">
+      <SliderFill />
+    </div>
+    <SliderThumb className="react-aria-SliderThumb indicator" />
+  </SliderTrack>
+</Slider>
+```
+
 ### Editable
 
 Place a [NumberField](NumberField) with `slot="0"` inside `<Slider>` to allow users to type an exact numeric value alongside dragging the thumb.
