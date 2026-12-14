@@ -1,6 +1,3 @@
-//! `get-published-api` command: downloads the latest published versions of all
-//! packages from npm and extracts their type API from `.d.ts` files.
-
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -17,35 +14,17 @@ use crate::workspaces::discover_names;
 
 #[derive(Debug)]
 pub struct GetPublishedOpts {
-    /// Root of the repo (to discover which packages exist).
     pub repo_root: PathBuf,
-    /// Where to write the extracted API files.
     pub output_dir: PathBuf,
-    /// Explicit config file, overriding the `tsdiff.json` probe at the root.
     pub config: Option<PathBuf>,
-    /// Install into this directory and keep it, instead of a temporary
-    /// directory. A later run reuses the install only when it would write the
-    /// same package.json; see `install_plan`.
     pub install_dir: Option<PathBuf>,
-    /// Max concurrent npm registry requests.
     pub concurrency: usize,
-    /// npm dist-tag to install (e.g. "latest", "nightly").
     pub tag: String,
-    /// Print per-phase timing breakdown on completion.
     pub timing: bool,
-    /// Report packages that fail to extract and continue, rather than
-    /// aborting the run.
     pub allow_failures: bool,
-    /// The checks applied to what extraction lost.
     pub health: HealthChecks,
 }
 
-/// Read the installed version of a package from `node_modules/<pkg>/package.json`.
-///
-/// Returns an error with full context if the file is missing or unreadable so
-/// the caller can bail instead of silently falling back to "latest", which
-/// could differ from the version the local run resolves; see the
-/// `pinnedPeers` loop in [`execute`] for when that changes the output.
 fn local_installed_version(repo_root: &Path, package_name: &str) -> Result<String> {
     let pkg_json = repo_root
         .join("node_modules")
@@ -61,35 +40,20 @@ fn local_installed_version(repo_root: &Path, package_name: &str) -> Result<Strin
         .ok_or_else(|| anyhow::anyhow!("no \"version\" field in {}", pkg_json.display()))
 }
 
-/// Recognise version specifiers that are NOT concrete semver: `workspace:*`,
-/// `workspace:^1.2`, `*`, empty string, etc. When a package.json resolves to
-/// one of these we can't hand it to `npm install` as-is — npm will bail with
-/// ETARGET or (for `*`) accept it but install arbitrary versions. Callers
-/// should resolve via the npm `latest` dist-tag instead, with a warning.
 fn is_wildcard_version(version: &str) -> bool {
     let trimmed = version.trim();
     trimmed.is_empty() || trimmed == "*" || trimmed == "latest" || trimmed.starts_with("workspace:")
 }
 
-/// What to do with an `--install-dir`.
 #[derive(Debug, PartialEq, Eq)]
 enum InstallPlan {
-    /// It holds a finished install of this run's manifest.
     Reuse,
-    /// It's absent or empty.
     Install,
-    /// It holds a previous tsdiff install of another manifest, or one without
-    /// `node_modules`. [`remove_previous_install`] clears it first.
     Reinstall,
 }
 
-/// Decides how to use `dir` for an install of `manifest`, the text from
-/// [`manifest_json`], without changing anything.
-///
-/// Reuses an install only when its package.json is `manifest` byte for byte:
-/// the same packages, tag and pinned peers. Installs only into a directory
-/// that is absent, empty, or a previous tsdiff install, and refuses any other,
-/// so a repo's own packages can't stand in for the published ones.
+/// Reuses `dir` only when its `package.json` matches `manifest` byte-for-byte with
+/// `node_modules` present; refuses directories not created by tsdiff.
 fn install_plan(dir: &Path, manifest: &str) -> Result<InstallPlan> {
     let refuse = |why: &str| {
         anyhow!(
@@ -124,12 +88,10 @@ fn install_plan(dir: &Path, manifest: &str) -> Result<InstallPlan> {
     }
 }
 
-/// Removes a previous install's `node_modules` and `package-lock.json` from
-/// `dir`, so a stale lock can't pin old versions. Nothing else is touched, and
-/// a symlinked `node_modules` is unlinked, not followed.
 fn remove_previous_install(dir: &Path) -> Result<()> {
     for name in ["node_modules", "package-lock.json"] {
         let path = dir.join(name);
+        // Unlink symlinked `node_modules` without following it.
         let removed = match std::fs::symlink_metadata(&path) {
             Err(e) if e.kind() == ErrorKind::NotFound => continue,
             Err(e) => Err(e),
@@ -146,13 +108,11 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     let cfg = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?;
     println!("{}", cfg.describe());
 
-    // Clean output directory
     let protected: Vec<&Path> = std::iter::once(opts.repo_root.as_path())
         .chain(opts.install_dir.as_deref())
         .collect();
     clear_output_dir(&opts.output_dir, &protected)?;
 
-    // 1. Discover the repo's publishable workspace package names.
     let t_discover = std::time::Instant::now();
     let names = discover_names(&cfg).await?;
     println!("Discovered {} public packages", names.len());
@@ -166,14 +126,12 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         );
     }
 
-    // 2. Query npm to find which of them are published.
     let published = get_published_packages(names, opts.concurrency, &opts.tag).await?;
     if published.is_empty() {
         anyhow::bail!("No published packages found");
     }
     let discover_elapsed = t_discover.elapsed();
 
-    // 3. Install from npm into a temp workspace, or into --install-dir.
     let tmp;
     let install_dir = match &opts.install_dir {
         Some(dir) => dir.as_path(),
@@ -190,13 +148,8 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
         .map(|p| (p.name.clone(), tag.clone()))
         .collect();
 
-    // Install the `pinnedPeers` from tsdiff.json at the versions the local
-    // repo has. A package that imports a peer fails to extract unless the
-    // peer or its `@types` package is installed, or if the peer's `exports`
-    // lacks the imported subpath. Beyond that, a peer's version can change
-    // the output only if the peer ships declarations, which extraction
-    // follows. `react` and `react-dom` ship none and `@types` packages are
-    // never read, so names imported from them stay plain identifiers.
+    // Pin peers to local node_modules versions so imports resolve; versions only affect
+    // output when a peer ships declarations (`@types` packages are never read).
     for peer in &cfg.pinned_peers {
         let peer = peer.as_str();
         if !deps.iter().any(|(n, _)| n == peer) {
@@ -207,10 +160,6 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
                      node_modules/ so the published run installs the same versions"
                 )
             })?;
-            // If the local version is non-concrete (e.g. `workspace:*` got
-            // copied in by mistake), fall through to npm latest. This should
-            // never happen for an external package, but we'd rather tell
-            // the user what we're doing than silently install a wildcard.
             let resolved = if is_wildcard_version(&version) {
                 println!(
                     "  warn: local version of {peer} is `{version}` — resolving via npm `latest` instead"
@@ -254,7 +203,6 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     }
     let install_elapsed = t_install.elapsed();
 
-    // 4. Extract each installed package's .d.ts.
     let t_extract = std::time::Instant::now();
     let names: Vec<String> = published.iter().map(|p| p.name.clone()).collect();
     extract_installed(
@@ -281,10 +229,6 @@ pub async fn execute(opts: GetPublishedOpts) -> Result<()> {
     Ok(())
 }
 
-/// Extracts the packages `names`, installed from npm into `nm_dir`, to
-/// `output_dir` with `cfg`'s conventions, as `get-published-api` does after
-/// installing. Imports resolve from the install, and freshness isn't checked:
-/// published tarballs are immutable.
 pub async fn extract_installed(
     cfg: &RepoConfig,
     names: &[String],
@@ -324,7 +268,6 @@ mod tests {
         ])
     }
 
-    /// What a finished install of `manifest` leaves behind.
     fn installed(dir: &Path, manifest: &str) {
         std::fs::write(dir.join("package.json"), manifest).unwrap();
         std::fs::write(dir.join("package-lock.json"), "{}").unwrap();

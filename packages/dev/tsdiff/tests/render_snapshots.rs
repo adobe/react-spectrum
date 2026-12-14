@@ -1,19 +1,4 @@
-//! Snapshot coverage for `api.json` -> rendered-interface.
-//!
-//! The rendered text in `tests/snapshots/render_snapshots__render.snap` is
-//! exactly what the differ compares, so any change in how a shape renders
-//! shows up as a review diff on that file rather than as a silent behaviour
-//! change in a real run.
-//!
-//! Each case goes through the real ingress (`ApiJson::load`, which applies
-//! component normalization) and the real rendering path.
-//!
-//! Adding a case is one row in `CASES`. After an intentional change, accept
-//! the new snapshot with `cargo insta review`.
-//!
-//! Single-variant rendering (`union`, `typeOperator`, `mapped`, …) is already unit
-//! tested in `type_renderer`; these cases deliberately cover *composition* —
-//! how shapes behave nested inside a real export, through the whole pipeline.
+//! Snapshot tests for rendering `api.json` exports through `ApiJson::load` and `rebuild_api`.
 
 use std::fmt::Write as _;
 use tempfile::TempDir;
@@ -22,7 +7,6 @@ use tsdiff::interface_builder::rebuild_api;
 
 /// `(case name, api.json)`. Keep names stable — they are the snapshot keys.
 const CASES: &[(&str, &str)] = &[
-    // ── property-line composition ──────────────────────────────────────
     (
         "optional-required-and-default",
         r#"{
@@ -64,8 +48,6 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "index-signature-interface",
-        // `@react-spectrum/utils:baseStyleProps` — the `.d.ts` widens the
-        // object to an index signature, so the individual keys are gone.
         r#"{
           "exports": {"baseStyleProps": {"type":"interface","name":"baseStyleProps","extends":[],"typeParameters":[],
             "properties": {
@@ -106,7 +88,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-    // ── degenerate shapes ──────────────────────────────────────────────
     (
         "empty-interface",
         r#"{"exports":{"Empty":{"type":"interface","name":"Empty","extends":[],"typeParameters":[],"properties":{}}},"links":{}}"#,
@@ -135,7 +116,6 @@ const CASES: &[(&str, &str)] = &[
         "object-with-null-properties",
         r#"{"exports":{"Opaque":{"type":"object","properties":null}},"links":{}}"#,
     ),
-    // ── extends ────────────────────────────────────────────────────────
     (
         "multiple-extends-with-type-arguments",
         r#"{
@@ -149,7 +129,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-    // ── generics ───────────────────────────────────────────────────────
     (
         "deeply-nested-generics",
         r#"{
@@ -178,10 +157,8 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-    // ── overloads / unions of callables ────────────────────────────────
     (
         "overloaded-function-export",
-        // `@react-aria/ssr:useSSRSafeId` arrives as a union of two functions.
         r#"{
           "exports": {"useSSRSafeId": {"type":"union","elements":[
             {"type":"function","name":"modern","typeParameters":[],
@@ -192,7 +169,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-    // ── links ──────────────────────────────────────────────────────────
     (
         "alias-chain-through-links",
         r#"{
@@ -213,8 +189,6 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "cyclic-props-link-terminates",
-        // A -> B -> A. The recursion is depth-bounded; this pins that a cycle
-        // produces output rather than hanging or overflowing the stack.
         r#"{
           "exports": {"Cyclic": {"type":"application",
             "base":{"type":"identifier","name":"ForwardRefExoticComponent"},
@@ -252,7 +226,6 @@ const CASES: &[(&str, &str)] = &[
           "links": {}
         }"#,
     ),
-    // ── component detection boundaries ─────────────────────────────────
     (
         "component-with-no-props-only-ref",
         r#"{
@@ -284,8 +257,6 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "non-components-keep-their-function-shape",
-        // Hooks, factories and multi-parameter functions must not be rewritten
-        // into components by the PascalCase heuristic.
         r#"{
           "exports": {
             "useThing": {"type":"function","name":"useThing","typeParameters":[],
@@ -316,7 +287,6 @@ const CASES: &[(&str, &str)] = &[
           }
         }"#,
     ),
-    // ── value exports ──────────────────────────────────────────────────
     (
         "primitive-and-literal-const-exports",
         r#"{
@@ -362,7 +332,6 @@ fn render_case(api_json: &str) -> String {
     let path = dir.path().join("api.json");
     std::fs::write(&path, api_json).unwrap();
 
-    // Real ingress: applies component normalization, tolerates novel nodes.
     let json = ApiJson::load(&path).expect("fixture must load");
     let api = rebuild_api(&json);
 
@@ -383,7 +352,6 @@ fn render_case(api_json: &str) -> String {
     out
 }
 
-/// Every case's rendering, under a `=== name ===` heading.
 fn build_snapshot() -> String {
     let mut out = String::new();
     for (name, api_json) in CASES {
@@ -400,8 +368,6 @@ fn rendered_output_matches_snapshot() {
     insta::assert_snapshot!("render", build_snapshot());
 }
 
-/// A snapshot that silently covered nothing would still "pass", so pin the
-/// shape of the suite itself.
 #[test]
 fn every_case_renders_something_and_names_are_unique() {
     let mut seen = std::collections::BTreeSet::new();

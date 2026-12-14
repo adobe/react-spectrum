@@ -1,6 +1,3 @@
-//! Extracts each package's `api.json` by running ts-doc in-process over a
-//! [`TsdiffGraph`](crate::graph::TsdiffGraph), on worker threads.
-
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -29,23 +26,12 @@ use crate::ts_doc_adapter;
 #[derive(Debug, Clone)]
 pub struct ExtractOpts {
     pub output_dir: PathBuf,
-    /// Succeed on an empty package set instead of erroring.
     pub allow_empty: bool,
-    /// Keep going when an individual package fails to extract, reporting them
-    /// all at the end instead of aborting on the first. Off by default: in a
-    /// workspace whose packages are known to work, a failure is a real
-    /// regression and should stop the run. Turn it on for a workspace where
-    /// some package reliably defeats the extractor, so the other N-1 still
-    /// diff.
     pub allow_failures: bool,
-    /// The checks applied to what extraction lost.
     pub health: HealthChecks,
 }
 
 impl ExtractOpts {
-    /// The required path plus repo-neutral defaults. Callers override the
-    /// rest with struct-update syntax, so adding a field here doesn't churn
-    /// every call site.
     pub fn new(output_dir: PathBuf) -> ExtractOpts {
         ExtractOpts {
             output_dir,
@@ -55,41 +41,29 @@ impl ExtractOpts {
         }
     }
 
-    /// Adopt a specific workspace's config.
     pub fn with_config(mut self, cfg: &RepoConfig) -> ExtractOpts {
         self.allow_failures = cfg.allow_failures;
         self
     }
 
-    /// Force failure tolerance on, for a CLI `--allow-failures` that has to
-    /// win over a config file that omits (and therefore disables) it. Never
-    /// turns it back off, so a workspace that declares the need keeps it.
+    /// Enables failure tolerance without overriding a config that already enabled it.
     pub fn allowing_failures(mut self, yes: bool) -> ExtractOpts {
         self.allow_failures |= yes;
         self
     }
 }
 
-/// Whether a package has declarations to extract.
 enum Prepared {
-    /// The declarations entry to extract, and warnings from resolving it.
     Ready(PathBuf, Vec<String>),
-    /// Nothing to extract, for the given reason.
     Skip(String),
 }
 
-/// A package's declarations entry.
 pub(crate) enum TypesEntry {
-    /// Present on disk, at this canonical path.
     Found(PathBuf),
-    /// Declared in `package.json`, but missing on disk.
     Missing(String),
-    /// Nothing to extract, for the given reason.
     Absent(String),
 }
 
-/// Finds the declarations entry of the package in `dir` as an import of the
-/// package would, with any warnings from resolving it.
 pub(crate) fn find_types_entry(dir: &Path) -> (TypesEntry, Vec<String>) {
     let (resolution, warnings) = graph::resolve_package_entry(dir);
     let entry = match resolution {
@@ -101,8 +75,6 @@ pub(crate) fn find_types_entry(dir: &Path) -> (TypesEntry, Vec<String>) {
     (entry, warnings)
 }
 
-/// Finds `entry`'s declarations entry. Declared-but-missing declarations fail;
-/// packages with no root types entry are skipped.
 fn prepare(entry: &PackageEntry) -> Result<Prepared> {
     let (found, warnings) = find_types_entry(&entry.dir);
     match found {
@@ -115,7 +87,6 @@ fn prepare(entry: &PackageEntry) -> Result<Prepared> {
     }
 }
 
-/// A package's `api.json` text, with what the run reports about it.
 struct Extracted {
     json: String,
     warnings: Vec<String>,
@@ -124,10 +95,6 @@ struct Extracted {
 }
 
 impl Extracted {
-    /// Validates `json` against [`ApiJson`], which reads a node of a kind it
-    /// doesn't model as `Unsupported` rather than failing, and appends its
-    /// `meta` with the package's health and the exports that `dropped` finds
-    /// missing from it.
     fn new(
         name: &str,
         json: String,
@@ -152,18 +119,13 @@ impl Extracted {
     }
 }
 
-/// What became of one package.
 enum Outcome {
     Extracted(Extracted),
-    /// Nothing to extract, for the given reason.
     Skipped(String),
 }
 
-/// Writes each package's outcome and tallies the run.
 struct Report<'a> {
     opts: &'a ExtractOpts,
-    /// Packages extracted, their health in total, and the exports of their
-    /// declarations missing from their `api.json`.
     extracted: usize,
     health: Health,
     dropped: usize,
@@ -181,8 +143,6 @@ impl<'a> Report<'a> {
         }
     }
 
-    /// Writes or reports one package. Its error ends the run unless
-    /// `allow_failures` is set, so it is returned.
     fn record(&mut self, entry: &PackageEntry, outcome: Result<Outcome>) -> Result<()> {
         let extracted = match outcome {
             Ok(Outcome::Extracted(extracted)) => extracted,
@@ -238,10 +198,6 @@ impl<'a> Report<'a> {
         Ok(())
     }
 
-    /// Summarizes the run's health, lists the packages that failed, and
-    /// fails a run where too many top-level exports resolved to `any`, or
-    /// where exports are missing from `api.json` and `deny_dropped_exports`
-    /// is set.
     fn finish(self) -> Result<()> {
         let max_any_ratio = self.opts.health.max_any_ratio;
         eprintln!(
@@ -290,13 +246,9 @@ impl<'a> Report<'a> {
     }
 }
 
-/// Stack size for extraction threads. swc and ts-doc recurse over syntax
-/// trees and type graphs, which in large packages such as S2 runs far deeper
-/// than a spawned thread's default stack allows.
+/// Large stack for deep swc/ts-doc recursion over syntax trees and type graphs.
 pub(crate) const WORKER_STACK_SIZE: usize = 128 << 20;
 
-/// Extract `api.json` for every package into the `compare`-compatible tree:
-/// `<output_dir>/<name>/dist/api.json` + `<output_dir>/<name>/package.json`.
 pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> Result<()> {
     if entries.is_empty() {
         if opts.allow_empty {
@@ -310,9 +262,7 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
     }
     let (entries, opts) = (entries.to_vec(), opts.clone());
     let (done, result) = tokio::sync::oneshot::channel();
-    // Not `spawn_blocking`: if the OS refuses tokio a thread, it leaves the
-    // task queued for the runtime's workers, which never take it, so
-    // extraction would hang instead of failing.
+    // Use an OS thread instead of `spawn_blocking` so thread-creation failure errors instead of hanging.
     std::thread::Builder::new()
         .name("extract".to_string())
         .spawn(move || {
@@ -324,7 +274,6 @@ pub async fn extract_packages(entries: &[PackageEntry], opts: &ExtractOpts) -> R
     result.await.context("the extraction thread panicked")?
 }
 
-/// Extracts one package in-process.
 fn extract_package(
     entry: &PackageEntry,
     _opts: &ExtractOpts,
@@ -350,8 +299,6 @@ fn extract_package(
     .map(Outcome::Extracted)
 }
 
-/// Runs `extract` for every package on up to `workers` threads, and writes
-/// and reports the outcomes in `entries` order.
 fn extract_in_process<F>(
     entries: &[PackageEntry],
     opts: &ExtractOpts,
@@ -371,10 +318,6 @@ where
     report.finish()
 }
 
-/// Runs `extract` for each entry on up to `workers` threads with
-/// [`WORKER_STACK_SIZE`] stacks, and passes the outcomes to `record` in
-/// `entries` order. A panic becomes its entry's error. Once `record` fails,
-/// no further entries start and its error is returned.
 fn run_workers<E, R>(
     entries: &[PackageEntry],
     workers: usize,
@@ -395,7 +338,6 @@ where
                 .name(format!("extract-{n}"))
                 .stack_size(WORKER_STACK_SIZE)
                 .spawn_scoped(scope, move || {
-                    // Only a cache, so each worker keeps its own.
                     let mut resolver = PackageResolver::default();
                     while !stop.load(Ordering::Relaxed) {
                         let index = next.fetch_add(1, Ordering::Relaxed);
@@ -513,13 +455,10 @@ mod tests {
         let opts = ExtractOpts::new(out.path().into());
         let err = extract_in_process(&packages, &opts, 2, extract).unwrap_err();
         assert_eq!(format!("{err:#}"), "cannot extract b");
-        // The run stops at the failure, as a sequential run would.
         assert!(written(out.path(), "a"));
         assert!(!written(out.path(), "c"));
     }
 
-    /// A package in a temp dir with `manifest` and `export {};` at each of
-    /// `declarations`.
     fn package(manifest: &str, declarations: &[&str]) -> (tempfile::TempDir, PackageEntry) {
         let dir = tempfile::TempDir::new().unwrap();
         std::fs::write(dir.path().join("package.json"), manifest).unwrap();
@@ -575,8 +514,6 @@ mod tests {
         );
     }
 
-    /// Extraction finishes while tokio's blocking pool is busy, as it must
-    /// when the OS refuses the pool a thread (see `extract_packages`).
     #[test]
     fn extraction_doesnt_wait_for_tokios_blocking_pool() {
         let (_dir, entry) = package(r#"{"name": "x", "types": "index.d.ts"}"#, &["index.d.ts"]);

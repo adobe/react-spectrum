@@ -1,11 +1,4 @@
-//! `export *` flattening and re-export chain checks.
-//!
-//! ts-doc's packager follows `export *` and named re-exports without
-//! remembering where it has been, so a cycle overflows the stack, and a module
-//! re-entered through an `export *` cycle contributes no names. [`flatten`]
-//! replaces each `export *` with the named re-exports it stands for, computed
-//! as TypeScript's `getExportsOfModule` does. [`check_references`] then rejects
-//! named re-export cycles, which are the only cycles left.
+//! Flattens `export *` into named re-exports and rejects cyclic re-export chains before ts-doc packaging.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,17 +9,10 @@ use ts_doc::{AssetId, Type, TypeId, API};
 
 use super::Asset;
 
-/// The specifier of a flattened re-export, which resolves to `owner`.
 fn marker(owner: AssetId) -> String {
     format!("\0tsdiff-asset:{owner}")
 }
 
-/// Replaces every `export *` with a named re-export of each name it brings in.
-///
-/// A module's own exports win over names from `export *`, and `default` is
-/// never re-exported. When two `export *` bring in the same name from different
-/// declarations, the first wins and the conflict is reported, as TypeScript
-/// does.
 pub(super) fn flatten(assets: &mut [Asset], warnings: &mut Vec<String>) {
     let star_modules: Vec<AssetId> = (0..assets.len())
         .filter(|&id| !assets[id].api.export_all.is_empty())
@@ -78,7 +64,6 @@ pub(super) fn flatten(assets: &mut [Asset], warnings: &mut Vec<String>) {
     }
 }
 
-/// Two `export *` in `module` that bring in `name` from different modules.
 struct Conflict {
     module: AssetId,
     name: Atom,
@@ -86,9 +71,6 @@ struct Conflict {
     other: AssetId,
 }
 
-/// The exports of `module`, each mapped to the module that exports it by
-/// name. `None` when `visited` already has `module`, which is how TypeScript
-/// ends an `export *` cycle. Conflicts are collected for `module` only.
 fn exports_of(
     assets: &[Asset],
     module: AssetId,
@@ -142,9 +124,6 @@ fn exports_of(
     Some(table)
 }
 
-/// Where `name` in `module` finally leads, following named re-exports and the
-/// `export *` tables. `None` for a missing name or a cycle, which
-/// [`check_references`] reports.
 fn final_target(
     assets: &[Asset],
     tables: &HashMap<AssetId, IndexMap<Atom, AssetId>>,
@@ -184,12 +163,10 @@ fn final_target(
 #[derive(Debug, PartialEq, Eq)]
 enum Target {
     Declaration(AssetId, TypeId),
-    /// A name in a module tsdiff doesn't follow.
     Unfollowed(Atom, Option<Atom>),
 }
 
-/// Rejects named re-export cycles, which would send ts-doc's packager into
-/// unbounded recursion, and warns about imported names that don't exist.
+/// Rejects named re-export cycles (which overflow ts-doc's packager) and warns on missing imports.
 pub(super) fn check_references(assets: &[Asset], warnings: &mut Vec<String>) -> Result<()> {
     let mut states: HashMap<(AssetId, Atom), State> = HashMap::new();
     let mut reported = HashSet::new();
@@ -224,13 +201,10 @@ pub(super) fn check_references(assets: &[Asset], warnings: &mut Vec<String>) -> 
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// On the chain being followed.
     Active,
-    /// Known to end.
     Done,
 }
 
-/// Follows the re-export chain from `start`, which `from` refers to.
 fn follow(
     assets: &[Asset],
     states: &mut HashMap<(AssetId, Atom), State>,
@@ -295,10 +269,7 @@ fn follow(
     result.map_err(|cycle| anyhow::anyhow!("circular re-export: {cycle}"))
 }
 
-/// The access that `export {…}` specifiers' JSDoc gives each of the entry's
-/// exports, for those it hides: the first private or protected specifier on
-/// the export's re-export chain. Runs after [`flatten`], so the chain also
-/// passes through `export *`.
+/// Propagates private/protected JSDoc from `export { ... }` specifiers along re-export chains; runs after `flatten`.
 pub(super) fn specifier_access(assets: &[Asset]) -> Vec<(Atom, Atom)> {
     let chain_access = |name: &Atom| {
         let mut seen = HashSet::new();
@@ -330,7 +301,6 @@ pub(super) fn specifier_access(assets: &[Asset]) -> Vec<(Atom, Atom)> {
         .collect()
 }
 
-/// Follows `Type::Ref` links. `Err` when they loop.
 pub(super) fn deref(api: &API, mut id: TypeId) -> Result<TypeId, ()> {
     for _ in 0..=api.types.len() {
         match api.types.get(id.0 as usize) {

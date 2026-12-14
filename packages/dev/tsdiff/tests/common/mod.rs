@@ -1,20 +1,4 @@
-//! Harness for API tests.
-//!
-//! [`api`] writes the sources into a temporary package named [`PACKAGE`] and
-//! extracts it as `get-local-api` extracts a package, then the real differ
-//! compares the results. Tests need no `node_modules` or build output.
-//! [`api_json`] returns the extracted text instead, for tests that write
-//! `api.json` files. Each extraction also checks that no name tsdiff declares
-//! while parsing reaches the output.
-//!
-//! Paths are absolute (`/index.d.ts`), rooted at the package directory, and
-//! relative imports resolve between the given files. Each package imported
-//! by a bare specifier is stubbed without declarations, so its names stay
-//! plain identifiers, unless an override maps the specifier to one of the
-//! files.
-//!
-//! [`raw`] packages ts-doc's `MockBundleGraph` instead, which is why this
-//! module imports `ts_doc`; in `src/`, only `ts_doc_adapter` does.
+//! Test harness for extracting and diffing in-memory `.d.ts` packages.
 
 #![allow(dead_code, unused_macros)]
 
@@ -30,24 +14,16 @@ use tsdiff::graph::GraphOptions;
 use tsdiff::link_ids::PackageResolver;
 use tsdiff::ts_doc_adapter::extract_api_json;
 
-/// The package name in diff reports.
 pub const PACKAGE: &str = "@test/pkg";
 
-/// The entry file for [`diff_dts`] and the assertion macros.
 pub const ENTRY: &str = "/index.d.ts";
 
-/// The API of `(path, source)` files, starting from the first, read from the
-/// extracted `api.json` by `ApiJson::load`.
-///
-/// Panics if extraction fails, as on a syntax error, or if nothing is
-/// exported. Use [`raw`] to inspect ts-doc's output, or `ApiJson::default()`
-/// for a package without exports.
+/// Extracts `(path, source)` files from the first entry via `extract_api_json` and `ApiJson::load`.
 pub fn api(files: &[(&str, &str)]) -> ApiJson {
     api_with(files, &[])
 }
 
-/// [`api`], resolving each bare `(specifier, path)` override to one of the
-/// files.
+/// Like [`api`], resolving `(specifier, path)` overrides to files in the fixture.
 pub fn api_with(files: &[(&str, &str)], overrides: &[(&str, &str)]) -> ApiJson {
     let dir = tempfile::TempDir::new().expect("creating a directory for api.json");
     let path = dir.path().join("api.json");
@@ -61,9 +37,7 @@ pub fn api_with(files: &[(&str, &str)], overrides: &[(&str, &str)]) -> ApiJson {
     api
 }
 
-/// The `api.json` text extracted from `files` and `overrides`, as [`api_with`]
-/// takes them, for a package named `name`. Unlike [`api_with`], it doesn't
-/// check that ts-doc found any exports.
+/// Extracts `api.json` text for package `name` without asserting non-empty exports.
 pub fn api_json(name: &str, files: &[(&str, &str)], overrides: &[(&str, &str)]) -> String {
     let package = tempfile::TempDir::new().expect("creating the package directory");
     let entry = write_package(package.path(), name, files, overrides);
@@ -80,16 +54,14 @@ pub fn api_json(name: &str, files: &[(&str, &str)], overrides: &[(&str, &str)]) 
     json
 }
 
-/// ts-doc's JSON for `files` from its `MockBundleGraph`, without
-/// normalization or the export check.
+/// Runs `ts_doc::package` on `MockBundleGraph` without normalization.
 pub fn raw(files: &[(&str, &str)]) -> serde_json::Value {
     let entry = files.first().expect("at least one file").0;
     let output = ts_doc::package(&MockBundleGraph::from_sources(files, entry));
     serde_json::to_value(output).expect("serializing ts-doc output")
 }
 
-/// The raw CI report for `base` → `branch`, without summary or propagation
-/// collapsing so extraction/rendering tests can assert every node and edge.
+/// Renders the raw CI diff (`DisplayConfig::raw()`) without summary or propagation collapsing.
 pub fn diff(base: &ApiJson, branch: &ApiJson) -> String {
     let raw = DisplayConfig::raw();
     format_output_with_config(
@@ -101,18 +73,13 @@ pub fn diff(base: &ApiJson, branch: &ApiJson) -> String {
     .to_string()
 }
 
-/// [`diff`] for two versions of a single-file package.
 pub fn diff_dts(base: &str, branch: &str) -> String {
     let report = diff(&api(&[(ENTRY, base)]), &api(&[(ENTRY, branch)]));
     assert_no_helper_names(&report, &[(ENTRY, base), (ENTRY, branch)]);
     report
 }
 
-/// Panics if `output` names something tsdiff declared while parsing: an
-/// identifier containing `__tsdiff_` that none of `files` has. [`api_json`]
-/// checks every `api.json`, `fullIds` included, and [`diff_dts`] its report;
-/// [`diff`] renders only what `api.json` has. The fixture runner checks each
-/// case's `api.json` files and report.
+/// Panics if any internal `__tsdiff_*` identifier not present in `files` leaks into `output`.
 pub fn assert_no_helper_names(output: &str, files: &[(&str, &str)]) {
     let declared: BTreeSet<&str> = files
         .iter()
@@ -127,14 +94,11 @@ pub fn assert_no_helper_names(output: &str, files: &[(&str, &str)]) {
     );
 }
 
-/// The identifiers in `text` that contain `__tsdiff_`.
 fn helper_like_names(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
         .filter(|word| word.contains("__tsdiff_"))
 }
 
-/// Writes `files` into a package named `name` at `root`, with a
-/// `node_modules` stub for each package they import, and returns the entry.
 fn write_package(
     root: &Path,
     name: &str,
@@ -173,9 +137,7 @@ fn write_package(
     root.join(entry.trim_start_matches('/'))
 }
 
-/// The packages `files` import by bare specifier, found lexically: each
-/// quoted string after `from`, `import` or `require`. A false match only adds
-/// an unused stub.
+/// Lexically scans bare specifiers from `files` to create empty `node_modules` stubs.
 fn imported_packages(files: &[(&str, &str)]) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for line in files.iter().flat_map(|(_, source)| source.lines()) {
@@ -198,8 +160,6 @@ fn imported_packages(files: &[(&str, &str)]) -> BTreeSet<String> {
     names
 }
 
-/// The package a bare specifier names: `react` for `react/jsx-runtime`,
-/// `@scope/name` for `@scope/name/sub`.
 fn package_name(specifier: &str) -> Option<String> {
     if specifier.is_empty() || specifier.starts_with(['.', '/', '#']) || specifier.contains(':') {
         return None;
@@ -213,11 +173,6 @@ fn package_name(specifier: &str) -> Option<String> {
     }
 }
 
-/// Asserts that two versions of a single-file package have different APIs
-/// and, given an inline snapshot, that the [`diff_dts`] report matches it.
-///
-/// `assert_api_diff!(base: "...", branch: "...", @"")` fails with the actual
-/// report; `cargo insta review` writes it into the `@""` literal.
 macro_rules! assert_api_diff {
     (base: $base:expr, branch: $branch:expr $(,)?) => {{
         let report = $crate::common::diff_dts($base, $branch);
@@ -230,7 +185,6 @@ macro_rules! assert_api_diff {
     }};
 }
 
-/// Asserts that two versions of a single-file package have the same API.
 macro_rules! assert_no_api_diff {
     (base: $base:expr, branch: $branch:expr $(,)?) => {{
         let report = $crate::common::diff_dts($base, $branch);
@@ -238,8 +192,6 @@ macro_rules! assert_no_api_diff {
     }};
 }
 
-/// The `api.json` [`api`] reads for `files`, as JSON, for fields `ApiJson`
-/// doesn't model, such as descriptions.
 pub fn api_value(files: &[(&str, &str)]) -> serde_json::Value {
     serde_json::from_str(&api_json(PACKAGE, files, &[])).expect("parsing api.json")
 }

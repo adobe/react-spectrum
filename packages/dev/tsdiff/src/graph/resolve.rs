@@ -1,5 +1,4 @@
-//! Declaration-only module resolution. The rules, and where they deviate from
-//! TypeScript's, are listed in the [`super`] module docs.
+//! Declaration-only module resolution using TypeScript bundler rules (`types`, `import`, `default`).
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -12,33 +11,21 @@ use std::rc::Rc;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
-/// Where a specifier leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
-    /// A declaration file, as a canonical path.
     Found(PathBuf),
-    /// Resolves, but not to declarations (e.g. `react`, `node:fs`, `./x.css`).
-    /// References into it stay plain names.
+    /// Resolves to a non-declaration target; references stay plain identifiers.
     External,
-    /// Doesn't resolve.
     Missing(String),
-    /// The declaration file a package names doesn't exist, for the given
-    /// reason.
     DeclaredMissing(String),
 }
 
-/// Why an `exports` target or a package's declarations didn't resolve.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Failure {
-    /// Only non-declaration files (e.g. `react`'s `./index.js`).
     NoDeclarations,
-    /// No `types`, `import` or `default` condition.
     NoCondition,
-    /// A `null` target.
     Blocked,
-    /// A malformed manifest or target.
     Invalid(String),
-    /// A declaration file the package names, relative to the package.
     DeclaredMissing(String),
 }
 
@@ -53,7 +40,6 @@ impl Failure {
         }
     }
 
-    /// The more informative of two failures; the first wins a tie.
     fn or(self, other: Failure) -> Failure {
         if other.rank() > self.rank() {
             other
@@ -94,8 +80,6 @@ enum Manifest {
     Present(Rc<Json>),
 }
 
-/// Resolves specifiers to declaration files, caching every `package.json` it
-/// reads.
 #[derive(Default)]
 pub struct Resolver {
     manifests: HashMap<PathBuf, Manifest>,
@@ -108,13 +92,10 @@ impl Resolver {
         Self::default()
     }
 
-    /// Warnings collected since the last call.
     pub fn take_warnings(&mut self) -> Vec<String> {
         std::mem::take(&mut self.warnings)
     }
 
-    /// Resolves `spec` as written in the declaration file `from`, which must
-    /// be a canonical path.
     pub fn resolve(&mut self, from: &Path, spec: &str) -> Resolution {
         let dir = from.parent().unwrap_or_else(|| Path::new("/"));
         if is_relative(spec) || Path::new(spec).is_absolute() {
@@ -161,8 +142,7 @@ impl Resolver {
             }
             typed_by_types_package |= node_modules.join(&types_package).is_dir();
         }
-        // `@types` packages are never followed, so a package typed only by
-        // one is external, like an installed package without declarations.
+        // `@types` packages are never followed; packages typed only by them stay external.
         if typed_by_types_package || NODE_BUILTINS.contains(&name) {
             Resolution::External
         } else {
@@ -170,8 +150,6 @@ impl Resolver {
         }
     }
 
-    /// Resolves `subpath` (`.` or `./…`) of the package in `package_dir`, a
-    /// canonical path.
     pub fn resolve_package(&mut self, package_dir: &Path, subpath: &str) -> Resolution {
         let json = match self.manifest(package_dir) {
             Manifest::Invalid(reason) => return Resolution::Missing(reason),
@@ -201,8 +179,6 @@ impl Resolver {
         }
     }
 
-    /// `name`/`subpath` through the `exports` of the nearest package scope
-    /// when that package is `name` itself.
     fn resolve_self_reference(&mut self, dir: &Path, name: &str, subpath: &str) -> Option<PathBuf> {
         let (scope, json) =
             dir.ancestors()
@@ -218,7 +194,6 @@ impl Resolver {
         resolve_exports(&scope, exports, subpath).ok()
     }
 
-    /// A package's main declarations without `exports`.
     fn resolve_package_main(&mut self, package_dir: &Path, json: Option<&Json>) -> Resolution {
         match load_directory(package_dir, json) {
             Ok(path) => found(&path),
@@ -227,8 +202,6 @@ impl Resolver {
         }
     }
 
-    /// A file, or a directory through its `package.json` or `index.d.ts`.
-    /// A `directory` path skips the file lookup.
     fn resolve_path(&mut self, path: &Path, directory: bool) -> Result<PathBuf, Failure> {
         if let Some(path) = resolve_file(path).filter(|_| !directory) {
             return Ok(path);
@@ -288,8 +261,6 @@ fn found(path: &Path) -> Resolution {
     }
 }
 
-/// TypeScript's `exports` lookup for `subpath`, with the `types`, `import`
-/// and `default` conditions.
 fn resolve_exports(package_dir: &Path, exports: &Json, subpath: &str) -> Result<PathBuf, Failure> {
     let (has_subpaths, has_conditions) = match exports {
         Json::Object(entries) => (
@@ -336,7 +307,6 @@ fn resolve_exports(package_dir: &Path, exports: &Json, subpath: &str) -> Result<
     Err(not_exported())
 }
 
-/// Most specific pattern first: longer prefix, then longer key.
 fn compare_pattern_keys(a: &str, b: &str) -> Ordering {
     let base = |key: &str| key.find('*').map_or(key.len(), |star| star + 1);
     base(b).cmp(&base(a)).then(b.len().cmp(&a.len()))
@@ -425,8 +395,6 @@ fn resolve_target_path(
     }
 }
 
-/// TypeScript's directory lookup: `typings`, else `types`, else `main`, then
-/// `index.d.ts`.
 fn load_directory(dir: &Path, json: Option<&Json>) -> Result<PathBuf, Failure> {
     let types = json.and_then(|json| {
         non_empty_field(json, "typings").or_else(|| non_empty_field(json, "types"))
@@ -449,8 +417,6 @@ fn load_directory(dir: &Path, json: Option<&Json>) -> Result<PathBuf, Failure> {
     }
 }
 
-/// `path` as a declaration file: itself if it is one, else the declaration
-/// sibling of a script, else `path` with a declaration extension appended.
 fn resolve_file(path: &Path) -> Option<PathBuf> {
     let name = path.file_name()?.to_str()?;
     if is_declaration_file(name) {
@@ -481,13 +447,10 @@ fn is_relative(spec: &str) -> bool {
     spec == "." || spec == ".." || spec.starts_with("./") || spec.starts_with("../")
 }
 
-/// Whether a specifier can only name a directory, as `./dir/` and `..` do.
 fn is_directory(spec: &str) -> bool {
     spec.ends_with('/') || matches!(spec.rsplit('/').next(), Some(".") | Some(".."))
 }
 
-/// Splits a bare specifier into its package name and `exports` subpath:
-/// `@scope/pkg/a/b` gives `@scope/pkg` and `./a/b`.
 fn split_package_name(spec: &str) -> Option<(&str, String)> {
     let segments = if spec.starts_with('@') { 2 } else { 1 };
     let mut end = 0;
@@ -503,7 +466,6 @@ fn split_package_name(spec: &str) -> Option<(&str, String)> {
     Some((name, format!(".{rest}")))
 }
 
-/// Lexically resolves `.` and `..` components.
 pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
@@ -524,7 +486,6 @@ pub(crate) fn is_declaration_file(name: &str) -> bool {
         .any(|ext| name.ends_with(ext))
 }
 
-/// The declaration file name TypeScript pairs with a script file name.
 fn declaration_sibling(name: &str) -> Option<String> {
     const PAIRS: &[(&str, &str)] = &[
         (".js", ".d.ts"),
@@ -593,9 +554,7 @@ const NODE_BUILTINS: &[&str] = &[
     "zlib",
 ];
 
-/// A JSON value that keeps object keys in document order, which `exports`
-/// condition matching depends on. A repeated key keeps its first position and
-/// its last value, as `JSON.parse` does.
+/// Preserves object key order for `exports` condition matching, keeping the last duplicate value like `JSON.parse`.
 #[derive(Debug, Clone, PartialEq)]
 enum Json {
     Null,
@@ -700,8 +659,6 @@ mod tests {
     use super::*;
     use crate::graph::test_util::{temp_root, write};
 
-    /// Resolves `spec` from `<root>/<from>` and describes the result relative
-    /// to `root`.
     fn resolve(root: &Path, from: &str, spec: &str) -> String {
         let mut resolver = Resolver::new();
         describe(root, resolver.resolve(&root.join(from), spec))
@@ -1204,7 +1161,6 @@ mod tests {
             resolve(root, "packages/c/i.d.ts", "dep"),
             "node_modules/dep/outer.d.ts"
         );
-        // A directory named `node_modules` is never searched for `node_modules/node_modules`.
         assert_eq!(
             resolve(root, "node_modules/x/i.d.ts", "dep"),
             "node_modules/dep/outer.d.ts"
@@ -1255,7 +1211,6 @@ mod tests {
             resolve(root, "packages/self/lib/i.d.ts", "@x/self/sub"),
             "packages/self/sub.d.ts"
         );
-        // Self-reference needs `exports`.
         assert_eq!(
             resolve(root, "packages/plain/i.d.ts", "plain"),
             "missing: package `plain` is not installed"

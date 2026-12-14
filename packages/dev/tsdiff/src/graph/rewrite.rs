@@ -1,82 +1,4 @@
-//! swc validation of declaration files, and the in-memory rewrites that make
-//! ts-doc read them as TypeScript does.
-//!
-//! Each `import("x").A`, which ts-doc reads as `any`, becomes a binding from a
-//! type-only import prepended to the file, so ts-doc follows it like any other
-//! import. The binding is `A` when that name is free, and otherwise a reserved
-//! name that [`restore_aliases`] maps back to `A` after parsing. The exception
-//! is `import("x").JSX.Element` when `JSX` is taken: it becomes plain
-//! `JSX.Element`, the text ts-doc recognizes components by.
-//!
-//! Each const typed by another type's plain name or by `typeof` a name, as in
-//! `declare const x: T`, `declare const x: import("y").T` or
-//! `declare const x: typeof f`, is typed by a new alias of that type instead:
-//! ts-doc would otherwise give an interface, class, function or component the
-//! const's id and name, and the const's JSDoc. ts-doc also drops the JSDoc of
-//! a const typed by anything but a function, constructor or object type, and
-//! of one initialized by a literal, so such a const with JSDoc gets an alias
-//! too. So does a const initialized by a negative number, a bigint or an enum
-//! member, which ts-doc reads as `any`; a bigint's alias is of its `syntax`
-//! marker. The alias takes the const's JSDoc, and the graph's `synthetic`
-//! module removes it from ts-doc's output. ts-doc doesn't declare a const
-//! typed by a type's name, as each of these consts now is, so each `typeof`
-//! that ts-doc reads as one of them becomes its alias: ts-doc scopes names by
-//! swc's resolver, and so does the rewrite. [`link_specifier_consts`] links
-//! each `export {…}` specifier of one to its alias after parsing. Only
-//! top-level consts are rewritten, and a const named like its type keeps it.
-//!
-//! Implicitly exported declarations get `export` (the `implicit_exports`
-//! module), `export default x` and `export = x` become `export {…}`, with the
-//! access their JSDoc gives the export (the `export_assignments` module),
-//! `export * as ns from "x"` becomes an exported namespace import (the
-//! `namespace_exports` module), and a type alias exported both under its own
-//! name and renamed is exported under its own name again, at the end (the
-//! `own_name_exports` module).
-//!
-//! The type syntax ts-doc reads as `any`, such as a type predicate or a
-//! tuple's optional element, and a mapped type's `?`, which it drops, are
-//! wrapped in references to markers, names the file doesn't use, which
-//! carry the syntax through ts-doc (the `syntax` module). An enum, which
-//! ts-doc leaves out, becomes an interface whose members' types are markers,
-//! and decodes back to an enum (the `enums` module).
-//!
-//! ts-doc keeps only the last signature of a name, so every other signature
-//! of an overloaded function, method, call signature, construct signature or
-//! class constructor gets a reserved name, and [`fold_overloads`] puts them
-//! back together after parsing. An overloaded function also gets an alias of
-//! a tuple of its signatures' `typeof`s, which finds them when they aren't
-//! exported. Overloads of an `export default function`, of a member with a
-//! computed or numeric key, or split across merged declarations keep only
-//! their last signature.
-//!
-//! ts-doc keys a class's static and instance members by name alone, so a
-//! static member and an instance member of the same name replace one
-//! another. Each instance member named like a static member gets a reserved
-//! name first, so its overloads are kept as well, and
-//! [`restore_static_members`] gives it its name back and keys every static
-//! member `static <name>`, as a static index signature is keyed. Classes in a
-//! namespace or `declare global` keep their names.
-//!
-//! ts-doc keys an index signature by its parameter's name, so it replaces a
-//! member, or another index signature, of that name. Each index signature's
-//! parameter gets a reserved name, and [`restore_index_signatures`] keys it
-//! by its key type in brackets, as `[string]` (`static [string]` for a static
-//! one), and gives the parameter its name back. Index signatures in a
-//! namespace or `declare global`, and parameters with escaped names, keep
-//! theirs.
-//!
-//! ts-doc merges the members of an interface's bases into it and drops their
-//! names, so each interface that extends another gets a member naming its
-//! bases, `{name}: [A, B.C];`: each base, without type arguments, and each
-//! type named in its type arguments, except the interface's own type
-//! parameters. The graph's `synthetic` module removes the members and keeps
-//! what they link to. Interfaces in a namespace or `declare global` get none.
-//!
-//! Every edit is computed from one parse of the original text and applied
-//! together, and the result is parsed again to check it.
-//!
-//! ts-doc doesn't read the JSDoc of an `export {…}` specifier, so [`prepare`]
-//! also reads the access it gives each export.
+//! Validate declaration files with swc and rewrite them in-memory for ts-doc, plus post-parse fixups.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -116,89 +38,57 @@ const MEMBER_PREFIX: &str = "__tsdiff_member_";
 const BASES_PREFIX: &str = "__tsdiff_bases_";
 const INDEX_PREFIX: &str = "__tsdiff_index_";
 
-/// A declaration file's text, ready for `ts_doc::parse`.
 #[derive(Debug)]
 pub struct Prepared {
     pub code: String,
-    /// `(binding, imported name)` for each binding [`restore_aliases`] renames.
     pub aliases: Vec<(String, String)>,
-    /// The aliases the rewrite declared, which ts-doc's output must not show.
     pub helpers: Vec<Helper>,
-    /// `(const, alias)` for each const typed by one of [`Prepared::helpers`],
-    /// for [`link_specifier_consts`].
     pub specifier_consts: Vec<(Atom, String)>,
-    /// `(export, access)` for each `export {…}` specifier, or rewritten
-    /// export assignment, whose JSDoc makes its export private or protected.
     pub export_access: Vec<(Atom, Atom)>,
-    /// The prefix of the syntax markers in `code`, if it has any.
     pub syntax_prefix: Option<String>,
-    /// The overload signatures the rewrite renamed, for [`fold_overloads`].
     pub overloads: Overloads,
-    /// `(name, original)` for each class instance member the rewrite renamed
-    /// because a static member has its name, for [`restore_static_members`].
     pub instance_members: Vec<(Atom, Atom)>,
-    /// The index signatures whose parameter the rewrite renamed, for
-    /// [`restore_index_signatures`].
     pub index_signatures: Vec<RenamedIndex>,
-    /// The names of the members that name an interface's bases.
     pub bases: Vec<String>,
     pub warnings: Vec<String>,
 }
 
-/// A type alias the rewrite declared for a const.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Helper {
     pub name: String,
-    /// Whether the const's export keeps the description ts-doc gives the
-    /// alias.
     pub keeps_description: bool,
 }
 
-/// The overload signatures the rewrite renamed.
 #[derive(Debug, Default)]
 pub struct Overloads {
     pub sets: Vec<OverloadSet>,
     pub members: Vec<RenamedMember>,
 }
 
-/// An overloaded top-level function.
 #[derive(Debug)]
 pub struct OverloadSet {
     pub name: Atom,
-    /// The new name of each signature but the last, which keeps `name`.
     pub renamed: Vec<Atom>,
-    /// The alias of a tuple of each signature's `typeof`, in order.
     pub alias: String,
 }
 
-/// A renamed signature of an overloaded member.
 #[derive(Debug)]
 pub struct RenamedMember {
     pub name: Atom,
-    /// The member's name in ts-doc: `""` for a call signature, and
-    /// `"constructor"` for a construct signature or a class constructor.
+    /// `""` for call signatures; `"constructor"` for construct signatures and constructors.
     pub target: Atom,
-    /// A class constructor, which ts-doc gives a `void` return type.
+    /// Class constructors require an explicit `void` return type when folded.
     pub constructor: bool,
 }
 
-/// An index signature whose parameter the rewrite renamed.
 #[derive(Debug)]
 pub struct RenamedIndex {
     pub name: Atom,
-    /// The parameter's name in the file.
     pub original: Atom,
-    /// The signature's key after parsing: its key type's text in brackets,
-    /// after `static ` for a static one.
     pub key: Atom,
 }
 
-/// Validates a declaration file and rewrites it for ts-doc, as the module
-/// docs describe. `display` names the file in messages, and `asset` makes
-/// the names of the members that name bases unique across files.
-///
-/// Any syntax error fails, including one swc recovers from, because ts-doc
-/// silently reads a file it can't parse as empty.
+/// Validates and rewrites a declaration file for ts-doc; fails on any swc syntax error (including recovered ones).
 pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     let code = code.strip_prefix('\u{feff}').unwrap_or(code);
     let (file, module, comments) = parse(display, code)?;
@@ -219,7 +109,6 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
         })
         .collect();
 
-    // An imported name is only in `sites` when `import("x")` imports it.
     let names = collector.idents.iter();
     let enum_members = enums::member_names(&module);
     let syntax_prefix = reserved_prefix(
@@ -242,8 +131,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     for (span, text) in namespace_exports(&module) {
         edits.replace(offset(&file, span.lo)..offset(&file, span.hi), text);
     }
-    // A replacement rather than an insert, so it sorts after a syntax
-    // marker's closing `>` at the end of the file.
+    // Use Replace so it sorts after any syntax marker closing `>` at EOF.
     if let Some(text) = own_name_exports(&module, code) {
         edits.replace(code.len()..code.len(), text);
     }
@@ -261,7 +149,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     let (overloads, instance_members) = overloads(&module, &implicit, code, &file, &mut edits);
     let index_signatures = index_signatures(&module, code, &file, &mut edits);
     let bases = base_members(&module, asset, code, &file, &mut edits);
-    // Last, because it moves the edits within a const's type into its alias.
+    // Must run last because it moves edits within a const's type into its alias.
     let (helpers, specifier_consts) = ref_aliases(
         &module,
         &comments,
@@ -313,11 +201,7 @@ pub fn prepare(display: &str, code: &str, asset: usize) -> Result<Prepared> {
     })
 }
 
-/// The private or protected access that each top-level `export {…}`
-/// specifier's JSDoc gives its export. As in TypeScript, the JSDoc is every
-/// comment between the `{` or `,` before the specifier and the specifier, and
-/// a comment before the whole statement doesn't count. The tags are read as
-/// ts-doc reads a declaration's.
+/// Reads private/protected access from JSDoc on top-level `export { ... }` specifiers (ts-doc ignores them).
 fn specifier_access(
     module: &Module,
     comments: &SingleThreadedComments,
@@ -335,8 +219,7 @@ fn specifier_access(
             };
             let mut jsdoc = Vec::new();
             if i == 0 {
-                // swc keeps the comments on the `{`'s line as its trailing
-                // comments.
+                // swc attaches comments on the `{` line as trailing comments on `{`.
                 let brace = (export.span.lo.0..specifier.span.lo.0)
                     .rev()
                     .map(BytePos)
@@ -368,9 +251,7 @@ fn specifier_access(
     access
 }
 
-/// The access that ts-doc reads from JSDoc `comments` (`jsdoc.rs`): the last
-/// `@access <value>`, `@private`, `@deprecated`, `@public` or `@protected`
-/// tag that starts a line.
+/// Matches ts-doc's JSDoc access tag precedence (last tag starting a line wins).
 pub(super) fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
     let mut access = None;
     for comment in comments {
@@ -402,13 +283,10 @@ pub(super) fn jsdoc_access(comments: &[Comment]) -> Option<Atom> {
     access
 }
 
-/// Whether ts-doc reads `comment` as JSDoc: a block comment starting with
-/// `/**`.
 fn is_jsdoc(comment: &Comment) -> bool {
     comment.kind == CommentKind::Block && comment.text.starts_with('*')
 }
 
-/// Whether ts-doc reads JSDoc for the node at `pos`.
 fn has_jsdoc(comments: &SingleThreadedComments, pos: BytePos) -> bool {
     comments
         .get_leading(pos)
@@ -425,9 +303,6 @@ fn is_tag_line(line: &str) -> bool {
     line.trim_start().starts_with('@')
 }
 
-/// Replaces each `import("x").A…` site with its binding. Returns the line of
-/// imports that declare the bindings, unless there are no sites, and the
-/// bindings [`restore_aliases`] renames.
 fn import_types(
     mut sites: Vec<Site>,
     idents: &HashSet<Atom>,
@@ -441,7 +316,6 @@ fn import_types(
     let prefix = reserved_prefix(IMPORT_PREFIX, idents.iter());
     let mut aliases: Vec<(String, String)> = Vec::new();
     let mut taken: HashSet<String> = HashSet::new();
-    // (specifier, [(imported, binding)]) in first-use order.
     let mut imports: Vec<(&str, Vec<(&str, String)>)> = Vec::new();
     let mut bindings = Vec::with_capacity(sites.len());
     for site in &sites {
@@ -464,8 +338,7 @@ fn import_types(
         {
             imported.to_string()
         } else if site.jsx_element {
-            // ts-doc keeps this text as a name unless the file's own `JSX`
-            // has an `Element` member.
+            // Plain `JSX.Element` is required for ts-doc component detection when `JSX` is taken.
             bindings.push(imported.to_string());
             continue;
         } else {
@@ -502,18 +375,8 @@ fn import_types(
     (Some(header.join(" ")), aliases)
 }
 
-/// Declares an alias for each top-level const typed by another type's plain
-/// name or by `typeof` a name, possibly parenthesized, and types the const by
-/// the alias. So does a const with JSDoc that ts-doc would drop, because the
-/// const is typed by anything but a function, constructor or object type, or
-/// initialized by a literal: its alias is of its type, with the edits within
-/// it. So does a const initialized by a negative number, a bigint or an enum
-/// member, which ts-doc reads as `any`: a bigint's alias is of a syntax marker
-/// that starts with `syntax_prefix`, which sets `marked`. ts-doc doesn't
-/// declare a const typed by an alias, so each `typeof` that ts-doc reads as
-/// one of these consts becomes its alias (see [`const_queries`]). Returns the
-/// aliases, and `(const, alias)` for each const. Runs after the other edits:
-/// an `import("x").A` alias refers to [`import_types`]'s binding.
+/// Wraps eligible top-level const types in synthetic aliases so ts-doc preserves const identity/JSDoc and literals.
+/// Must run after other edits so `import()` bindings and inner edits move into the alias.
 #[allow(clippy::too_many_arguments)]
 fn ref_aliases(
     module: &Module,
@@ -525,19 +388,13 @@ fn ref_aliases(
     file: &SourceFile,
     edits: &mut Edits,
 ) -> (Vec<Helper>, Vec<(Atom, String)>) {
-    /// An alias's value, or where to read it once every `typeof` is replaced.
     enum Value {
         Text(String),
-        /// The const's type, with the edits within it.
         Within,
-        /// `typeof` the name.
         Query(Atom),
     }
     struct Planned {
-        /// Where the alias is declared.
         at: BytePos,
-        /// The range the alias's name replaces, and what precedes the name
-        /// there.
         range: std::ops::Range<usize>,
         before: &'static str,
         value: Value,
@@ -555,7 +412,7 @@ fn ref_aliases(
             },
             _ => continue,
         };
-        // Before the statement's comments, so its JSDoc stays on the const.
+        // Insert before leading comments so JSDoc stays on the const.
         let at = comments
             .get_leading(lo)
             .and_then(|leading| leading.iter().map(|comment| comment.span.lo).min())
@@ -655,10 +512,7 @@ fn ref_aliases(
     (helpers, consts)
 }
 
-/// The span of each `typeof` that ts-doc reads as a const in `consts`, by
-/// name, with the const's alias. ts-doc resolves names with swc's resolver,
-/// so this does too: such a `typeof` names the const, without type
-/// arguments, and the resolver binds the name at the top level.
+/// Rewrites top-level `typeof <const>` references (using swc's resolver, matching ts-doc) to their helper alias.
 fn const_queries(module: &Module, consts: &HashMap<Atom, String>) -> Vec<(Span, String)> {
     let mut queries = ConstQueries {
         consts,
@@ -683,8 +537,6 @@ fn const_queries(module: &Module, consts: &HashMap<Atom, String>) -> Vec<(Span, 
     })
 }
 
-/// Finds each `typeof` of a name in `consts` without type arguments, bound at
-/// the top level when `top_level` is set.
 struct ConstQueries<'a> {
     consts: &'a HashMap<Atom, String>,
     top_level: Option<SyntaxContext>,
@@ -710,8 +562,7 @@ impl Visit for ConstQueries<'_> {
     }
 }
 
-/// Whether ts-doc keeps the JSDoc of a const typed by `ty`: a function,
-/// constructor or object type, possibly parenthesized.
+// ts-doc keeps const JSDoc only for function, constructor, and object types.
 fn keeps_jsdoc(ty: &TsType) -> bool {
     match ty {
         TsType::TsParenthesizedType(inner) => keeps_jsdoc(&inner.type_ann),
@@ -720,8 +571,6 @@ fn keeps_jsdoc(ty: &TsType) -> bool {
     }
 }
 
-/// Whether ts-doc reads `init` as the type its text is: a string, number,
-/// bigint, boolean, `null` or template literal.
 fn is_literal_type(init: &Expr) -> bool {
     match init {
         Expr::Lit(Lit::Str(_) | Lit::Num(_) | Lit::Bool(_) | Lit::BigInt(_) | Lit::Null(_)) => true,
@@ -730,8 +579,6 @@ fn is_literal_type(init: &Expr) -> bool {
     }
 }
 
-/// Whether `init` is a negative number, which ts-doc reads as `any` but as a
-/// type reads as the number.
 fn is_negative(init: &Expr) -> bool {
     matches!(
         init,
@@ -740,8 +587,6 @@ fn is_negative(init: &Expr) -> bool {
     )
 }
 
-/// Whether `init` is a bigint, possibly negative, which ts-doc reads as
-/// `any`, as a value and as a type.
 fn is_bigint(init: &Expr) -> bool {
     match init {
         Expr::Unary(UnaryExpr {
@@ -753,17 +598,12 @@ fn is_bigint(init: &Expr) -> bool {
     }
 }
 
-/// A type's plain name, without type arguments.
 enum Named<'a> {
-    /// A name in scope.
     Local(&'a Ident),
-    /// `typeof` a name in scope.
     Query(&'a Ident),
-    /// `import("x").A`, which [`import_types`] replaces from this span.
     Import(Span),
 }
 
-/// The name `ty` is, possibly parenthesized.
 fn named(ty: &TsType) -> Option<Named<'_>> {
     match ty {
         TsType::TsParenthesizedType(inner) => named(&inner.type_ann),
@@ -787,8 +627,6 @@ fn named(ty: &TsType) -> Option<Named<'_>> {
     }
 }
 
-/// Names for what the rewrite declares, from `base` with as many leading
-/// underscores as make a prefix nothing in the file contains.
 struct Names<'a> {
     code: &'a str,
     base: &'static str,
@@ -806,7 +644,6 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// A new name, with `kind` between the prefix and the count.
     fn next(&mut self, kind: &str) -> String {
         let (code, base) = (self.code, self.base);
         let prefix = self.prefix.get_or_insert_with(|| {
@@ -822,15 +659,7 @@ impl<'a> Names<'a> {
     }
 }
 
-/// Renames each overload signature but the last, because ts-doc keeps only
-/// the last signature of a name, and returns what [`fold_overloads`] needs
-/// to put them back together, with `(name, original)` for each class
-/// instance member renamed because a static member has its name, for
-/// [`restore_static_members`].
-///
-/// A top-level function's signatures are renamed when they're all exported
-/// or all not, and an alias of a tuple of their `typeof`s is appended to the
-/// file. `implicit` is where the file implicitly exports declarations.
+/// Renames non-final overload signatures and separates instance members that collide with static members.
 fn overloads(
     module: &Module,
     implicit: &[BytePos],
@@ -882,8 +711,7 @@ fn overloads(
             .collect();
         edits.insert(
             code.len(),
-            // After the other edits at the end, such as a marker's close
-            // after the last signature's type.
+            // Order::Replace sorts after any syntax marker closing `>` at EOF.
             Order::Replace,
             format!("\ntype {alias} = [{}];", elements.join(", ")),
         );
@@ -913,13 +741,6 @@ fn overloads(
     )
 }
 
-/// Renames overloaded members, and each class instance member that a static
-/// member has the name of, since ts-doc keys a body's members by name alone.
-/// Such an instance member first gets a reserved name, one for each name.
-/// Then a member's signatures are renamed when they're all methods, call
-/// signatures, construct signatures or class constructors, and no other
-/// member of the same body has their name. ts-doc never reads a namespace's
-/// body.
 struct MemberOverloads<'a, 'b> {
     code: &'a str,
     file: &'b SourceFile,
@@ -927,43 +748,27 @@ struct MemberOverloads<'a, 'b> {
     member_names: Names<'a>,
     edits: &'b mut Edits,
     renamed: Vec<RenamedMember>,
-    /// `(name, original)` for each instance member named like a static one.
     separated: Vec<(Atom, Atom)>,
 }
 
-/// A member of an interface, type literal or class, named as ts-doc names
-/// its property.
 struct Member {
     name: Atom,
     kind: MemberKind,
-    /// A class property's, accessor's or method's `static`, and `None` for
-    /// any other member.
     is_static: Option<bool>,
-    /// Whether `name` is the reserved name of an instance member named like
-    /// a static member, which replaces its key.
     moved: bool,
-    /// What renaming it replaces.
     range: std::ops::Range<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MemberKind {
-    /// A method of an interface, type literal or class.
     Method,
-    /// `(…)`, whose name is inserted before it.
     Call,
-    /// `new (…)`, whose `new` is replaced.
     Construct,
-    /// A class constructor without parameter properties.
     Constructor,
-    /// Anything else, which is never renamed for an overload.
     Other,
 }
 
 impl MemberOverloads<'_, '_> {
-    /// Renames every overloaded member of a body, and every instance member
-    /// named like a static member, unless `members` is `None` because
-    /// ts-doc's names for them aren't known.
     fn rename(&mut self, members: Option<Vec<Member>>) {
         let Some(mut members) = members else {
             return;
@@ -999,8 +804,6 @@ impl MemberOverloads<'_, '_> {
         }
     }
 
-    /// Gives each instance member that a static member has the name of a
-    /// reserved name, the same for each member of a name, and records it.
     fn separate(&mut self, members: &mut [Member]) {
         let statics: HashSet<Atom> = members
             .iter()
@@ -1087,8 +890,7 @@ impl MemberOverloads<'_, '_> {
         Some(members)
     }
 
-    /// A type member named by `key`, as ts-doc's `expr_to_name` names it,
-    /// which ignores whether the key is computed.
+    // Matches ts-doc's `expr_to_name`, which ignores whether the key is computed.
     fn keyed(&self, key: &Expr, plain: bool, kind: MemberKind) -> Member {
         let name = match key {
             Expr::Lit(Lit::Str(s)) => s.value.as_atom().cloned(),
@@ -1154,7 +956,7 @@ impl MemberOverloads<'_, '_> {
                     MemberKind::Other,
                     Some(property.is_static),
                 ),
-                // The `syntax` module makes an auto-accessor a property.
+                // Auto-accessors are rewritten to properties by `syntax.rs`.
                 ClassMember::AutoAccessor(AutoAccessor {
                     key: Key::Public(key),
                     is_static,
@@ -1176,7 +978,6 @@ impl MemberOverloads<'_, '_> {
                         range: lo..lo,
                     }
                 }
-                // ts-doc skips the rest.
                 _ => continue,
             };
             members.push(member);
@@ -1206,7 +1007,6 @@ impl MemberOverloads<'_, '_> {
     }
 }
 
-/// A class member's name, as ts-doc's `prop_name` names it.
 fn prop_name(key: &PropName) -> Option<Atom> {
     match key {
         PropName::Ident(ident) => Some(ident.sym.clone()),
@@ -1236,13 +1036,11 @@ impl Visit for MemberOverloads<'_, '_> {
         class.visit_children_with(self);
     }
 
+    // ts-doc ignores namespace bodies.
     fn visit_ts_module_decl(&mut self, _: &TsModuleDecl) {}
 }
 
-/// Puts back together the overload signatures [`prepare`] renamed in the
-/// file ts-doc parsed at `parse_path`: an overloaded function's type, and
-/// each overloaded member's value, becomes the intersection of its
-/// signatures in order, which the rest of tsdiff reads as overloads.
+/// Folds renamed overload signatures back into ordered intersections.
 pub fn fold_overloads(api: &mut API, parse_path: &str, overloads: &Overloads) {
     for set in &overloads.sets {
         fold_set(api, parse_path, set);
@@ -1296,8 +1094,6 @@ fn fold_set(api: &mut API, parse_path: &str, set: &OverloadSet) {
     api.exports.retain(|name, _| !renamed.contains(name));
 }
 
-/// The types of `set`'s signatures in order, when they're distinct functions
-/// or components.
 fn set_slots(api: &API, parse_path: &str, set: &OverloadSet) -> Option<Vec<TypeId>> {
     let alias = format!("{parse_path}:{}", set.alias);
     let value = api.types.iter().find_map(|ty| match ty {
@@ -1351,8 +1147,6 @@ fn fold_members(api: &mut API, members: &[RenamedMember]) {
     }
 }
 
-/// `properties` with each overloaded member's renamed signatures folded into
-/// one member, at the first signature's position.
 fn fold_properties(
     api: &mut API,
     properties: IndexMap<Atom, Property>,
@@ -1384,11 +1178,6 @@ fn fold_properties(
     out
 }
 
-/// The member `target` with its `signatures` before its own, or `None` when
-/// it isn't a method or a signature isn't a function.
-///
-/// Each signature's function gets its member's access and description, and
-/// the member is hidden only when every signature is.
 fn merge_member(
     api: &mut API,
     properties: &IndexMap<Atom, Property>,
@@ -1443,8 +1232,7 @@ fn merge_member(
     }
     let visible =
         |property: &Property| !matches!(property.access.as_deref(), Some("private" | "protected"));
-    // `typeof` of the member has already read the last signature's node, so
-    // that node becomes the intersection, as `fold_set` does for a function.
+    // Replace the last signature in place so existing `typeof` references see the intersection.
     let (&target, rest) = types.split_last()?;
     let copy = api.add_type(api.types[target.0 as usize].clone());
     api.types[target.0 as usize] = Type::Intersection {
@@ -1457,8 +1245,7 @@ fn merge_member(
     Some(merged)
 }
 
-/// Names each signature of an overloaded export by the export, as ts-doc's
-/// packager names a function export.
+/// Names each signature of an overloaded export after the export name.
 pub(super) fn name_overloads(exports: &mut IndexMap<Atom, Rc<Node>>) {
     for (export, node) in exports.iter_mut() {
         let NodeKind::Intersection { types } = &node.kind else {
@@ -1490,9 +1277,6 @@ pub(super) fn name_overloads(exports: &mut IndexMap<Atom, Rc<Node>>) {
     }
 }
 
-/// Renames each index signature's parameter, as the module docs describe,
-/// and returns what [`restore_index_signatures`] needs to key them by their
-/// key types.
 fn index_signatures(
     module: &Module,
     code: &str,
@@ -1543,9 +1327,6 @@ impl Visit for IndexSignatures<'_, '_> {
     fn visit_ts_module_decl(&mut self, _: &TsModuleDecl) {}
 }
 
-/// The range of the name of an index signature's parameter, and its key
-/// type, when the rewrite renames the parameter: when it's a plain name with
-/// a type.
 fn renamed_param<'a>(
     index: &'a TsIndexSignature,
     code: &str,
@@ -1555,14 +1336,13 @@ fn renamed_param<'a>(
         return None;
     };
     let key = &param.type_ann.as_ref()?.type_ann;
-    // swc's span of the name covers its type too.
+    // swc's ident span includes its type annotation.
     let lo = offset(file, param.id.span.lo);
     let range = lo..lo + param.id.sym.len();
     (code.get(range.clone()) == Some(param.id.sym.as_str())).then_some((range, key))
 }
 
-/// Keys each index signature that [`prepare`] renamed by its key type, and
-/// gives its parameter back its name.
+/// Keys renamed index signatures by their key type (`[K]` / `static [K]`) and restores parameter names.
 pub fn restore_index_signatures(api: &mut API, renamed: &[RenamedIndex]) {
     if renamed.is_empty() {
         return;
@@ -1589,18 +1369,14 @@ pub fn restore_index_signatures(api: &mut API, renamed: &[RenamedIndex]) {
     }
 }
 
-/// Keys each static member of a class `static <name>`, as a static index
-/// signature is keyed, and gives back the name of each instance member
-/// [`prepare`] renamed because a static member has it, so neither replaces
-/// the other. `renamed` is `(name, original)` for each.
+/// Keys static class members as `static <name>` and restores separated instance member names.
 pub fn restore_static_members(api: &mut API, renamed: &[(Atom, Atom)]) {
     let renamed: HashMap<&Atom, &Atom> = renamed
         .iter()
         .map(|(name, original)| (name, original))
         .collect();
     for ty in &mut api.types {
-        // Only a class has static members, which ts-doc reads as an
-        // interface.
+        // ts-doc represents classes as interfaces.
         let Type::Interface { properties, .. } = ty else {
             continue;
         };
@@ -1624,9 +1400,7 @@ pub fn restore_static_members(api: &mut API, renamed: &[(Atom, Atom)]) {
     }
 }
 
-/// Gives each top-level interface that extends another a first member
-/// naming its bases, as the module docs describe, and returns the members'
-/// names.
+/// Injects a synthetic first member listing each top-level interface's bases (ts-doc merges bases and drops their names).
 fn base_members(
     module: &Module,
     asset: usize,
@@ -1649,7 +1423,6 @@ fn base_members(
 struct BaseMembers<'a> {
     code: &'a str,
     file: &'a SourceFile,
-    /// The asset's index, which keeps the names unique across files.
     kind: String,
     names: Names<'a>,
     members: Vec<String>,
@@ -1702,9 +1475,6 @@ impl Visit for BaseMembers<'_> {
     fn visit_ts_module_decl(&mut self, _: &TsModuleDecl) {}
 }
 
-/// The types named in a base's type arguments, each as its name's span and
-/// leftmost identifier, and the type parameters declared there, as by a
-/// mapped type or `infer`. A `typeof` or `import()` type names none.
 #[derive(Default)]
 struct TypeNames {
     names: Vec<(Span, String)>,
@@ -1728,21 +1498,16 @@ impl Visit for TypeNames {
     fn visit_ts_import_type(&mut self, _: &TsImportType) {}
 }
 
-/// Where an insertion goes among others at the same offset.
+/// Tie-breaking order for edits at the same byte offset: alias < export < member < syntax wrap < replace.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Order {
-    /// An alias goes before the `export` of the statement it's declared for.
     Alias,
     Export,
-    /// A member goes before a replacement of the member after it.
     Member,
-    /// A syntax marker's text goes before a replacement it wraps.
     Wrap,
-    /// Replacements come after the insertions at their start.
     Replace,
 }
 
-/// Edits at byte offsets of a text, applied together.
 #[derive(Default)]
 struct Edits(Vec<Edit>);
 
@@ -1772,7 +1537,6 @@ impl Edits {
         });
     }
 
-    /// Removes the replacement of exactly `range`, and returns its text.
     fn take_replacement(&mut self, range: std::ops::Range<usize>) -> Option<String> {
         let index = self.0.iter().position(|edit| {
             edit.order == Order::Replace && edit.lo == range.start && edit.hi == range.end
@@ -1780,10 +1544,7 @@ impl Edits {
         Some(self.0.remove(index).text)
     }
 
-    /// Removes the edits within `range` of `code`, except insertions at its
-    /// end other than a syntax marker's, and returns that range's text with
-    /// them applied. A marker at the end closes one that opens within, since
-    /// none wraps a const's whole type.
+    // Extracts edits within `range` (including `Order::Wrap` at `range.end`, which closes a marker opened inside).
     fn take_within(&mut self, code: &str, range: std::ops::Range<usize>) -> String {
         let (within, others) = std::mem::take(&mut self.0).into_iter().partition(|edit| {
             range.start <= edit.lo
@@ -1803,9 +1564,6 @@ impl Edits {
         self.0.is_empty()
     }
 
-    /// `code` with every edit applied. Edits at the same offset keep the
-    /// order they were added in within their [`Order`]. Replaced ranges
-    /// don't overlap.
     fn apply(mut self, code: &str) -> String {
         self.0.sort_by_key(|edit| (edit.lo, edit.order));
         let mut out = String::with_capacity(code.len());
@@ -1821,8 +1579,6 @@ impl Edits {
     }
 }
 
-/// Renames the reserved bindings [`prepare`] introduced back to the names
-/// they import.
 pub fn restore_aliases(api: &mut API, aliases: &[(String, String)]) {
     if aliases.is_empty() {
         return;
@@ -1835,8 +1591,7 @@ pub fn restore_aliases(api: &mut API, aliases: &[(String, String)]) {
     };
     for ty in &mut api.types {
         match ty {
-            // An unresolved reference is named by its local binding when it
-            // has one, so drop the alias to fall back to the imported name.
+            // Drop reserved local alias so unresolved references fall back to the imported name.
             Type::Reference { local, .. } => {
                 if local
                     .as_deref()
@@ -1845,7 +1600,6 @@ pub fn restore_aliases(api: &mut API, aliases: &[(String, String)]) {
                     *local = None;
                 }
             }
-            // `alias.B` stays a dotted identifier.
             Type::Identifier { name } => {
                 if let Some(renamed) = rename(name) {
                     *name = renamed.into();
@@ -1856,11 +1610,7 @@ pub fn restore_aliases(api: &mut API, aliases: &[(String, String)]) {
     }
 }
 
-/// Points each `export {…}` specifier of a const in `consts`, `(const,
-/// alias)` from [`Prepared::specifier_consts`], at the alias [`prepare`]
-/// typed the const by, in the file ts-doc parsed at `parse_path`. ts-doc
-/// doesn't declare a const typed by another type's name, so it reads such a
-/// specifier as an identifier it can't resolve.
+/// Re-links `export { ... }` specifiers of aliased consts (ts-doc emits unresolved identifiers for them).
 pub fn link_specifier_consts(api: &mut API, parse_path: &str, consts: &[(Atom, String)]) {
     if consts.is_empty() {
         return;
@@ -1917,8 +1667,6 @@ fn parse(display: &str, code: &str) -> Result<(Lrc<SourceFile>, Module, SingleTh
     Err(located(display, problems, |lo| position(code, &file, lo)))
 }
 
-/// The first problem in source order, located in `display`, with a count of
-/// the rest.
 fn located(
     display: &str,
     mut problems: Vec<(BytePos, String)>,
@@ -1933,8 +1681,6 @@ fn located(
     anyhow!("{display}{}: {message}{more}", position(*lo))
 }
 
-/// `:line:column` of `lo` in `code`, both 1-based, or nothing for a position
-/// outside the file.
 fn position(code: &str, file: &SourceFile, lo: BytePos) -> String {
     let Some(before) =
         lo.0.checked_sub(file.start_pos.0)
@@ -1951,8 +1697,6 @@ pub(super) fn offset(file: &SourceFile, pos: BytePos) -> usize {
     (pos.0 - file.start_pos.0) as usize
 }
 
-/// `base`, or `base` with more leading underscores, so that none of `names`,
-/// the file's identifiers, starts with it.
 fn reserved_prefix<'a>(base: &str, names: impl Iterator<Item = &'a Atom> + Clone) -> String {
     let mut prefix = base.to_string();
     while names.clone().any(|name| name.starts_with(prefix.as_str())) {
@@ -1961,8 +1705,7 @@ fn reserved_prefix<'a>(base: &str, names: impl Iterator<Item = &'a Atom> + Clone
     prefix
 }
 
-/// Whether `name` can be bound as is: an ASCII identifier that starts with an
-/// uppercase letter, `_` or `$`, so it's never a keyword.
+// Uppercase/`_`/`$` start guarantees the name is never a reserved keyword.
 fn is_plain_type_name(name: &str, reserved_prefix: &str) -> bool {
     let mut chars = name.chars();
     chars
@@ -1972,13 +1715,11 @@ fn is_plain_type_name(name: &str, reserved_prefix: &str) -> bool {
         && !name.starts_with(reserved_prefix)
 }
 
-/// `import("x").A…`, replaced from `lo` to the end of `A`.
 struct Site {
     lo: BytePos,
     hi: BytePos,
     specifier: String,
     imported: Atom,
-    /// The whole qualifier is `JSX.Element`.
     jsx_element: bool,
 }
 
@@ -1987,7 +1728,7 @@ struct Collector {
     idents: HashSet<Atom>,
     sites: Vec<Site>,
     unsupported: Vec<(BytePos, String)>,
-    /// Input that would make ts-doc panic.
+    // Inputs that would cause ts-doc to panic.
     invalid: Vec<(BytePos, String)>,
 }
 
@@ -2457,8 +2198,6 @@ mod tests {
         );
     }
 
-    /// A specifier's JSDoc is the comments between the `{` or `,` before it
-    /// and it, with ts-doc's tags.
     #[test]
     fn export_specifiers_jsdoc_gives_their_access() {
         let prepared = rewrite(
@@ -2624,9 +2363,6 @@ mod tests {
         );
     }
 
-    /// Signatures are only renamed when they're all exported or all not, or
-    /// when ts-doc would give each the same name and kind of property, and
-    /// never in a namespace.
     #[test]
     fn other_same_named_declarations_are_left_alone() {
         let code = "declare function f(a: string): void;\n\
@@ -2659,9 +2395,6 @@ mod tests {
         assert!(prepared.overloads.members.is_empty());
     }
 
-    /// Every index signature's parameter is renamed, unless it's in a
-    /// namespace or its name is escaped, and a method named like it can
-    /// then be renamed.
     #[test]
     fn index_signature_parameters_are_renamed() {
         let prepared = rewrite(
@@ -2715,9 +2448,6 @@ mod tests {
         assert_eq!(prepared.overloads.members[0].target, "k");
     }
 
-    /// A class instance member named like a static member gets a reserved
-    /// name, one for each name, which its overloads target. A constructor,
-    /// and a class in a namespace or `declare global`, are left alone.
     #[test]
     fn instance_members_named_like_static_members_are_renamed() {
         let prepared = rewrite(
@@ -2833,9 +2563,6 @@ mod tests {
         );
     }
 
-    /// A base's type arguments name no type parameter, whether the
-    /// interface's or one they declare, and nothing in `typeof` or
-    /// `import()`.
     #[test]
     fn base_members_leave_out_type_parameters() {
         let prepared = rewrite(
@@ -2887,8 +2614,6 @@ mod tests {
         api
     }
 
-    /// `(id, name, access, return type)` of each signature in `ty`, an
-    /// intersection of functions.
     fn signatures(api: &API, ty: TypeId) -> Vec<(String, String, String, String)> {
         let Type::Intersection { types } = &api.types[ty.0 as usize] else {
             panic!("{:?}", api.types[ty.0 as usize]);
@@ -2940,7 +2665,6 @@ mod tests {
             signatures(&api, api.exports[&Atom::from("f")]),
             [signature("f", "-"), signature("f", "private")]
         );
-        // ts-doc names a function after its export.
         let renamed = (
             "/f.d.ts:g".to_string(),
             "h".to_string(),

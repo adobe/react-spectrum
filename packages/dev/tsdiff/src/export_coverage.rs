@@ -1,26 +1,4 @@
-//! Finds the exports TypeScript sees in a package's declarations entry that
-//! its `api.json` lacks, with the form of each one's declaration, since
-//! ts-doc drops some forms without a trace. An enum, a namespace declaration
-//! or a namespace import that `api.json` has only as a plain name is lacking
-//! too, and so is an enum merged with a namespace declaration, as its node
-//! lacks the namespace's members.
-//!
-//! It's a second opinion on [`TsdiffGraph`](crate::graph::TsdiffGraph): it
-//! parses the declaration files itself and computes the exports as
-//! TypeScript's checker does, sharing only the graph's `Resolver`. It
-//! reads the files from disk, never the graph's rewritten text, so the names
-//! the graph adds never appear.
-//!
-//! - A local export shadows an `export *` of the same name, `export *`
-//!   doesn't bring in `default`, and a name that two `export *`s bring in
-//!   from different declarations is ambiguous and left out.
-//! - In a declaration file without `export {…}`, `export *`, `export =` or
-//!   `export default` of an expression, every top-level declaration is
-//!   exported, even without `export`.
-//! - `export *` is followed into every declaration file the graph follows. A
-//!   module it doesn't follow, such as an external one, adds nothing.
-//! - `declare module '…'` and `declare global` blocks export nothing.
-//! - A file that doesn't parse exports nothing. The graph fails its package.
+//! Finds declaration exports missing or opaque in extracted `api.json`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -40,33 +18,23 @@ use swc_core::ecma::parser::{parse_file_as_module, Syntax, TsSyntax};
 use crate::api_json::TypeNode;
 use crate::graph::{Resolution, Resolver};
 
-/// An export of a package that its `api.json` lacks. `export =` has the name
-/// `export=`.
+/// `export =` is recorded under the name `"export="`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct DroppedExport {
     pub name: String,
     pub reason: DropReason,
 }
 
-/// The form of a dropped export's declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DropReason {
-    /// An `enum`.
     Enum,
-    /// A namespace declaration, `declare namespace N {…}`.
     Namespace,
-    /// `export * as ns from '…'`.
     ExportStarAs,
-    /// `import * as ns from '…'`, exported.
     NamespaceImport,
-    /// `export = x`.
     ExportEquals,
-    /// `export default x`, of a name rather than a declaration.
     ExportDefaultName,
-    /// A declaration exported because its file has no export statement.
     ImplicitExport,
-    /// None of the above.
     Other,
 }
 
@@ -85,11 +53,6 @@ impl fmt::Display for DropReason {
     }
 }
 
-/// The exports of the declarations entry `entry` that an `api.json` with
-/// `exports` lacks, sorted by name: those missing from `exports`, the enums,
-/// namespace declarations and namespace imports it has only as a name, and
-/// the enums merged with a namespace declaration, whose members it lacks,
-/// as `namespace`.
 pub fn dropped_exports(entry: &Path, exports: &IndexMap<String, TypeNode>) -> Vec<DroppedExport> {
     let Ok(entry) = entry.canonicalize() else {
         return Vec::new();
@@ -124,8 +87,6 @@ pub fn dropped_exports(entry: &Path, exports: &IndexMap<String, TypeNode>) -> Ve
     dropped
 }
 
-/// Lists `dropped`'s names, grouped by reason, e.g.
-/// "`E` (enum); `A`, `B` (implicit export)".
 pub fn describe(dropped: &[DroppedExport]) -> String {
     let mut by_reason: BTreeMap<DropReason, Vec<String>> = BTreeMap::new();
     for export in dropped {
@@ -141,8 +102,6 @@ pub fn describe(dropped: &[DroppedExport]) -> String {
     groups.join("; ")
 }
 
-/// The line for `compare`'s health section naming the exports dropped on
-/// the branch and not on the base, if any.
 pub fn regression(base: &[DroppedExport], branch: &[DroppedExport]) -> Option<String> {
     let new: Vec<DroppedExport> = branch
         .iter()
@@ -154,50 +113,33 @@ pub fn regression(base: &[DroppedExport], branch: &[DroppedExport]) -> Option<St
 
 type ModuleId = usize;
 
-/// A declaration file's top level.
 #[derive(Default)]
 struct Module {
-    /// Its own exports, by exported name, with `default` and `export=`.
     exports: HashMap<Atom, Export>,
-    /// The specifiers of its `export *`s.
     stars: Vec<Atom>,
-    /// Its bindings, by local name.
     locals: HashMap<Atom, Binding>,
 }
 
-/// How a module exports a name itself.
 enum Export {
-    /// A binding exported with `export` or `export {…}`.
     Local(Atom),
-    /// A declaration exported because the file has no export statement.
     Implicit(Atom),
-    /// `export {name as …} from 'spec'`.
     Reexport { spec: Atom, name: Atom },
-    /// `export * as … from 'spec'`.
     StarAs(Atom),
-    /// `export default x`, with the name, or `None` for another expression.
     DefaultName(Option<Atom>),
-    /// `export = x`, with the name, or `None` for another expression.
     Equals(Option<Atom>),
-    /// `export default class …`, `function …` or `interface …`.
     DefaultDecl,
 }
 
-/// What a local name binds.
 enum Binding {
     Declared(Kinds),
-    /// `import {name as …} from 'spec'`. A default import imports `default`.
     Import {
         spec: Atom,
         name: Atom,
     },
-    /// `import * as … from 'spec'`.
     ImportStar(Atom),
-    /// `import … = …`.
     ImportEquals,
 }
 
-/// The kinds of the declarations that merge under one name.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 struct Kinds {
     enum_: bool,
@@ -231,7 +173,6 @@ fn export_name(name: &ModuleExportName) -> Atom {
     name.atom().into_owned()
 }
 
-/// The name `export default` or `export =` exports, if the expression is one.
 fn expr_name(expr: &Expr) -> Option<Atom> {
     match expr {
         Expr::Ident(ident) => Some(ident.sym.clone()),
@@ -408,8 +349,6 @@ impl Module {
         }
     }
 
-    /// Records `decl`'s names as local declarations and returns them, except
-    /// for `declare module '…'` and `declare global`, which bind no name.
     fn declare(&mut self, decl: &Decl) -> Vec<Atom> {
         let (names, kinds) = match decl {
             Decl::Class(class) => (vec![class.ident.sym.clone()], Kinds::OTHER),
@@ -451,8 +390,6 @@ impl Module {
     }
 }
 
-/// The names that variable declarations bind. Declaration files only allow
-/// plain names.
 fn pattern_names<'a>(patterns: impl Iterator<Item = &'a Pat>) -> Vec<Atom> {
     patterns
         .filter_map(|pattern| match pattern {
@@ -462,32 +399,23 @@ fn pattern_names<'a>(patterns: impl Iterator<Item = &'a Pat>) -> Vec<Atom> {
         .collect()
 }
 
-/// Where a module's export of a name comes from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Slot {
-    /// The own export of this module.
     Entry(ModuleId),
-    /// Two `export *`s bring in different declarations.
     Ambiguous,
 }
 
 type Table = HashMap<Atom, Slot>;
 
-/// What an export resolves to.
 #[derive(Debug, PartialEq)]
 enum Identity {
-    /// A module's local declaration.
     Declaration(ModuleId, Atom),
-    /// A module's namespace object, from `import *` or `export * as`.
     Namespace(ModuleId),
-    /// Something the scan can't follow.
     Unknown,
 }
 
-/// An export, followed to what it resolves to.
 struct Trace {
     identity: Identity,
-    /// The outermost form on the way that ts-doc may not extract.
     form: Option<DropReason>,
     kinds: Kinds,
 }
@@ -506,16 +434,12 @@ impl Trace {
         self
     }
 
-    /// Whether `api.json` can have the export only as a name: an enum the
-    /// graph doesn't rewrite, a namespace declaration or a module's namespace
-    /// object.
     fn is_opaque(&self) -> bool {
         matches!(self.reason(), DropReason::Enum | DropReason::Namespace)
             || matches!(self.identity, Identity::Namespace(_))
     }
 
-    /// An enum or namespace declaration, which ts-doc drops in any form, and
-    /// the graph rewrites only an enum, before the form.
+    /// Prefer declaration kind (enum/namespace) over export form.
     fn reason(&self) -> DropReason {
         let Kinds {
             enum_,
@@ -532,17 +456,15 @@ impl Trace {
     }
 }
 
-/// One package's scan, which parses each declaration file at most once.
 struct Scan {
     resolver: Resolver,
     paths: Vec<PathBuf>,
     ids: HashMap<PathBuf, ModuleId>,
     modules: Vec<Option<Rc<Module>>>,
-    /// Each specifier's module, if it resolves to a declaration file.
     resolutions: HashMap<(ModuleId, Atom), Option<ModuleId>>,
-    /// Each module's exports, or `None` while they're being computed.
+    /// `None` while computing, to break `export *` cycles.
     tables: HashMap<ModuleId, Option<Rc<Table>>>,
-    /// The exports being traced, which a cycle can reach again.
+    /// Active trace keys, to break cycles.
     tracing: HashSet<(ModuleId, Atom)>,
 }
 
@@ -579,8 +501,6 @@ impl Scan {
         module
     }
 
-    /// The module `spec` resolves to from module `from`, if it's a
-    /// declaration file. The graph already warns about the rest.
     fn resolve(&mut self, from: ModuleId, spec: &Atom) -> Option<ModuleId> {
         let key = (from, spec.clone());
         if let Some(&resolved) = self.resolutions.get(&key) {
@@ -595,8 +515,6 @@ impl Scan {
         resolved
     }
 
-    /// Module `id`'s exports, as TypeScript's `getExportsOfModule` computes
-    /// them, except that an ambiguous name is [`Slot::Ambiguous`].
     fn table(&mut self, id: ModuleId) -> Rc<Table> {
         match self.tables.get(&id) {
             Some(Some(table)) => return table.clone(),
@@ -609,8 +527,6 @@ impl Scan {
         table
     }
 
-    /// Module `id`'s exports, or `None` if this computation already visited
-    /// it, which ends `export *` cycles.
     fn visit(&mut self, id: ModuleId, visited: &mut HashSet<ModuleId>) -> Option<Table> {
         if !visited.insert(id) {
             return None;
@@ -651,8 +567,7 @@ impl Scan {
         Some(table)
     }
 
-    /// Whether two slots export `name` from the same declaration. A slot
-    /// that can't be followed counts as the same.
+    /// Unfollowable slots count as matching to avoid false ambiguity.
     fn same(&mut self, a: Slot, b: Slot, name: &Atom) -> bool {
         let (Slot::Entry(a), Slot::Entry(b)) = (a, b) else {
             return false;
@@ -665,7 +580,6 @@ impl Scan {
         a == Identity::Unknown || b == Identity::Unknown || a == b
     }
 
-    /// Follows module `id`'s export of `name`, its own or through `export *`.
     fn trace_export(&mut self, id: ModuleId, name: &Atom) -> Trace {
         if self.module(id).exports.contains_key(name) {
             return self.trace_own(id, name);
@@ -676,7 +590,6 @@ impl Scan {
         }
     }
 
-    /// Follows module `id`'s own export of `name`.
     fn trace_own(&mut self, id: ModuleId, name: &Atom) -> Trace {
         let key = (id, name.clone());
         if !self.tracing.insert(key.clone()) {
@@ -721,7 +634,6 @@ impl Scan {
         trace
     }
 
-    /// Follows module `id`'s local binding `local`.
     fn trace_local(&mut self, id: ModuleId, local: &Atom) -> Trace {
         let module = self.module(id);
         match module.locals.get(local) {
@@ -752,7 +664,6 @@ mod tests {
     use super::*;
     use crate::graph::test_util::{temp_root, write};
 
-    /// Every export of `files`' `index.d.ts`, with its reason.
     fn exports(files: &[(&str, &str)]) -> Vec<(String, DropReason)> {
         let root = temp_root();
         for (path, contents) in files {
@@ -962,9 +873,6 @@ mod tests {
         );
     }
 
-    /// An enum, a namespace declaration or a module's namespace object is
-    /// dropped if `api.json` has it only as a name, which is what ts-doc
-    /// makes of one it can't read.
     #[test]
     fn opaque_exports_kept_only_as_a_name_are_dropped() {
         let root = temp_root();
@@ -1004,8 +912,6 @@ mod tests {
         );
     }
 
-    /// An enum in `api.json` isn't dropped, unless a namespace declaration
-    /// merges with it, whose members the enum node lacks.
     #[test]
     fn an_enum_merged_with_a_namespace_is_dropped_as_a_namespace() {
         let root = temp_root();

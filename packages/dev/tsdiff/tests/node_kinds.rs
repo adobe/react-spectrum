@@ -1,11 +1,5 @@
-//! The contract between ts-doc's node kinds and the ones tsdiff reads.
-//!
-//! The kind table has an arm for each `ts_doc::NodeKind` variant and no `_`
-//! arm, so a ts-doc bump that adds a kind doesn't compile until the table
-//! names it. Its tags and `TSDIFF_KINDS` must equal `api_json::KINDS`, each
-//! tag must be ts-doc's own, and a declaration in `SNIPPETS` must emit it
-//! through extraction, so a bump that renames a kind, stops emitting one, or
-//! changes its fields so tsdiff can't read them fails here.
+//! Contract between `ts_doc::NodeKind` variants and `api_json::KINDS`.
+//! Exhaustive matching ensures new or renamed `ts-doc` node kinds fail compilation or tests.
 
 mod common;
 
@@ -18,8 +12,6 @@ use ts_doc::{Node, NodeKind};
 use tsdiff::api_json::{ApiJson, KINDS};
 use tsdiff::health::Health;
 
-/// Declares `tag`, which maps each `NodeKind` variant to its serde tag, and
-/// `TAGS`, every tag the table lists.
 macro_rules! kind_table {
     ($($variant:ident => $tag:literal,)*) => {
         fn tag(kind: &NodeKind) -> &'static str {
@@ -70,11 +62,9 @@ kind_table! {
     Reference => "reference",
 }
 
-/// Kinds that ts-doc doesn't have, which extraction decodes from the syntax
-/// markers it adds (`graph::syntax`). `enum`: U2.
+/// Node kinds synthesized by tsdiff rather than emitted directly by ts-doc.
 const TSDIFF_KINDS: &[&str] = &["enum"];
 
-/// A node of each kind, for checking the table against ts-doc's serializer.
 fn samples() -> Vec<NodeKind> {
     let any = || Rc::new(Node::from(NodeKind::Any));
     vec![
@@ -194,8 +184,6 @@ fn samples() -> Vec<NodeKind> {
     ]
 }
 
-/// A declaration that emits each kind ts-doc emits, and each of
-/// `TSDIFF_KINDS`.
 const SNIPPETS: &[(&str, &str)] = &[
     ("any", "export declare const a: any;"),
     ("null", "export declare const a: null;"),
@@ -244,15 +232,9 @@ const SNIPPETS: &[(&str, &str)] = &[
     ("enum", "export declare enum E { A = 0 }"),
 ];
 
-/// Kinds that no declaration makes ts-doc emit at the pinned rev.
-///
-/// `reference`: ts-doc's packager replaces each imported name it can't
-/// resolve with an `identifier` before it builds the node (`walk` in
-/// `packager/mod.rs`); `unresolved_imports_are_not_references` checks it.
+/// Kinds ts-doc never emits (unresolved imports become `identifier`, checked below).
 const NOT_EMITTED: &[&str] = &["reference"];
 
-/// Declarations that import names ts-doc can't resolve: from a package without
-/// declarations, and one that `/other.d.ts` doesn't export.
 const UNRESOLVED_IMPORTS: &[&str] = &[
     "import {X} from 'ext';\nexport type A = X;",
     "import X from 'ext';\nexport type A = X;",
@@ -263,7 +245,6 @@ const UNRESOLVED_IMPORTS: &[&str] = &[
     "import {Missing} from './other';\nexport type A = Missing;",
 ];
 
-/// The `type` tags of the nodes in an api.json's `exports` and `links`.
 fn tags(json: &Value) -> BTreeSet<String> {
     fn walk(value: &Value, tags: &mut BTreeSet<String>) {
         match value {
@@ -308,9 +289,7 @@ fn the_table_has_ts_docs_tags_and_matches_kinds() {
     );
 }
 
-/// Extracts each snippet as `get-local-api` does. Tags are read from the
-/// extracted text, before `ApiJson::load` builds `component` nodes from
-/// functions, so each one is ts-doc's or one of `TSDIFF_KINDS`.
+// Reads tags from raw extracted JSON before `ApiJson::load` normalizes components.
 #[test]
 fn each_kind_is_extracted_and_read() {
     for (tag, source) in SNIPPETS {

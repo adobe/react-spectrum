@@ -1,13 +1,4 @@
-//! A JSON value that keeps the order of each object's members, for editing
-//! ts-doc's output without reordering it.
-//!
-//! serde_json's `Value` sorts members unless its `preserve_order` feature is
-//! on, and Cargo would turn that feature on for every crate in the build.
-//! Parsing ts-doc's pretty-printed output into [`Json`] and printing it again
-//! with `serde_json::to_string_pretty` gives the same text, except that
-//! serde_json's default float parsing can leave a float with more than 15
-//! significant digits, or an exponent beyond ±22, one unit in the last place
-//! off.
+//! Order-preserving JSON value for editing ts-doc output without enabling serde_json's global `preserve_order` feature.
 
 use std::fmt;
 
@@ -39,7 +30,6 @@ impl Json {
         )
     }
 
-    /// The member `key` of an object.
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Object(members) => members
@@ -58,7 +48,6 @@ impl Json {
         }
     }
 
-    /// Sets the member `key` of an object, appending it if it's new.
     pub fn set(&mut self, key: &str, value: Json) {
         if let Some(member) = self.get_mut(key) {
             *member = value;
@@ -67,7 +56,6 @@ impl Json {
         }
     }
 
-    /// Removes the member `key` of an object, and returns it.
     pub fn remove(&mut self, key: &str) -> Option<Json> {
         let Json::Object(members) = self else {
             return None;

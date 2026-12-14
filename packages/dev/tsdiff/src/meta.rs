@@ -1,8 +1,4 @@
-//! The `meta` member that ends each `api.json` that `get-local-api` and
-//! `get-published-api` write. Its stamp names the extractor that wrote the
-//! file, which `compare` checks, since two extractors can write different
-//! `api.json` files for the same declarations. The rest records what
-//! extraction lost in the package, which `compare` only reports.
+//! Extractor stamp and health metadata appended to each extracted `api.json`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,27 +11,20 @@ use crate::health::Health;
 use crate::link_ids::append_member;
 use crate::ts_doc_adapter::TS_DOC_REV;
 
-/// The extraction schema. Bump it whenever extraction can write different
-/// `api.json` text for the same declarations, except through a ts-doc bump,
-/// which `tsDoc` records. See the README.
+/// Extraction schema version; bump whenever extraction output changes without a ts-doc rev bump.
 pub const SCHEMA: u32 = 2;
 
-/// An `api.json`'s `meta` member.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Meta {
-    /// [`SCHEMA`] of the tsdiff that wrote the file.
     pub schema: u32,
-    /// The ts-doc revision that extracted it.
     pub ts_doc: String,
-    /// What extraction lost in the package.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "lenient"
     )]
     pub health: Option<Health>,
-    /// The exports of the package's declarations that `api.json` lacks.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -44,8 +33,7 @@ pub struct Meta {
     pub dropped_exports: Option<Vec<DroppedExport>>,
 }
 
-/// Reads a member that only reports, or `None` if it doesn't parse, as when
-/// another tsdiff wrote it differently. Only the stamp must parse.
+// Tolerate schema drift in informational fields; only the extractor stamp is required.
 fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
@@ -54,7 +42,6 @@ fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 }
 
 impl Meta {
-    /// The stamp of this tsdiff.
     pub fn current() -> Meta {
         Meta {
             schema: SCHEMA,
@@ -64,7 +51,6 @@ impl Meta {
         }
     }
 
-    /// The extractor that wrote the file.
     pub fn stamp(&self) -> Stamp {
         Stamp {
             schema: self.schema,
@@ -72,14 +58,11 @@ impl Meta {
         }
     }
 
-    /// `json`, an `api.json` text, with this as its last member. The rest of
-    /// the text is unchanged.
     pub fn append_to(&self, json: &str) -> String {
         append_member(json, "meta", self)
     }
 }
 
-/// Which extractor wrote an `api.json`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Stamp {
     pub schema: u32,
@@ -92,13 +75,11 @@ impl fmt::Display for Stamp {
     }
 }
 
-/// The stamps of one tree's `api.json` files, each with the first package,
-/// by name, that has it. `None` stands for files without a stamp.
+/// Maps each distinct extractor stamp (`None` = unstamped) to its first package by name.
 #[derive(Debug, Default)]
 pub struct SideStamps<'a>(BTreeMap<Option<Stamp>, &'a str>);
 
 impl<'a> SideStamps<'a> {
-    /// The stamps of `files`, given as package names and `meta` members.
     pub fn new(files: impl IntoIterator<Item = (&'a str, Option<&'a Meta>)>) -> SideStamps<'a> {
         let mut stamps = BTreeMap::new();
         for (package, meta) in files {
@@ -130,19 +111,13 @@ impl fmt::Display for SideStamps<'_> {
     }
 }
 
-/// Whether the same extractor wrote two trees.
 #[derive(Debug, PartialEq)]
 pub enum StampCheck {
-    /// Every file has the same stamp.
     Match,
-    /// No file has a stamp: both trees predate stamps.
     Unstamped,
-    /// The files don't all have the same stamp. Names each tree's stamps,
-    /// one indented line per tree.
     Mismatch(String),
 }
 
-/// Compares the stamps of the files read from the base and branch trees.
 pub fn check_stamps(base: &SideStamps, branch: &SideStamps) -> StampCheck {
     let mut stamps: Vec<&Option<Stamp>> = base.0.keys().chain(branch.0.keys()).collect();
     stamps.sort();
@@ -211,7 +186,6 @@ mod tests {
             check(&[("x", None)], &[("x", Some(&a))]),
             mismatch("  base:   no stamp\n  branch: schema 1, tsDoc a")
         );
-        // One example package per stamp: the first by name.
         assert_eq!(
             check(
                 &[("z", Some(&a)), ("y", None), ("x", None), ("w", Some(&a))],

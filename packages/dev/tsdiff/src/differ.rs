@@ -1,5 +1,3 @@
-//! Diff engine: compares two rebuilt interface sets and produces human-readable output.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -15,7 +13,6 @@ use crate::interface_builder::{
 };
 use crate::type_renderer::link_name;
 
-/// How a package as a whole changed between base and branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageChangeKind {
     Modified,
@@ -23,16 +20,12 @@ pub enum PackageChangeKind {
     Removed,
 }
 
-/// Coarse compatibility classification for one changed declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ChangeKind {
-    /// Removing declarations/members, changing types/signatures, or adding required members.
     Breaking,
-    /// Adding declarations, optional properties, enum members, trailing optional params, or overloads.
     Additive,
 }
 
-/// Whether a declaration was added, removed, or modified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryStatus {
     Added,
@@ -40,46 +33,31 @@ pub enum EntryStatus {
     Modified,
 }
 
-/// A single interface diff result.
 #[derive(Debug, Clone)]
 pub struct InterfaceDiff {
-    /// `<package>:<ExportName>` for an export, or the link id of a
-    /// referenced declaration, with its `<path>` if a side has several
-    /// declarations with its package and name.
+    /// `<package>:<ExportName>` for exports, or the display link id for referenced declarations.
     pub qualified_name: String,
-    /// The formatted diff text (with +/- lines).
     pub diff_text: String,
-    /// Changed declarations this one uses, directly or indirectly.
     pub changed_by: Vec<String>,
-    /// Exports that use this declaration, directly or indirectly.
     pub affects: Vec<String>,
-    /// Whether this is a declaration the package uses but doesn't export.
     pub referenced: bool,
-    /// Structural breaking-vs-additive classification.
     pub change_kind: ChangeKind,
-    /// Whether this declaration was added, removed, or modified.
     pub status: EntryStatus,
-    /// True when the declaration has unordered members (interface or enum).
+    /// True for declarations with unordered members (interface or enum).
     pub unordered: bool,
 }
 
-/// Result of diffing one package pair.
 #[derive(Debug, Clone)]
 pub struct PackageDiff {
-    /// Display name like `@react-aria/button`
     pub package_name: String,
     pub change_kind: PackageChangeKind,
     pub diffs: Vec<InterfaceDiff>,
 }
 
-/// A declaration in the dependency graph. Exports sort before referenced
-/// declarations, which is the report order.
+/// Variant order determines report order: exports sort before referenced declarations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Node<'a> {
-    /// An export, by display name.
     Export(&'a str),
-    /// A referenced declaration, by the id it's reported as (see
-    /// `display_id`).
     Referenced(&'a str),
 }
 
@@ -88,11 +66,9 @@ type Graph<'a> = BTreeMap<Node<'a>, BTreeSet<Node<'a>>>;
 /// Unpaired referenced ids of each side, by package and name.
 type IdGroups<'a> = IndexMap<(&'a str, &'a str), (Vec<&'a str>, Vec<&'a str>)>;
 
-/// Every compared package's declarations on one side, by identity (see
-/// [`RebuiltApi::identity`]).
+/// Declarations across all compared packages on one side, keyed by identity.
 pub struct Declarations<'a> {
     by_identity: HashMap<&'a str, Vec<&'a RebuiltItem>>,
-    /// The identities with each package and name.
     by_name: HashMap<(&'a str, &'a str), HashSet<&'a str>>,
 }
 
@@ -120,15 +96,12 @@ impl<'a> Declarations<'a> {
         }
     }
 
-    /// The declaration `identity`, if this side has it.
     fn get(&self, identity: &str) -> Option<&'a RebuiltItem> {
         self.by_identity.get(identity)?.first().copied()
     }
 
-    /// Whether this side has the declaration `identity` with `item`'s text,
-    /// whatever name either is exported as. If this side doesn't have
-    /// `identity`, any declaration with its package and name counts, since it
-    /// may be the same one moved to another file.
+    /// Checks for an identical declaration under `identity`, falling back to
+    /// same package+name in case it moved to another file.
     fn contains(&self, identity: &str, item: &RebuiltItem) -> bool {
         let name = link_name(identity);
         let text = item.format_named(name);
@@ -145,8 +118,6 @@ impl<'a> Declarations<'a> {
         }
     }
 
-    /// Whether this side has more than one declaration with `identity`'s
-    /// package and name.
     fn is_ambiguous(&self, identity: &str) -> bool {
         self.by_name
             .get(&group_key(identity))
@@ -154,8 +125,6 @@ impl<'a> Declarations<'a> {
     }
 }
 
-/// Compare a base api.json against a branch api.json for a single package,
-/// with no other packages to look its referenced declarations up in.
 pub fn diff_package(
     package_name: &str,
     base_json: &ApiJson,
@@ -171,8 +140,6 @@ pub fn diff_package(
     )
 }
 
-/// Compare a base api.json against a branch api.json for a single package with
-/// explicit display settings.
 pub fn diff_package_with_config(
     package_name: &str,
     base_json: &ApiJson,
@@ -193,7 +160,6 @@ pub fn diff_package_with_config(
     )
 }
 
-/// Compare a package's base and branch APIs using the default display settings.
 pub fn diff_apis<'a>(
     package_name: &str,
     base: &'a RebuiltApi,
@@ -213,16 +179,6 @@ pub fn diff_apis<'a>(
     )
 }
 
-/// Compare a package's base and branch APIs.
-///
-/// Exports match by display name, and referenced declarations by identity
-/// (see `pair_referenced`). A referenced declaration that only one side
-/// uses is compared with the same declaration on the other side, from
-/// `base_decls` or `branch_decls`. It isn't reported if the package exports
-/// it on that side, which reports it as that export, or if it's unchanged
-/// there: the package just started or stopped using it. Exports are sorted
-/// by name and referenced declarations by id, so the output doesn't depend
-/// on the order the compiler walked the exports.
 pub fn diff_apis_with_config<'a>(
     package_name: &str,
     base: &'a RebuiltApi,
@@ -386,15 +342,8 @@ pub fn diff_apis_with_config<'a>(
     }
 }
 
-/// Pair the referenced declarations of two snapshots, by identity (see
-/// [`RebuiltApi::identity`]).
-///
-/// A declaration on one side only stays unpaired if `base_decls` or
-/// `branch_decls` has it on the other side: the package started or stopped
-/// using it. Otherwise it may have moved to another file, or come from an
-/// `api.json` without `fullIds`, so it falls back to the declarations on the
-/// other side with the same package and name: first to an identical one,
-/// then to the only one left.
+/// Pairs referenced declarations by identity, falling back to same package+name
+/// (identical text first, then sole remaining candidate) when moved or lacking `fullIds`.
 fn pair_referenced<'a>(
     base: &'a RebuiltApi,
     branch: &'a RebuiltApi,
@@ -458,10 +407,8 @@ fn pair_referenced<'a>(
     pairs
 }
 
-/// The text of the referenced declaration `id`, which only `api`'s side of a
-/// package uses, and the same declaration's text (and item) on the `other` side,
-/// if that side has it. `None` if `other` exports it, which reports it as that
-/// export, or has it unchanged.
+/// Compares a one-sided referenced declaration against the other side's `Declarations`.
+/// Returns `None` if `other` exports it or has an identical declaration.
 fn one_sided<'a>(
     api: &RebuiltApi,
     id: &str,
@@ -480,9 +427,7 @@ fn one_sided<'a>(
     Some((item.format(), other_text, other_item))
 }
 
-/// The id to report the referenced declaration `identity`, written `id`, as:
-/// `identity` if either side has several declarations with its package and
-/// name, which `id` may not tell apart, and otherwise `id`.
+/// Uses full `identity` when either side has multiple declarations with the same package and name.
 fn display_id<'a>(id: &'a str, identity: &'a str, decls: [&Declarations; 2]) -> &'a str {
     if decls.iter().any(|decls| decls.is_ambiguous(identity)) {
         identity
@@ -491,13 +436,10 @@ fn display_id<'a>(id: &'a str, identity: &'a str, decls: [&Declarations; 2]) -> 
     }
 }
 
-/// The package and name of a link id.
 fn group_key(id: &str) -> (&str, &str) {
     (id.split(':').next().unwrap_or(id), link_name(id))
 }
 
-/// Add an edge from each declaration in `api` to each declaration it links
-/// to. Links to declarations outside the graph are dropped.
 fn add_edges<'a>(edges: &mut Graph<'a>, api: &'a RebuiltApi, canon: &HashMap<&str, &'a str>) {
     let resolve = |id: &str| match api.exported_ids.get(id) {
         Some(name) => Some(Node::Export(name.as_str())),
@@ -520,7 +462,6 @@ fn add_edges<'a>(edges: &mut Graph<'a>, api: &'a RebuiltApi, canon: &HashMap<&st
     }
 }
 
-/// Every node reachable from `start`, excluding `start` itself.
 fn reachable<'a>(start: Node<'a>, edges: &Graph<'a>) -> BTreeSet<Node<'a>> {
     let mut seen = BTreeSet::new();
     let mut stack = vec![start];
@@ -535,9 +476,8 @@ fn reachable<'a>(start: Node<'a>, edges: &Graph<'a>) -> BTreeSet<Node<'a>> {
     seen
 }
 
-/// Minimum unchanged context lines preserved around positional constructs
-/// (functions and overload lists), where neighboring lines establish parameter
-/// position.
+/// Minimum context lines kept around positional constructs (functions, overloads)
+/// to preserve parameter position.
 const POSITIONAL_DIFF_CONTEXT: usize = 2;
 
 fn is_unordered(export: &RebuiltExport) -> bool {
@@ -672,11 +612,6 @@ fn classify_change(base: Option<&RebuiltItem>, branch: Option<&RebuiltItem>) -> 
     }
 }
 
-/// Compute a colored/marked diff between two formatted interface strings.
-///
-/// Unchanged lines that are far from any change are collapsed to `...` so the
-/// output stays readable for large interfaces. The first line (interface header)
-/// and last line (closing `}`) are always shown so the output is self-contained.
 fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> String {
     let text_diff = TextDiff::from_lines(base, branch);
 
@@ -719,8 +654,7 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> 
         return String::new();
     }
 
-    // Decide which lines to keep: every changed line, `context_lines` around
-    // it, plus always the first (interface header) and last (closing brace).
+    // Always keep the header and closing brace.
     let mut keep = vec![false; n];
     keep[0] = true;
     keep[n - 1] = true;
@@ -732,7 +666,6 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> 
         }
     }
 
-    // Emit kept lines; collapse each contiguous run of omitted lines to "   ...".
     let mut result_lines: Vec<String> = Vec::new();
     let mut in_gap = false;
     for i in 0..n {
@@ -752,26 +685,17 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> 
     }
 }
 
-// ── High-level comparison across all packages ───────────────────────────────
-
-/// A paired set of api.json files for one package.
 pub struct ApiPair {
     pub package_name: String,
     pub base: ApiJson,
     pub branch: ApiJson,
-    /// Whether `base` was read from a file, rather than standing in as an
-    /// empty API for a package only on the branch side.
+    /// False when standing in as an empty API for an added package.
     pub base_read: bool,
-    /// Whether `branch` was read from a file, rather than standing in as an
-    /// empty API for a package only on the base side.
+    /// False when standing in as an empty API for a removed package.
     pub branch_read: bool,
 }
 
-/// Discover and pair api.json files from two directories.
-///
-/// Packages pair by name. A package only in `base` is compared with an empty
-/// API, so every export shows as removed; one only in `branch` shows every
-/// export as added, unless it's private and so won't be published.
+/// Pairs `api.json` files by package name, skipping private packages that only exist in `branch`.
 pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<ApiPair>> {
     let base_apis = find_api_jsons(base_dir)?;
     let branch_apis = find_api_jsons(branch_dir)?;
@@ -779,7 +703,6 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
     let mut pairs = Vec::new();
     let mut matched_branch: HashSet<String> = HashSet::new();
 
-    // Match base → branch
     for (name, base) in &base_apis {
         if let Some(branch) = branch_apis.get(name) {
             matched_branch.insert(name.clone());
@@ -791,7 +714,6 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
                 branch_read: true,
             });
         } else {
-            // Package removed in branch
             pairs.push(ApiPair {
                 package_name: name.clone(),
                 base: ApiJson::load(&base.path)?,
@@ -802,7 +724,6 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
         }
     }
 
-    // New packages in branch
     for (name, branch) in &branch_apis {
         if !matched_branch.contains(name) && !branch.private {
             pairs.push(ApiPair {
@@ -819,17 +740,11 @@ pub fn discover_pairs(base_dir: &Path, branch_dir: &Path) -> anyhow::Result<Vec<
     Ok(pairs)
 }
 
-/// An api.json file found by [`find_api_jsons`].
 struct ApiFile {
     path: PathBuf,
-    /// The package's `private` field.
     private: bool,
 }
 
-/// Find all api.json files under a directory, keyed by the name in the
-/// `package.json` next to each `dist/`. A package whose name can't be read,
-/// or that shares its name with another, is an error rather than a package
-/// silently missing from the report.
 fn find_api_jsons(dir: &Path) -> anyhow::Result<IndexMap<String, ApiFile>> {
     let mut result: IndexMap<String, ApiFile> = IndexMap::new();
     let pattern = dir.join("**").join("dist").join("api.json");
@@ -857,7 +772,6 @@ fn find_api_jsons(dir: &Path) -> anyhow::Result<IndexMap<String, ApiFile>> {
     Ok(result)
 }
 
-/// The `name` and `private` fields of a `package.json`.
 fn read_manifest(path: &Path) -> anyhow::Result<(String, bool)> {
     let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
     let name = manifest
@@ -871,19 +785,10 @@ fn read_manifest(path: &Path) -> anyhow::Result<(String, bool)> {
     Ok((name.to_string(), private))
 }
 
-// ── Output formatting ───────────────────────────────────────────────────────
-
-/// Format the full comparison output using the default display settings.
 pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
     format_output_with_config(package_diffs, is_ci, &DisplayConfig::default())
 }
 
-/// Format the full comparison output according to `display`.
-///
-/// Each package with changed exports gets a section of them. Changed
-/// declarations that packages use but don't export follow in one final
-/// section, where a declaration that changed the same way in several packages
-/// has a single entry listing the dependents from all of them.
 pub fn format_output_with_config(
     package_diffs: &[PackageDiff],
     is_ci: bool,
@@ -894,7 +799,6 @@ pub fn format_output_with_config(
         .map(|p| p.package_name.as_str())
         .collect();
 
-    // 1. Partition added/removed packages when `new_packages == Summary`.
     let mut removed_pkgs: Vec<&PackageDiff> = Vec::new();
     let mut added_pkgs: Vec<&PackageDiff> = Vec::new();
     let mut active_pkgs: Vec<&PackageDiff> = Vec::new();
@@ -920,8 +824,6 @@ pub fn format_output_with_config(
         active_pkgs.push(pkg);
     }
 
-    // 2. Build export entries and index them by `(qualified_name, stripped_diff)`
-    //    so duplicate referenced entries can be merged onto their owning export.
     struct ExportWork<'a> {
         package_name: &'a str,
         diff: &'a InterfaceDiff,
@@ -955,9 +857,6 @@ pub fn format_output_with_config(
         }
     }
 
-    // 3. Collect merged referenced entries across active packages, deduplicating
-    //    any referenced entry whose `(id, diff)` matches an exported entry when
-    //    `collapse_propagated` is enabled.
     struct RefWork<'a> {
         id: &'a str,
         diff_text: &'a str,
@@ -1037,7 +936,6 @@ pub fn format_output_with_config(
         })
         .collect();
 
-    // 4. Propagation collapse and residual diffing (cycle-safe).
     let mut propagated_counts: BTreeMap<&str, usize> = BTreeMap::new();
     if display.collapse_propagated {
         #[derive(Clone, Copy)]
@@ -1056,17 +954,15 @@ pub fn format_output_with_config(
             ));
         }
         for (i, r) in refs.iter().enumerate() {
-            // External entries omitted from the report cannot be ancestors or
-            // meaningfully collapsed.
+            // Omitted external entries cannot act as kept ancestors.
             if r.external && display.external_referenced == ExternalReferencedMode::Omit {
                 continue;
             }
             order.push((r.changed_by.len(), true, r.id, Candidate::Ref(i)));
         }
+        // Visit fewest dependencies first so mutual cycles retain at least one entry.
         order.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
 
-        // Map `qualified_name` -> union of (deleted_lines, added_lines) across
-        // already-kept entries whose diff is actually shown in the report.
         let mut kept_ancestors: HashMap<&str, (HashSet<String>, HashSet<String>)> = HashMap::new();
 
         for (_, _, _, candidate) in order {
@@ -1099,7 +995,7 @@ pub fn format_output_with_config(
                             PropagationOutcome::PurePropagation => {
                                 exports[i].collapsed = true;
                                 *propagated_counts.entry(pkg_name).or_insert(0) += 1;
-                                // Its changed lines are already shown by an upstream ancestor.
+                                // Record lines so downstream 1-hop dependents still see them as covered.
                                 let (del, add) = extract_changed_lines(diff_text);
                                 let entry = kept_ancestors.entry(name).or_default();
                                 entry.0.extend(del);
@@ -1159,8 +1055,7 @@ pub fn format_output_with_config(
                         }
                     }
 
-                    // Only entries whose diff is visibly rendered can absorb
-                    // downstream propagations.
+                    // Only visibly rendered diffs can absorb downstream propagations.
                     let diff_visible = !external
                         || display.external_referenced == ExternalReferencedMode::Full
                         || (is_ci && display.external_referenced == ExternalReferencedMode::Summary);
@@ -1175,7 +1070,6 @@ pub fn format_output_with_config(
         }
     }
 
-    // 5. Group kept exports by package, compute per-package stats, and sort.
     struct PkgGroup<'a> {
         package_name: &'a str,
         entries: Vec<usize>,
@@ -1224,7 +1118,6 @@ pub fn format_output_with_config(
         });
     }
 
-    // Split kept referenced entries into internal and external.
     let mut internal_refs: Vec<usize> = Vec::new();
     let mut external_refs: Vec<usize> = Vec::new();
     for (i, r) in refs.iter().enumerate() {
@@ -1246,14 +1139,13 @@ pub fn format_output_with_config(
             .sort_by(|&a, &b| (refs[a].change_kind, refs[a].id).cmp(&(refs[b].change_kind, refs[b].id)));
     }
 
-    // Propagated-only packages: packages whose every changed export collapsed.
     let visible_pkg_names: HashSet<&str> = pkg_groups.iter().map(|g| g.package_name).collect();
     let propagated_only: Vec<(&str, usize)> = propagated_counts
         .into_iter()
         .filter(|(pkg, count)| *count > 0 && !visible_pkg_names.contains(pkg))
         .collect();
 
-    // If nothing remains to report at all, return empty string (CI relies on this).
+    // CI relies on empty output when nothing remains to report.
     if removed_pkgs.is_empty()
         && added_pkgs.is_empty()
         && pkg_groups.is_empty()
@@ -1263,8 +1155,6 @@ pub fn format_output_with_config(
         return String::new();
     }
 
-    // 6. Render sections: Summary -> Removed packages -> Modified packages ->
-    //    New packages -> Referenced types -> External referenced types.
     let mut sections: Vec<String> = Vec::new();
 
     if display.summary {
@@ -1510,7 +1400,6 @@ pub fn format_output_with_config(
     sections.join("\n")
 }
 
-/// Optional badge appended to an entry heading when `show_summary` is enabled.
 fn entry_badge(status: EntryStatus, change_kind: ChangeKind, show_summary: bool) -> Option<&'static str> {
     if !show_summary {
         return None;
@@ -1523,7 +1412,6 @@ fn entry_badge(status: EntryStatus, change_kind: ChangeKind, show_summary: bool)
     }
 }
 
-/// Compact summary block for a newly added or removed package.
 fn format_package_summary(pkg: &PackageDiff, removed: bool, is_ci: bool) -> String {
     let prefix = format!("{}:", pkg.package_name);
     let mut names: Vec<&str> = pkg
@@ -1578,7 +1466,6 @@ fn strip_ansi(s: &str) -> String {
     out
 }
 
-/// Extract normalized (`-` / `+`) changed lines from a diff block.
 fn extract_changed_lines(diff_text: &str) -> (HashSet<String>, HashSet<String>) {
     let mut deleted = HashSet::new();
     let mut added = HashSet::new();
@@ -1596,8 +1483,7 @@ fn extract_changed_lines(diff_text: &str) -> (HashSet<String>, HashSet<String>) 
     (deleted, added)
 }
 
-/// Best-effort member key for pairing `- prop: A` / `+ prop: B` lines within an
-/// unordered interface or enum diff so a modified member isn't half-stripped.
+/// Key for pairing `-`/`+` lines of the same member so modified members aren't half-stripped.
 fn member_key(stripped_line: &str) -> Option<String> {
     let body = stripped_line
         .strip_prefix('+')
@@ -1615,14 +1501,12 @@ fn member_key(stripped_line: &str) -> Option<String> {
             key.to_string()
         }
     };
-    // Interface property: `name?: ...` or `name: ...`
     if let Some((head, _)) = body.split_once(':') {
         let key = head.strip_suffix('?').unwrap_or(head).trim();
         if !key.is_empty() && !key.contains(' ') {
             return Some(qualify(key));
         }
     }
-    // Enum member: `Name = ...` or `Name`
     if let Some((head, _)) = body.split_once(" = ") {
         let key = head.trim();
         if !key.is_empty() && !key.contains(' ') {
@@ -1645,9 +1529,6 @@ enum PropagationOutcome {
     KeepFull,
 }
 
-/// Compare `diff_text`'s changed lines against kept upstream ancestors' changed
-/// lines to decide whether this entry is a pure propagation, a partial
-/// propagation with residual lines, or completely independent.
 fn filter_propagation(
     diff_text: &str,
     unordered: bool,
@@ -1671,8 +1552,6 @@ fn filter_propagation(
 
     let cleaned: Vec<String> = raw_lines.iter().map(|l| strip_ansi(l)).collect();
 
-    // Collect every changed line and group by member key so modified properties
-    // (`- prop: A` + `+ prop: B`) are evaluated together as a unit.
     let mut groups: IndexMap<String, Vec<usize>> = IndexMap::new();
     let mut changed_count = 0usize;
     let mut header_changed = false;
@@ -1724,9 +1603,6 @@ fn filter_propagation(
         return PropagationOutcome::KeepFull;
     }
 
-    // Rebuild an unordered diff containing only the header, residual changed
-    // lines, `   ...` placeholders where unchanged/inherited lines were elided,
-    // and the closing brace.
     let n = raw_lines.len();
     let mut out_lines: Vec<String> = Vec::new();
     let mut in_gap = false;
@@ -1747,9 +1623,6 @@ fn filter_propagation(
         out_lines.join("\n")
     };
 
-    // Reclassify based on residual lines alone: if every residual line is an
-    // added optional member (`+  foo?: ...`) or added enum member (`+  A = ...`
-    // or `+  A`), it's additive; otherwise breaking.
     let all_additive = residual_indices.iter().all(|&idx| {
         let line = &cleaned[idx];
         let Some(body) = line.strip_prefix("+  ") else {
@@ -1778,7 +1651,6 @@ fn filter_propagation(
     }
 }
 
-/// In CI mode, fold oversized diff blocks into a collapsible `<details>`.
 fn fold_diff_if_needed(diff_text: &str, is_ci: bool, max_lines: usize) -> String {
     if !is_ci || max_lines == 0 {
         return diff_text.to_string();
@@ -1806,11 +1678,8 @@ fn fold_diff_if_needed(diff_text: &str, is_ci: bool, max_lines: usize) -> String
     )
 }
 
-/// Dependent export names, by package in report order.
 type Dependents<'a> = IndexMap<&'a str, IndexSet<&'a str>>;
 
-/// Add `affects`, the qualified names of exports of `package`, to
-/// `dependents`.
 fn add_dependents<'a>(dependents: &mut Dependents<'a>, package: &'a str, affects: &'a [String]) {
     let prefix = format!("{package}:");
     for name in affects {
@@ -1819,7 +1688,6 @@ fn add_dependents<'a>(dependents: &mut Dependents<'a>, package: &'a str, affects
     }
 }
 
-/// A `###` section of entries, closed by a rule.
 fn format_section(title: &str, entries: &[String]) -> String {
     format!(
         "\n### {title}\n{}\n-----------------------------------\n",
@@ -1827,8 +1695,6 @@ fn format_section(title: &str, entries: &[String]) -> String {
     )
 }
 
-/// An entry: its heading, the changed declarations it uses, its diff, and
-/// then `dependents`.
 fn format_entry(
     name: &str,
     badge: Option<&str>,
@@ -1848,8 +1714,7 @@ fn format_entry(
         entry.push('\n');
     }
 
-    // Remove extra blank lines inside diffs while preserving blank lines
-    // required inside `<details>` around fenced code blocks.
+    // Preserve blank lines required inside `<details>` around fenced code blocks.
     let cleaned: String = if diff_text.starts_with("<details>") {
         diff_text.to_string()
     } else {
@@ -1864,8 +1729,6 @@ fn format_entry(
     entry
 }
 
-/// The list of an entry's dependents, one item per package, or nothing if
-/// there are none.
 fn format_dependents(dependents: &Dependents<'_>, is_ci: bool) -> String {
     let mut block = String::new();
     if dependents.is_empty() {
@@ -1898,7 +1761,6 @@ fn format_dependents(dependents: &Dependents<'_>, is_ci: bool) -> String {
     block
 }
 
-/// `count` and `noun`, with an `s` unless `count` is 1.
 fn plural(count: usize, noun: &str) -> String {
     let s = if count == 1 { "" } else { "s" };
     format!("{count} {noun}{s}")
@@ -1923,8 +1785,6 @@ mod tests {
         }
     }
 
-    /// Build an Interface node. Pass `iface_name = None` to let the map key
-    /// become the display name (used for new/removed export tests).
     fn iface_with_props(props: Vec<(&str, bool, TypeNode)>) -> TypeNode {
         iface_named(Some("ButtonProps"), props)
     }
@@ -1966,8 +1826,6 @@ mod tests {
             access: None,
         }
     }
-
-    // ── diff_package ───────────────────────────────────────────────────────
 
     #[test]
     fn test_identical_apis_produce_no_diffs() {
@@ -2066,7 +1924,6 @@ mod tests {
     #[test]
     fn test_new_export_in_branch_shows_as_added() {
         let base = ApiJson::default();
-        // Use name: None so export_name() uses the map key "NewExport"
         let branch = api(
             "@pkg:NewExport",
             iface_named(
@@ -2082,7 +1939,6 @@ mod tests {
 
     #[test]
     fn test_reordered_exports_produce_no_diff() {
-        // Two api.jsons identical except export order must not diff.
         let mut base_exports = IndexMap::new();
         base_exports.insert(
             "AProps".into(),
@@ -2139,7 +1995,6 @@ mod tests {
 
     #[test]
     fn test_reordered_properties_produce_no_diff() {
-        // An interface with the same properties in different orders must not diff.
         let base = api(
             "@pkg:Props",
             iface_named(
@@ -2169,7 +2024,6 @@ mod tests {
 
     #[test]
     fn test_removed_export_in_branch_shows_as_deleted() {
-        // Use name: None so export_name() uses the map key "OldExport"
         let base = api(
             "@pkg:OldExport",
             iface_named(
@@ -2208,13 +2062,11 @@ mod tests {
 
     #[test]
     fn test_large_interface_elides_unchanged_middle() {
-        // Build an interface with many props where only one in the middle changes.
         let mut base_props: Vec<(&str, bool, TypeNode)> = Vec::new();
         let mut branch_props: Vec<(&str, bool, TypeNode)> = Vec::new();
         for i in 0..10_u32 {
             let name = Box::leak(format!("prop{i}").into_boxed_str()) as &str;
             base_props.push((name, true, TypeNode::String { value: None }));
-            // Change prop5 from string to number
             let ty = if i == 5 {
                 TypeNode::Number { value: None }
             } else {
@@ -2227,7 +2079,6 @@ mod tests {
         let result = diff_package("@pkg", &base, &branch, false);
         let text = &result.diffs[0].diff_text;
 
-        // Changed line must be present
         assert!(
             text.contains("-  prop5?: string"),
             "expected removal of prop5 string"
@@ -2237,7 +2088,6 @@ mod tests {
             "expected addition of prop5 number"
         );
 
-        // Distant unchanged lines must be collapsed
         assert!(
             text.contains("..."),
             "expected ellipsis for collapsed context"
@@ -2251,8 +2101,6 @@ mod tests {
             "prop9 is far from the change and should be elided"
         );
 
-        // First and last lines of the interface must always be present.
-        // iface_with_props hard-codes the internal name as "ButtonProps".
         let lines: Vec<&str> = text.lines().collect();
         assert!(
             lines.first().unwrap().contains("ButtonProps {"),
@@ -2282,8 +2130,6 @@ mod tests {
             "non-CI output should not have markdown fences"
         );
     }
-
-    // ── format_output ──────────────────────────────────────────────────────
 
     #[test]
     fn test_format_output_empty_diffs_produces_empty_string() {
@@ -2437,15 +2283,12 @@ mod tests {
         );
     }
 
-    // ── Referenced declarations ────────────────────────────────────────────
-
     fn link(id: &str) -> TypeNode {
         TypeNode::Link {
             id: Some(id.into()),
         }
     }
 
-    /// An interface declared as `id`, with required properties.
     fn decl(id: &str, props: Vec<(&str, TypeNode)>) -> TypeNode {
         let mut node = iface_named(
             Some(link_name(id)),
@@ -2535,7 +2378,6 @@ mod tests {
 
     #[test]
     fn test_dependents_are_found_through_unchanged_and_cyclic_declarations() {
-        // P (exported, links to itself) → A → B → A. B changes, and so does P.
         let side = |p_extra: TypeNode, b_x: TypeNode| {
             api_with_links(
                 vec![decl(
@@ -2575,10 +2417,6 @@ mod tests {
         );
     }
 
-    // ── Referenced declarations across packages ────────────────────────────
-
-    /// Diff `package`, whose `exports` each have an `o` property linking to
-    /// `@s:Options`, declared as `{a: <base>}` and then `{a: <branch>}`.
     fn options_user(
         package: &str,
         exports: &[&str],
@@ -2600,8 +2438,6 @@ mod tests {
         diff_package(package, &side(base), &side(branch), true)
     }
 
-    /// A CI-mode `Options` entry changing `a: string` to `a: <ty>`, with its
-    /// dependents' summary and items.
     fn options_entry(ty: &str, summary: &str, items: &[&str]) -> String {
         let items: String = items
             .iter()
@@ -2627,7 +2463,6 @@ mod tests {
             options_user("@a", &["P"], string(), number()),
             options_user("@b", &["Q", "R"], string(), number()),
         ];
-        // Raw mode keeps the legacy flat Referenced types section.
         assert_eq!(
             format_output_with_config(&packages, true, &DisplayConfig::raw()),
             referenced_section(&[options_entry(
@@ -2636,7 +2471,6 @@ mod tests {
                 &["@a: P", "@b: Q, R"]
             )])
         );
-        // Default mode groups external `@s` once inside External referenced types.
         let out = format_output(&packages, true);
         assert!(out.contains("### Summary"), "{out}");
         assert!(out.contains("### External referenced types"), "{out}");
@@ -2675,14 +2509,11 @@ mod tests {
             options_user("@a", &["P"], string(), number()),
             diff_package("@s", &side(string()), &side(number()), true),
         ];
-        // Default mode merges `@a: P` onto `@s:Options` once and omits the duplicate
-        // Referenced types entry.
         let out = format_output(&packages, true);
         assert_eq!(out.matches("#### @s:Options").count(), 1, "{out}");
         assert!(out.contains("<li>@a: P</li>"), "{out}");
         assert!(!out.contains("### Referenced types"), "{out}");
 
-        // Raw mode preserves separate Export and Referenced types entries.
         let export = "\n### @s\n\n#### @s:Options\n```diff\n Options {\n-  a: string\n+  a: number\n }\n```\n\
                       -----------------------------------\n";
         let referenced =
@@ -2708,7 +2539,6 @@ mod tests {
 
         let pkg_a = diff_package("@pkg/a", &base_a, &branch_a, true);
 
-        // `@pkg/b:Child` only changes because it inherits `a` from `@pkg/a:Base`.
         let mut pkg_b = PackageDiff {
             package_name: "@pkg/b".into(),
             change_kind: PackageChangeKind::Modified,
@@ -2723,7 +2553,6 @@ mod tests {
                 unordered: true,
             }],
         };
-        // `@pkg/b:GrandChild` only lists `@pkg/b:Child` in `changed_by` (1-hop chain).
         pkg_b.diffs.push(InterfaceDiff {
             qualified_name: "@pkg/b:GrandChild".into(),
             diff_text: "```diff\n GrandChild {\n-  a: string\n+  a: number\n }\n```".into(),
@@ -2760,7 +2589,6 @@ mod tests {
                 unordered: true,
             }],
         };
-        // `Child` inherits `shared` breaking change AND adds its own optional `extra?: boolean`.
         let child_pkg = PackageDiff {
             package_name: "@pkg/child".into(),
             change_kind: PackageChangeKind::Modified,
@@ -2779,7 +2607,6 @@ mod tests {
         let out = format_output(&[base_pkg, child_pkg], true);
         assert!(out.contains("#### @pkg/child:Child\n"), "residual optional prop is additive (no breaking badge):\n{out}");
         assert!(out.contains("+  extra?: boolean"), "{out}");
-        // Inherited `shared` lines should only appear once (under `@pkg/base:Base`).
         assert_eq!(out.matches("-  shared: string").count(), 1, "{out}");
         assert_eq!(out.matches("+  shared: number").count(), 1, "{out}");
         assert!(
@@ -2892,7 +2719,6 @@ mod tests {
         assert!(full_out.contains("### Referenced types"), "{full_out}");
         assert!(!full_out.contains("### External referenced types"), "{full_out}");
 
-        // Non-CI Summary mode lists external types compactly without diff fences.
         let cli_out = format_output(&packages, false);
         assert!(cli_out.contains("### External referenced types"), "{cli_out}");
         assert!(cli_out.contains("#### @s (1 type): Options"), "{cli_out}");
@@ -2900,7 +2726,6 @@ mod tests {
 
     #[test]
     fn test_context_lines_zero_for_interfaces_but_keeps_context_for_functions() {
-        // Interface with 5 properties; middle one changes.
         let base_iface = api(
             "Props",
             iface_named(
@@ -2935,7 +2760,6 @@ mod tests {
         assert!(!text.contains("d: string"), "{text}");
         assert!(text.contains("   ..."), "{text}");
 
-        // Function with 5 positional parameters; middle one changes -> keeps >= 2 context lines.
         let make_fn = |mid: TypeNode| {
             let mut params = IndexMap::new();
             for (name, ty) in [
@@ -3005,7 +2829,6 @@ mod tests {
             ci_out.contains("<details>\n  <summary>Show diff (12 lines: +10/-0)</summary>\n\n```diff"),
             "{ci_out}"
         );
-        // Non-CI never emits `<details>`.
         let cli_out = format_output_with_config(std::slice::from_ref(&pkg), false, &cfg);
         assert!(!cli_out.contains("<details>"), "{cli_out}");
     }

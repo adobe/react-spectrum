@@ -1,17 +1,4 @@
 //! End-to-end API diff accuracy tests.
-//!
-//! Test names prefixed `u<N>_` correspond to gaps in `docs/ts-doc-gaps.md`;
-//! `f<N>_` prefixes are historical case IDs kept for cross-reference with
-//! `known_gaps.rs`.
-//!
-//! `#[ignore]`d tests use one of two reasons (run with
-//! `cargo test --test accuracy -- --ignored`):
-//! - `ts-doc bump: <gap>` — waiting on an upstream `ts-doc` fix.
-//! - `documented divergence: <gap>` — intentional difference from TypeScript.
-//!
-//! Covered elsewhere: `ts-doc` lossiness tripwires live in `known_gaps.rs`,
-//! and workspace/installed symlink symmetry is tested by the `f20-symmetry`
-//! fixture.
 
 #[macro_use]
 mod common;
@@ -27,7 +14,6 @@ use tsdiff::component_normalizer::normalize_components;
 use tsdiff::differ::diff_package;
 use tsdiff::link_ids::{stabilize, PackageResolver};
 
-/// A package root on disk, which [`stable_api`] needs to name link ids.
 fn package_root() -> TempDir {
     let dir = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let manifest = format!(r#"{{"name":"{PACKAGE}"}}"#);
@@ -35,8 +21,6 @@ fn package_root() -> TempDir {
     dir
 }
 
-/// [`api`] with link ids stabilized as `get-local-api` does. File paths are
-/// relative to `root`, and the first file is the entry.
 fn stable_api(root: &Path, files: &[(&str, &str)]) -> ApiJson {
     let paths: Vec<String> = files
         .iter()
@@ -104,7 +88,6 @@ fn f03_optional_callback_param_change_is_reported() {
     );
 }
 
-/// Generic parameters are part of a callback's signature.
 #[test]
 fn f03_callback_type_parameter_change_is_reported() {
     assert_api_diff!(
@@ -145,7 +128,6 @@ fn f05_indexed_access_precedence_is_unambiguous() {
     );
 }
 
-/// One literal containing `' | '` must not read like a union of two.
 #[test]
 fn f05_string_literal_quotes_are_unambiguous() {
     assert_api_diff!(
@@ -154,8 +136,6 @@ fn f05_string_literal_quotes_are_unambiguous() {
     );
 }
 
-/// `object` excludes primitives and `{}` doesn't, so they must read
-/// differently, as a property's type and as a type parameter's constraint.
 #[test]
 fn changing_object_to_an_empty_object_type_is_reported() {
     let report = diff_dts(
@@ -191,7 +171,6 @@ fn f07_function_export_rest_param_change_is_reported() {
     );
 }
 
-/// Arguments are positional, so swapping two parameters breaks callers.
 #[test]
 fn f07_function_export_param_reorder_is_reported() {
     assert_api_diff!(
@@ -214,8 +193,7 @@ fn f07_function_export_param_reorder_is_reported() {
     );
 }
 
-/// ts-doc names every destructured parameter `unknown`, so parameters can't
-/// be keyed by name.
+// ts-doc names every destructured parameter `unknown`, so parameters cannot be keyed by name.
 #[test]
 fn f07_function_export_destructured_params_are_all_compared() {
     assert_api_diff!(
@@ -340,8 +318,6 @@ fn f21_non_exported_referenced_interface_change_is_reported() {
     );
 }
 
-/// Declarations are matched by their stable link id, so moving one to
-/// another file isn't a change.
 #[test]
 fn f21_referenced_declaration_moved_to_another_file_is_not_reported() {
     let root = package_root();
@@ -373,8 +349,6 @@ fn f21_referenced_declaration_moved_to_another_file_is_not_reported() {
     assert_eq!(diff(&base, &branch), "");
 }
 
-/// A second `Options` moves both ids to the `<package>:<path>:<Name>` form.
-/// The unchanged one still matches its old id by content.
 #[test]
 fn f21_referenced_declaration_matches_across_a_new_name_collision() {
     let root = package_root();
@@ -435,8 +409,6 @@ fn f21_referenced_declaration_matches_across_a_new_name_collision() {
     ");
 }
 
-/// When each side has one candidate with the same package and name, a
-/// changed declaration still matches its old id.
 #[test]
 fn f21_referenced_declaration_matches_by_package_and_name() {
     let root = package_root();
@@ -493,8 +465,6 @@ fn f21_referenced_declaration_matches_by_package_and_name() {
     ");
 }
 
-/// A referenced declaration that becomes exported is reported once, as an
-/// added export.
 #[test]
 fn f21_referenced_declaration_becoming_exported_is_reported_once() {
     assert_api_diff!(
@@ -521,8 +491,6 @@ fn f21_referenced_declaration_becoming_exported_is_reported_once() {
     );
 }
 
-/// ts-doc records changes to unexported referenced interfaces in `links`, so
-/// tsdiff has what it needs.
 #[test]
 fn f21_raw_links_capture_the_change() {
     let base = raw(&[(
@@ -563,7 +531,6 @@ fn f22_non_exported_referenced_alias_change_is_reported() {
     );
 }
 
-/// Each overload renders as its own block, in declaration order.
 #[test]
 fn f23_overload_change_is_reported() {
     assert_api_diff!(
@@ -588,7 +555,6 @@ fn f23_overload_change_is_reported() {
     );
 }
 
-/// ts-doc keeps only the last signature of an overloaded function (U14).
 #[test]
 fn u14_first_overload_change_is_reported() {
     assert_api_diff!(
@@ -636,8 +602,6 @@ fn u14_added_overload_is_reported() {
     );
 }
 
-/// Overloads that end the file keep every signature when the last one ends
-/// in a type a syntax marker wraps and has no final `;`.
 #[test]
 fn u14_overloads_at_the_end_of_a_file_keep_every_signature() {
     let json = api_value(&[(
@@ -653,8 +617,6 @@ fn u14_overloads_at_the_end_of_a_file_keep_every_signature() {
     );
 }
 
-/// Overloads exported by `export { f }` and re-exported by another file
-/// under another name keep every signature, each named by the export.
 #[test]
 fn u14_reexported_overloads_keep_every_signature() {
     let files = |last: &str| {
@@ -702,8 +664,6 @@ fn u14_reexported_overloads_keep_every_signature() {
     ");
 }
 
-/// A deprecated or `@private` signature is absent, as a deprecated export is
-/// (U26), and so is a function whose every signature is.
 #[test]
 fn u14_deprecated_overload_is_removed() {
     assert_api_diff!(
@@ -744,8 +704,6 @@ fn u14_deprecated_overload_is_removed() {
     );
 }
 
-/// `export { f as g }` names ts-doc's last signature `g`, and every other
-/// signature follows it.
 #[test]
 fn u14_renamed_overloads_keep_the_export_name() {
     let api = api(&[(
@@ -767,7 +725,6 @@ fn u14_renamed_overloads_keep_the_export_name() {
     assert_eq!(names, [Some("g"), Some("g")]);
 }
 
-/// Each signature of an overloaded component is a component.
 #[test]
 fn u14_overloaded_component_keeps_every_signature() {
     assert_api_diff!(
@@ -792,7 +749,6 @@ fn u14_overloaded_component_keeps_every_signature() {
     );
 }
 
-/// `typeof f & typeof g` isn't an overloaded function.
 #[test]
 fn u14_intersection_of_functions_is_not_overloaded() {
     let api = api(&[(
@@ -825,7 +781,6 @@ fn u14_interface_method_overload_change_is_reported() {
     );
 }
 
-/// Call and construct signatures overload too.
 #[test]
 fn u14_call_and_construct_signature_changes_are_reported() {
     assert_api_diff!(
@@ -850,7 +805,6 @@ fn u14_call_and_construct_signature_changes_are_reported() {
     );
 }
 
-/// An object type's members render inline, one line per signature.
 #[test]
 fn u14_type_literal_overload_change_is_reported() {
     assert_api_diff!(
@@ -885,8 +839,6 @@ fn u14_type_literal_overload_change_is_reported() {
     );
 }
 
-/// Class methods and constructors overload too; a constructor returns
-/// nothing.
 #[test]
 fn u14_class_overload_changes_are_reported() {
     assert_api_diff!(
@@ -911,8 +863,6 @@ fn u14_class_overload_changes_are_reported() {
     );
 }
 
-/// A deprecated, `@private` or `private` signature of a member is absent, and
-/// so is a member whose every signature is.
 #[test]
 fn u14_private_member_overload_is_removed() {
     assert_api_diff!(
@@ -943,8 +893,6 @@ fn u14_private_member_overload_is_removed() {
     );
 }
 
-/// A class's static and instance methods of the same name each keep every
-/// signature (U14, U39).
 #[test]
 fn u14_u39_static_and_instance_overloads_keep_every_signature() {
     assert_api_diff!(
@@ -1055,7 +1003,6 @@ fn extends_reorder_is_not_reported() {
     );
 }
 
-/// The props interface isn't exported, so its bases only show on the component.
 #[test]
 fn component_props_extends_change_is_reported() {
     assert_api_diff!(
@@ -1082,7 +1029,6 @@ export {};",
     );
 }
 
-/// U17: a base that isn't merged into the interface keeps its type arguments.
 #[test]
 #[ignore = "ts-doc bump: U17"]
 fn u17_external_base_type_argument_change_is_reported() {
@@ -1104,8 +1050,6 @@ fn u17_external_base_type_argument_change_is_reported() {
     );
 }
 
-/// U17 and U19: a declaration in a base's type arguments is a dependency of
-/// the interface, though ts-doc drops the base's type arguments (U17).
 #[test]
 fn u17_change_to_a_base_type_argument_is_annotated() {
     assert_api_diff!(
@@ -1133,7 +1077,6 @@ fn u17_change_to_a_base_type_argument_is_annotated() {
     );
 }
 
-/// U17 and U35: `Omit` of a base that can't be resolved is kept as written.
 #[test]
 #[ignore = "ts-doc bump: U17, U35"]
 fn u35_omit_of_an_external_base_change_is_reported() {
@@ -1155,7 +1098,6 @@ fn u35_omit_of_an_external_base_change_is_reported() {
     );
 }
 
-/// U17: a generic base keeps the interface's type parameter as its argument.
 #[test]
 #[ignore = "ts-doc bump: U17"]
 fn u17_generic_base_type_argument_change_is_reported() {
@@ -1177,14 +1119,11 @@ fn u17_generic_base_type_argument_change_is_reported() {
     );
 }
 
-/// The report's heading for `export`, changed by exactly `bases`.
 fn changed_by(export: &str, bases: &[&str]) -> String {
     let list: String = bases.iter().map(|base| format!(" - {base}\n")).collect();
     format!("#### {export}\nchanged by:\n{list}\n")
 }
 
-/// U19: an interface is "changed by" a change to its base, which ts-doc
-/// flattens into it.
 #[test]
 fn u19_a_base_change_is_annotated() {
     let src = |ty: &str| {
@@ -1230,7 +1169,6 @@ fn u19_a_base_change_is_annotated() {
     );
 }
 
-/// U19: a base the package doesn't export is a referenced type.
 #[test]
 fn u19_a_change_to_a_base_that_isnt_exported_is_annotated() {
     let src = |ty: &str| {
@@ -1281,7 +1219,6 @@ fn u19_a_change_to_a_base_that_isnt_exported_is_annotated() {
     );
 }
 
-/// U19: a base from another package.
 #[test]
 fn u19_a_change_to_a_base_from_another_package_is_annotated() {
     let api = |ty: &str| {
@@ -1336,8 +1273,6 @@ fn u19_a_change_to_a_base_from_another_package_is_annotated() {
     ");
 }
 
-/// U19: each base of a generic interface, of a base with type arguments, of
-/// `Omit` and of a base's base is a dependency.
 #[test]
 fn u19_a_change_to_any_base_is_annotated() {
     let cases = [
@@ -1377,9 +1312,6 @@ fn u19_a_change_to_any_base_is_annotated() {
     }
 }
 
-/// U19: an interface extending a deprecated interface isn't changed by it,
-/// as the deprecated interface's members aren't in the API (U26), but it's
-/// changed by the bases it inherits through it.
 #[test]
 fn u19_a_deprecated_base_is_not_a_dependency() {
     assert_no_api_diff!(
@@ -1401,8 +1333,6 @@ fn u19_a_deprecated_base_is_not_a_dependency() {
     assert!(report.contains(&expected), "{expected:?} in\n{report}");
 }
 
-/// U19: a component is changed by the bases of its props, whether ts-doc
-/// links to the props or inlines them.
 #[test]
 fn u19_a_change_to_a_base_of_component_props_is_annotated() {
     for ret in ["ReactElement", "JSX.Element"] {
@@ -1426,8 +1356,6 @@ fn u19_a_change_to_a_base_of_component_props_is_annotated() {
     }
 }
 
-/// U19: with merged declarations of an interface, the bases of each are
-/// dependencies.
 #[test]
 #[ignore = "ts-doc bump: U28"]
 fn u19_a_change_to_a_base_of_a_merged_interface_is_annotated() {
@@ -1444,8 +1372,6 @@ fn u19_a_change_to_a_base_of_a_merged_interface_is_annotated() {
     assert!(report.contains(&expected), "{expected:?} in\n{report}");
 }
 
-/// U37: a generic base is a referenced type as declared, so a new use of it
-/// with other type arguments doesn't change it.
 #[test]
 #[ignore = "ts-doc bump: U37"]
 fn u37_a_new_use_of_a_generic_base_does_not_change_it() {
@@ -1471,8 +1397,6 @@ fn u37_a_new_use_of_a_generic_base_does_not_change_it() {
     );
 }
 
-/// A capitalized single-parameter function that doesn't return an element
-/// isn't a component, so its return type stays in the report.
 #[test]
 fn capitalized_function_return_type_change_is_reported() {
     assert_api_diff!(
@@ -1494,9 +1418,6 @@ fn capitalized_function_return_type_change_is_reported() {
     );
 }
 
-/// ts-doc inlines the props interface of a component it recognizes itself
-/// (a `JSX.Element` return) instead of linking to it. The component must still
-/// be "changed by" its props, as it is with a `ReactElement` return.
 #[test]
 fn inlined_component_props_change_is_annotated() {
     for ret in ["ReactElement", "JSX.Element"] {
@@ -1523,9 +1444,6 @@ fn inlined_component_props_change_is_annotated() {
     }
 }
 
-/// A declaration file without `export {…}`, `export *`, `export =` or
-/// `export default` of an expression exports all of its top-level
-/// declarations (U25).
 #[test]
 fn f37_implicitly_exported_declaration_change_is_reported() {
     assert_api_diff!(
@@ -1546,13 +1464,10 @@ fn f37_implicitly_exported_declaration_change_is_reported() {
     );
 }
 
-/// The export names of `files`, starting from the first.
 fn export_names(files: &[(&str, &str)]) -> Vec<String> {
     api(files).exports.keys().cloned().collect()
 }
 
-/// `export *`, `export default <expression>`, `export {…}`, and
-/// `export {…} from` turn implicit exports off.
 #[test]
 fn u25_export_declarations_turn_implicit_exports_off() {
     for export in [
@@ -1574,7 +1489,6 @@ fn u25_export_declarations_turn_implicit_exports_off() {
     }
 }
 
-/// An `export default` declaration keeps implicit exports on.
 #[test]
 fn u25_export_default_interface_keeps_implicit_exports() {
     assert_eq!(
@@ -1586,8 +1500,6 @@ fn u25_export_default_interface_keeps_implicit_exports() {
     );
 }
 
-/// Every overload is exported, as TypeScript requires (TS2383), as one
-/// export.
 #[test]
 fn u25_overloads_are_exported() {
     let names = export_names(&[(
@@ -1599,8 +1511,6 @@ fn u25_overloads_are_exported() {
     assert_eq!(names, ["f"]);
 }
 
-/// Declarations inside `declare module` and `declare global` aren't exports
-/// of the file.
 #[test]
 fn u25_module_blocks_are_not_exported() {
     let names = export_names(&[(
@@ -1613,9 +1523,6 @@ fn u25_module_blocks_are_not_exported() {
     assert_eq!(names, ["R"]);
 }
 
-/// A file whose only imports are `import()` types is a script, so its
-/// declarations aren't exported, though tsdiff turns those types into
-/// imports (U12).
 #[test]
 fn u25_script_with_import_types_is_left_alone() {
     let names = export_names(&[
@@ -1629,7 +1536,6 @@ fn u25_script_with_import_types_is_left_alone() {
     assert_eq!(names, ["S"]);
 }
 
-/// A non-exported `import X = N.Q` alias stays local, as in TypeScript.
 #[test]
 fn u25_import_equals_alias_stays_local() {
     let names = export_names(&[(
@@ -1642,8 +1548,6 @@ fn u25_import_equals_alias_stays_local() {
     assert_eq!(names, ["R"]);
 }
 
-/// Whether `report` has a `sign` (`-` or `+`) line that contains every one of
-/// `parts`, ignoring case.
 fn has_diff_line(report: &str, sign: char, parts: &[&str]) -> bool {
     report.lines().any(|line| {
         let line = line.to_lowercase();
@@ -1651,16 +1555,12 @@ fn has_diff_line(report: &str, sign: char, parts: &[&str]) -> bool {
     })
 }
 
-/// Whether `report` has a `sign` (`-` or `+`) line, not counting the lines
-/// between entries.
 fn has_sign(report: &str, sign: char) -> bool {
     report
         .lines()
         .any(|line| line.starts_with(sign) && !line.starts_with("---"))
 }
 
-/// Deprecating a member reports it as removed: ts-doc gives it private
-/// access, and tsdiff leaves private members out (U26).
 #[test]
 fn f38_deprecating_a_member_is_reported_as_removing_it() {
     assert_api_diff!(
@@ -1681,8 +1581,6 @@ fn f38_deprecating_a_member_is_reported_as_removing_it() {
     );
 }
 
-/// A deprecated interface isn't in the API, so changes to it aren't reported
-/// (U26).
 #[test]
 fn f38b_changing_a_deprecated_interface_is_not_reported() {
     assert_no_api_diff!(
@@ -1691,7 +1589,6 @@ fn f38b_changing_a_deprecated_interface_is_not_reported() {
     );
 }
 
-/// Nor is a deprecated member (U26).
 #[test]
 fn f38c_changing_a_deprecated_member_is_not_reported() {
     assert_no_api_diff!(
@@ -1700,8 +1597,6 @@ fn f38c_changing_a_deprecated_member_is_not_reported() {
     );
 }
 
-/// Adding a const typed by an interface adds only the const; the types that
-/// reference the interface don't change (U27).
 #[test]
 fn f39_adding_a_const_typed_by_an_interface_adds_only_the_const() {
     let base = "export interface Options { a: string; }\nexport interface P { o: Options; }";
@@ -1716,7 +1611,6 @@ fn f39_adding_a_const_typed_by_an_interface_adds_only_the_const() {
     );
 }
 
-/// A const's JSDoc doesn't apply to the interface it's typed by (U27).
 #[test]
 fn f39b_a_private_const_keeps_its_interface_visible() {
     let options = "export interface Options { a: string; }";
@@ -1727,7 +1621,6 @@ fn f39b_a_private_const_keeps_its_interface_visible() {
     assert!(!has_diff_line(&report, '-', &["a: string"]), "{report}");
 }
 
-/// Deprecating a const typed by an alias removes only the const (U26, U27).
 #[test]
 fn f39c_deprecating_a_const_typed_by_an_alias_removes_only_the_const() {
     let options = "export type Options = { a: string };";
@@ -1748,8 +1641,6 @@ fn f39c_deprecating_a_const_typed_by_an_alias_removes_only_the_const() {
     );
 }
 
-/// Exports of each kind for the U26 tests: name, declaration, and the
-/// declaration changed. ts-doc reads the JSDoc of every one of them.
 const U26_EXPORTS: [(&str, &str, &str); 8] = [
     (
         "f",
@@ -1793,8 +1684,6 @@ const U26_EXPORTS: [(&str, &str, &str); 8] = [
     ),
 ];
 
-/// The U26 export `name`, or its changed form, with the JSDoc `doc`, after
-/// the interfaces `defaults` is typed by.
 fn u26_source(name: &str, doc: &str, changed: bool) -> String {
     let (_, decl, changed_decl) = U26_EXPORTS.iter().find(|(n, ..)| *n == name).unwrap();
     let decl = if changed { changed_decl } else { decl };
@@ -1806,8 +1695,6 @@ fn u26_source(name: &str, doc: &str, changed: bool) -> String {
     format!("{options}{doc}{decl}")
 }
 
-/// Deprecating an export of any kind reports it as removed, and only it, and
-/// `@private` and `@protected` exports are left out the same way (U26).
 #[test]
 fn u26_deprecating_an_export_reports_it_as_removed() {
     for tag in ["@deprecated", "@private", "@protected"] {
@@ -1826,7 +1713,6 @@ fn u26_deprecating_an_export_reports_it_as_removed() {
     }
 }
 
-/// Un-deprecating an export reports it as added (U26).
 #[test]
 fn u26_undeprecating_an_export_reports_it_as_added() {
     for (name, ..) in U26_EXPORTS {
@@ -1843,7 +1729,6 @@ fn u26_undeprecating_an_export_reports_it_as_added() {
     }
 }
 
-/// Changes to a deprecated export aren't reported (U26).
 #[test]
 fn u26_changing_a_deprecated_export_is_not_reported() {
     for (name, ..) in U26_EXPORTS {
@@ -1853,8 +1738,6 @@ fn u26_changing_a_deprecated_export_is_not_reported() {
     }
 }
 
-/// Deprecating a component reports it as removed, in both forms a function
-/// component takes, and leaves its props interface alone (U26).
 #[test]
 fn u26_deprecating_a_component_reports_it_as_removed() {
     for ret in ["ReactElement | null", "JSX.Element"] {
@@ -1874,9 +1757,6 @@ fn u26_deprecating_a_component_reports_it_as_removed() {
     }
 }
 
-/// A `ForwardRefExoticComponent` const is an `application` in `api.json`,
-/// which doesn't model `access`; the export entry's access still hides it
-/// (U26).
 #[test]
 fn u26_private_forward_ref_component_in_api_json_is_hidden() {
     let load = |access: &str| {
@@ -1894,10 +1774,6 @@ fn u26_private_forward_ref_component_in_api_json_is_hidden() {
     assert!(!has_sign(&report, '+'), "{report}");
 }
 
-/// A deprecated type that an export still uses stays in the API as a type
-/// the package doesn't export: changes to an alias are reported, but a
-/// deprecated interface's own members are private, so changes to them aren't
-/// (U26).
 #[test]
 fn u26_a_deprecated_type_an_export_uses_is_referenced() {
     let alias = |value: &str| {
@@ -1938,10 +1814,6 @@ fn u26_a_deprecated_type_an_export_uses_is_referenced() {
     assert_no_api_diff!(base: &interface("string"), branch: &interface("number"));
 }
 
-/// Members that an interface inherits from a deprecated base are left out,
-/// as ts-doc makes them private, like those of `@private`
-/// `GlobalDOMAttributes` (U26), and the interface is changed by the base
-/// (U19).
 #[test]
 fn u26_extending_a_deprecated_base_drops_its_members() {
     let src = |doc: &str| {
@@ -1985,8 +1857,6 @@ fn u26_extending_a_deprecated_base_drops_its_members() {
     );
 }
 
-/// A value of a deprecated type is still in the API; only the type is
-/// removed (U26).
 #[test]
 fn u26_a_value_of_a_deprecated_type_stays() {
     let src = |doc: &str| {
@@ -2019,9 +1889,6 @@ fn u26_a_value_of_a_deprecated_type_stays() {
     );
 }
 
-/// A member of an object type literal is absent when deprecated or
-/// `@private`, as an interface's is, whether the literal is an alias's value,
-/// a property's type or a parameter's (U26).
 #[test]
 fn u26_deprecating_a_member_of_a_type_literal_reports_it_as_removed() {
     let src = |doc: &str, private: &str| {
@@ -2083,8 +1950,6 @@ fn u26_deprecating_a_member_of_a_type_literal_reports_it_as_removed() {
     );
 }
 
-/// A change to a deprecated member of a type literal isn't reported, and its
-/// type isn't a dependency of the declaration (U26).
 #[test]
 fn u26_changing_a_deprecated_member_of_a_type_literal_is_not_reported() {
     let src = |ty: &str| {
@@ -2105,8 +1970,6 @@ fn u26_changing_a_deprecated_member_of_a_type_literal_is_not_reported() {
     assert!(!report.contains("it changed"), "{report}");
 }
 
-/// A deprecated signature of a type literal's method is absent, and so is a
-/// method whose every signature is (U14, U26).
 #[test]
 fn u26_a_deprecated_signature_of_a_type_literal_method_is_removed() {
     assert_api_diff!(
@@ -2130,7 +1993,6 @@ fn u26_a_deprecated_signature_of_a_type_literal_method_is_removed() {
     );
 }
 
-/// The `#### ` headings of `report`, without the package.
 fn headings(report: &str) -> Vec<&str> {
     report
         .lines()
@@ -2138,9 +2000,6 @@ fn headings(report: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Where ts-doc reads `@deprecated` differently from TypeScript 7.0, tsdiff
-/// follows ts-doc (U26). Each case adds a comment that TypeScript reads as
-/// deprecating `a`, or not, unlike ts-doc.
 #[test]
 #[ignore = "documented divergence: U26 (ts-doc's @deprecated rule)"]
 fn u26_deprecated_is_read_as_typescript_reads_it() {
@@ -2200,10 +2059,6 @@ fn u26_deprecated_is_read_as_typescript_reads_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Deprecating a const typed by `typeof` a function removes only the const,
-/// and deprecating the function removes only the function (U26), as each
-/// keeps its own JSDoc (U27). So does deprecating every signature of an
-/// overloaded function, a component or a class.
 #[test]
 fn u26_deprecating_a_typeof_const_or_its_function_removes_only_it() {
     let wrong: Vec<String> = [
@@ -2233,8 +2088,6 @@ fn u26_deprecating_a_typeof_const_or_its_function_removes_only_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Deprecating a const that `export {…}` exports removes only the const, not
-/// the interface or alias it's typed by (U26).
 #[test]
 fn u26_deprecating_a_const_exported_by_a_specifier_removes_only_it() {
     let wrong: Vec<String> = [
@@ -2256,7 +2109,6 @@ fn u26_deprecating_a_const_exported_by_a_specifier_removes_only_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// An export specifier's JSDoc applies to that export only (U29).
 #[test]
 fn u29_deprecating_an_export_specifier_removes_only_it() {
     let src = |doc: &str| {
@@ -2266,8 +2118,6 @@ fn u29_deprecating_an_export_specifier_removes_only_it() {
     assert_eq!(headings(&report), ["Old"], "{report}");
 }
 
-/// A deprecated specifier also hides the exports that re-export it, and a
-/// re-exporting specifier's JSDoc applies to that re-export only (U29).
 #[test]
 fn u29_a_deprecated_specifier_hides_its_re_exports() {
     let a = |doc: &str| {
@@ -2288,8 +2138,6 @@ fn u29_a_deprecated_specifier_hides_its_re_exports() {
     }
 }
 
-/// A const typed by an interface links to it, with the const's description,
-/// and the interface keeps its own id, name and description (U27).
 #[test]
 fn u27_a_const_typed_by_an_interface_links_to_it() {
     let json = api_value(&[(
@@ -2307,8 +2155,6 @@ fn u27_a_const_typed_by_an_interface_links_to_it() {
     assert_eq!(options["description"], "Options.");
 }
 
-/// So does a const typed by a class, one declared with `let` or `var`, one
-/// typed by a parenthesized name, and each declarator of a statement (U27).
 #[test]
 fn u27_every_declarator_links_to_its_type() {
     let json = api_value(&[(
@@ -2333,9 +2179,6 @@ fn u27_every_declarator_links_to_its_type() {
     }
 }
 
-/// A const typed by an imported interface links to it, like
-/// `@adobe/react-spectrum`'s themes, and so does one typed by an
-/// `import("x")` type (U27).
 #[test]
 fn u27_a_const_typed_by_an_imported_interface_links_to_it() {
     let json = api_value(&[
@@ -2358,8 +2201,6 @@ fn u27_a_const_typed_by_an_imported_interface_links_to_it() {
     }
 }
 
-/// A const's JSDoc stays on the const, so the alias it's typed by keeps its
-/// own description (U27).
 #[test]
 fn u27_an_alias_keeps_its_own_description() {
     let json = api_value(&[(
@@ -2374,9 +2215,6 @@ fn u27_an_alias_keeps_its_own_description() {
     assert_eq!(json["exports"]["defaults"]["description"], "The defaults.");
 }
 
-/// Consts typed by anything but another type's plain name or `typeof` a name
-/// are packaged as ts-doc packages them, and so are those typed by an alias
-/// without JSDoc (U27).
 #[test]
 fn u27_other_consts_are_unchanged() {
     let source = "export type Fn = (a: string) => void;\n\
@@ -2401,8 +2239,6 @@ fn u27_other_consts_are_unchanged() {
     assert_eq!(sorted(&actual.links), sorted(&expected.links));
 }
 
-/// A class a const is typed by keeps its own id and description, and the
-/// const has its own (U27).
 #[test]
 fn u27_a_class_keeps_its_own_id_and_description() {
     let json = api_value(&[(
@@ -2419,9 +2255,6 @@ fn u27_a_class_keeps_its_own_id_and_description() {
     assert_eq!(json["exports"]["K"]["description"], "K.");
 }
 
-/// The input's names stay even when they look like the names the rewrite
-/// declares, or are the very names another file's aliases get: aliases are
-/// told apart by file, not by prefix.
 #[test]
 fn helper_names_never_replace_the_inputs() {
     let json = api_value(&[
@@ -2466,11 +2299,6 @@ fn helper_names_never_replace_the_inputs() {
     );
 }
 
-/// The rewrite's edits land at the right offsets in files with a BOM, CRLF
-/// line endings and non-ASCII text: U12's `import()` bindings, U27's aliases
-/// for each declarator, which also link the consts exported by specifier to
-/// their types, U25's implicit exports (never of an alias) and U29's
-/// specifier JSDoc, whose `@deprecated` makes the consts private (U26).
 #[test]
 fn edits_compose_in_files_with_a_bom_crlf_and_non_ascii_text() {
     let crlf = |text: &str| format!("\u{feff}{}", text.replace('\n', "\r\n"));
@@ -2529,12 +2357,6 @@ fn edits_compose_in_files_with_a_bom_crlf_and_non_ascii_text() {
     assert_eq!(exports["z"]["type"], "number");
 }
 
-/// A const typed by `typeof` a class, function, overloaded function or
-/// component, as TypeScript declares `export const Old = New`, leaves the
-/// target alone, as one typed by an interface's name does (U27): making the
-/// const private doesn't change the class, each target keeps its own id,
-/// description and access, and each const has its own description and
-/// access, with every signature.
 #[test]
 fn u27_a_const_typed_by_typeof_doesnt_take_over_its_target() {
     let class = "export declare class K { k: string; }";
@@ -2575,9 +2397,6 @@ fn u27_a_const_typed_by_typeof_doesnt_take_over_its_target() {
     assert_eq!(signatures("p").len(), 2);
 }
 
-/// A const typed by an interface and exported by `export {…}`, renamed or
-/// not, links to it as one exported by its declaration does, so a change to
-/// the interface is reported (U27).
 #[test]
 fn u27_a_const_exported_by_specifier_links_to_its_interface() {
     let source = |a: &str| {
@@ -2600,8 +2419,6 @@ fn u27_a_const_exported_by_specifier_links_to_its_interface() {
     assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
 }
 
-/// Consts of the types whose JSDoc ts-doc drops, for the U36 tests: the
-/// declaration, and the declaration changed. Each declares or exports `a`.
 const U36_CONSTS: [(&str, &str); 18] = [
     (
         "export declare const a: string;",
@@ -2674,7 +2491,6 @@ const U36_CONSTS: [(&str, &str); 18] = [
     ),
 ];
 
-/// The U36 const `decl`, with the JSDoc `doc`, after the declarations it uses.
 fn u36_source(doc: &str, decl: &str) -> String {
     format!(
         "declare function f(): string;\ndeclare function g(): number;\n\
@@ -2683,10 +2499,6 @@ fn u36_source(doc: &str, decl: &str) -> String {
     )
 }
 
-/// A const of any type keeps its JSDoc, even where ts-doc drops it: so
-/// deprecating or making one private reports it as removed, un-deprecating
-/// it reports it as added, and a change to it is reported unless it's
-/// deprecated (U36).
 #[test]
 fn u36_a_const_of_any_type_keeps_its_jsdoc() {
     let mut wrong = Vec::new();
@@ -2718,8 +2530,6 @@ fn u36_a_const_of_any_type_keeps_its_jsdoc() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// A const whose JSDoc ts-doc drops gains the JSDoc's description, and
-/// otherwise has the type ts-doc gives it (U36).
 #[test]
 fn u36_a_const_gains_only_its_description() {
     for (decl, _) in U36_CONSTS {
@@ -2733,8 +2543,6 @@ fn u36_a_const_gains_only_its_description() {
     }
 }
 
-/// A const initialized by a negative number has that number's type, which
-/// ts-doc would read as `any` (U36).
 #[test]
 fn u36_a_const_initialized_by_a_negative_number_has_its_type() {
     let report = diff_dts(
@@ -2744,9 +2552,6 @@ fn u36_a_const_initialized_by_a_negative_number_has_its_type() {
     assert!(has_diff_line(&report, '+', &["a: -2"]), "{report}");
 }
 
-/// A const exported by its declaration and by `export {…}` has its type
-/// under each name, whether it's typed by an interface's name (U27) or by a
-/// type whose JSDoc ts-doc drops (U36).
 #[test]
 fn u36_a_const_exported_twice_has_its_type_under_each_name() {
     for decl in [
@@ -2762,11 +2567,6 @@ fn u36_a_const_exported_twice_has_its_type_under_each_name() {
     }
 }
 
-/// `typeof` a const typed by an interface's name (U27) or by a type whose
-/// JSDoc ts-doc drops (U36) has the const's type, before or after the const
-/// in its file and in one that imports it, so a change to the const is
-/// reported where it's used. A parameter of the same name still shadows the
-/// const.
 #[test]
 fn u36_typeof_a_const_has_its_type() {
     let uses = "export interface P { p: typeof a; }\n\
@@ -2808,9 +2608,6 @@ fn u36_typeof_a_const_has_its_type() {
     assert_eq!(changed, ["P", "t"], "{report}");
 }
 
-/// A const whose type refers to itself, directly, through another const or
-/// within an object type, reads that reference as `any`, as TypeScript reads
-/// all but the last (U36).
 #[test]
 fn u36_a_const_whose_type_refers_to_itself_reads_that_as_any() {
     let json = api_value(&[(
@@ -2831,8 +2628,6 @@ fn u36_a_const_whose_type_refers_to_itself_reads_that_as_any() {
     assert_eq!(exports["d"], any, "{exports}");
 }
 
-/// The declarations of an interface in one scope merge, so a change to an
-/// earlier one or to its base is reported (U28).
 #[test]
 #[ignore = "ts-doc bump: U28"]
 fn u28_change_to_an_earlier_declaration_of_a_merged_interface_is_reported() {
@@ -2850,8 +2645,6 @@ fn u28_change_to_an_earlier_declaration_of_a_merged_interface_is_reported() {
     }
 }
 
-/// `export default x` exports what `x` declares, as `export { x as default }`
-/// does, so a change to it is reported (U22).
 #[test]
 fn f35a_change_to_a_default_export_of_a_name_is_reported() {
     let source = |ty: &str| format!("declare function f(a: {ty}): void;\nexport default f;");
@@ -2860,9 +2653,6 @@ fn f35a_change_to_a_default_export_of_a_name_is_reported() {
     assert!(has_diff_line(&report, '+', &["a: number"]), "{report}");
 }
 
-/// `export = x` exports what `x` declares under TypeScript's name for the
-/// export, `export=`, so a change to it is reported, and `x`'s own name isn't
-/// exported (U22).
 #[test]
 fn f35b_change_to_an_export_assignment_is_reported() {
     let source = |ty: &str| {
@@ -2884,9 +2674,6 @@ fn f35b_change_to_an_export_assignment_is_reported() {
     );
 }
 
-/// A deprecated or `@private` `export default x` or `export = x` is left out
-/// of the API, as a deprecated `export {…}` specifier is, and `x`'s own export
-/// stays (U22, U26).
 #[test]
 fn f35c_deprecating_an_export_assignment_reports_it_as_removed() {
     for (assignment, export) in [("export default X;", "default"), ("export = X;", "export=")] {
@@ -2902,9 +2689,6 @@ fn f35c_deprecating_an_export_assignment_reports_it_as_removed() {
     }
 }
 
-/// `export default x` of a const exports the const's type, as `export { x as
-/// default }` does, with the const's JSDoc, and of a function the function
-/// (U22, U27).
 #[test]
 fn u22_a_default_export_of_a_const_has_the_consts_type() {
     let default = |decl: &str| {
@@ -2925,15 +2709,11 @@ fn u22_a_default_export_of_a_const_has_the_consts_type() {
     assert_eq!(function["return"], link);
 }
 
-/// A package whose entry is `entry`, with `b.d.ts` declaring `B` and `f` with
-/// the type `ty`, for U16's namespace tests.
 fn u16_package(entry: &str, ty: &str) -> ApiJson {
     let b = format!("export interface B {{ b: {ty}; }}\nexport declare function f(a: {ty}): void;");
     api(&[(ENTRY, entry), ("/b.d.ts", &b)])
 }
 
-/// `export * as ns` exports the module's exports as the members of `ns`, so
-/// a change inside the namespace is reported (U16).
 #[test]
 fn f29a_change_inside_a_namespace_reexport_is_reported() {
     let entry = "export * as ns from './b';";
@@ -2943,8 +2723,6 @@ fn f29a_change_inside_a_namespace_reexport_is_reported() {
     assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
 }
 
-/// An exported namespace import is the same namespace as `export * as`
-/// (U16).
 #[test]
 fn f29b_change_inside_an_exported_namespace_import_is_reported() {
     let entry = "import * as ns from './b';\nexport { ns };";
@@ -2954,8 +2732,6 @@ fn f29b_change_inside_an_exported_namespace_import_is_reported() {
     assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
 }
 
-/// A qualified name through a namespace import, `ns.B` or `typeof ns.f`,
-/// names what the module exports, as a named import does (U16).
 #[test]
 fn u16_qualified_names_through_a_namespace_import_are_followed() {
     let entry = "import * as ns from './b';\nexport interface P { b: ns.B; f: typeof ns.f; }";
@@ -2964,8 +2740,6 @@ fn u16_qualified_names_through_a_namespace_import_are_followed() {
     assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
 }
 
-/// A namespace whose module imports the namespace's own module stays an
-/// opaque name, which export coverage reports, instead of recursing (U16).
 #[test]
 fn u16_a_namespace_of_a_module_that_imports_it_stays_a_name() {
     let json = api_value(&[
@@ -2985,8 +2759,6 @@ fn u16_a_namespace_of_a_module_that_imports_it_stays_a_name() {
     assert_eq!(json["exports"]["Ok"]["type"], "interface");
 }
 
-/// An interface extending a type through a namespace import gets the type's
-/// members, as through a named import (U16).
 #[test]
 fn u16_an_interface_extending_through_a_namespace_import_gets_its_members() {
     let entry = "import * as ns from './b';\nexport interface P extends ns.B { p: string; }";
@@ -2994,9 +2766,6 @@ fn u16_an_interface_extending_through_a_namespace_import_gets_its_members() {
     assert!(has_diff_line(&report, '+', &["b: number"]), "{report}");
 }
 
-/// An export whose type is a qualified name stays that name, since ts-doc
-/// gives the export that very type, which a reference would turn into the
-/// type it names, with its id and name (U16).
 #[test]
 fn u16_an_export_typed_through_a_namespace_import_stays_a_name() {
     let json = api_value(&[
@@ -3012,7 +2781,6 @@ fn u16_an_export_typed_through_a_namespace_import_stays_a_name() {
     );
 }
 
-/// A type predicate is reported, and rendered as written (U3).
 #[test]
 fn f09_type_predicate_change_is_reported() {
     let report = diff_dts(
@@ -3029,7 +2797,6 @@ fn f09_type_predicate_change_is_reported() {
     );
 }
 
-/// An assertion signature is reported, with or without a type (U3).
 #[test]
 fn u3_assertion_signature_change_is_reported() {
     let report = diff_dts(
@@ -3046,7 +2813,6 @@ fn u3_assertion_signature_change_is_reported() {
     );
 }
 
-/// A method's `this` predicate is reported (U3).
 #[test]
 fn u3_this_predicate_change_is_reported() {
     let report = diff_dts(
@@ -3062,7 +2828,6 @@ fn u3_this_predicate_change_is_reported() {
     );
 }
 
-/// An optional tuple element is reported, and rendered with its `?` (U4).
 #[test]
 fn f10_tuple_optional_element_change_is_reported() {
     let report = diff_dts(
@@ -3079,7 +2844,6 @@ fn f10_tuple_optional_element_change_is_reported() {
     );
 }
 
-/// A rest tuple element is reported, and rendered with its `...` (U4).
 #[test]
 fn f11_tuple_rest_element_change_is_reported() {
     let report = diff_dts(
@@ -3096,8 +2860,6 @@ fn f11_tuple_rest_element_change_is_reported() {
     );
 }
 
-/// A labeled tuple element keeps its `?` or `...`, though not its label
-/// (U4).
 #[test]
 fn u4_labeled_tuple_elements_keep_their_modifiers() {
     let report = diff_dts(
@@ -3122,8 +2884,6 @@ fn u4_labeled_tuple_elements_keep_their_modifiers() {
     );
 }
 
-/// An optional or rest element's type is parenthesized when `?` or `...`
-/// would bind to part of it (U4).
 #[test]
 fn u4_optional_union_element_is_parenthesized() {
     let report = diff_dts(
@@ -3140,7 +2900,6 @@ fn u4_optional_union_element_is_parenthesized() {
     );
 }
 
-/// A mapped type's `?` modifier is reported (U5).
 #[test]
 fn f12_mapped_optional_modifier_change_is_reported() {
     let report = diff_dts(
@@ -3157,7 +2916,6 @@ fn f12_mapped_optional_modifier_change_is_reported() {
     );
 }
 
-/// `-?` and `+?` are different modifiers, and `+?` is `?` (U5).
 #[test]
 fn u5_mapped_optional_modifier_sign_is_reported() {
     let src = |modifier: &str| format!("export type R<T> = {{ [K in keyof T]{modifier}: T[K] }};");
@@ -3167,7 +2925,6 @@ fn u5_mapped_optional_modifier_sign_is_reported() {
     assert_no_api_diff!(base: &src("+?"), branch: &src("?"));
 }
 
-/// `bigint` and bigint literal types are reported (U7).
 #[test]
 fn f14a_bigint_change_is_reported() {
     let report = diff_dts(
@@ -3180,9 +2937,6 @@ fn f14a_bigint_change_is_reported() {
     assert!(has_diff_line(&report, '+', &["l: -12n"]), "{report}");
 }
 
-/// A const initialized by a bigint, also a negative one, has its type, as a
-/// class property has (U30), whether or not it's documented, and a
-/// documented one keeps its JSDoc (U7).
 #[test]
 fn u7_a_const_initialized_by_a_bigint_has_its_type() {
     for (doc, base, branch) in [
@@ -3205,8 +2959,6 @@ fn u7_a_const_initialized_by_a_bigint_has_its_type() {
     assert_eq!(json["exports"]["big"]["description"], "Doc.", "{json}");
 }
 
-/// Deprecating a const of a bigint type reports it as removed (U26), whether
-/// its type comes from its initializer or its annotation.
 #[test]
 fn u7_deprecating_a_bigint_const_reports_it_as_removed() {
     for declaration in ["big = 12n", "big: 12n", "big: bigint"] {
@@ -3221,7 +2973,6 @@ fn u7_deprecating_a_bigint_const_reports_it_as_removed() {
     }
 }
 
-/// A change to an `infer` constraint is reported (U8).
 #[test]
 fn f14b_infer_constraint_change_is_reported() {
     let src = |ty: &str| {
@@ -3246,7 +2997,6 @@ fn f14b_infer_constraint_change_is_reported() {
     );
 }
 
-/// `infer U` renders as written, also as an optional tuple element (U8).
 #[test]
 fn u8_infer_renders_as_written() {
     let report = diff_dts(
@@ -3263,8 +3013,6 @@ fn u8_infer_renders_as_written() {
     );
 }
 
-/// The names the rewrite carries syntax in avoid the file's names, declared
-/// or imported, and a name like theirs stays what it is (U3).
 #[test]
 fn u3_syntax_names_avoid_the_files_names() {
     let predicate = json!({
@@ -3297,8 +3045,6 @@ fn u3_syntax_names_avoid_the_files_names() {
     assert_eq!(json["exports"]["f"]["return"]["type"], "link");
 }
 
-/// A property that changes from a constrained type parameter to its
-/// constraint is reported (U9).
 #[test]
 fn f08_generic_to_concrete_property_change_is_reported() {
     let report = diff_dts(
@@ -3309,8 +3055,6 @@ fn f08_generic_to_concrete_property_change_is_reported() {
     assert!(has_diff_line(&report, '+', &["v: object"]), "{report}");
 }
 
-/// A type parameter with a default keeps its name, and so does a default
-/// that names another parameter (U9).
 #[test]
 fn u9_type_parameter_defaults_keep_their_names() {
     let report = diff_dts(
@@ -3333,8 +3077,6 @@ fn u9_type_parameter_defaults_keep_their_names() {
     );
 }
 
-/// An unconstrained type parameter stays unconstrained, and adding a
-/// constraint changes only the parameter (U9).
 #[test]
 fn u9_adding_a_constraint_changes_only_the_parameter() {
     let json = api_value(&[(ENTRY, "export interface C<T> { v: T; }")]);
@@ -3354,8 +3096,6 @@ fn u9_adding_a_constraint_changes_only_the_parameter() {
     assert!(!has_diff_line(&report, '+', &["v:"]), "{report}");
 }
 
-/// A method's type parameter that shadows its interface's is the method's
-/// (U9).
 #[test]
 fn u9_a_methods_type_parameter_shadows_its_interfaces() {
     let report = diff_dts(
@@ -3372,8 +3112,6 @@ fn u9_a_methods_type_parameter_shadows_its_interfaces() {
     );
 }
 
-/// A type parameter named like an exported type is a name, not a link to the
-/// type, so a change to the type doesn't change the declaration (U9).
 #[test]
 fn u9_a_type_parameter_named_like_an_export_is_not_a_link() {
     for constraint in ["", " extends object"] {
@@ -3395,7 +3133,6 @@ fn u9_a_type_parameter_named_like_an_export_is_not_a_link() {
     }
 }
 
-/// A generic component's props keep its type parameter's name (U9).
 #[test]
 fn u9_a_generic_components_props_keep_the_parameters_name() {
     let src = |ty: &str| {
@@ -3419,8 +3156,6 @@ fn u9_a_generic_components_props_keep_the_parameters_name() {
     );
 }
 
-/// A component's props that are a type parameter list its constraint's
-/// props, and so do props that `Omit` from one (U9).
 #[test]
 fn u9_props_that_are_a_type_parameter_list_its_constraints() {
     let json = api_value(&[(
@@ -3444,8 +3179,6 @@ fn u9_props_that_are_a_type_parameter_list_its_constraints() {
     assert!(!has_diff_line(&report, '+', &["b: string"]), "{report}");
 }
 
-/// A class property's literal initializer is its type, so a change to it is
-/// reported (U30).
 #[test]
 fn u30_a_class_propertys_literal_initializer_change_is_reported() {
     let cases = [
@@ -3462,8 +3195,6 @@ fn u30_a_class_propertys_literal_initializer_change_is_reported() {
     }
 }
 
-/// A class property's other initializers stay as ts-doc reads them, as `any`
-/// (U30). Tripwire: if this fails, update U30 in `docs/ts-doc-gaps.md`.
 #[test]
 fn u30_a_class_propertys_other_initializer_reads_as_any() {
     let json = api_value(&[(ENTRY, "export declare class C { static readonly k = `a`; }")]);
@@ -3473,8 +3204,6 @@ fn u30_a_class_propertys_other_initializer_reads_as_any() {
     );
 }
 
-/// A change to a property's `readonly` alone is reported, in an interface
-/// and in an object type (U6).
 #[test]
 fn u6_a_readonly_change_is_reported() {
     assert_api_diff!(
@@ -3499,8 +3228,6 @@ fn u6_a_readonly_change_is_reported() {
     );
 }
 
-/// A change to a class member's `static` alone is reported, for a property,
-/// a method and an accessor (U31).
 #[test]
 fn u31_a_static_change_is_reported() {
     assert_api_diff!(
@@ -3526,8 +3253,6 @@ fn u31_a_static_change_is_reported() {
     );
 }
 
-/// A property has `static` and `readonly` keys only when they're `true`
-/// (U6, U31).
 #[test]
 fn u6_u31_a_propertys_modifiers_are_keys() {
     let json = api_value(&[(
@@ -3566,8 +3291,6 @@ fn u6_u31_a_propertys_modifiers_are_keys() {
     }
 }
 
-/// An index signature renders with its key type and modifiers, so a change
-/// to its key type is reported (U38).
 #[test]
 fn u38_an_index_signatures_key_type_change_is_reported() {
     assert_api_diff!(
@@ -3598,8 +3321,6 @@ fn u38_an_index_signatures_key_type_change_is_reported() {
     );
 }
 
-/// Renaming an index signature's parameter is reported, as renaming a
-/// function's parameter is, though neither changes the type (U38).
 #[test]
 fn u38_an_index_signatures_parameter_rename_is_reported() {
     assert_api_diff!(
@@ -3620,10 +3341,6 @@ fn u38_an_index_signatures_parameter_rename_is_reported() {
     );
 }
 
-/// Index signatures with different key types, a member named like their
-/// parameter, and a base's index signature are all kept, in an interface and
-/// in an object type, and an index signature doesn't stop a method named
-/// like its parameter from keeping its overloads (U38).
 #[test]
 fn u38_index_signatures_are_keyed_by_their_key_type() {
     assert_api_diff!(
@@ -3670,8 +3387,6 @@ fn u38_index_signatures_are_keyed_by_their_key_type() {
     );
 }
 
-/// `api.json` keys an index signature by its key type, after `static` for a
-/// static one, and gives it its parameter's name (U38).
 #[test]
 fn u38_an_index_signatures_key_is_its_key_type() {
     let json = api_value(&[(
@@ -3692,9 +3407,6 @@ fn u38_an_index_signatures_key_is_its_key_type() {
     assert_eq!(index["indexType"], json!({ "type": "string" }));
 }
 
-/// A class's static and instance members of the same name are both kept and
-/// compared apart, whichever comes first: properties, accessors, methods
-/// with overloads, and index signatures (U39).
 #[test]
 fn u39_static_and_instance_members_of_the_same_name_are_compared_apart() {
     let src = |t: &str| {
@@ -3769,9 +3481,6 @@ fn u39_static_and_instance_members_of_the_same_name_are_compared_apart() {
     );
 }
 
-/// A static property or accessor without a type annotation, which ts-doc
-/// reads as `any`, keeps its modifiers, so it's compared apart from an
-/// instance member of its name too, whichever comes first (U39).
 #[test]
 fn u39_a_static_member_without_a_type_is_compared_apart() {
     let members = |t: &str| {
@@ -3843,8 +3552,6 @@ fn u39_a_static_member_without_a_type_is_compared_apart() {
     );
 }
 
-/// `api.json` keys a static member `static <name>`, as it keys a static index
-/// signature `static [string]`, and gives it its name (U39).
 #[test]
 fn u39_a_static_members_key_is_static_and_its_name() {
     let json = api_value(&[(
@@ -3877,8 +3584,6 @@ fn u39_a_static_members_key_is_static_and_its_name() {
     assert_eq!(c["m"]["value"]["type"], "intersection");
 }
 
-/// `typeof C.x` is the type of the static member `x`, as in TypeScript,
-/// though an instance member has the same name (U39).
 #[test]
 fn u39_typeof_a_static_member_is_its_type() {
     let json = api_value(&[(
@@ -3892,8 +3597,6 @@ fn u39_typeof_a_static_member_is_its_type() {
     );
 }
 
-/// `typeof C.x` is the type of `x`, not its modifiers, so a member of that
-/// type, wherever a member's type is, has only its own modifiers (U41).
 #[test]
 fn u41_a_member_of_type_typeof_another_has_only_its_own_modifiers() {
     let src = |t: &str| {
@@ -3990,10 +3693,6 @@ fn u41_a_member_of_type_typeof_another_has_only_its_own_modifiers() {
     );
 }
 
-/// `typeof a.b.c` is the name `a.b.c`, not `c`'s type, where the member `b`
-/// has modifiers or is of type `typeof` a member: ts-doc can't see `b`'s type
-/// through the marker tsdiff puts it in (U41). So a change to `c`'s type is
-/// reported only where `a` is exported.
 #[test]
 fn u41_typeof_through_a_marked_member_is_its_name() {
     let json = api_value(&[(
@@ -4018,9 +3717,6 @@ fn u41_typeof_through_a_marked_member_is_its_name() {
     );
 }
 
-/// An interface setter whose parameter is destructured and of type `typeof`
-/// a member has only its own modifiers, as one with a named parameter does
-/// (U41).
 #[test]
 fn u41_an_interface_setters_destructured_parameter_has_only_its_own_modifiers() {
     let src = |t: &str| {
@@ -4072,8 +3768,6 @@ fn u41_an_interface_setters_destructured_parameter_has_only_its_own_modifiers() 
     );
 }
 
-/// A derived class inherits its base's static or instance member of the name
-/// its own member has, as in TypeScript (U39).
 #[test]
 fn u39_a_base_member_of_the_same_name_is_inherited() {
     let src = |t: &str| {
@@ -4103,8 +3797,6 @@ fn u39_a_base_member_of_the_same_name_is_inherited() {
     );
 }
 
-/// `Omit` and `Pick` keep their names, which ts-doc replaces by the type it
-/// evaluates, so switching one for the other is reported (U43).
 #[test]
 fn u43_switching_omit_for_pick_is_reported() {
     let src = |utility: &str| {
@@ -4131,9 +3823,6 @@ fn u43_switching_omit_for_pick_is_reported() {
     );
 }
 
-/// `Omit` and `Pick` keep their names in any type: nested, of `keyof` keys,
-/// of a type ts-doc can't resolve or that is on a cycle, in an alias, in a
-/// method, around an inferred type and inside a member's modifiers (U43).
 #[test]
 fn u43_omit_and_pick_keep_their_names_in_any_type() {
     let report = diff_dts(
@@ -4166,9 +3855,6 @@ fn u43_omit_and_pick_keep_their_names_in_any_type() {
     }
 }
 
-/// `Omit` and `Pick` that ts-doc merges, as an interface's base or as a
-/// component's props, list the members they keep, so a change to one is
-/// reported (U43).
 #[test]
 fn u43_omit_and_pick_merged_as_a_base_or_props_list_their_members() {
     let src = |a: &str| {
@@ -4231,9 +3917,6 @@ fn u43_omit_and_pick_merged_as_a_base_or_props_list_their_members() {
     );
 }
 
-/// A file's own `Omit` or `Pick`, declared or imported, is a link to it, as
-/// any other generic is, so a change to it is reported where it's used
-/// (U43).
 #[test]
 fn u43_the_files_own_omit_or_pick_is_a_link() {
     let files = |omit: &str, pick: &str| {
@@ -4274,10 +3957,6 @@ fn u43_the_files_own_omit_or_pick_is_a_link() {
     }
 }
 
-/// A class setter whose parameter is destructured has that parameter's type,
-/// which ts-doc reads as `any`, and a static one keeps its modifiers, with or
-/// without a type, so it's compared apart from an instance member of its
-/// name, whichever comes first (U44).
 #[test]
 fn u44_a_class_setters_destructured_parameter_has_its_type() {
     let src = |t: &str| {
@@ -4342,9 +4021,6 @@ fn u44_a_class_setters_destructured_parameter_has_its_type() {
     );
 }
 
-/// ts-doc replaces the props alias of a component it recognizes itself (a
-/// `JSX.Element` return) by the alias's value, which drops its id (U18). The
-/// component must still be "changed by" an alias, as it is by an interface.
 #[test]
 #[ignore = "ts-doc bump: U18"]
 fn u18_inlined_component_props_alias_change_is_annotated() {
@@ -4372,11 +4048,7 @@ fn u18_inlined_component_props_alias_change_is_annotated() {
     }
 }
 
-/// ts-doc reads a type parameter's constraint and default at each of its
-/// uses, so a parameter its own constraint uses, directly or through another
-/// parameter's constraint or default, overflows its stack, which aborts the
-/// process (U32). The cases run in a child process, so a crash fails only
-/// this test.
+// Runs in a child process so a cyclic-constraint stack overflow fails only this test.
 #[test]
 fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
     const TEST: &str = "u32_type_parameter_on_a_cycle_keeps_its_constraint";
@@ -4428,8 +4100,6 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
             );
         }
     }
-    // ts-doc can't evaluate `Omit` of a use on a cycle, which keeps its name
-    // (U43).
     let omit = |key: &str| format!("export interface Q<P extends Omit<P, '{key}'>> {{ v: P; }}");
     let report = diff_dts(&omit("x"), &omit("y"));
     for (sign, key) in [('-', "x"), ('+', "y")] {
@@ -4439,8 +4109,6 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
             omit("x")
         );
     }
-    // Such a parameter reaches `Omit` or `Pick`, so it reads as its
-    // constraint at its uses (U9).
     for utility in ["Omit", "Pick"] {
         let q = |key: &str| {
             format!(
@@ -4463,13 +4131,6 @@ fn u32_type_parameter_on_a_cycle_keeps_its_constraint() {
     }
 }
 
-/// A type alias exported under its own name keeps it when it's also exported
-/// renamed, as by `export type { B as Alias }` or by `export default B`, which
-/// tsdiff rewrites as `export { B as default }`, whatever the order of the
-/// exports (U34, which tsdiff works around by exporting B under its own name
-/// again, last). So adding the renamed export reports only that export,
-/// reordering the exports reports nothing, and a change to B is reported
-/// under B. `api.json` has the same exports, in the same order.
 #[test]
 fn u34_declaration_exported_renamed_keeps_its_own_name() {
     let p = "export interface P { b: B; }\n";
@@ -4515,10 +4176,6 @@ fn u34_declaration_exported_renamed_keeps_its_own_name() {
     assert_eq!(exports(&order("B as Alias, B")), ["Alias", "B", "P"]);
 }
 
-/// An optional method keeps its `?`, which ts-doc's packager drops: in an
-/// interface, a type literal, a class and an inline object type, and on each
-/// signature of an overloaded method. So making a method optional is
-/// reported (U33).
 #[test]
 fn u33_an_optional_method_keeps_its_question_mark() {
     assert_api_diff!(
@@ -4600,8 +4257,6 @@ fn u33_an_optional_method_keeps_its_question_mark() {
     );
 }
 
-/// A method an interface or a class inherits from its base keeps its `?`
-/// (U33).
 #[test]
 fn u33_an_inherited_optional_method_keeps_its_question_mark() {
     let source = |opt: &str| {
@@ -4623,8 +4278,6 @@ fn u33_an_inherited_optional_method_keeps_its_question_mark() {
     }
 }
 
-/// A method from any declaration of a merged interface keeps its `?` (U33,
-/// with U28's merge).
 #[test]
 #[ignore = "ts-doc bump: U28"]
 fn u33_a_merged_interfaces_optional_method_keeps_its_question_mark() {
@@ -4640,9 +4293,6 @@ fn u33_a_merged_interfaces_optional_method_keeps_its_question_mark() {
     }
 }
 
-/// An enum is an export like any other, with its members and their values
-/// sorted by name (U2). A computed value shows as its source text, and a
-/// member without an initializer shows no value.
 #[test]
 fn u2_an_added_enum_is_reported_with_its_members() {
     assert_api_diff!(
@@ -4667,8 +4317,6 @@ fn u2_an_added_enum_is_reported_with_its_members() {
     );
 }
 
-/// A change to a member's value is reported, and reordering the members
-/// isn't (U2).
 #[test]
 fn u2_a_changed_member_value_is_reported() {
     assert_api_diff!(
@@ -4694,7 +4342,6 @@ fn u2_a_changed_member_value_is_reported() {
     );
 }
 
-/// An added or removed member is reported (U2).
 #[test]
 fn u2_an_added_or_removed_member_is_reported() {
     let report = diff_dts(
@@ -4706,8 +4353,6 @@ fn u2_an_added_or_removed_member_is_reported() {
     assert!(!has_diff_line(&report, '-', &["A = 0"]), "{report}");
 }
 
-/// Making an enum `const` is reported: consumers that compile each file on
-/// its own can't use an ambient const enum (U2).
 #[test]
 fn u2_making_an_enum_const_is_reported() {
     let report = diff_dts(
@@ -4719,8 +4364,6 @@ fn u2_making_an_enum_const_is_reported() {
     assert!(!has_diff_line(&report, '-', &["A = 0"]), "{report}");
 }
 
-/// A deprecated member is left out, as a deprecated property is, so
-/// deprecating it reads as removing it (U2, U26).
 #[test]
 fn u2_deprecating_a_member_reads_as_removing_it() {
     let report = diff_dts(
@@ -4731,7 +4374,6 @@ fn u2_deprecating_a_member_reads_as_removing_it() {
     assert!(!has_sign(&report, '+'), "{report}");
 }
 
-/// A deprecated enum is left out, as a deprecated interface is (U2, U26).
 #[test]
 fn u2_deprecating_an_enum_reads_as_removing_it() {
     let report = diff_dts(
@@ -4743,8 +4385,6 @@ fn u2_deprecating_an_enum_reads_as_removing_it() {
     assert!(!has_sign(&report, '+'), "{report}");
 }
 
-/// An enum that an export uses, and doesn't export, is a referenced type, so
-/// a change to it is reported with the exports that use it (U2).
 #[test]
 fn u2_a_change_to_an_enum_an_export_uses_is_reported() {
     assert_api_diff!(
@@ -4772,8 +4412,6 @@ fn u2_a_change_to_an_enum_an_export_uses_is_reported() {
     );
 }
 
-/// A type that names a member reads as that member, and one that names the
-/// enum links to it (U2). `typeof` is dropped, as it is for any value.
 #[test]
 fn u2_a_type_naming_a_member_reads_as_the_member() {
     let report = diff_dts(
@@ -4786,8 +4424,6 @@ fn u2_a_type_naming_a_member_reads_as_the_member() {
     assert!(has_diff_line(&report, '+', &["b: E['c-d']"]), "{report}");
 }
 
-/// An enum's api.json node lists its members in declaration order, with
-/// their values and JSDoc (U2).
 #[test]
 fn u2_an_enums_api_json_node_lists_its_members() {
     let json = api_value(&[(
@@ -4814,7 +4450,6 @@ fn u2_an_enums_api_json_node_lists_its_members() {
     );
 }
 
-/// An enum exported under another name is reported under that name (U2).
 #[test]
 fn u2_an_enum_exported_renamed_is_reported_under_its_export_name() {
     let report = diff_dts(
@@ -4826,7 +4461,6 @@ fn u2_an_enum_exported_renamed_is_reported_under_its_export_name() {
     assert!(has_diff_line(&report, '+', &["A = 1"]), "{report}");
 }
 
-/// Two declarations of an enum merge, as interfaces do (U2, U28).
 #[test]
 #[ignore = "ts-doc bump: U28"]
 fn u2_an_enum_declared_twice_keeps_every_member() {
@@ -4839,9 +4473,6 @@ fn u2_an_enum_declared_twice_keeps_every_member() {
     assert!(has_diff_line(&report, '+', &["A = 2"]), "{report}");
 }
 
-/// A component's type parameter that a local generic alias passes to `Omit`
-/// reads as its constraint, as it does when passed to `Omit` directly, so
-/// the props keep the constraint's other members (U9).
 #[test]
 fn u9_a_type_parameter_omitted_through_a_local_alias_keeps_its_props() {
     let source = |props: &str| {
@@ -4873,20 +4504,13 @@ fn u9_a_type_parameter_omitted_through_a_local_alias_keeps_its_props() {
     let props = props.to_string();
     assert!(props.contains(r#""name":"z""#), "{props}");
     assert!(!props.contains(r#""name":"a""#), "{props}");
-    // The props are a link to `O`, which depends on U37. With the U37 fix,
-    // it is `O` as declared, `Omit<X, 'a'>`. At the pinned rev, it is `O`
-    // evaluated with this use's type arguments, `Omit<P, 'a'>`. That second
-    // form goes away when the pin includes the U37 fix.
+    // Accepts either uninstantiated `Omit<X, 'a'>` or ts-doc's first-use instantiation `Omit<P, 'a'>`.
     assert!(
         declared || props.contains(r#"{"id":"@test/pkg:P","type":"link"}"#),
         "{props}"
     );
 }
 
-/// A type parameter that an interface or a class passes to `Omit` in a base,
-/// directly or through a local generic interface or class it extends, reads
-/// as its constraint, so the declaration keeps the constraint's other
-/// members, and a member's `Omit` is of the constraint (U9).
 #[test]
 fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
     let source = |declaration: &str| {
@@ -4921,7 +4545,6 @@ fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
             );
         }
         assert!(!i.contains(r#""name":"a""#), "{declaration}: {i}");
-        // `B`'s `o` is `Omit<P, 'a'>`.
         if let Some(o) = json["exports"]["I"]["properties"].get("o") {
             let omitted = &o["value"]["typeParameters"][0];
             assert_eq!(omitted["id"], "@test/pkg:P", "{declaration}: {i}");
@@ -4929,13 +4552,6 @@ fn u9_a_type_parameter_omitted_in_a_base_keeps_its_members() {
     }
 }
 
-/// A type alias exported only under other names takes the first of them in
-/// code-point order, whatever the order of the exports, by a specifier or by
-/// `export default B` (U34, which tsdiff works around by exporting the alias
-/// under that name again, last). So reordering the exports reports nothing,
-/// adding a later name reports only that export, and a change to the alias is
-/// reported under its first name, which lists the others among the exports
-/// the change affects. `api.json` has the same exports, in the same order.
 #[test]
 fn u34_declaration_exported_only_renamed_takes_its_first_name() {
     let source = |ty: &str, exports: &str| {
@@ -4991,11 +4607,6 @@ fn u34_declaration_exported_only_renamed_takes_its_first_name() {
     );
 }
 
-/// `typeof C.m` of an overloaded method is every signature, as `typeof g` of
-/// an overloaded function is, so a change to any of them is reported where
-/// it's used. ts-doc resolves `typeof C.m` to the node of the last
-/// signature's type while parsing (U41), so `merge_member` folds the
-/// signatures into that node, as `fold_set` does for a function.
 #[test]
 fn u14_u41_typeof_an_overloaded_method_has_every_signature() {
     let src = |t: &str| {
@@ -5021,10 +4632,6 @@ fn u14_u41_typeof_an_overloaded_method_has_every_signature() {
     );
 }
 
-/// In TypeScript, a member named like one of tsdiff's reserved keys,
-/// `static <name>` for a static member (U39) or `[<type>]` for an index
-/// signature (U38), is a member of its own. In tsdiff it takes that key's
-/// place, so only one of the two is kept. RSP names no member so.
 #[test]
 #[ignore = "documented divergence: U38, U39 (reserved keys)"]
 fn u38_u39_a_member_named_like_a_reserved_key_is_kept_apart() {
@@ -5043,11 +4650,6 @@ fn u38_u39_a_member_named_like_a_reserved_key_is_kept_apart() {
     }
 }
 
-/// An auto-accessor, which ts-doc leaves out, reads as the property it
-/// declares, with its modifiers, so a change to one is reported, a static one
-/// is compared apart from an instance member of its name (U39), and a
-/// protected or private one stays hidden. A member named `accessor` is a
-/// member like any other (U45).
 #[test]
 fn u45_an_auto_accessor_change_is_reported() {
     let src = |t: &str| {
@@ -5088,9 +4690,6 @@ fn u45_an_auto_accessor_change_is_reported() {
     );
 }
 
-/// A class property initialized by an enum member has the member as its
-/// type, which ts-doc reads as `any`, so a change to the initializer is
-/// reported (U48).
 #[test]
 fn u48_a_class_propertys_enum_member_initializer_is_its_type() {
     let src = |x: &str, y: &str| {
@@ -5125,8 +4724,6 @@ fn u48_a_class_propertys_enum_member_initializer_is_its_type() {
     );
 }
 
-/// A const initialized by an enum member has the member as its type, which
-/// ts-doc reads as `any`, so a change to the initializer is reported (U48).
 #[test]
 fn u48_a_const_initialized_by_an_enum_member_has_its_type() {
     let src = |x: &str| {
@@ -5162,11 +4759,7 @@ fn u48_a_const_initialized_by_an_enum_member_has_its_type() {
     );
 }
 
-/// Type cycles that don't pass through an interface or alias — such as a
-/// self-referential function, a merged class/interface overwritten by a
-/// function of the same name, a type-predicate function returning `x is F`, or
-/// an overloaded self-referential function — break their back-edges to plain
-/// identifiers instead of overflowing ts-doc's packager stack (U49).
+// Runs in a child process so a cyclic-type stack overflow fails only this test.
 #[test]
 fn u49_self_referential_function_keeps_its_signature() {
     const TEST: &str = "u49_self_referential_function_keeps_its_signature";

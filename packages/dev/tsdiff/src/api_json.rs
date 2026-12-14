@@ -1,8 +1,3 @@
-//! Strongly-typed representation of the `api.json` format, which
-//! [`crate::ts_doc_adapter`] writes from ts-doc's output. It also reads the
-//! trees the legacy `parcel-transformer-docs` extractor wrote, which `compare`
-//! still accepts.
-
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
@@ -11,25 +6,16 @@ use serde_json::Value;
 
 use crate::meta::Meta;
 
-/// Top-level api.json structure.
 #[derive(Debug, Deserialize, Default)]
 #[serde(from = "RawApiJson")]
 pub struct ApiJson {
     pub exports: IndexMap<String, TypeNode>,
     pub links: IndexMap<String, TypeNode>,
-    /// The full form of each shortened link id (see `link_ids`).
     pub full_ids: IndexMap<String, String>,
-    /// Which extractor wrote the file, and what it found (see `meta`).
-    /// `None` in a file from before extractor stamps.
     pub meta: Option<Meta>,
-    /// The `access` of each export entry that has one. Unlike
-    /// [`TypeNode::access`], it covers every kind of node, such as the
-    /// object or link a const exports.
+    /// Export-level `access`, including for node kinds without an `access` field.
     pub export_access: HashMap<String, String>,
-    /// The `bases` of each export entry that has them: the ids of the types
-    /// its interfaces extend, which their members don't name.
     pub export_bases: HashMap<String, Vec<String>>,
-    /// The `bases` of each link entry that has them, by link id.
     pub link_bases: HashMap<String, Vec<String>>,
 }
 
@@ -45,7 +31,6 @@ struct RawApiJson {
     meta: Option<Meta>,
 }
 
-/// An export entry, its `access` and its `bases`.
 struct Export {
     node: TypeNode,
     access: Option<String>,
@@ -69,7 +54,6 @@ impl<'de> Deserialize<'de> for Export {
     }
 }
 
-/// A link entry and its `bases`.
 struct Link {
     node: TypeNode,
     bases: Vec<String>,
@@ -84,8 +68,7 @@ impl<'de> Deserialize<'de> for Link {
     }
 }
 
-/// Removes an entry's `bases`, which tsdiff's graph adds next to the node's
-/// own fields, so an unsupported node's `raw` doesn't hold them.
+/// Strips graph-emitted `bases` before parsing so `Unsupported::raw` does not capture them.
 fn take_bases(value: &mut Value) -> Result<Vec<String>, serde_json::Error> {
     match value.as_object_mut().and_then(|map| map.remove("bases")) {
         Some(bases) => serde_json::from_value(bases),
@@ -133,21 +116,14 @@ impl From<RawApiJson> for ApiJson {
     }
 }
 
-/// Every type node in the API JSON. Uses serde's internally-tagged enum
-/// representation: `{ "type": "string", "value": "hello" }`.
-///
-/// `remote = "Self"` makes the derive emit an inherent `TypeNode::deserialize`
-/// instead of the `Deserialize` impl, so the hand-written impl below can route
-/// unmodelled kinds to [`TypeNode::Unsupported`] first.
+/// `remote = "Self"` exposes an inherent `deserialize` so the manual impl can catch unknown tags.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", remote = "Self")]
 pub enum TypeNode {
-    // ── Primitives ──────────────────────────────────────────────────────
     Any,
     Null,
     Undefined,
     Void,
-    /// TypeScript's `unknown` keyword.
     Unknown,
     Never,
     This,
@@ -163,7 +139,6 @@ pub enum TypeNode {
         value: Option<serde_json::Number>,
     },
 
-    // ── Composite types ─────────────────────────────────────────────────
     Union {
         elements: Vec<TypeNode>,
     },
@@ -183,7 +158,6 @@ pub enum TypeNode {
         exact: bool,
     },
 
-    // ── Generics / type-level constructs ────────────────────────────────
     Application {
         base: Box<TypeNode>,
         #[serde(rename = "typeParameters", default)]
@@ -210,9 +184,7 @@ pub enum TypeNode {
         #[serde(rename = "indexType")]
         index_type: Box<TypeNode>,
     },
-    /// `keyof T`, `infer U` and the like. tsdiff also decodes type
-    /// predicates as type operators: `x is T` has operator `x is`, `asserts
-    /// x is T` has `asserts x is`, and `asserts x` is `asserts` of `x`.
+    /// Includes decoded type predicates (`x is`, `asserts x is`, `asserts`).
     TypeOperator {
         operator: String,
         value: Box<TypeNode>,
@@ -224,8 +196,6 @@ pub enum TypeNode {
         type_annotation: Box<TypeNode>,
         #[serde(default, deserialize_with = "deserialize_mapped_modifier")]
         readonly: Option<MappedModifier>,
-        /// The `?` modifier, which ts-doc drops and tsdiff carries through it
-        /// (U5).
         #[serde(default, deserialize_with = "deserialize_mapped_modifier")]
         optional: Option<MappedModifier>,
     },
@@ -233,7 +203,6 @@ pub enum TypeNode {
         elements: Vec<TypeNode>,
     },
 
-    // ── Named references ────────────────────────────────────────────────
     Identifier {
         name: String,
     },
@@ -249,7 +218,6 @@ pub enum TypeNode {
         specifier: Option<String>,
     },
 
-    // ── Declarations ────────────────────────────────────────────────────
     Interface {
         #[serde(default)]
         id: Option<String>,
@@ -310,8 +278,6 @@ pub enum TypeNode {
         #[serde(default)]
         access: Option<String>,
     },
-    /// An enum, which ts-doc leaves out and extraction carries through it
-    /// (U2; see `graph::enums`).
     Enum {
         #[serde(default)]
         id: Option<String>,
@@ -343,9 +309,7 @@ pub enum TypeNode {
         modifiers: Modifiers,
     },
     Method {
-        /// Optional only for trees the legacy extractor wrote, which give a
-        /// computed member key (e.g. `[Symbol.iterator]()`) a method node with
-        /// no `name`. ts-doc always writes one.
+        /// Computed member keys (e.g. `[Symbol.iterator]()`) may omit `name`.
         #[serde(default)]
         name: String,
         value: Box<TypeNode>,
@@ -372,10 +336,7 @@ pub enum TypeNode {
         rest: bool,
     },
 
-    /// A node whose `type` isn't one of `KINDS`, kept so one unmodelled
-    /// node degrades a single type instead of failing the whole package.
-    /// `kind` is empty when the node has no `type` tag. Only the hand-written
-    /// `Deserialize` impl below builds this variant.
+    /// Fallback for unknown or untagged nodes (`kind` is `""` when untagged).
     #[serde(skip)]
     Unsupported {
         kind: String,
@@ -383,9 +344,7 @@ pub enum TypeNode {
     },
 }
 
-/// Every `type` tag the derive accepts. Kept in sync with the variants by
-/// `kinds_match_the_derived_variants`, and with ts-doc's node kinds by
-/// `tests/node_kinds.rs`.
+/// Accepted `type` tags; verified against the derive in tests.
 pub const KINDS: &[&str] = &[
     "any",
     "null",
@@ -423,12 +382,9 @@ pub const KINDS: &[&str] = &[
     "parameter",
 ];
 
-/// A member of an [`TypeNode::Enum`], in declaration order.
 #[derive(Debug, Clone, Deserialize)]
 pub struct EnumMember {
     pub name: String,
-    /// Its initializer: a string or number literal, or an `identifier`
-    /// with the source text of any other expression. `None` without one.
     #[serde(default)]
     pub value: Option<TypeNode>,
     #[serde(default)]
@@ -437,9 +393,6 @@ pub struct EnumMember {
     pub access: Option<String>,
 }
 
-/// A property's `static` and `readonly`. ts-doc drops them, and extraction
-/// carries them through it (see `graph::syntax`), so a property node has
-/// each key only when it's `true`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 pub struct Modifiers {
     #[serde(rename = "static", default)]
@@ -449,7 +402,6 @@ pub struct Modifiers {
 }
 
 impl Modifiers {
-    /// The modifiers as they're written before a member's name.
     pub fn prefix(self) -> &'static str {
         match (self.is_static, self.readonly) {
             (false, false) => "",
@@ -460,17 +412,12 @@ impl Modifiers {
     }
 }
 
-/// A mapped type's `readonly` or `?` modifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MappedModifier {
-    /// `readonly` / `?`, or the explicit `+readonly` / `+?`.
     Add,
-    /// `-readonly` / `-?`.
     Remove,
 }
 
-/// Accepts the TS AST encoding: `true` or `"+"` adds the modifier, `"-"`
-/// removes it, and `false`, `null`, or a missing field leave it unset.
 fn deserialize_mapped_modifier<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<MappedModifier>, D::Error> {
@@ -486,14 +433,6 @@ fn deserialize_mapped_modifier<'de, D: serde::Deserializer<'de>>(
 }
 
 impl<'de> Deserialize<'de> for TypeNode {
-    /// Route objects with an unmodelled or missing `type` tag to
-    /// [`TypeNode::Unsupported`]. A malformed node of a known kind is still an
-    /// error.
-    ///
-    /// ts-doc tags every node, but trees the legacy parcel-transformer-docs
-    /// extractor wrote have tag-less ones: they export
-    /// `@react-stately/datepicker`'s `SegmentType` as a bare
-    /// `{"name": "SegmentType"}`.
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
         TypeNode::from_value(value).map_err(serde::de::Error::custom)
@@ -513,13 +452,11 @@ impl TypeNode {
         if let Some(kind) = unsupported {
             return Ok(TypeNode::Unsupported { kind, raw: value });
         }
-        // Inherent method generated by `remote = "Self"`, not the
-        // `Deserialize` impl.
+        // Calls the inherent method generated by `remote = "Self"`, not the trait impl.
         TypeNode::deserialize(value)
     }
 
-    /// The `access` of a member or declaration. ts-doc sets it to `private`
-    /// for `@private` and `@deprecated`, and to `protected` for `@protected`.
+    /// ts-doc maps `@private`/`@deprecated` to `"private"` and `@protected` to `"protected"`.
     pub fn access(&self) -> Option<&str> {
         match self {
             TypeNode::Property { access, .. }
@@ -533,7 +470,6 @@ impl TypeNode {
         }
     }
 
-    /// A property's modifiers, or a method's `static`.
     pub fn modifiers(&self) -> Modifiers {
         match self {
             TypeNode::Property { modifiers, .. } => *modifiers,
@@ -545,11 +481,7 @@ impl TypeNode {
         }
     }
 
-    /// The signatures of an overloaded function export, in declaration
-    /// order: an intersection of two or more functions or components with
-    /// the same name, as tsdiff's graph encodes overloads (the
-    /// `graph::rewrite` module). An intersection of function types, or
-    /// `typeof f & typeof g`, isn't one.
+    /// Intersection of two or more same-named functions/components representing overloads.
     pub fn overloads(&self) -> Option<&[TypeNode]> {
         let signatures = signatures(self)?;
         let name = signature_name(&signatures[0])?;
@@ -559,9 +491,6 @@ impl TypeNode {
             .then_some(signatures)
     }
 
-    /// The signatures of an overloaded method, in declaration order: the
-    /// intersection of two or more functions or components tsdiff's graph
-    /// gives it.
     pub fn method_overloads(&self) -> Option<&[TypeNode]> {
         match self {
             TypeNode::Method { value, .. } => signatures(value),
@@ -570,13 +499,10 @@ impl TypeNode {
     }
 }
 
-/// Whether `access` leaves a declaration or member out of the API: it's
-/// private or protected, as ts-doc makes `@private` and `@deprecated` ones.
 pub fn is_access_private(access: Option<&str>) -> bool {
     matches!(access, Some("private") | Some("protected"))
 }
 
-/// The members of an intersection of two or more functions or components.
 fn signatures(node: &TypeNode) -> Option<&[TypeNode]> {
     match node {
         TypeNode::Intersection { types }
@@ -601,7 +527,6 @@ fn signature_name(node: &TypeNode) -> Option<&str> {
     }
 }
 
-/// Parameters can come as either `[param, param, ...]` or `{ name: param, ... }`.
 #[derive(Debug, Clone)]
 pub enum ParameterMap {
     Map(IndexMap<String, TypeNode>),
@@ -622,12 +547,11 @@ impl ParameterMap {
                 .iter()
                 .enumerate()
                 .map(|(i, v)| {
-                    // Try to extract the name from the parameter node
                     let name = match v {
                         TypeNode::Parameter { name: Some(n), .. } => n.as_str(),
                         _ => "",
                     };
-                    let _ = i; // suppress unused warning
+                    let _ = i;
                     (name, v)
                 })
                 .collect(),
@@ -672,8 +596,6 @@ impl ApiJson {
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let mut json: Self =
             serde_json::from_str(&data).with_context(|| format!("parsing {}", path.display()))?;
-        // Applied to both sides of a comparison so the two stay symmetric.
-        // It is a no-op for API JSON that already carries `component` nodes.
         crate::component_normalizer::normalize_components(&mut json);
         Ok(json)
     }
@@ -687,9 +609,6 @@ mod tests {
         serde_json::from_str(s).expect("failed to parse TypeNode")
     }
 
-    /// A node with no `type` tag must degrade to `Unsupported` rather than
-    /// failing the whole file. Trees the legacy extractor wrote have these (e.g.
-    /// `@react-stately/datepicker`'s `SegmentType` is a bare `{"name": ...}`).
     #[test]
     fn test_missing_type_tag_is_unsupported() {
         let node = parse_node(r#"{"name":"SegmentType"}"#);
@@ -700,8 +619,6 @@ mod tests {
         assert!(matches!(parse_node("{}"), TypeNode::Unsupported { .. }));
     }
 
-    /// A tag-less node nested inside a real file must not abort the parse of
-    /// its siblings.
     #[test]
     fn test_missing_type_tag_does_not_abort_sibling_exports() {
         let api: ApiJson = serde_json::from_str(
@@ -719,15 +636,11 @@ mod tests {
         assert!(matches!(api.exports["Good"], TypeNode::Interface { .. }));
     }
 
-    /// Computed member keys (`[Symbol.iterator]()`) reach us as method nodes
-    /// with no `name`; they must not fail the file.
     #[test]
     fn test_method_without_name_parses() {
         let node = parse_node(r#"{"type":"method","value":{"type":"function"},"static":false}"#);
         assert!(matches!(node, TypeNode::Method { ref name, .. } if name.is_empty()));
     }
-
-    // ── Primitives ─────────────────────────────────────────────────────────
 
     #[test]
     fn test_primitive_unit_variants() {
@@ -786,8 +699,6 @@ mod tests {
         assert!(matches!(node, TypeNode::Number { value: Some(_) }));
     }
 
-    // ── Composite types ────────────────────────────────────────────────────
-
     #[test]
     fn test_union() {
         let node = parse_node(r#"{"type":"union","elements":[{"type":"string"},{"type":"null"}]}"#);
@@ -840,8 +751,6 @@ mod tests {
             }
         ));
     }
-
-    // ── Generic / type-level ───────────────────────────────────────────────
 
     #[test]
     fn test_application() {
@@ -928,8 +837,6 @@ mod tests {
         assert!(matches!(parse_node(json), TypeNode::Template { elements } if elements.len() == 1));
     }
 
-    // ── Named references ───────────────────────────────────────────────────
-
     #[test]
     fn test_identifier() {
         let node = parse_node(r#"{"type":"identifier","name":"ReactNode"}"#);
@@ -978,8 +885,6 @@ mod tests {
         }
     }
 
-    /// The legacy extractor's `keyof` and `infer` kinds aren't emitted by
-    /// ts-doc (`keyof` is a `typeOperator`; `infer` becomes `any`).
     #[test]
     fn legacy_keyof_and_infer_kinds_are_unsupported() {
         let keyof = parse_node(r#"{"type":"keyof","keyof":{"type":"any"}}"#);
@@ -1003,12 +908,9 @@ mod tests {
         assert!(err.to_string().contains("elementType"), "{err}");
     }
 
-    /// A tag the derive accepts but `KINDS` lacks would silently become
-    /// `Unsupported`; a tag `KINDS` lists but the derive lacks would error.
     #[test]
     fn kinds_match_the_derived_variants() {
-        // Inherent method generated by `remote = "Self"`: it lists every tag
-        // it accepts in its unknown-variant error.
+        // Inherent `remote = "Self"` deserialize lists all accepted tags in its error.
         let err = TypeNode::deserialize(serde_json::json!({ "type": "-" }))
             .unwrap_err()
             .to_string();
@@ -1022,8 +924,6 @@ mod tests {
         kinds.sort_unstable();
         assert_eq!(derived, kinds);
     }
-
-    // ── Declarations ──────────────────────────────────────────────────────
 
     #[test]
     fn test_interface() {
@@ -1130,8 +1030,6 @@ mod tests {
         );
     }
 
-    // ── ParameterMap ──────────────────────────────────────────────────────
-
     #[test]
     fn test_parameter_map_iter_ordered_list_uses_param_name() {
         let json = r#"{"type":"function","parameters":[{"type":"parameter","name":"arg1","value":{"type":"string"}}]}"#;
@@ -1149,8 +1047,6 @@ mod tests {
             assert_eq!(ordered[0].0, "myParam");
         }
     }
-
-    // ── ApiJson ────────────────────────────────────────────────────────────
 
     #[test]
     fn test_api_json_defaults() {

@@ -1,6 +1,3 @@
-//! Reconstructs a simplified interface representation from the raw [`ApiJson`]
-//! exports.
-
 use std::collections::VecDeque;
 
 use indexmap::IndexMap;
@@ -9,92 +6,70 @@ use serde_json::Value as JsonValue;
 use crate::api_json::{is_access_private, ApiJson, Modifiers, TypeNode};
 use crate::type_renderer::{link_name, render_type, LinkUses, RenderContext};
 
-/// A single property in a rebuilt interface.
 #[derive(Debug, Clone)]
 pub struct PropertyData {
     pub optional: bool,
     pub default_val: Option<String>,
-    /// The rendered type, or each visible signature's of an overloaded
-    /// method, in declaration order.
+    /// Single rendered type, or each visible overload signature in declaration order.
     pub values: Vec<String>,
     pub modifiers: Modifiers,
 }
 
-/// A rebuilt interface/function/component export.
 #[derive(Debug, Clone)]
 pub enum RebuiltExport {
-    /// A structured interface with named properties.
     Interface {
         type_params: Option<String>,
         extends: Option<String>,
         properties: IndexMap<String, PropertyData>,
     },
-    /// A function export. Parameters are positional and their names can
-    /// repeat (ts-doc names every destructured parameter `unknown`), so they
-    /// stay a list in declaration order.
+    /// Parameters stay a list in declaration order because names can repeat
+    /// (e.g. destructured `unknown`).
     Function {
         type_params: Option<String>,
         params: Vec<(String, PropertyData)>,
         return_type: String,
     },
-    /// An overloaded function or component: each visible signature, in
-    /// declaration order.
     Overloads(Vec<RebuiltExport>),
-    /// An enum's visible members, each with its rendered value if it has
-    /// one.
     Enum {
         is_const: bool,
         members: Vec<(String, Option<String>)>,
     },
-    /// An untyped or unrecognized export.
     Untyped,
 }
 
-/// A rebuilt declaration and the links it uses.
 #[derive(Debug, Clone)]
 pub struct RebuiltItem {
-    /// Display name.
     pub name: String,
     pub export: RebuiltExport,
     pub links: LinkUses,
 }
 
 impl RebuiltItem {
-    /// The text the differ compares.
     pub fn format(&self) -> String {
         self.format_named(&self.name)
     }
 
-    /// [`Self::format`] under another name, to compare a declaration with one
-    /// exported under another name.
     pub fn format_named(&self, name: &str) -> String {
         format_interface(name, &self.export)
     }
 }
 
-/// Everything the differ compares in one [`ApiJson`].
 #[derive(Debug, Default)]
 pub struct RebuiltApi {
-    /// Exports by display name.
     pub exports: IndexMap<String, RebuiltItem>,
-    /// Link id → display name, for each export that other declarations can
-    /// link to.
+    /// Link id → export display name.
     pub exported_ids: IndexMap<String, String>,
-    /// Declarations that aren't exported but are reachable from the exports
-    /// through named links, by link id.
+    /// Non-exported declarations reachable via named links, keyed by link id.
     pub referenced: IndexMap<String, RebuiltItem>,
-    /// The api.json's `fullIds`.
     pub full_ids: IndexMap<String, String>,
 }
 
 impl RebuiltApi {
-    /// The id of the declaration `id` that's the same in every api.json: its
-    /// full form if `id` was shortened (see `link_ids`).
+    /// Canonical declaration id, expanding shortened ids via `full_ids`.
     pub fn identity<'a>(&'a self, id: &'a str) -> &'a str {
         self.full_ids.get(id).map_or(id, String::as_str)
     }
 
-    /// Whether one of the exports is the declaration `identity`.
     pub fn exports_identity(&self, identity: &str) -> bool {
         self.exported_ids
             .keys()
@@ -102,7 +77,6 @@ impl RebuiltApi {
     }
 }
 
-/// Rebuild the exports of an [`ApiJson`] and the declarations they reference.
 pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
     let mut api = RebuiltApi {
         full_ids: json.full_ids.clone(),
@@ -139,8 +113,7 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
         );
     }
 
-    // Inlined links (component props) are already part of the text that
-    // inlined them, so only named links are followed.
+    // Inlined links (component props) are already in the parent text; only follow named links.
     let mut queue: VecDeque<String> = api
         .exports
         .values()
@@ -175,10 +148,8 @@ pub fn rebuild_api(json: &ApiJson) -> RebuiltApi {
     api
 }
 
-/// Adds `bases` and the bases of each declaration a declaration inlined to
-/// its named links, because ts-doc merges a base's members into an interface
-/// without naming the base (see [`ApiJson::export_bases`]). A private or
-/// protected base, such as a deprecated one, is left out, as its export is.
+/// Records base interfaces as named links because ts-doc merges their members
+/// without referencing them; skips private/protected (including deprecated) bases.
 fn add_bases<'a>(json: &'a ApiJson, links: &mut LinkUses, bases: impl Iterator<Item = &'a String>) {
     let inlined = links
         .inlined
@@ -197,12 +168,7 @@ fn add_bases<'a>(json: &'a ApiJson, links: &mut LinkUses, bases: impl Iterator<I
     }
 }
 
-/// Whether the export `key` is left out of the API, as if it weren't
-/// exported: its access is private or protected. ts-doc gives `@private` and
-/// `@deprecated` exports private access, so deprecating an export reads as
-/// removing it. A link export that is the declaration it links to has that
-/// declaration's access, and an overloaded function is hidden when every
-/// signature is.
+/// Hides private/protected exports (ts-doc marks `@deprecated` exports private).
 fn is_hidden(json: &ApiJson, key: &str, node: &TypeNode) -> bool {
     let access = json.export_access.get(key).map(String::as_str);
     if is_access_private(access.or_else(|| node.access())) {
@@ -221,7 +187,6 @@ fn is_hidden(json: &ApiJson, key: &str, node: &TypeNode) -> bool {
     }
 }
 
-/// The declared name of a node that has one.
 fn declared_name(node: &TypeNode) -> Option<&str> {
     match node {
         TypeNode::Component { name, .. }
@@ -233,14 +198,11 @@ fn declared_name(node: &TypeNode) -> Option<&str> {
     }
 }
 
-/// Extract the display name for an export.
 fn export_name(key: &str, node: &TypeNode) -> String {
     declared_name(node).unwrap_or(key).to_string()
 }
 
-/// The link id other declarations use to refer to this export. An
-/// overloaded function's is its last signature's, which is ts-doc's
-/// declaration.
+/// Link id for an export; overloaded functions use the last signature's id.
 fn declaration_id<'a>(
     key: &str,
     node: &'a TypeNode,
@@ -263,23 +225,15 @@ fn declaration_id<'a>(
     }
 }
 
-/// Whether the link export `key` is the declaration `target` itself rather
-/// than a value of that type (`export const x: Size`). ts-doc names a
-/// renamed declaration after its export, unless the original name is
-/// exported too; that rename then renders as a value of the original type.
+/// Distinguishes a re-exported declaration from a value typed with that declaration
+/// (e.g. `export const x: Size`).
 fn is_linked_declaration(key: &str, id: &str, target: &TypeNode) -> bool {
     !matches!(target, TypeNode::Link { .. })
         && declared_name(target).unwrap_or_else(|| link_name(id)) == key
 }
 
-/// Follow a `link` node to the declaration it names in `links`.
-///
-/// Generic components (`Breadcrumbs<T>`) arrive as
-/// `application(link(BreadcrumbsProps), [T])`; type arguments are dropped so
-/// the props interface's parameters stay symbolic.
-///
-/// Only used for component props: links elsewhere intentionally keep rendering
-/// as their bare name.
+/// Resolves a component props link (or generic `Props<T>` application, keeping
+/// type parameters symbolic) to its target declaration.
 fn resolve_props<'a>(
     node: &'a TypeNode,
     links: &'a IndexMap<String, TypeNode>,
@@ -295,13 +249,8 @@ fn resolve_props<'a>(
     Some((id, links.get(id)?))
 }
 
-/// Flatten a component's `props` type into `out`, following links, aliases and
-/// intersections, and render the `extends` of each interface on the way into
-/// `bases`. Each declaration with an id is recorded in `ctx` as inlined, which
-/// includes the props interface ts-doc inlines itself for a component it
-/// recognizes (a `JSX.Element` return). Returns `false` when the shape carries
-/// no resolvable properties, so the caller can fall back to rendering it as a
-/// single entry.
+/// Flattens component props through links, aliases, and intersections; returns `false`
+/// if no properties were resolved so the caller can emit a single fallback entry.
 fn collect_component_props(
     node: &TypeNode,
     links: &IndexMap<String, TypeNode>,
@@ -310,8 +259,7 @@ fn collect_component_props(
     ctx: &mut RenderContext,
     depth: usize,
 ) -> bool {
-    // Links can legitimately chain (alias → alias); bound the walk so a
-    // self-referential table can't hang the differ.
+    // Bound alias/link chains to guard against cycles.
     if depth > 8 {
         return false;
     }
@@ -343,7 +291,6 @@ fn collect_component_props(
             }
             collect_component_props(value, links, out, bases, ctx, depth + 1)
         }
-        // `Props & StyleProps`: inline every member.
         TypeNode::Intersection { types } => {
             let mut any = false;
             for member in types {
@@ -352,10 +299,6 @@ fn collect_component_props(
             any
         }
         TypeNode::Link { .. } | TypeNode::Application { .. } => {
-            // `PropsWithoutRef<X>` only strips `ref`, which is rendered from the
-            // component's ref type instead. Its base is a plain identifier, so
-            // `resolve_props` cannot follow it — unwrap to `X` first, otherwise
-            // every prop of the wrapped type is silently dropped.
             if let Some(inner) = unwrap_props_helper(node) {
                 return collect_component_props(inner, links, out, bases, ctx, depth + 1);
             }
@@ -371,10 +314,7 @@ fn collect_component_props(
     }
 }
 
-/// `PropsWithoutRef<X>` / `PropsWithChildren<X>` -> `X`.
-///
-/// These are React utility types whose base is an unresolvable identifier, so
-/// they have to be peeled before prop collection.
+/// Unwraps `PropsWithoutRef<X>` / `PropsWithChildren<X>` whose base is an unresolvable identifier.
 fn unwrap_props_helper(node: &TypeNode) -> Option<&TypeNode> {
     let TypeNode::Application {
         base,
@@ -433,8 +373,6 @@ fn rebuild_single(
             if let Some(props_node) = props.as_deref() {
                 if !collect_component_props(props_node, links, &mut properties, &mut bases, ctx, 0)
                 {
-                    // Props we can't see into (e.g. a link into a package that
-                    // isn't part of this extraction) render as a single entry.
                     if matches!(
                         props_node,
                         TypeNode::Link { .. } | TypeNode::Identifier { .. }
@@ -550,7 +488,6 @@ fn rebuild_single(
             name,
             ..
         } => {
-            // If the alias resolves to an interface-like shape, rebuild it
             match value.as_ref() {
                 TypeNode::Interface {
                     properties: iface_props,
@@ -603,13 +540,10 @@ fn rebuild_single(
             Some(target) if is_linked_declaration(key, id, target) => {
                 rebuild_single(key, target, links, ctx)
             }
-            // A value of a linked type, or a link with no declaration here.
             _ => single_entry(key, render_type(item, ctx)),
         },
         TypeNode::Link { id: None } => RebuiltExport::Untyped,
 
-        // `export const X = {...}` arrives as a bare object literal type. Flatten it
-        // the same way an interface is flattened so its members are comparable.
         TypeNode::Object {
             properties: Some(obj_props),
             ..
@@ -623,10 +557,7 @@ fn rebuild_single(
             }
         }
 
-        // Anything else still carries a renderable type (aliases to lib types,
-        // tuples, `unknown`, unsupported kinds, ...). Emitting it as a single
-        // entry keeps the value in the comparison instead of collapsing the
-        // export to UNTYPED.
+        // Render unrecognized value exports as a single entry instead of collapsing to UNTYPED.
         other => {
             let saved_depth = ctx.depth;
             ctx.depth = 2;
@@ -640,7 +571,6 @@ fn rebuild_single(
     }
 }
 
-/// An export rendered as one `key: value` entry.
 fn single_entry(key: &str, value: String) -> RebuiltExport {
     let mut properties = IndexMap::new();
     properties.insert(
@@ -664,10 +594,7 @@ fn collect_properties(
     out: &mut IndexMap<String, PropertyData>,
     ctx: &mut RenderContext,
 ) {
-    // Sort by key so diff output is stable no matter what order the TS
-    // compiler emitted properties in. Property ordering out of the compiler
-    // depends on resolution order, which depends on entry-file order — so
-    // two otherwise-identical api.jsons can reorder keys between runs.
+    // Sort properties because TS compiler emission order can vary across runs.
     let mut sorted: Vec<_> = props.iter().collect();
     sorted.sort_by(|(a, _), (b, _)| a.cmp(b));
     for (_, prop) in sorted {
@@ -701,7 +628,7 @@ fn add_property(
             if is_access_private(access.as_deref()) {
                 return;
             }
-            // Set depth to 2 to match property indentation ("  ") so inline objects nest correctly
+            // Match 2-space property indentation so nested inline objects align.
             let saved_depth = ctx.depth;
             ctx.depth = 2;
             let key = match index_type {
@@ -762,9 +689,7 @@ fn add_property(
     }
 }
 
-/// A member's key among a rebuilt interface's properties: a static member's
-/// is `static ` and its name, so a class's static and instance members of
-/// the same name are both kept.
+/// Prefix static members so static and instance members of the same name don't collide.
 fn member_key(name: String, modifiers: Modifiers) -> String {
     if modifiers.is_static {
         format!("static {name}")
@@ -773,8 +698,6 @@ fn member_key(name: String, modifiers: Modifiers) -> String {
     }
 }
 
-/// The name a member's key shows, without the `static ` of [`member_key`],
-/// which its modifiers show.
 fn member_name<'a>(key: &'a str, prop: &PropertyData) -> &'a str {
     match key.strip_prefix("static ") {
         Some(name) if prop.modifiers.is_static => name,
@@ -794,19 +717,13 @@ fn format_type_params(params: &[TypeNode], ctx: &mut RenderContext) -> Option<St
     if params.is_empty() {
         return None;
     }
-    // Keep declaration order, not sorted: type parameter position is part of
-    // the API (`AsyncListOptions<T, C>` and `AsyncListOptions<C, T>` differ
-    // for callers passing explicit type arguments), so sorting would print the
-    // wrong signature and hide reorderings from the diff.
+    // Keep declaration order: type parameter position is part of the API
+    // (`Foo<T, C>` != `Foo<C, T>`), unlike sorted interface members.
     let rendered: Vec<String> = params.iter().map(|p| render_type(p, ctx)).collect();
     Some(format!("<{}>", rendered.join(", ")))
 }
 
-/// `extends A, B` for rendered base types, or `None` when there are none.
-///
-/// Sorted and deduplicated: members inherited from two bases must agree, so
-/// base order can only change the order of inherited call signatures. ts-doc
-/// has already merged the bases it resolved to interfaces into the properties.
+/// Sorted, deduplicated `extends` clause (base order doesn't affect inherited member types).
 fn format_extends(mut bases: Vec<String>) -> Option<String> {
     if bases.is_empty() {
         return None;
@@ -815,8 +732,6 @@ fn format_extends(mut bases: Vec<String>) -> Option<String> {
     bases.dedup();
     Some(format!("extends {}", bases.join(", ")))
 }
-
-// ── Formatting for diff output ──────────────────────────────────────────────
 
 fn format_header(name: &str, type_params: Option<&str>, extends: Option<&str>) -> String {
     let mut header = name.to_string();
@@ -828,7 +743,6 @@ fn format_header(name: &str, type_params: Option<&str>, extends: Option<&str>) -
     header
 }
 
-/// Format a single property as display lines, one per value.
 pub fn format_prop(name: &str, prop: &PropertyData) -> String {
     let opt = if prop.optional { "?" } else { "" };
     let def = match &prop.default_val {
@@ -843,17 +757,6 @@ pub fn format_prop(name: &str, prop: &PropertyData) -> String {
         .join("\n")
 }
 
-/// Format an entire interface for diffing. The format is:
-/// ```text
-/// Name <TypeParams> extends Foo {
-///   propA?: string
-///   propB: number = 42
-/// }
-/// ```
-/// A function export lists its parameters in order, then `returnVal`, and an
-/// overloaded one has a block per signature. An enum's header is `enum Name {`
-/// or `const enum Name {`, and each member's line is `A = value`, or `A`
-/// without an initializer.
 pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
     match export {
         RebuiltExport::Interface {
@@ -862,9 +765,7 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
             properties,
         } => {
             let header = format_header(name, type_params.as_deref(), extends.as_deref());
-            // Sort by name so that merely reordering members in the source does not
-            // register as an API change, with a static member before an
-            // instance member of its name.
+            // Sort members by name (static before instance) so source reordering doesn't diff.
             let mut entries: Vec<(&str, &PropertyData)> = properties
                 .iter()
                 .map(|(k, v)| (member_name(k, v), v))
@@ -896,7 +797,6 @@ pub fn format_interface(name: &str, export: &RebuiltExport) -> String {
             .collect(),
         RebuiltExport::Enum { is_const, members } => {
             let keyword = if *is_const { "const enum" } else { "enum" };
-            // Sorted, as an interface's members are.
             let mut members: Vec<&(String, Option<String>)> = members.iter().collect();
             members.sort_by(|a, b| a.0.cmp(&b.0));
             let lines: Vec<String> = members
@@ -1009,8 +909,6 @@ mod tests {
         }
     }
 
-    // ── rebuild_api ───────────────────────────────────────────────────────
-
     #[test]
     fn test_link_export_renders_its_declaration() {
         let json = api_json(
@@ -1025,7 +923,6 @@ mod tests {
 
     #[test]
     fn test_link_export_of_another_name_is_a_value_of_that_type() {
-        // `export declare const x: Size`, where `Size` isn't exported.
         let json = api_json(
             vec![("x", link("pkg:Size"))],
             vec![alias("pkg:Size", TypeNode::String { value: None })],
@@ -1112,7 +1009,6 @@ mod tests {
 
     #[test]
     fn test_component_props_alias_with_id_is_recorded_as_inlined() {
-        // ts-doc unwraps an alias at `props` to its value today (U18).
         let component = TypeNode::Component {
             id: None,
             name: Some("C".into()),
@@ -1130,8 +1026,6 @@ mod tests {
         let api = rebuild_api(&json);
         assert_eq!(api.exports["C"].links.inlined, ["pkg:Props", "pkg:Base"]);
     }
-
-    // ── Interface ─────────────────────────────────────────────────────────
 
     #[test]
     fn test_interface_properties_sorted_alphabetically() {
@@ -1211,8 +1105,6 @@ mod tests {
         }
     }
 
-    // ── Component ─────────────────────────────────────────────────────────
-
     #[test]
     fn test_component_extracts_inline_props() {
         let mut prop_map = IndexMap::new();
@@ -1277,8 +1169,6 @@ mod tests {
         };
         assert_eq!(extends.as_deref(), Some("extends Y, Z"));
     }
-
-    // ── Function ──────────────────────────────────────────────────────────
 
     #[test]
     fn test_function_parameters_plus_return_val() {
@@ -1362,8 +1252,6 @@ mod tests {
         assert_eq!(return_type, "undefined");
     }
 
-    // ── Alias ─────────────────────────────────────────────────────────────
-
     #[test]
     fn test_alias_wrapping_interface_is_structured() {
         let mut inner_props = IndexMap::new();
@@ -1406,13 +1294,10 @@ mod tests {
         };
         let (_, rebuilt) = rebuild(node);
         if let RebuiltExport::Interface { properties, .. } = rebuilt {
-            // key should be the alias name
             assert!(properties.contains_key("MyAlias"));
             assert_eq!(properties["MyAlias"].values, ["string"]);
         }
     }
-
-    // ── format_prop ────────────────────────────────────────────────────────
 
     #[test]
     fn test_format_prop_required_no_default() {
@@ -1446,8 +1331,6 @@ mod tests {
         };
         assert_eq!(format_prop("count", &prop), "  count?: number = 42");
     }
-
-    // ── format_interface ──────────────────────────────────────────────────
 
     #[test]
     fn test_format_interface_basic() {
@@ -1549,10 +1432,6 @@ mod tests {
 
     #[test]
     fn test_props_without_ref_is_unwrapped_when_collecting_props() {
-        // `@react-spectrum/card:Card` is
-        // `ForwardRefExoticComponent<ItemProps<P> & PropsWithoutRef<P> & RefAttributes<T>>`.
-        // `PropsWithoutRef`'s base is a bare identifier, so without unwrapping it
-        // every prop of `P` is dropped.
         let mut props = IndexMap::new();
         props.insert(
             "isQuiet".to_string(),
@@ -1598,7 +1477,6 @@ mod tests {
 
     #[test]
     fn test_object_export_is_flattened() {
-        // `export const ToastQueue = {...}` arrives as a bare object literal.
         let mut props = IndexMap::new();
         props.insert(
             "info".to_string(),
@@ -1630,8 +1508,6 @@ mod tests {
 
     #[test]
     fn test_unhandled_node_renders_value_instead_of_untyped() {
-        // A top-level export whose type is an identifier we cannot resolve should
-        // still report the type name rather than collapsing to UNTYPED.
         let node = TypeNode::Identifier {
             name: "ValidityState".into(),
         };
@@ -1776,7 +1652,6 @@ mod tests {
         let links = IndexMap::new();
         let mut ctx = RenderContext::new();
 
-        // Top-level function with inline object param and return type.
         let func = TypeNode::Function {
             id: None,
             name: Some("f".into()),
@@ -1797,7 +1672,6 @@ mod tests {
             "f {\n  opts: {\n    a: string\n  }\n  returnVal: {\n    a: string\n  }\n}\n"
         );
 
-        // Non-interface type alias containing an inline object.
         let alias = TypeNode::Alias {
             id: None,
             name: Some("MaybeObj".into()),
@@ -1814,7 +1688,6 @@ mod tests {
             "MaybeObj {\n  MaybeObj: {\n    a: string\n  } | null\n}\n"
         );
 
-        // Value export (fallback branch) containing an inline object.
         let arr = TypeNode::Array {
             element_type: Box::new(inline_obj()),
         };

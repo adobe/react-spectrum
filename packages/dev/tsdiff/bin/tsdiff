@@ -1,15 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Launcher for the `tsdiff` native binary.
- *
- * The binary is Rust, published one package per platform and pulled in through
- * `optionalDependencies`, so this file only has to hand off to whichever one
- * the package manager installed for this host. Inside the react-spectrum
- * monorepo nothing is published at all, so it falls back to a local `cargo
- * build` output.
- */
+// Resolves and executes the platform-specific `tsdiff` binary (or a local cargo build).
 
 const fs = require('fs');
 const path = require('path');
@@ -17,18 +9,7 @@ const path = require('path');
 const NAME = 'tsdiff';
 const EXECUTABLE = process.platform === 'win32' ? `${NAME}.exe` : NAME;
 
-/**
- * Platform packages that could serve this host, best first.
- *
- * `process.platform` and `process.arch` already use the same vocabulary as
- * npm's `os` and `cpu` fields, so the names are derived rather than listed and
- * a new target needs no change here.
- *
- * On Linux the name also depends on the C library. Rather than detect it and
- * trust the answer, try both: package managers that honour `libc` install only
- * the right one, and the wrong name simply fails to resolve. The musl check
- * only decides which to try first, for the managers that ignore `libc`.
- */
+// Try both glibc and musl on Linux in case the package manager ignored `libc`.
 function candidates() {
   const base = `${NAME}-${process.platform}-${process.arch}`;
   if (process.platform !== 'linux') {
@@ -45,7 +26,6 @@ function isMusl() {
   }
 }
 
-/** A published platform package, if one was installed for this host. */
 function resolvePublished() {
   for (const pkg of candidates()) {
     try {
@@ -55,10 +35,6 @@ function resolvePublished() {
   return null;
 }
 
-/**
- * A `cargo build` output next to this file, for running from a checkout of the
- * crate, where no platform package is installed.
- */
 function resolveLocalBuild() {
   const root = path.join(__dirname, '..');
   for (const profile of ['release', 'debug']) {
@@ -87,9 +63,7 @@ run();
 function run() {
   const args = process.argv.slice(2);
 
-  // Replacing this process rather than forking keeps signals, the exit code and
-  // terminal handling native. Node gained execve in 23.11 and never has it on
-  // Windows, hence the fallback.
+  // Prefer execve (Node 23.11+, non-Windows) to preserve signals, exit code, and TTY handling.
   if (typeof process.execve === 'function') {
     try {
       process.execve(binPath, [binPath, ...args]);

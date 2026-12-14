@@ -1,32 +1,4 @@
-//! Stable declaration ids for `api.json`.
-//!
-//! ts-doc names each declaration `<absolute file>:<Name>`. That id is a key
-//! in `links`, the `id` of every `{"type": "link"}` reference, and the `id` of
-//! declaration nodes such as `interface`, `alias`, `function` and `component`.
-//! The file is the declaration file it was read from, wherever its package is:
-//!
-//! - a workspace checkout: `/repo/packages/react-stately/dist/types/src/calendar/types.d.ts:DateValue`
-//! - a published install: `/tmp/x/node_modules/react-stately/dist/types/src/calendar/types.d.ts:DateValue`
-//! - hand-written declarations: `/repo/packages/@react-types/shared/src/dom.d.ts:DOMProps`
-//!
-//! Raw ids therefore differ between checkouts, and so between base and branch.
-//!
-//! [`stabilize`] rewrites every id to `<package>:<Name>`, where `<package>` is
-//! the `name` in the nearest `package.json` above the file. When one `api.json`
-//! has several declarations with the same `<package>:<Name>`, each becomes
-//! `<package>:<path>:<Name>`. `<path>` is the file relative to the package
-//! root without its extension (e.g. `dist/types/src/calendar/types`).
-//! The name always follows the last `:`.
-//!
-//! An id keeps its raw form when its file isn't an absolute path, has no named
-//! `package.json` above it, or still ties with another declaration after
-//! adding `<path>`.
-//!
-//! A declaration can therefore be `<package>:<Name>` in one `api.json` and have
-//! a `<path>` in another, and `<package>:<Name>` can be a different declaration
-//! in each. So [`stabilize`] also adds a top-level `fullIds` object that maps
-//! each id it shortened to its `<package>:<path>:<Name>` form, which is the
-//! same in every `api.json`.
+//! Rewrites absolute file paths in `api.json` declaration ids to `<package>[:<path>]:<Name>` and records `fullIds`.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -36,7 +8,6 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 
-/// Finds the package that owns a file, caching every directory it visits.
 #[derive(Default)]
 pub struct PackageResolver {
     owners: HashMap<PathBuf, Option<Owner>>,
@@ -49,8 +20,6 @@ struct Owner {
 }
 
 impl PackageResolver {
-    /// The owning package's name, and `file` relative to that package's root
-    /// with `/` separators.
     fn resolve(&mut self, file: &Path) -> Option<(String, String)> {
         let owner = self.owner_of_dir(file.parent()?)?;
         let rel = file.strip_prefix(&owner.root).ok()?;
@@ -85,17 +54,13 @@ impl PackageResolver {
     }
 }
 
-/// The `name` field of a manifest. Nameless manifests, such as
-/// `{"type": "module"}` stubs inside `dist/`, don't mark a package root.
+// Ignore nameless manifests (e.g. `{"type": "module"}` stubs inside `dist/`).
 fn package_name(manifest: &Path) -> Option<String> {
     let text = std::fs::read_to_string(manifest).ok()?;
     let manifest: Value = serde_json::from_str(&text).ok()?;
     manifest.get("name")?.as_str().map(str::to_owned)
 }
 
-/// Rewrites every declaration id in an `api.json` document and adds `fullIds`,
-/// as described in the module docs. All other text, including formatting and
-/// key order, is kept.
 pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
     let doc: Value = serde_json::from_str(json).context("parsing api.json")?;
     anyhow::ensure!(doc.is_object(), "api.json isn't a JSON object");
@@ -105,7 +70,6 @@ pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
     }
     collect_ids(&doc, &mut ids);
 
-    // (package, name) -> [(raw id, file relative to the package root)]
     let mut groups: HashMap<(String, &str), Vec<(&str, String)>> = HashMap::new();
     for id in ids {
         let Some((file, name)) = id.rsplit_once(':') else {
@@ -153,8 +117,6 @@ pub fn stabilize(json: &str, resolver: &mut PackageResolver) -> Result<String> {
     Ok(append_member(&json, "fullIds", &full_ids))
 }
 
-/// Adds `"<key>": <value>` as the last member of the top-level object in
-/// `json`, indented like `serde_json::to_string_pretty`.
 pub(crate) fn append_member<T: Serialize + ?Sized>(json: &str, key: &str, value: &T) -> String {
     let end = json.trim_end();
     let body = end.strip_suffix('}').unwrap_or(end).trim_end();
@@ -182,7 +144,6 @@ fn collect_ids<'a>(value: &'a Value, ids: &mut HashSet<&'a str>) {
     }
 }
 
-/// `rel` without its declaration/TypeScript extension.
 fn layout_independent(rel: &str) -> &str {
     [".d.ts", ".d.mts", ".d.cts", ".tsx", ".ts", ".mts", ".cts"]
         .iter()
@@ -190,8 +151,7 @@ fn layout_independent(rel: &str) -> &str {
         .unwrap_or(rel)
 }
 
-/// Replaces each JSON string token whose value is a key of `map`. `json` must
-/// be valid JSON, so every unescaped `"` delimits a string.
+// `json` is valid JSON, so every unescaped `"` delimits a string token.
 fn replace_strings(json: &str, map: &HashMap<&str, String>) -> String {
     let bytes = json.as_bytes();
     let mut out = String::with_capacity(json.len());
@@ -235,11 +195,6 @@ mod tests {
         std::fs::write(dir.join("package.json"), manifest).unwrap();
     }
 
-    /// Lays out `main`, `stately` and `dep` under `root`, as a workspace
-    /// (`packages/<name>`) or a published install (`node_modules/<name>`), each
-    /// with its declarations in `dist/types/src/*.d.ts`, and returns an
-    /// api.json whose ids point into them. `stately` declares `DateValue`
-    /// twice.
     fn fixture(root: &Path, published: bool) -> String {
         let parent = if published {
             "node_modules"

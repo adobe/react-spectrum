@@ -1,67 +1,37 @@
-//! Repo-agnostic configuration.
-//!
-//! Derives workspace layout and peer pins from a Yarn workspace of
-//! publish-ready packages, with optional overrides via a JSON config file
-//! (`tsdiff.json` or `.tsdiff.json`) at the workspace root.
-//!
-//! Zero config is the happy path: workspace globs come from the root
-//! `package.json#workspaces`. A workspace only needs a config file when it
-//! wants to *narrow* that (exclusions) or pin extra packages into the
-//! published-API install.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-/// Config file names probed at the target workspace root, in order.
 pub const CONFIG_FILE_NAMES: &[&str] = &["tsdiff.json", ".tsdiff.json"];
 
-/// How newly added or removed packages are rendered in the diff report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PackageDisplayMode {
-    /// List the package's exports in a compact summary instead of full diffs.
     #[default]
     Summary,
-    /// Render full diff blocks for every export in the package.
     Full,
 }
 
-/// How referenced types owned by packages outside the compared workspace are rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ExternalReferencedMode {
-    /// Group external referenced types by package in a compact/collapsible summary.
     #[default]
     Summary,
-    /// Render full diff blocks inline under Referenced types.
     Full,
-    /// Omit external referenced types from the report.
     Omit,
 }
 
-/// Controls how `tsdiff compare` formats the human-readable diff report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct DisplayConfig {
-    /// Collapse declarations whose changes come solely from upstream changed
-    /// declarations, deduplicate referenced types already reported as exports,
-    /// and show only residual lines on partially propagated entries.
     pub collapse_propagated: bool,
-    /// How to display newly added or removed packages (`"summary"` or `"full"`).
     pub new_packages: PackageDisplayMode,
-    /// How to display referenced types owned by packages outside the compared
-    /// workspace (`"summary"`, `"full"`, or `"omit"`).
     pub external_referenced: ExternalReferencedMode,
-    /// Unchanged context lines kept around changes in unordered members
-    /// (interfaces and enums). Positional constructs (functions and overloads)
-    /// always keep at least 2 context lines.
+    /// Unchanged context lines for unordered members (positional constructs keep at least 2).
     pub context_lines: usize,
-    /// Fold individual CI diff blocks longer than this many lines in
-    /// `<details>` (`0` disables folding).
+    /// Fold CI diff blocks longer than this in `<details>` (`0` disables folding).
     pub max_lines_per_entry: usize,
-    /// Prepend a compact summary and order breaking changes before additive ones.
     pub summary: bool,
 }
 
@@ -79,9 +49,6 @@ impl Default for DisplayConfig {
 }
 
 impl DisplayConfig {
-    /// Unfiltered report settings: no propagation collapsing, full diffs for
-    /// added/removed packages and external references, 2 context lines, no
-    /// folding, and no summary or reordering.
     pub fn raw() -> Self {
         Self {
             collapse_propagated: false,
@@ -94,36 +61,19 @@ impl DisplayConfig {
     }
 }
 
-/// On-disk shape of the optional `tsdiff.json`. Every field is optional; a
-/// missing one falls back to a value derived from the workspace.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ConfigFile {
-    /// Globs (relative to the workspace root) matching workspace package
-    /// directories. A `!`-prefixed entry is treated as an exclusion.
     workspaces: Option<Vec<String>>,
-    /// Globs of workspace locations to leave out of the API surface.
     exclude: Option<Vec<String>>,
-    /// Extra packages installed alongside the published tarballs in
-    /// `get-published-api`, at the versions in the local `node_modules`, so
-    /// imports of them resolve. Apart from which subpaths its `exports`
-    /// lists, a peer's version can change the output only if the peer ships
-    /// its own declarations: `react` and `react-dom` ship none, and `@types`
-    /// packages are never read.
     pinned_peers: Option<Vec<String>>,
-    /// Continue past a package that fails to extract instead of aborting the
-    /// whole run. Repos with a package that reliably defeats the extractor set
-    /// this so the remainder still diffs.
     allow_failures: Option<bool>,
-    /// Formatting and noise-reduction settings for `compare`.
     display: Option<DisplayConfig>,
 }
 
-/// Fully resolved configuration for one target workspace.
 #[derive(Debug, Clone, Serialize)]
 pub struct RepoConfig {
     pub repo_root: PathBuf,
-    /// The config file this was read from, if any.
     pub config_path: Option<PathBuf>,
     pub workspaces: Vec<String>,
     pub exclude: Vec<String>,
@@ -133,9 +83,6 @@ pub struct RepoConfig {
 }
 
 impl RepoConfig {
-    /// Resolve the config for `repo_root`. `explicit` overrides the root
-    /// probe, so a caller can point at a config that doesn't live in the
-    /// workspace being inspected.
     pub fn load(repo_root: &Path, explicit: Option<&Path>) -> Result<RepoConfig> {
         let (file, config_path): (ConfigFile, Option<PathBuf>) = match explicit {
             Some(path) => (read_config(path)?, Some(path.to_path_buf())),
@@ -174,13 +121,6 @@ impl RepoConfig {
         })
     }
 
-    /// Compiled form of [`RepoConfig::exclude`]. Invalid patterns are dropped
-    /// rather than fatal — an unusable exclusion should not stop a diff.
-    ///
-    /// A trailing `/**` is expanded into two patterns, because `glob` treats
-    /// `packages/dev/**` as matching only the *contents* of `packages/dev` and
-    /// not the directory itself. Exclusions are meant to drop whole subtrees,
-    /// so the bare prefix is compiled alongside it.
     pub fn exclude_patterns(&self) -> Vec<glob::Pattern> {
         let mut out = Vec::with_capacity(self.exclude.len());
         for p in &self.exclude {
@@ -191,6 +131,7 @@ impl RepoConfig {
                     continue;
                 }
             }
+            // Expand trailing `/**` to also match the bare directory prefix.
             if let Some(prefix) = p.strip_suffix("/**") {
                 if !prefix.is_empty() {
                     if let Ok(pattern) = glob::Pattern::new(prefix) {
@@ -202,8 +143,6 @@ impl RepoConfig {
         out
     }
 
-    /// One-line provenance banner, printed by every command so a run against
-    /// an unfamiliar workspace shows what it actually resolved.
     pub fn describe(&self) -> String {
         format!(
             "Config: {} | workspaces: [{}]{}",
@@ -227,7 +166,6 @@ fn read_config(path: &Path) -> Result<ConfigFile> {
     serde_json::from_str(&txt).with_context(|| format!("parsing config {}", path.display()))
 }
 
-/// Split yarn-style `!negated` entries out of a workspace glob list.
 fn split_negations(patterns: Vec<String>) -> (Vec<String>, Vec<String>) {
     let mut include = Vec::new();
     let mut exclude = Vec::new();
@@ -240,9 +178,6 @@ fn split_negations(patterns: Vec<String>) -> (Vec<String>, Vec<String>) {
     (include, exclude)
 }
 
-/// Workspace globs for a root with no config file: its `package.json#workspaces`
-/// declaration if it has one, then `pnpm-workspace.yaml`, then a conventional
-/// `packages/` layout, then the root itself (a single-package layout).
 fn default_workspaces(repo_root: &Path) -> Vec<String> {
     if let Some(ws) = workspaces_from_package_json(repo_root) {
         if !ws.is_empty() {
@@ -260,7 +195,6 @@ fn default_workspaces(repo_root: &Path) -> Vec<String> {
     vec![".".to_string()]
 }
 
-/// `packages:` list from `pnpm-workspace.yaml`.
 fn workspaces_from_pnpm_yaml(repo_root: &Path) -> Option<Vec<String>> {
     let txt = std::fs::read_to_string(repo_root.join("pnpm-workspace.yaml")).ok()?;
     let mut in_packages = false;
@@ -336,7 +270,6 @@ fn unquote_yaml(s: &str) -> &str {
         .unwrap_or(s)
 }
 
-/// `workspaces: [...]` or `workspaces: {packages: [...]}`.
 fn workspaces_from_package_json(repo_root: &Path) -> Option<Vec<String>> {
     let txt = std::fs::read_to_string(repo_root.join("package.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(&txt).ok()?;
@@ -351,10 +284,7 @@ fn workspaces_from_package_json(repo_root: &Path) -> Option<Vec<String>> {
     )
 }
 
-/// True when `rel` (a workspace-root-relative location) or any of its
-/// ancestors matches an exclusion glob. Checking ancestors means a plain
-/// `packages/dev` entry excludes everything beneath it, exactly as
-/// `packages/dev/**` does.
+/// Matches `rel` or any ancestor so bare prefixes exclude their whole subtree.
 pub fn is_excluded(rel: &Path, patterns: &[glob::Pattern]) -> bool {
     if patterns.is_empty() {
         return false;
@@ -377,8 +307,6 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    /// Compile exclusions the way production does, so these tests exercise the
-    /// real `/**` expansion rather than a parallel implementation.
     fn patterns(globs: &[&str]) -> Vec<glob::Pattern> {
         let cfg = RepoConfig {
             exclude: globs.iter().map(|g| g.to_string()).collect(),

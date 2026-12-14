@@ -1,127 +1,4 @@
-//! The declaration files ts-doc packages, read from disk.
-//!
-//! [`TsdiffGraph::load`] reads a package's entry declaration file and every
-//! declaration file it reaches, then `ts_doc::package` walks them through the
-//! [`BundleGraph`] trait. Every dependency that resolves to a declaration file
-//! is followed, wherever it lives. `.ts` and `.tsx` sources are never read.
-//!
-//! # Resolution
-//!
-//! Specifiers resolve to declaration files as TypeScript's `bundler`
-//! resolution does, with the `types`, `import` and `default` conditions:
-//!
-//! - A relative or absolute path tries the file itself, then its declaration
-//!   sibling (`.js`, `.jsx`, `.ts` and `.tsx` → `.d.ts`; `.mjs` and `.mts` →
-//!   `.d.mts`; `.cjs` and `.cts` → `.d.cts`), then the path with `.d.ts`,
-//!   `.d.mts` or `.d.cts` appended, then the directory's `package.json`
-//!   (`typings`, `types`, `main`) or `index.d.ts`. A path ending in `/`, `.` or
-//!   `..` is only looked up as a directory. Any other existing file, such as
-//!   `./styles.css`, is external.
-//! - A bare specifier first tries the importing package itself, through its
-//!   `exports`, then the nearest `node_modules/<name>`, walking up from the
-//!   importing file's real path. A symlinked workspace package therefore
-//!   resolves its dependencies from where it lives, as with
-//!   `preserveSymlinks: false`. Specifiers with a `:`, such as `node:fs`, are
-//!   external.
-//! - `exports` matches the exact subpath, then `*` patterns, most specific
-//!   first. Conditions are tried in key order, falling through to the next
-//!   when a target doesn't resolve, and a script target maps to its
-//!   declaration sibling. A `null` target or a subpath `exports` doesn't list
-//!   doesn't resolve, with no fallback to the package's files.
-//! - Without `exports`, a package resolves through `typings`, `types` or
-//!   `main` (as a file, then as a directory), then `index.d.ts`.
-//! - A package without declarations, a package typed only by `@types`, and a
-//!   Node builtin that isn't installed are external: references into them stay
-//!   plain names. `@types` packages are never read.
-//!
-//! Deviations from TypeScript:
-//!
-//! - `typesVersions` is ignored, with one warning per package that has it.
-//! - `types@<range>` conditions, `exports` folder mappings (keys ending in
-//!   `/`), package `imports` (`#…`) and `.d.<ext>.ts` files aren't supported.
-//! - An `exports` that mixes subpath and condition keys only resolves `.`.
-//! - The first `node_modules/<name>` directory found ends the lookup, even
-//!   when it has no declarations.
-//! - An invalid `package.json` and a package that isn't installed are errors,
-//!   where TypeScript with `skipLibCheck` would read the import as `any`.
-//!
-//! # Parsing
-//!
-//! swc parses each file first, and any syntax error, even one it recovers
-//! from, fails the package, because ts-doc reads a file it can't parse as
-//! empty. Then the file is rewritten in memory so ts-doc reads it as
-//! TypeScript does (the `rewrite` module):
-//!
-//! - `import("x").Y` types become imports, so ts-doc follows them.
-//! - A top-level const typed by another type's plain name, or by `typeof` a
-//!   name, is typed by a new alias of it, so the const's id, name and JSDoc
-//!   stay off that declaration. So is a const with JSDoc that ts-doc would
-//!   drop, as for a union or a literal, so the JSDoc stays on the const.
-//!   ts-doc doesn't declare such a const, so each `export {…}` specifier of
-//!   one is linked to its alias after parsing. [`TsdiffGraph::package`]
-//!   removes the aliases again (the `synthetic` module).
-//! - In a module without export declarations or assignments, every top-level
-//!   declaration is exported, as in TypeScript, so it gets `export` (the
-//!   `implicit_exports` module).
-//! - `export default x` becomes `export { x as default }`, and `export = x`
-//!   becomes `export { x as "export=" }`, so ts-doc exports `x`. The
-//!   assignment's JSDoc gives the export its access, as a specifier's does
-//!   (the `export_assignments` module).
-//! - `export * as ns from "x"` becomes `import * as ns from "x"` and
-//!   `export { ns }`, an exported namespace import (the `namespace_exports`
-//!   module).
-//! - Type syntax ts-doc reads as `any` or drops, such as a type predicate,
-//!   is wrapped in references to marker names, which [`decode_syntax`] turns
-//!   back into the syntax in serialized output (the `syntax` module).
-//! - Every signature of an overloaded function or member but the last is
-//!   renamed, because ts-doc keeps only the last. After parsing they're
-//!   folded back into the intersection of every signature, and
-//!   [`TsdiffGraph::package`] names each signature of an export by it.
-//! - An interface that extends another gets a member that names its bases,
-//!   because ts-doc merges a base's members into the interface without its
-//!   name. [`TsdiffGraph::package`] removes the members and lists what they
-//!   link to as the `bases` of each export and link that had one, even
-//!   through another interface or an `Omit`.
-//!
-//! ts-doc only parses paths ending in `.d.ts` as declarations, so a `.d.mts`
-//! or `.d.cts` file is parsed as `<path>/__tsdiff_virtual__.d.ts`, which
-//! [`restore_parse_paths`] undoes.
-//!
-//! ts-doc ignores the JSDoc of an `export {…}` specifier, so the `rewrite`
-//! module reads the access it gives the export. [`TsdiffGraph::package`]
-//! makes an entry export private or protected when a specifier on its
-//! re-export chain is, as TypeScript deprecates a name imported through any
-//! deprecated alias.
-//!
-//! # Errors and warnings
-//!
-//! Loading fails on a file it can't read, a non-UTF-8 path, a file named
-//! `__tsdiff_virtual__.d.ts`, a syntax error, a specifier that doesn't
-//! resolve, and a named re-export cycle. A dependency whose `package.json`
-//! names declarations that don't exist fails to resolve. It warns, through
-//! [`TsdiffGraph::warnings`], about an `export *` from an external module,
-//! an imported name a module doesn't export, an `export *` name conflict,
-//! `typesVersions`, and `import()` forms the rewrite doesn't support.
-//!
-//! # Cycles
-//!
-//! ts-doc's packager doesn't terminate on some `export *` cycles, so every
-//! `export *` is replaced by the named re-exports it stands for before
-//! packaging, computed as TypeScript does (the `reexports` module). Named
-//! re-export cycles are errors. Type cycles that don't pass through an
-//! interface or alias also overflow ts-doc's packager, so their back-edges
-//! become plain identifiers before packaging (the `cycles` module).
-//!
-//! # Namespaces
-//!
-//! ts-doc reads a namespace import, `import * as ns`, as a plain name. Before
-//! packaging, each one of a declaration file becomes an object with a
-//! property for each of the file's exports, and a qualified name through it,
-//! `ns.T`, becomes a reference to the export `T` (the `namespaces` module).
-//! One whose file reaches the importing file stays a name, since ts-doc's
-//! packager doesn't end a cycle through an object. The file of a namespace
-//! that only an interface's `extends` uses is read too, though ts-doc doesn't
-//! list it as a dependency.
+//! Loads, rewrites, resolves, and packages declaration-file graphs for ts-doc.
 
 mod cycles;
 mod enums;
@@ -151,43 +28,31 @@ pub(crate) use resolve::Resolver;
 pub use syntax::SYNTAX_MARKER;
 pub use synthetic::Packaged;
 
-/// The name a `.d.mts` or `.d.cts` file is parsed under, inside its own path.
+// ts-doc only parses `.d.ts` paths as declarations; `.d.mts`/`.d.cts` use this virtual suffix.
 const VIRTUAL_NAME: &str = "__tsdiff_virtual__.d.ts";
 
-/// How [`TsdiffGraph::load`] names files in diagnostics.
 #[derive(Debug, Clone, Default)]
 pub struct GraphOptions {
-    /// The directory that file names in errors and warnings are relative to.
-    /// Defaults to the entry's directory.
+    /// Base directory for diagnostic paths; defaults to the entry file's directory.
     pub display_root: Option<PathBuf>,
 }
 
 struct Asset {
     api: API,
-    /// Each followed specifier in `api`, and the asset it resolves to.
     resolutions: HashMap<String, AssetId>,
-    /// The access each `export {…}` specifier's JSDoc gives its export, for
-    /// those it hides.
     specifier_access: HashMap<Atom, Atom>,
-    /// The file's name in messages.
     display: String,
 }
 
-/// A package's declaration files, parsed and resolved, with the entry as
-/// asset 0.
 pub struct TsdiffGraph {
     assets: Vec<Asset>,
     warnings: Vec<String>,
     helpers: Vec<synthetic::Helper>,
-    /// The names of the members the rewrite gave interfaces for their bases.
     bases: HashSet<Atom>,
-    /// The entry's exports that an `export {…}` specifier's JSDoc hides, and
-    /// the access it gives them.
     export_access: Vec<(Atom, Atom)>,
 }
 
 impl TsdiffGraph {
-    /// Reads `entry` and every declaration file it reaches.
     pub fn load(entry: &Path, options: &GraphOptions) -> Result<Self> {
         let entry = entry
             .canonicalize()
@@ -230,13 +95,10 @@ impl TsdiffGraph {
         })
     }
 
-    /// Problems that don't stop packaging, in the order they were found.
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
 
-    /// ts-doc's output for the graph, without the aliases and members the
-    /// rewrite declared, and with the access of export specifiers' JSDoc.
     pub fn package(&self) -> Packaged {
         let output = ts_doc::package(self);
         let mut packaged = Packaged::new(output, &self.helpers, &self.bases);
@@ -262,7 +124,6 @@ impl BundleGraph for TsdiffGraph {
 struct Loader {
     resolver: Resolver,
     display_root: PathBuf,
-    /// Asset ids by canonical path.
     ids: HashMap<PathBuf, AssetId>,
     paths: Vec<PathBuf>,
     warnings: Vec<String>,
@@ -288,7 +149,6 @@ impl Loader {
             .to_string()
     }
 
-    /// Parses asset `id` and interns the declaration files it depends on.
     fn read(&mut self, id: AssetId) -> Result<Asset> {
         let path = self.paths[id].clone();
         let display = self.display(&path);
@@ -361,8 +221,6 @@ impl Loader {
     }
 }
 
-/// Serialized ts-doc output with each syntax marker the rewrite added turned
-/// back into the syntax it stands for (the `syntax` module).
 pub fn decode_syntax(text: String) -> Result<String> {
     if !text.contains(SYNTAX_MARKER) {
         return Ok(text);
@@ -372,14 +230,11 @@ pub fn decode_syntax(text: String) -> Result<String> {
     serde_json::to_string_pretty(&output).context("serializing ts-doc output")
 }
 
-/// Removes the virtual names `.d.mts` and `.d.cts` files are parsed under from
-/// serialized ts-doc output, so their ids name the real files.
+/// Strips `VIRTUAL_NAME` from serialized ts-doc output so ids reference the real `.d.mts`/`.d.cts` paths.
 pub fn restore_parse_paths(json: &str) -> String {
     json.replace(&format!("/{VIRTUAL_NAME}:"), ":")
 }
 
-/// The entry declaration file of the package in `package_dir`, as
-/// `import "<package>"` from outside it would resolve, and any warnings.
 pub fn resolve_package_entry(package_dir: &Path) -> (Resolution, Vec<String>) {
     let package_dir = match package_dir.canonicalize() {
         Ok(dir) => dir,
@@ -402,20 +257,16 @@ pub(crate) mod test_util {
 
     use tempfile::TempDir;
 
-    /// A temporary directory, removed on drop.
     pub struct TempRoot {
         dir: TempDir,
         path: PathBuf,
     }
 
     impl TempRoot {
-        /// The canonical path, which is what resolution returns.
         pub fn path(&self) -> &Path {
             &self.path
         }
 
-        /// The path as created, which can go through a symlink (`/var` on
-        /// macOS).
         pub fn raw(&self) -> &Path {
             self.dir.path()
         }
@@ -430,7 +281,6 @@ pub(crate) mod test_util {
         TempRoot { dir, path }
     }
 
-    /// Writes `contents` to `root/rel`, creating its directories.
     pub fn write(root: &Path, rel: &str, contents: &str) {
         let path = root.join(rel);
         fs::create_dir_all(path.parent().expect("a file has a parent"))
@@ -461,14 +311,11 @@ mod tests {
         }
     }
 
-    /// The packaged output's JSON, in ts-doc's order, with ids relative to
-    /// `root`.
     fn json(root: &Path, graph: &impl BundleGraph) -> String {
         let json = serde_json::to_string(&ts_doc::package(graph)).unwrap();
         restore_parse_paths(&json).replace(root.to_str().unwrap(), "<root>")
     }
 
-    /// The packaged output, with ids relative to `root` and object keys sorted.
     fn output(root: &Path, graph: &impl BundleGraph) -> Value {
         serde_json::from_str(&json(root, graph)).unwrap()
     }
@@ -766,13 +613,10 @@ mod tests {
         let button = "export declare function Button(props: { label: string }): import('react').JSX.Element;";
         let plain = button_output(button);
         assert_eq!(plain["type"], "component");
-        // The file's own `JSX` takes the name.
         let taken = format!("export type Tag = keyof JSX.IntrinsicElements;\n{button}");
         assert_eq!(button_output(&taken), plain);
     }
 
-    /// A workspace package's dependencies resolve the same through a symlink
-    /// as from a published install.
     #[cfg(unix)]
     #[test]
     fn workspace_and_published_layouts_give_the_same_output() {

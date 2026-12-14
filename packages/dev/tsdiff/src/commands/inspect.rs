@@ -1,11 +1,3 @@
-//! `inspect` command: print what the tool resolved for a repo without
-//! extracting anything.
-//!
-//! This is the bring-up aid for pointing the checker at an unfamiliar repo:
-//! it answers "which packages did you find, which declarations would each
-//! extract from, and are they built?" in one read-only pass, before
-//! committing to a long extraction.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -20,16 +12,13 @@ use crate::workspaces::discover;
 pub struct InspectOpts {
     pub repo_root: PathBuf,
     pub config: Option<PathBuf>,
-    /// Include `private: true` packages in the listing.
     pub include_private: bool,
-    /// Emit JSON instead of the human-readable table.
     pub json: bool,
 }
 
 #[derive(Serialize)]
 struct InspectReport {
     repo_root: String,
-    /// The ts-doc revision tsdiff extracts with.
     ts_doc_rev: &'static str,
     config: RepoConfig,
     packages: Vec<PackageInfo>,
@@ -44,15 +33,11 @@ struct PackageInfo {
     types: Types,
 }
 
-/// What extraction would find for a package.
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 enum Types {
-    /// The declarations entry, relative to the package directory.
     Found { entry: String },
-    /// Declared in `package.json` but missing on disk.
     Missing { reason: String },
-    /// Why there's nothing to extract.
     Absent { reason: String },
 }
 
@@ -160,8 +145,6 @@ pub async fn execute(opts: InspectOpts) -> Result<()> {
     Ok(())
 }
 
-/// `path` relative to the package directory `dir`, which may not be
-/// canonical.
 fn relative_to(path: &Path, dir: &Path) -> String {
     dir.canonicalize()
         .ok()

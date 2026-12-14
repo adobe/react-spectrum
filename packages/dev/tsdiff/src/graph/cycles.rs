@@ -1,19 +1,4 @@
-//! Breaks cycles in the type graph that ts-doc's packager can't stop on.
-//!
-//! `ts_doc::package` only turns a cycle into a `Link` when it re-enters a
-//! `Type::Interface` or `Type::Alias` (`cycle_link` in ts-doc's packager). Any
-//! other cycle — a self-referential function, a merged class/interface
-//! overwritten by a function of the same name, an overloaded self-referential
-//! function folded into an intersection, mutually recursive functions across
-//! files, or a self-referential object — recurses until the stack overflows
-//! (U49). `Type::Ref` loops hang `deref` too.
-//!
-//! [`break_cycles`] first breaks any `Type::Ref` loops, then runs a 3-color
-//! DFS over non-interface, non-alias nodes (seeding from exports and through
-//! interfaces/aliases without carrying active state across them, since ts-doc
-//! already breaks cycles through interfaces and aliases). Each back-edge is
-//! replaced with a fresh `Type::Identifier` carrying the target's name, or
-//! `Type::Any` when the target is unnamed.
+//! Breaks `Type::Ref` loops and non-interface/non-alias type cycles that would overflow ts-doc's packager.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -50,8 +35,6 @@ struct BackEdge {
     name: Option<Atom>,
 }
 
-/// Breaks `Type::Ref` loops and cycles in the resolved type graph that don't
-/// pass through a `Type::Interface` or `Type::Alias`.
 pub(super) fn break_cycles(assets: &mut [Asset]) {
     break_ref_cycles(assets);
 
@@ -61,8 +44,7 @@ pub(super) fn break_cycles(assets: &mut [Asset]) {
     let mut worklist: VecDeque<Node> = VecDeque::new();
     let mut back_edges: Vec<BackEdge> = Vec::new();
 
-    // Seed from exports first (entry asset first) so exported roots such as
-    // U14 overload intersections are entered before their member signatures.
+    // Seed exports first so overload intersections are entered before their member signatures.
     for (asset_id, asset) in assets.iter().enumerate() {
         for &id in asset.api.exports.values() {
             if let Some(node) = resolve(assets, asset_id, id) {
@@ -79,7 +61,6 @@ pub(super) fn break_cycles(assets: &mut [Asset]) {
         &mut back_edges,
     );
 
-    // Sweep any remaining slots so no untracked cycle can survive anywhere.
     for (asset_id, asset) in assets.iter().enumerate() {
         for index in 0..asset.api.types.len() {
             let id = TypeId(index as u32);
@@ -188,8 +169,6 @@ fn dfs(
     state.insert(node, State::Done);
 }
 
-/// Replaces any looping `Type::Ref` back-edge with `Type::Any` so `deref`
-/// always terminates.
 fn break_ref_cycles(assets: &mut [Asset]) {
     for asset in assets {
         let len = asset.api.types.len();
@@ -217,8 +196,6 @@ fn break_ref_cycles(assets: &mut [Asset]) {
     }
 }
 
-/// Follows `Type::Ref` and resolved `Type::Reference` chains to the target
-/// node, matching `ts_doc::packager::Packager::walk`.
 fn resolve(assets: &[Asset], mut asset: AssetId, mut id: TypeId) -> Option<Node> {
     let mut seen = HashSet::new();
     loop {
@@ -295,8 +272,7 @@ fn name_for(
         Type::TypeParameter { name, .. }
         | Type::Interface { name, .. }
         | Type::Alias { name, .. } => return Some(name.clone()),
-        // U14 folds overloaded functions/components into an intersection of
-        // signatures carrying the declaration's name.
+        // Folded overloads carry the declaration name on their member signatures.
         Type::Intersection { types } => {
             if let Some(&first) = types.first() {
                 if let Ok(first) = reexports::deref(target_api, first) {
@@ -624,7 +600,6 @@ mod tests {
     #[test]
     fn application_type_argument_cycle_breaks_at_argument() {
         let mut api = API::default();
-        // 0: Interface Box
         api.types.push(Type::Interface {
             id: "index.d.ts:Box".into(),
             name: "Box".into(),
@@ -634,12 +609,10 @@ mod tests {
             description: None,
             access: None,
         });
-        // 1: Application Box<f>
         api.types.push(Type::Application {
             base: TypeId(0),
             type_parameters: vec![TypeId(2)],
         });
-        // 2: Function f(): Box<f>
         api.types.push(Type::Function {
             id: Some("index.d.ts:f".into()),
             name: Some("f".into()),

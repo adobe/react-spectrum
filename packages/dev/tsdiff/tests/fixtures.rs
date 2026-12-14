@@ -1,28 +1,4 @@
-//! Fixture cases: each `tests/fixtures/<case>.txtar` holds a tiny repo per
-//! side. The runner extracts both sides with the code `get-local-api` and
-//! `get-published-api` run, compares them, and snapshots the CI report. It
-//! fails if a name tsdiff declares while parsing reaches an `api.json` or the
-//! report.
-//!
-//! A case is a txtar file: an optional leading comment, which becomes the
-//! snapshot's one-line description, then files, each introduced by a
-//! `-- <path> --` line.
-//!
-//! - Paths start with `base/` or `branch/`, and anything below is allowed,
-//!   `dist/` and `node_modules/` included.
-//! - An optional `-- case.json --` sets each side's layout:
-//!   `{"base": "local" | "published", "branch": ...}`. Both default to
-//!   `local`, and at most one side may be `published`.
-//!   - `local` is a workspace repo. Without a root `package.json` it gets
-//!     `{"private": true, "workspaces": ["packages/*"]}`, and
-//!     `node_modules/<name>` links to each workspace package, as yarn's
-//!     node-modules linker does.
-//!   - `published` is packages as npm installs them: real directories under
-//!     `node_modules/`. Like a real run, it extracts the local side's
-//!     packages that exist there, with the local side's config.
-//! - No `yarn.lock` or `.yarnrc.yml`: discovery would run yarn.
-//!
-//! See the README's Testing section for adding a case.
+//! End-to-end fixture tests driven by `tests/fixtures/*.txtar` cases.
 #![cfg(unix)]
 
 mod common;
@@ -64,7 +40,6 @@ impl Layout {
     }
 }
 
-/// `case.json`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Layouts {
@@ -77,7 +52,6 @@ struct Layouts {
 #[derive(Debug, Default)]
 struct Side {
     layout: Layout,
-    /// Paths are relative to the side's root.
     files: Vec<(PathBuf, String)>,
 }
 
@@ -88,8 +62,6 @@ struct Case {
     branch: Side,
 }
 
-/// Splits txtar `text` into its comment and files, as Go's
-/// `golang.org/x/tools/txtar` does.
 fn parse_txtar(text: &str) -> (String, Vec<(String, String)>) {
     let mut comment = String::new();
     let mut files: Vec<(String, String)> = Vec::new();
@@ -110,15 +82,12 @@ fn parse_txtar(text: &str) -> (String, Vec<(String, String)>) {
     (comment, files)
 }
 
-/// The file name in a `-- <name> --` line.
 fn marker(line: &str) -> Option<&str> {
     let line = line.strip_suffix('\n').unwrap_or(line);
     let name = line.strip_prefix("-- ")?.strip_suffix(" --")?.trim();
     (!name.is_empty()).then_some(name)
 }
 
-/// Parses case `name`, rejecting anything the runner can't materialize as
-/// written.
 fn load_case(name: &str, text: &str) -> Result<Case> {
     parse_case(text).with_context(|| format!("fixture case `{name}`"))
 }
@@ -198,7 +167,6 @@ fn materialize(side: &Side, root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Loads a local side's config, ensuring discovery won't invoke yarn.
 fn local_config(root: &Path) -> Result<RepoConfig> {
     let cfg = RepoConfig::load(root, None)?;
     ensure!(
@@ -208,8 +176,7 @@ fn local_config(root: &Path) -> Result<RepoConfig> {
     Ok(cfg)
 }
 
-/// Links `node_modules/<name>` to each workspace package with a relative
-/// symlink, as yarn's node-modules linker does.
+/// Symlinks workspace packages into `node_modules/<name>` like yarn.
 async fn link_workspaces(cfg: &RepoConfig) -> Result<()> {
     let canonical_root = cfg.repo_root.canonicalize()?;
     for ws in discover(cfg, true).await? {
@@ -229,7 +196,6 @@ async fn link_workspaces(cfg: &RepoConfig) -> Result<()> {
     Ok(())
 }
 
-/// The packages extracted under `out`, from `<out>/<name>/dist/api.json`.
 fn extracted(out: &Path) -> Result<String> {
     let mut names = Vec::new();
     for api_json in api_jsons(out)? {
@@ -247,7 +213,6 @@ fn extracted(out: &Path) -> Result<String> {
     })
 }
 
-/// The `api.json` files extracted into `out`.
 fn api_jsons(out: &Path) -> Result<Vec<PathBuf>> {
     let pattern = format!(
         "{}/**/dist/api.json",
@@ -256,8 +221,6 @@ fn api_jsons(out: &Path) -> Result<Vec<PathBuf>> {
     Ok(glob::glob(&pattern)?.collect::<Result<_, _>>()?)
 }
 
-/// The `(path, contents)` of the files of `sides`, as the leak check takes
-/// them.
 fn sources<'a>(sides: &[&'a Side]) -> Vec<(&'a str, &'a str)> {
     sides
         .iter()
@@ -266,7 +229,6 @@ fn sources<'a>(sides: &[&'a Side]) -> Vec<(&'a str, &'a str)> {
         .collect()
 }
 
-/// Materializes, extracts and compares `case`, returning the snapshot text.
 async fn run(case: &Case) -> Result<String> {
     let roots = [TempDir::new()?, TempDir::new()?];
     let out = TempDir::new()?;
@@ -380,7 +342,6 @@ fn report() {
     });
 }
 
-/// The error for a case that must be rejected, which names the case.
 fn rejection(text: &str) -> String {
     let err = load_case("bad-case", text).expect_err("the case should be rejected");
     let msg = format!("{err:#}");

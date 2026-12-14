@@ -237,37 +237,28 @@ The text report contains:
   declarations deduplicated across packages, with external dependencies grouped
   by owning package by default (configurable via `display.externalReferenced`).
 
-Notable rendering rules:
+Notable rendering rules (see [spec/](spec/README.md) for the full specification):
 
 - **Deprecated & private items**: exports, members, and overload signatures with
   `@deprecated`, `@private`, `@protected`, `@access private`/`protected`, or
   `private`/`protected` modifiers are omitted (deprecating reports as removed;
-  un-deprecating as added). Tags are parsed as `ts-doc` parses them (see U26 in
-  [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)).
+  un-deprecating as added).
 - **External types**: packages with no bundled `.d.ts` (or typed only via
   `@types/*`) stay plain names (e.g., `extends HTMLAttributes`).
 - **Overloads, index signatures, enums**: overloaded functions/methods render
   one block/line per signature; index signatures render `[param: Key]: Value`;
   enums render sorted by member name and references render as `E.Member`.
 
-## How extraction works
+## Specification
 
-For each package, tsdiff resolves its `.d.ts` entry, builds the reachable `.d.ts`
-module graph using TypeScript `bundler`-style resolution (`types`, `import`,
-`default` conditions), and passes the graph to `ts-doc` in parallel.
+Detailed behavioral specifications for each subsystem live in [`spec/`](spec/README.md):
 
-Key internal invariants (see module docs for details):
-
-- **Graph & rewrites (`src/graph/mod.rs`)**: parses every `.d.ts` with `swc`
-  first (syntax errors fail the package), rewrites `import("x").Y`, expands
-  `export *`, and wraps syntax `ts-doc` would drop or misread in temporary
-  markers before decoding them back. See [docs/ts-doc-gaps.md](docs/ts-doc-gaps.md)
-  for the full catalog of `ts-doc` gaps and workarounds.
-- **Stable link IDs (`src/link_ids.rs`)**: rewrites `ts-doc`'s absolute-path
-  IDs to `<package>:<Name>` using the nearest `package.json`. Collisions within
-  a package disambiguate with the extensionless package-relative path
-  (`<package>:<rel-path>:<Name>`), and `api.json` records `fullIds` so `compare`
-  can match declarations across files and checkouts.
+- [Configuration & Workspaces](spec/config-and-workspaces.md)
+- [Declaration Resolution & TypeScript Semantics](spec/declaration-resolution.md) (includes known limitations)
+- [Extraction & Snapshot Format](spec/extraction-and-snapshot.md)
+- [Rebuilding & Canonical Rendering](spec/rendering.md)
+- [Diffing & Reporting](spec/diffing-and-reporting.md)
+- [CLI & Commands](spec/cli-and-commands.md)
 
 ## Extractor stamps & health
 
@@ -305,12 +296,12 @@ pre-built workspace required).
 
 - **Inline API diff tests (`tests/common`)**: use `assert_api_diff!` and
   `assert_no_api_diff!` with `insta` snapshots (`cargo insta review` or
-  `INSTA_UPDATE=always cargo test`). Put JSDoc comments on their own line (U40).
+  `INSTA_UPDATE=always cargo test`). Put JSDoc comments on their own line.
 - **End-to-end fixtures (`tests/fixtures/*.txtar`, `tests/fixtures.rs`)**:
   multi-package base/branch workspaces snapshotted through extraction + `compare`.
-- **Gap tracking**: `tests/accuracy.rs` pins expected diff behavior (`#[ignore]`d
-  entries track upstream fixes); `tests/known_gaps.rs` pins raw `ts-doc` gaps so
-  upstream bumps surface newly fixed cases.
+- **Accuracy & known limitations**: `tests/accuracy.rs` pins expected diff
+  behavior (`#[ignore]`d entries track known limitations); `tests/known_gaps.rs`
+  pins upstream `ts-doc` limitations so crate upgrades surface newly fixed cases.
 
 ## Releasing
 

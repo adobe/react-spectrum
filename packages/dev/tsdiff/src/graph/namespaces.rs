@@ -1,21 +1,4 @@
-//! Namespace imports (U16).
-//!
-//! ts-doc reads `import * as ns from "x"` as a reference with no imported
-//! name, which its packager can't follow, so an exported `ns` and `typeof ns`
-//! become the plain name `ns`, and a qualified name such as `ns.T` becomes the
-//! plain name `ns.T`. [`expand`] replaces each namespace import of a
-//! declaration file with an object type that has a property for each of the
-//! file's exports, each a reference to that export, and each qualified name
-//! `ns.T` with a reference to the export `T`.
-//!
-//! The object has no name, as a namespace's type hasn't, and lists the file's
-//! types along with its values. A namespace import is left as it is when its
-//! file has an `export =`, or when it reaches the importing file, since
-//! ts-doc's packager doesn't end a cycle through an object type. `ns.T.U` and
-//! `ns.T` for a `T` the file doesn't export stay plain names, and so does
-//! `ns.T` as the type of an export itself, as in `export declare const x:
-//! ns.T`, since ts-doc gives `x` that very type, which would then take `T`'s
-//! id and name.
+//! Expands namespace imports (`import * as ns`) into object types and resolves `ns.T` references for ts-doc.
 
 use std::collections::{HashMap, HashSet};
 
@@ -25,16 +8,11 @@ use ts_doc::{AssetId, Property, Type, API};
 
 use super::Asset;
 
-/// The specifier of a reference to an export of `module` through a
-/// namespace, which resolves to `module`.
 fn marker(module: AssetId) -> String {
     format!("\0__tsdiff_namespace_{module}")
 }
 
-/// Adds the specifier of each namespace import that a qualified name such as
-/// `ns.T` uses to `api`'s dependencies, so the file it imports is read. ts-doc
-/// adds it for most uses of `ns`, but not for `ns.T` in an interface's
-/// `extends`.
+/// Ensures namespace targets referenced via `ns.T` (e.g. in interface `extends`, which ts-doc omits) are loaded.
 pub(super) fn add_dependencies(api: &mut API) {
     let heads: HashSet<&str> = api
         .types
@@ -59,8 +37,6 @@ pub(super) fn add_dependencies(api: &mut API) {
     api.dependencies.extend(specifiers);
 }
 
-/// Replaces the namespace imports and the qualified names through them that
-/// ts-doc can't follow, in every asset.
 pub(super) fn expand(assets: &mut [Asset]) {
     let mut reach = HashMap::new();
     for importer in 0..assets.len() {
@@ -106,6 +82,7 @@ pub(super) fn expand(assets: &mut [Asset]) {
                 continue;
             };
             let export = Atom::from(export);
+            // Leave direct export types (e.g. `export const x: ns.T`) unresolved so `x` keeps its own id and name.
             if !exported.contains(&index) && assets[module].api.exports.contains_key(&export) {
                 names.push((index, module, export, name.clone()));
             }
@@ -160,15 +137,13 @@ pub(super) fn expand(assets: &mut [Asset]) {
     }
 }
 
-/// `ns.T` split into `ns` and `T`, for a name with exactly one dot.
 fn qualified(name: &str) -> Option<(&str, &str)> {
     name.split_once('.').filter(|(namespace, export)| {
         !namespace.is_empty() && !export.is_empty() && !export.contains('.')
     })
 }
 
-/// Whether a namespace import of `module` in `importer` can be expanded: the
-/// module has no `export =` and doesn't reach the importer.
+// Skip `export =` modules and cycles back to `importer` (ts-doc won't terminate cycles through object types).
 fn expandable(
     assets: &[Asset],
     reach: &mut HashMap<AssetId, HashSet<AssetId>>,
@@ -185,7 +160,6 @@ fn expandable(
             .contains(&importer)
 }
 
-/// The entries `api` exports, past any `Type::Ref`.
 fn exported(api: &API) -> HashSet<usize> {
     api.exports
         .values()
@@ -202,8 +176,6 @@ fn exported(api: &API) -> HashSet<usize> {
         .collect()
 }
 
-/// The assets `module` resolves a specifier to, directly or through others,
-/// and `module` itself.
 fn reachable(assets: &[Asset], module: AssetId) -> HashSet<AssetId> {
     let mut seen = HashSet::from([module]);
     let mut queue = vec![module];

@@ -1,19 +1,4 @@
-//! Export assignments of a name (U22).
-//!
-//! `export default x` and `export = x` export everything `x` names, as
-//! `export { x as default }` does. ts-doc drops both, so
-//! [`export_assignments`] rewrites each one of an identifier as that
-//! `export {…}`. `export = x` becomes `export { x as "export=" }`, under
-//! TypeScript's own name for the export, which export coverage uses too. A
-//! file with `export =` can't have other exports, so the name is free.
-//!
-//! An assignment of a qualified name, `export = N.x`, stays as it is, and
-//! export coverage reports it.
-//!
-//! As TypeScript does, the assignment's JSDoc applies to the export, so a
-//! deprecated or `@private` assignment hides it. ts-doc ignores the JSDoc of
-//! the `export {…}`, so each rewrite also carries the access the JSDoc gives
-//! the export, as the `rewrite` module reads it for `export {…}` specifiers.
+//! Rewrites identifier `export default x` and `export = x` into `export { ... }` specifiers for ts-doc.
 
 use swc_core::common::comments::{Comments, SingleThreadedComments};
 use swc_core::common::Span;
@@ -22,18 +7,13 @@ use swc_core::ecma::atoms::Atom;
 
 use super::rewrite::jsdoc_access;
 
-/// The rewrite of an export assignment.
 pub(super) struct Assignment {
-    /// The assignment's span, which `text` replaces.
     pub span: Span,
     pub text: String,
-    /// `(export, access)` when the assignment's JSDoc makes its export
-    /// private or protected.
+    /// `(export, access)` when JSDoc marks the assignment private or protected (ts-doc ignores JSDoc on `export { ... }`).
     pub access: Option<(Atom, Atom)>,
 }
 
-/// The rewrite of each top-level export assignment of an identifier in
-/// `module`.
 pub(super) fn export_assignments(
     module: &Module,
     comments: &SingleThreadedComments,
@@ -43,7 +23,6 @@ pub(super) fn export_assignments(
         .iter()
         .filter_map(|item| {
             let (span, ident, export) = assigned_ident(item)?;
-            // How the specifier spells the export's name.
             let exported = match export {
                 "export=" => "\"export=\"",
                 export => export,
@@ -61,8 +40,6 @@ pub(super) fn export_assignments(
         .collect()
 }
 
-/// The span, identifier and export name, `default` or `export=`, of a
-/// top-level export assignment that [`export_assignments`] rewrites.
 pub(super) fn assigned_ident(item: &ModuleItem) -> Option<(Span, &Ident, &'static str)> {
     let (span, expr, export) = match item {
         ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(default)) => {

@@ -1,20 +1,11 @@
-//! Tripwires for information that `ts-doc` loses at the pinned rev. Each test
-//! pins current lossy output and names the corresponding gap in
-//! `docs/ts-doc-gaps.md`. U32 has no tripwire because it aborts the process;
-//! `accuracy.rs` runs its cases in a child process.
-//!
-//! When a `ts-doc` bump closes a gap, its test fails: move the case to
-//! `accuracy.rs` as a test of the report. If `accuracy.rs` already has one
-//! ignored as `ts-doc bump: <gap>`, delete the tripwire and un-ignore it.
-//! `f38` and `f38b` instead pin behavior that tsdiff relies on (U26): if one
-//! fails, tsdiff must hide deprecated items itself.
+//! Tripwires pinning upstream `ts-doc` behaviors that tsdiff works around or relies on.
+//! A failure after a `ts-doc` bump means a workaround can be simplified or a relied-on behavior changed.
 
 mod common;
 
 use common::{api_value, raw, ENTRY};
 use serde_json::json;
 
-/// Asserts that ts-doc's output doesn't tell `base` and `branch` apart.
 #[track_caller]
 fn assert_same_raw(base: &str, branch: &str) {
     let base = raw(&[(ENTRY, base)]);
@@ -26,7 +17,6 @@ fn assert_same_raw(base: &str, branch: &str) {
     );
 }
 
-/// The names that ts-doc exports from `files`, sorted.
 fn export_names(files: &[(&str, &str)]) -> Vec<String> {
     let mut names: Vec<String> = raw(files)["exports"]
         .as_object()
@@ -38,7 +28,6 @@ fn export_names(files: &[(&str, &str)]) -> Vec<String> {
     names
 }
 
-/// Asserts that ts-doc panics on `source`.
 #[track_caller]
 fn assert_panics(source: &str) {
     let result = std::panic::catch_unwind(|| raw(&[(ENTRY, source)]));
@@ -48,7 +37,6 @@ fn assert_panics(source: &str) {
     );
 }
 
-/// U9: a type parameter of the export is replaced by its constraint.
 #[test]
 fn f08_generic_to_concrete_property_change_is_lost() {
     assert_same_raw(
@@ -57,7 +45,6 @@ fn f08_generic_to_concrete_property_change_is_lost() {
     );
 }
 
-/// U3: type predicates become `any`.
 #[test]
 fn f09_type_predicate_change_is_lost() {
     assert_same_raw(
@@ -66,7 +53,6 @@ fn f09_type_predicate_change_is_lost() {
     );
 }
 
-/// U4: optional tuple elements become `any`.
 #[test]
 fn f10_tuple_optional_element_change_is_lost() {
     assert_same_raw(
@@ -75,7 +61,6 @@ fn f10_tuple_optional_element_change_is_lost() {
     );
 }
 
-/// U4: rest tuple elements become `any`.
 #[test]
 fn f11_tuple_rest_element_change_is_lost() {
     assert_same_raw(
@@ -84,7 +69,6 @@ fn f11_tuple_rest_element_change_is_lost() {
     );
 }
 
-/// U5: mapped types don't record the `?` modifier.
 #[test]
 fn f12_mapped_optional_modifier_change_is_lost() {
     assert_same_raw(
@@ -93,7 +77,6 @@ fn f12_mapped_optional_modifier_change_is_lost() {
     );
 }
 
-/// U6: properties don't record `readonly`.
 #[test]
 fn f13_readonly_property_change_is_lost() {
     assert_same_raw(
@@ -102,7 +85,6 @@ fn f13_readonly_property_change_is_lost() {
     );
 }
 
-/// U7: `bigint` becomes `any`.
 #[test]
 fn f14a_bigint_becomes_any() {
     let output = raw(&[(ENTRY, "export interface P { n: bigint; }")]);
@@ -112,7 +94,6 @@ fn f14a_bigint_becomes_any() {
     );
 }
 
-/// U8: `infer U` becomes `any`.
 #[test]
 fn f14b_infer_becomes_any() {
     let output = raw(&[(
@@ -125,7 +106,6 @@ fn f14b_infer_becomes_any() {
     );
 }
 
-/// U1: a module that fails to parse loses its exports without an error.
 #[test]
 fn f15_module_with_a_syntax_error_loses_its_exports() {
     let names = export_names(&[
@@ -141,8 +121,6 @@ fn f15_module_with_a_syntax_error_loses_its_exports() {
     assert_eq!(names, ["Ok"]);
 }
 
-/// U2: enums are left out of the exports. Worked around in tsdiff
-/// (`graph::enums`); this pins ts-doc's own behavior.
 #[test]
 fn f18_enum_export_is_dropped() {
     let names = export_names(&[(
@@ -152,9 +130,6 @@ fn f18_enum_export_is_dropped() {
     assert_eq!(names, ["Ok"]);
 }
 
-/// U14: ts-doc keeps only the last signature of an overloaded function
-/// (`define`, `parse.rs` ~75), so tsdiff renames the others and folds them
-/// back together (`graph::rewrite`).
 #[test]
 fn f28_earlier_overload_change_is_lost() {
     assert_same_raw(
@@ -163,7 +138,6 @@ fn f28_earlier_overload_change_is_lost() {
     );
 }
 
-/// U16: a namespace re-export (`export * as ns`) is dropped.
 #[test]
 fn f29a_namespace_reexport_is_dropped() {
     let names = export_names(&[
@@ -176,8 +150,6 @@ fn f29a_namespace_reexport_is_dropped() {
     assert_eq!(names, ["Ok"]);
 }
 
-/// U16: an exported namespace import is an opaque identifier, so changes
-/// inside the namespace are lost.
 #[test]
 fn f29b_exported_namespace_import_is_opaque() {
     let package = |b: &str| {
@@ -194,8 +166,6 @@ fn f29b_exported_namespace_import_is_opaque() {
     assert_eq!(base, package("export interface B { b: number; }"));
 }
 
-/// U16: an exported namespace declaration is dropped (`visit_export_decl`
-/// has no `Decl::TsModule` arm).
 #[test]
 fn f29c_namespace_declaration_is_dropped() {
     let names = export_names(&[(
@@ -206,12 +176,6 @@ fn f29c_namespace_declaration_is_dropped() {
     assert_eq!(names, ["Ok"]);
 }
 
-/// U16: in a type, `C.A`, where a class `C` merges with a namespace that
-/// declares a type `A`, reads as the class's static member `A`, not as the
-/// namespace's type: ts-doc reads no namespace declaration, and finds `A`
-/// among the class's members (`ToType for TsEntityName`, `ty.rs` ~1203). It
-/// also keeps the member's modifiers, since that member's type is tsdiff's
-/// modifiers marker (U31). This pins tsdiff's output; RSP has no such name.
 #[test]
 fn u16_qualified_name_into_a_class_merged_with_a_namespace_is_its_static_member() {
     let api = api_value(&[(
@@ -226,8 +190,6 @@ fn u16_qualified_name_into_a_class_merged_with_a_namespace_is_its_static_member(
     assert_eq!(a["readonly"], true);
 }
 
-/// U17: an `extends` base that isn't merged as an interface loses its type
-/// arguments (`merge_interface` keeps the unwrapped base).
 #[test]
 fn f30_external_base_type_argument_change_is_lost() {
     assert_same_raw(
@@ -236,9 +198,6 @@ fn f30_external_base_type_argument_change_is_lost() {
     );
 }
 
-/// U35: `Omit` or `Pick` of a type whose keys ts-doc can't find, such as one
-/// it can't resolve, is named after that type (`merge::filter_keys` returns
-/// the unwrapped type, which keeps the `Omit` arguments).
 #[test]
 fn u35_omit_of_an_unresolved_type_is_named_after_it() {
     let api = raw(&[(
@@ -251,9 +210,6 @@ fn u35_omit_of_an_unresolved_type_is_named_after_it() {
     assert_eq!(x["typeParameters"].as_array().map(Vec::len), Some(2));
 }
 
-/// U18: for a component that ts-doc recognizes (a `JSX.Element` return), a
-/// props alias is replaced by its value, which drops the alias's id, so the
-/// component doesn't depend on the alias.
 #[test]
 fn f31_component_props_alias_loses_its_id() {
     let api = raw(&[(
@@ -266,10 +222,6 @@ fn f31_component_props_alias_loses_its_id() {
     assert_eq!(props.get("id"), None);
 }
 
-/// U19: an interface base is flattened into the interface that extends it
-/// (`merge_interface`, `packager/merge.rs` ~14–55), which drops the base's id.
-/// So tsdiff gives the interface a member that names its bases
-/// (`graph::rewrite`), which the report names as its dependencies.
 #[test]
 fn f32_extended_interface_loses_its_base_id() {
     let api = raw(&[(
@@ -283,10 +235,6 @@ fn f32_extended_interface_loses_its_base_id() {
     assert_eq!(api["links"], json!({}));
 }
 
-/// U37: `nodes` keeps the first version of a type it's given (`finish`,
-/// `packager/mod.rs` ~313–323), and a generic base merged into an interface
-/// is walked with that interface's type arguments, so the base's link has
-/// them.
 #[test]
 fn u37_generic_link_has_its_first_uses_type_arguments() {
     let api = raw(&[(
@@ -302,9 +250,6 @@ fn u37_generic_link_has_its_first_uses_type_arguments() {
     );
 }
 
-/// U20: `export *` brings in `default`, which TypeScript leaves out
-/// (`ensure_processed`, `packager/mod.rs` ~121–130). TsdiffGraph's
-/// flattening leaves it out.
 #[test]
 fn f33_export_star_reexports_default() {
     let names = export_names(&[
@@ -318,10 +263,6 @@ fn f33_export_star_reexports_default() {
     assert_eq!(names, ["Y", "default"]);
 }
 
-/// U21: `ensure_processed` (`packager/mod.rs` ~88–133) caches a module's
-/// `export *` merge while a cycle partner is still an empty placeholder, so
-/// `b` loses `A` and so does the entry, which TypeScript exports as
-/// `A, B, P`. TsdiffGraph's flattening keeps `A` (`graph_cycles.rs`).
 #[test]
 fn f34_export_star_cycle_entered_through_an_import_loses_names() {
     let names = export_names(&[
@@ -343,8 +284,6 @@ fn f34_export_star_cycle_entered_through_an_import_loses_names() {
     assert_eq!(names, ["B", "P"]);
 }
 
-/// U22: `export default` of an identifier is dropped (`parse.rs` has no
-/// `ExportDefaultExpr` visitor).
 #[test]
 fn f35a_default_export_of_an_identifier_is_dropped() {
     let names = export_names(&[(
@@ -354,32 +293,22 @@ fn f35a_default_export_of_an_identifier_is_dropped() {
     assert_eq!(names, ["K"]);
 }
 
-/// U22: `export =` is dropped (`parse.rs` has no `TsExportAssignment`
-/// visitor).
 #[test]
 fn f35b_export_assignment_is_dropped() {
     let output = raw(&[(ENTRY, "declare function f(a: string): void;\nexport = f;")]);
     assert_eq!(output["exports"], json!({}));
 }
 
-/// U23: a string literal type with a lone surrogate panics (`ty.rs:825`
-/// unwraps `try_into_atom`). TsdiffGraph rejects the package instead.
 #[test]
 fn f36a_lone_surrogate_string_literal_panics() {
     assert_panics(r#"export type S = "\uD800";"#);
 }
 
-/// U23: a local `export {"a"}` panics (`parse.rs:288` is `unreachable!()`).
-/// TsdiffGraph rejects the package instead.
 #[test]
 fn f36b_local_string_export_name_panics() {
     assert_panics(r#"export {"a"};"#);
 }
 
-/// U25: a declaration file without `export {…}`, `export *`, `export =` or
-/// `export default` of an expression exports all of its top-level
-/// declarations, as `@react-types/shared`'s `style.d.ts` does, but ts-doc only
-/// exports the ones marked `export` (`visit_export_decl`, `parse.rs` ~180).
 #[test]
 fn f37_implicit_export_of_a_declaration_file_is_dropped() {
     let names = export_names(&[(
@@ -389,9 +318,7 @@ fn f37_implicit_export_of_a_declaration_file_is_dropped() {
     assert_eq!(names, ["S"]);
 }
 
-/// U26: `@deprecated` sets a member's access to private (`jsdoc.rs:111`).
-/// tsdiff relies on this: it hides private members, so deprecating a member
-/// reads as removing it.
+// Relied on by tsdiff to hide deprecated members.
 #[test]
 fn f38_deprecated_member_is_private() {
     let api = raw(&[(
@@ -401,9 +328,7 @@ fn f38_deprecated_member_is_private() {
     assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
 }
 
-/// U26: a `@deprecated` interface is private too, and `add_docs` (`ty.rs`)
-/// marks its own properties private. tsdiff relies on both: it hides private
-/// exports and members, so deprecating the interface reads as removing it.
+// Relied on by tsdiff to hide deprecated interfaces and their properties.
 #[test]
 fn f38b_deprecated_interface_hides_its_properties() {
     let api = raw(&[(
@@ -414,11 +339,6 @@ fn f38b_deprecated_interface_hides_its_properties() {
     assert_eq!(api["exports"]["P"]["properties"]["a"]["access"], "private");
 }
 
-/// U27: a const typed by an interface takes over the interface's node
-/// (`VarDeclarator::to_type`, `ty.rs` ~597–608). The interface gets the
-/// const's id, so references to it render as the const, and the const's
-/// JSDoc applies to the interface too. So tsdiff types the const by a new
-/// alias of the interface instead (`graph::rewrite`).
 #[test]
 fn f39_const_typed_by_an_interface_takes_its_node() {
     let api = raw(&[(
@@ -430,9 +350,6 @@ fn f39_const_typed_by_an_interface_takes_its_node() {
     assert_eq!(options["properties"]["a"]["access"], "private");
 }
 
-/// U27: a const typed by an alias leaves the alias's id alone, but the
-/// const's JSDoc still applies to the alias. tsdiff works around this as for
-/// f39.
 #[test]
 fn f39c_const_typed_by_an_alias_gives_it_its_docs() {
     let api = raw(&[(
@@ -444,9 +361,6 @@ fn f39c_const_typed_by_an_alias_gives_it_its_docs() {
     assert_eq!(options["access"], "private");
 }
 
-/// U28: the declarations of an interface in one scope merge, but ts-doc keeps
-/// only the last (`Context::define`, `parse.rs`), losing the earlier ones'
-/// members and bases.
 #[test]
 fn u28_merged_interface_keeps_only_its_last_declaration() {
     let api = raw(&[(
@@ -463,11 +377,6 @@ fn u28_merged_interface_keeps_only_its_last_declaration() {
     assert_eq!(members, ["b"]);
 }
 
-/// U27: a const typed by `typeof` a function gets the function's own node
-/// (`VarDeclarator::to_type`, `ty.rs` ~597–608), so the const's JSDoc applies
-/// to the function too: deprecating the const makes both private. So tsdiff
-/// types the const by a new alias of `typeof a` instead (`graph::rewrite`),
-/// whose copy of the function takes the const's JSDoc (`graph::synthetic`).
 #[test]
 fn u27_typeof_const_gives_its_function_its_docs() {
     let api = raw(&[(
@@ -478,10 +387,6 @@ fn u27_typeof_const_gives_its_function_its_docs() {
     assert_eq!(api["exports"]["a"]["access"], "private");
 }
 
-/// U27: ts-doc doesn't declare a const typed by a type's name
-/// (`Context::define`, `parse.rs` ~75), so an `export {…}` specifier of one
-/// exports a name it can't resolve. So tsdiff links the export to the alias
-/// it types the const by (`graph::rewrite`).
 #[test]
 fn u27_const_exported_by_a_specifier_is_unresolved() {
     let api = raw(&[(
@@ -494,9 +399,6 @@ fn u27_const_exported_by_a_specifier_is_unresolved() {
     );
 }
 
-/// U29: ts-doc never reads an export specifier's JSDoc (`visit_named_export`,
-/// `parse.rs` ~252), so tsdiff reads the access it gives the export itself
-/// (`graph::rewrite`).
 #[test]
 fn u29_export_specifier_jsdoc_is_dropped() {
     let src = |doc: &str| {
@@ -505,8 +407,6 @@ fn u29_export_specifier_jsdoc_is_dropped() {
     assert_same_raw(&src(""), &src("/** @deprecated */ "));
 }
 
-/// U30: a class property's initializer becomes `any`: ts-doc reads only its
-/// type annotation (`ToProperty for ClassProp`, `property.rs` ~214).
 #[test]
 fn u30_class_property_initializer_is_lost() {
     assert_same_raw(
@@ -515,8 +415,6 @@ fn u30_class_property_initializer_is_lost() {
     );
 }
 
-/// U31: a property's `static` is dropped: the packager writes `static` for
-/// methods only (`walk_property`, `packager/mod.rs` ~619–640).
 #[test]
 fn u31_static_property_change_is_lost() {
     assert_same_raw(
@@ -525,12 +423,6 @@ fn u31_static_property_change_is_lost() {
     );
 }
 
-/// U36: ts-doc keeps JSDoc only on a function, component, alias, interface
-/// or object type (`Type::add_docs`, `ty.rs` ~274), so a const typed by
-/// anything else, such as a primitive, a union or a generic like
-/// `ForwardRefExoticComponent<P>`, or initialized by a literal, loses its
-/// JSDoc. So tsdiff types such a const by a new alias of its type
-/// (`graph::rewrite`).
 #[test]
 fn u36_const_jsdoc_is_dropped() {
     for decl in [
@@ -542,9 +434,6 @@ fn u36_const_jsdoc_is_dropped() {
     }
 }
 
-/// U36: ts-doc reads a const initialized by a negative number as `any`
-/// (`Expr::to_type`, `ty.rs` ~712), so tsdiff types it by an alias of the
-/// number too.
 #[test]
 fn u36_negative_number_init_is_any() {
     assert_same_raw(
@@ -553,12 +442,6 @@ fn u36_negative_number_init_is_any() {
     );
 }
 
-/// U38: ts-doc keys an index signature by its parameter's name
-/// (`ToProperty for TsIndexSignature`, `property.rs` ~194), so it collides
-/// with a member or another index signature of that name, or loses to one in
-/// a derived interface. So tsdiff renames each index signature's parameter
-/// before ts-doc parses it, and keys it by its key type after
-/// (`graph::rewrite`).
 #[test]
 fn u38_index_signatures_are_keyed_by_their_parameter() {
     let api = raw(&[(
@@ -572,10 +455,6 @@ fn u38_index_signatures_are_keyed_by_their_parameter() {
     assert_eq!(properties["k"]["indexType"], json!({ "type": "number" }));
 }
 
-/// U39: ts-doc keys a class's members by name alone (`ToType for Class`,
-/// `ty.rs` ~447), so of a static and an instance member of the same name
-/// only the last is kept. Worked around in tsdiff (`graph::rewrite`); this
-/// pins ts-doc's own behavior.
 #[test]
 fn u39_static_and_instance_members_of_the_same_name_collide() {
     let api = raw(&[(
@@ -589,11 +468,6 @@ fn u39_static_and_instance_members_of_the_same_name_collide() {
     assert_eq!(properties["type"]["value"], json!({ "type": "number" }));
 }
 
-/// U39: an interface extending a class, and `Omit` of a class, get its static
-/// members, which TypeScript leaves out of its instance type: the packager
-/// merges and filters a class's members by key alone (`merge_interface` and
-/// `filter_keys`, `packager/merge.rs` ~14 and ~79). tsdiff keys a static
-/// member `static <name>`, so `Omit` never names one, but it keeps them.
 #[test]
 fn u39_a_classs_static_members_are_in_its_instance_type() {
     let api = raw(&[(
@@ -624,11 +498,7 @@ fn u39_a_classs_static_members_are_in_its_instance_type() {
     assert_eq!(extending["s"]["static"], true);
 }
 
-/// U40: a JSDoc comment that follows a `{`, `;` or `}` on its line is dropped
-/// with its tags: swc stores it as that token's trailing comment, and ts-doc
-/// reads only a declaration's leading comments (`parse_jsdoc`, `jsdoc.rs`
-/// ~33). Not worked around, since tsc writes each JSDoc comment on its own
-/// line.
+// swc attaches same-line JSDoc as a trailing comment on the preceding token.
 #[test]
 fn u40_same_line_jsdoc_is_dropped() {
     assert_same_raw(
@@ -639,10 +509,6 @@ fn u40_same_line_jsdoc_is_dropped() {
     );
 }
 
-/// U42: `typeof a.b`, where `a` is imported, is the name `a.b`, with no link:
-/// ts-doc resolves an import only when packaging, so while parsing,
-/// `ToType for TsEntityName` (`ty.rs` ~1203) finds no member `b` of it. A
-/// change to `b`'s type is lost unless the package exports `a`.
 #[test]
 fn u42_typeof_a_member_of_an_import_is_its_name() {
     let package = |t: &str| {
@@ -672,11 +538,6 @@ fn u42_typeof_a_member_of_an_import_is_its_name() {
     assert_eq!(base, package("'d'"));
 }
 
-/// U34: a local `export { B as Alias }` names B's declaration `Alias`
-/// (`visit_named_export`, `parse.rs` ~298), even when B is exported under its
-/// own name too, so the last of the two exports names it. Worked around in
-/// tsdiff, which exports such a type alias under its own name again, last
-/// (`graph::own_name_exports`); this pins ts-doc's own behavior.
 #[test]
 fn u34_renamed_export_renames_a_declaration_exported_under_its_own_name() {
     let api = raw(&[(
@@ -686,11 +547,6 @@ fn u34_renamed_export_renames_a_declaration_exported_under_its_own_name() {
     assert_eq!(api["links"]["/index.d.ts:B"]["name"], "Alias");
 }
 
-/// U34: of the names a declaration is exported under, if none is its own, the
-/// last names it (`visit_named_export`, `parse.rs` ~298). Worked around in
-/// tsdiff, which exports such a type alias again under the first of those
-/// names in code-point order, last (`graph::own_name_exports`); this pins
-/// ts-doc's own behavior.
 #[test]
 fn u34_last_of_several_renamed_exports_names_a_declaration() {
     let api = raw(&[(
@@ -700,9 +556,6 @@ fn u34_last_of_several_renamed_exports_names_a_declaration() {
     assert_eq!(api["links"]["/index.d.ts:B"]["name"], "Y");
 }
 
-/// U33: a method's `?` is dropped: the packager's method node has no
-/// `optional` (`walk_property`, `packager/mod.rs` ~654–664). Worked around in
-/// tsdiff (`graph::syntax`); this pins ts-doc's own behavior.
 #[test]
 fn u33_optional_method_change_is_lost() {
     assert_same_raw(
@@ -711,10 +564,6 @@ fn u33_optional_method_change_is_lost() {
     );
 }
 
-/// U45: an auto-accessor, as in `accessor a: string`, is dropped: `ToType for
-/// Class` (`ty.rs` ~484–488) maps only properties, methods, index signatures
-/// and constructors. Worked around in tsdiff (`graph::syntax`); this pins
-/// ts-doc's own behavior.
 #[test]
 fn u45_auto_accessor_is_dropped() {
     assert_same_raw(
@@ -723,9 +572,6 @@ fn u45_auto_accessor_is_dropped() {
     );
 }
 
-/// U46: of a class and an interface of the same name, which TypeScript merges,
-/// only the last declaration is kept: `Context::define` (`parse.rs` ~75)
-/// replaces the earlier one, as for U28. Tripwire only: RSP has none.
 #[test]
 fn u46_class_merged_with_an_interface_keeps_only_its_last_declaration() {
     let class = "export declare class C { a: string; static s: number; }";
@@ -744,11 +590,6 @@ fn u46_class_merged_with_an_interface_keeps_only_its_last_declaration() {
     }
 }
 
-/// U47: `typeof a.b` is the name `a.b`, with no link, where `a` is the class
-/// whose body has it, or is declared later in the file: `ToType for
-/// TsEntityName` (`ty.rs` ~1203) looks `b` up in `a` as it reads the use, and
-/// `ToType for ClassDecl` (`ty.rs` ~420) reads a class's body before it
-/// declares the class. Tripwire only: RSP has none.
 #[test]
 fn u47_typeof_a_member_of_a_later_declaration_is_its_name() {
     let api = raw(&[(
@@ -765,11 +606,6 @@ fn u47_typeof_a_member_of_a_later_declaration_is_its_name() {
     assert_eq!(properties["o"]["value"], name("o.a"));
 }
 
-/// U48: a class property or const initialized by an enum member is `any`:
-/// ts-doc reads a class property's type annotation only (`ToProperty for
-/// ClassProp`, `property.rs` ~214), and a member expression as `any` (`ToType
-/// for Expr`, `ty.rs` ~734). Worked around in tsdiff (`graph::syntax`, and
-/// `graph::rewrite` for a const); this pins ts-doc's own behavior.
 #[test]
 fn u48_enum_member_initializer_is_lost() {
     let src = |member: &str| {

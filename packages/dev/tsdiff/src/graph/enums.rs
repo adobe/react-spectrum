@@ -1,38 +1,4 @@
-//! Enums (U2).
-//!
-//! ts-doc reads neither an enum nor a reference to one, so `api.json` has no
-//! exported enum, and a type that uses one reads it as a name. Before ts-doc
-//! parses a file, [`encode`] rewrites each enum as an interface, which ts-doc
-//! exports, links and resolves `E.A` through like any other. A property in
-//! a marker, which the `syntax` module describes, says that it was an enum
-//! and whether it was `const`, and each member's type is a marker with the
-//! enum's name, the member's name and its initializer, so the `syntax`
-//! module decodes the interface back to an `enum` node after packaging. With
-//! `M_` for the marker prefix,
-//!
-//! ```ts
-//! declare const enum E { A, 'b-c' = -1, D = 1 << 2 }
-//! ```
-//!
-//! becomes
-//!
-//! ```ts
-//! declare interface E { M_enum: M_enum<"const">; A: M_member<"E", "A">,
-//!   'b-c': M_member<"E", "b-c", -1>, D: M_member<"E", "D", M_expression<"1 << 2">> }
-//! ```
-//!
-//! An initializer that's a string or number literal, or a negative number,
-//! is its literal type, and any other is its source text, on one line. The
-//! interface keeps the enum's JSDoc and each member's, and the members a
-//! namespace, `declare global` or `declare module` declares are rewritten too.
-//! ts-doc reads `E.A` in the same file as the member's marker, which the
-//! `syntax` module decodes to `E.A`, or `E['b-c']` for a name that isn't an
-//! identifier. It reads `typeof E` as `E`.
-//!
-//! An enum with an initializer that has a type, a class or a function in it,
-//! which a declaration file can't have, stays as it is, since other rewrites
-//! of the file could edit inside the initializer. ts-doc leaves it out, and
-//! export coverage reports it.
+//! Rewrites TypeScript enums as marker-annotated interfaces so ts-doc preserves them.
 
 use swc_core::common::{BytePos, SourceFile, Span, Spanned};
 use swc_core::ecma::ast::{
@@ -44,9 +10,7 @@ use swc_core::ecma::visit::{Visit, VisitWith};
 use super::rewrite::offset;
 use super::syntax::{literal_type, quote, Kind};
 
-/// The names of the enum members in `module` given as strings, which the
-/// marker prefix must not start, as it names the property that marks an
-/// enum.
+/// String enum member names, which the marker prefix must avoid colliding with.
 pub(super) fn member_names(module: &Module) -> Vec<Atom> {
     let mut names = MemberNames::default();
     module.visit_with(&mut names);
@@ -66,9 +30,6 @@ impl Visit for MemberNames {
     }
 }
 
-/// The edits that rewrite each enum in `module`, which `file` holds as
-/// `code`, as the module docs describe, with markers named with `prefix`. An
-/// empty span inserts its text, and any other span is replaced by it.
 pub(super) fn encode(
     module: &Module,
     code: &str,
@@ -102,6 +63,7 @@ impl Visit for Encoder<'_> {
 
 impl Encoder<'_> {
     fn rewrite(&self, decl: &TsEnumDecl) -> Option<Vec<(Span, String)>> {
+        // Skip initializers containing types, classes, or functions that other rewrites might edit.
         let unsafe_initializer = decl.members.iter().any(|member| {
             member.init.as_deref().is_some_and(|init| {
                 let mut found = Unsafe(false);
@@ -170,7 +132,6 @@ impl Encoder<'_> {
     }
 }
 
-/// Finds a type, a class or a function in an initializer.
 struct Unsafe(bool);
 
 impl Visit for Unsafe {
@@ -191,8 +152,6 @@ impl Visit for Unsafe {
     }
 }
 
-/// The offset of the first character of `code` at or after `at` that isn't
-/// whitespace or in a comment.
 fn skip_trivia(code: &str, mut at: usize) -> usize {
     loop {
         let rest = &code[at..];
@@ -216,7 +175,6 @@ fn starts_with_word(text: &str, word: &str) -> bool {
         .is_some_and(|rest| !rest.starts_with(Ident::is_valid_continue))
 }
 
-/// `source` with its lines trimmed and joined by spaces.
 fn one_line(source: &str) -> String {
     source
         .lines()

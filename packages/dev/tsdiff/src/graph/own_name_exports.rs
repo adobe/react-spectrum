@@ -1,39 +1,4 @@
-//! Type aliases exported renamed (U34).
-//!
-//! ts-doc names a declaration after each local `export {…}` specifier that
-//! exports it, so the last of them names it, even when the declaration is
-//! also exported under its own name. For a type alias `B` that
-//! `export { B as Y }` exports too, the report then shows `B` as a reference,
-//! `B: B`, with its body under `Y`, and adding, removing or reordering the
-//! renamed export reports `B` as changed. The `export {…}` that the
-//! `export_assignments` module writes for `export default B` or
-//! `export = B` renames `B` the same way.
-//!
-//! [`own_name_exports`] exports each such alias under its own name again, in
-//! an `export {…}` at the end of the file, so the last name ts-doc gives it is
-//! its own. ts-doc keeps an export where it first exported it, so `api.json`
-//! has the same exports, in the same order.
-//!
-//! An alias exported only under other names, as by `export { B as X, B as Y }`,
-//! takes the last of them: the report shows its body under `Y` and `X` as a
-//! reference, `X: B`, so reordering the exports, or adding one after them,
-//! reports a change. [`own_name_exports`] exports such an alias again under
-//! the first of its names in code-point order, so the name doesn't depend on
-//! the order of the exports. Adding or removing that first name still reports
-//! the other names as changed, and a change to the alias is reported under
-//! that name alone.
-//!
-//! Only a type alias that no other top-level statement declares or imports
-//! is exported again. ts-doc's renaming doesn't change how the report shows
-//! an interface, class or function, or an enum, which the `enums` module
-//! rewrites as an interface. Exporting an enum that module leaves alone
-//! again would add it, as ts-doc leaves it out, and exporting a const, or a
-//! name with more than one declaration, again can change what ts-doc exports
-//! under the name.
-//!
-//! The declarations that U25 exports implicitly are never renamed too: a
-//! file with `export {…}`, `export default B` or `export = B` exports only
-//! what it marks.
+//! Re-exports renamed type aliases at EOF so ts-doc preserves a stable canonical name.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -45,15 +10,9 @@ use swc_core::ecma::atoms::Atom;
 
 use super::export_assignments::assigned_ident;
 
-/// The `export {…}` to append to `code`, the text of `module`, that exports
-/// each type alias the module docs describe again, under its own name or its
-/// first, in declaration order, or `None` if there's no such alias. It starts
-/// on a new line, since a declaration file often ends with a
-/// `//# sourceMappingURL` comment and no newline.
 pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
     let mut declarations = HashMap::<&Atom, usize>::new();
     let mut own_name = HashSet::new();
-    // The names other than its own that each declaration is exported under.
     let mut renamed = HashMap::<&Atom, BTreeSet<String>>::new();
     for item in &module.body {
         for name in declared_names(item) {
@@ -127,6 +86,7 @@ pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
         return None;
     }
     let export = format!("export {{ {} }};", names.join(", "));
+    // Start on a new line in case the file ends with a `//` comment and no trailing newline.
     Some(if code.ends_with('\n') {
         format!("{export}\n")
     } else {
@@ -134,8 +94,6 @@ pub(super) fn own_name_exports(module: &Module, code: &str) -> Option<String> {
     })
 }
 
-/// How an `export {…}` specifier spells the export name `name`: as is if it's
-/// an identifier, or else as a string.
 fn spelled(name: &str) -> String {
     let mut chars = name.chars();
     let identifier = chars
@@ -149,7 +107,6 @@ fn spelled(name: &str) -> String {
     }
 }
 
-/// The names a top-level item declares, or imports.
 fn declared_names(item: &ModuleItem) -> Vec<&Atom> {
     match item {
         ModuleItem::Stmt(Stmt::Decl(decl))
@@ -238,7 +195,6 @@ mod tests {
         ] {
             assert_eq!(rewrite(code), format!("{code}export {{ B as X }};\n"));
         }
-        // In code-point order, spelled as a string unless it's an identifier.
         assert_eq!(
             rewrite("type B = 1;\nexport { B as c, B as \"a-b\" };\n"),
             "type B = 1;\nexport { B as c, B as \"a-b\" };\nexport { B as \"a-b\" };\n"
@@ -247,13 +203,11 @@ mod tests {
             rewrite("type B = 1;\nexport { B as \"b-c\", B as \"b\" };\n"),
             "type B = 1;\nexport { B as \"b-c\", B as \"b\" };\nexport { B as b };\n"
         );
-        // A name an export assignment gives.
         assert_eq!(
             rewrite("type B = 1;\nexport { B as x };\nexport default B;\n"),
             "type B = 1;\nexport { B as x };\nexport { B as default };\n\
              export { B as default };\n"
         );
-        // Next to an alias exported under its own name, in declaration order.
         assert_eq!(
             rewrite("type C = 1;\nexport type B = 2;\nexport { C as Y, B as A, C as X };\n"),
             "type C = 1;\nexport type B = 2;\nexport { C as Y, B as A, C as X };\n\
@@ -268,7 +222,6 @@ mod tests {
             "export type B = 1;\nexport { B as A };\n//# sourceMappingURL=f.d.ts.map\n\
              export { B };"
         );
-        // After the `>` of a marker that ends the file.
         let code = rewrite(
             "export type B = 1;\nexport { B as A };\n\
              export declare function f(x: unknown): x is string",
@@ -279,28 +232,21 @@ mod tests {
     #[test]
     fn other_exports_are_left_alone() {
         for code in [
-            // Exported only under one other name, or under one more than once.
             "type B = 1;\nexport { B as X };\n",
             "type B = 1;\nexport { B as X };\nexport { B as X };\n",
-            // Not a type alias.
             "export interface B {}\nexport { B as A };\n",
             "export declare class B {}\nexport { B as A };\n",
             "export declare function B(): void;\nexport { B as A };\n",
             "export declare const B: number;\nexport { B as A };\n",
             "import { B } from './b';\nexport { B, B as A };\n",
-            // Declared more than once.
             "export type B = 1;\nexport declare const B: number;\nexport { B as A };\n",
             "export type B = 1;\nexport declare namespace B { const x: number; }\n\
              export { B as A };\n",
-            // Not renamed: the specifier exports another module's `B`, and
-            // ts-doc drops the assignment, which `export_assignments` leaves
-            // alone.
             "export type B = 1;\nexport { B as A } from './b';\n",
             "export type B = 1;\nexport default (B);\n",
         ] {
             assert_eq!(rewrite(code), code);
         }
-        // An enum, which the `enums` module rewrites as an interface.
         let code = rewrite("export declare enum B { A }\nexport { B as A };\n");
         assert!(code.ends_with("> }\nexport { B as A };\n"), "{code}");
     }

@@ -1,120 +1,4 @@
-//! Type syntax ts-doc drops, carried through it in generic type names.
-//!
-//! ts-doc reads a type predicate, a tuple's optional or rest element,
-//! `bigint`, a bigint literal type and `infer` as `any`, drops a mapped
-//! type's `?` modifier and a property's `static` and `readonly`, and reads a
-//! type parameter that has a constraint as the constraint. Before ts-doc
-//! parses a file, [`encode`] wraps each in a reference to a *marker*, a
-//! generic type name the file doesn't use, with the syntax's parts as type
-//! arguments: names as string literal types, and types as they are. ts-doc
-//! reads a name it can't resolve as an identifier and keeps its arguments, so
-//! the parts reach its output, and after packaging [`decode`] turns each
-//! marker back into the node tsdiff reads. With `M_` for the marker prefix:
-//!
-//! | Syntax | Rewritten as | Decoded as |
-//! | --- | --- | --- |
-//! | `x is T`, `this is T` | `M_is<"x", T>` | `typeOperator` `x is` of `T` |
-//! | `asserts x` | `M_asserts<"x">` | `typeOperator` `asserts` of `x` |
-//! | `asserts x is T` | `M_asserts<"x", T>` | `typeOperator` `asserts x is` of `T` |
-//! | `[T?]`, `[a?: T]` | `[M_optional<T>]` | an optional `parameter` without a name |
-//! | `[...T]`, `[...a: T]` | `[M_rest<T>]` | a rest `parameter` without a name |
-//! | `{ [K in X]?: T }` | `{ [K in X]: M_mapped<true, T> }` | the mapped type's `optional` |
-//! | `bigint` | `M_bigint` | identifier `bigint` |
-//! | `-12n` | `M_bigint<"-12n">` | identifier `-12n` |
-//! | `infer U` | `M_infer<"U", infer U>` | `typeOperator` `infer` of `U` |
-//! | `infer U extends C` | `M_infer<"U", infer U, C>` | `typeOperator` `infer` of type parameter `U extends C` |
-//! | `<T extends C>` | `<T extends M_param<"T", C>>` | type parameter `T extends C` |
-//! | `T` on a cycle, as in `<T extends Array<T>>` | `M_param<"T">` | identifier `T` |
-//! | `static readonly x: T` | `static readonly x: M_modifiers<"static", "readonly", T>` | the property's `static` and `readonly` |
-//! | `m?(): T` | after parsing, the method's value in `M_modifiers<"optional", …>` | the method's `optional` |
-//! | `enum E { A = 1 }` | `interface E { M_enum: M_enum<"enum">; A: M_member<"E", "A", 1> }` | an `enum` node with its members |
-//! | `E.A`, `E['b-c']` | the member's marker, which ts-doc resolves it to | identifier `E.A`, or `E['b-c']` |
-//! | an enum member's `1 << 2` | `M_expression<"1 << 2">` | identifier `1 << 2` |
-//! | `Omit<A, K>`, `Pick<A, K>` | `Omit<A, K, M_utility<"Omit">>` | the application with base identifier `Omit` |
-//!
-//! `+?` and `-?` give `M_mapped` `"+"` or `"-"`. `infer U` stays inside its
-//! marker so that `U` stays declared.
-//!
-//! ts-doc replaces the name of `Omit` and `Pick` with the type it evaluates,
-//! or with the first type argument's name when it can't, and keeps the type
-//! arguments, so the name goes in a last one. Where ts-doc merges the type,
-//! as a base or as props, it lists the members and drops the arguments,
-//! marker included. A file that declares or imports a type named `Omit` or
-//! `Pick`, at any depth, leaves that name unmarked, as ts-doc reads a
-//! reference to its own as any other generic.
-//!
-//! ts-doc also reads a class property without a type annotation as `any`,
-//! and a declaration file gives a `readonly` property of a literal or enum
-//! member type a literal or enum member initializer instead. `encode` makes
-//! the initializer its type: `x = "a"` becomes `x: "a"`, `x = -12n` becomes
-//! `x: M_bigint<"-12n">`, and `x = E.A` becomes `x: E.A`. Other initializers
-//! stay `any`. A const initialized by a bigint or an enum member is typed by
-//! an alias of that type (the `rewrite` module). ts-doc reads a class setter
-//! whose parameter is destructured as `any` too, so `encode` names the
-//! parameter: `set s({ a }: T)` becomes `set s(M_value: T)`. ts-doc leaves
-//! out an auto-accessor, as in `static accessor x: T`, so `encode` drops its
-//! `accessor`, which leaves the property TypeScript reads it as:
-//! `static x: T`.
-//!
-//! `M_modifiers` wraps the type of a `static` or `readonly` property or index
-//! signature, and of a `static` accessor, which ts-doc reads as a property of
-//! its type. A class property or accessor without a type annotation, other
-//! than a property whose initializer is its type, gets the type
-//! ts-doc reads it as, `any`, for the marker to wrap. Elsewhere, as in
-//! `P['a']`, the marker decodes to its type. ts-doc reads `typeof a.b` as the
-//! node of `b`'s type, marker included, so a member of that type without
-//! modifiers gets a marker naming none, which keeps `b`'s off it. A marker
-//! hides a member's type from `typeof`, though: ts-doc reads `typeof a.b.c`
-//! as the name `a.b.c` when `b`'s type is in one. ts-doc keeps a method's
-//! `static`. It parses a method's `?` too, but doesn't write it, so after
-//! parsing [`mark_optional_methods`] wraps the value of each optional method,
-//! with every signature of an overloaded one, in
-//! `M_modifiers<"optional", …>`.
-//!
-//! ts-doc replaces a type parameter's uses in an exported interface, class,
-//! type alias or component. With the constraint in a marker, each use becomes
-//! the marker, which decodes to identifier `T`. A component's props that are
-//! a type parameter, or a member of an intersection of them, decode to the
-//! constraint instead, so its props stay listed. A type parameter that
-//! reaches `Omit` or `Pick` keeps its constraint unwrapped: ts-doc evaluates
-//! their type arguments, and the marker wouldn't survive that. A parameter
-//! reaches them when its declaration passes it to them, in a type or a base,
-//! or to a type parameter that reaches them of a generic type alias,
-//! interface or class of the file, since ts-doc evaluates a generic that it
-//! merges, as a base or as props, with its type arguments. A class's
-//! `implements`, which ts-doc doesn't read, passes nothing.
-//!
-//! The `enums` module rewrites an enum as an interface of markers, which
-//! ts-doc otherwise leaves out, and `decode` turns the interface back into an
-//! `enum` node, with `const` from `M_enum`'s argument. The `encode` here
-//! leaves an enum to that module.
-//!
-//! ts-doc also reads a type parameter's constraint and default at each of
-//! its uses, so a parameter that its own constraint uses, directly or through
-//! the constraints and defaults of other parameters in its list, runs it out
-//! of stack. Each use on such a cycle becomes `M_param<"T">`, which names no
-//! parameter, so ts-doc reads it as it is. ts-doc can't evaluate
-//! `Omit<T, "a">` of such a use, which decodes to just that. Outside the
-//! constraint, where `T` reads as the constraint (U9), it decodes to
-//! `Omit<Omit<T, "a">, "a">`. An unmarked `Omit` of such a use decodes to
-//! `T<T, "a">`.
-//!
-//! A file's prefix is [`PREFIX`], with as many more leading underscores as
-//! keep any name the file declares, uses or imports, or gives an enum
-//! member, from starting with it, so none of its names is read as a marker.
-//! [`canonicalize`] then renames the markers in ts-doc's parse of the file to
-//! [`SYNTAX_MARKER`] and their kind, which no TypeScript name can be, so
-//! [`decode`] needs no prefix. A marker that `decode` can't place stays in the
-//! output, and extraction health counts it.
-//!
-//! What's still lost: a tuple element's label, which ts-doc drops anyway,
-//! the `@returns` description of a function returning a predicate, which
-//! ts-doc only keeps on a type it doesn't rebuild, the `?` of a mapped type
-//! without a type annotation, the name of a type parameter that reaches
-//! `Omit` or `Pick`, at each of its uses, and the `readonly` of a property
-//! signature without a type annotation. Generics of other files aren't
-//! followed, so a class whose base from another file passes its type
-//! parameter on to `Omit` or `Pick` keeps a marker.
+//! Encode TypeScript syntax that ts-doc drops into marker type references and decode them after packaging.
 
 use std::collections::{HashMap, HashSet};
 
@@ -135,14 +19,10 @@ use ts_doc::{Type, TypeId, API};
 
 use super::json::Json;
 
-/// What every marker's name in ts-doc's output starts with, followed by its
-/// kind.
 pub const SYNTAX_MARKER: &str = "__tsdiff_syntax#";
 
-/// The marker prefix of a file whose names don't start with it.
 pub(super) const PREFIX: &str = "__tsdiff_syntax_";
 
-/// What a marker stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Is,
@@ -200,9 +80,7 @@ impl Kind {
     }
 }
 
-/// The edits that wrap the syntax ts-doc drops in markers named with
-/// `prefix`. An empty span inserts its text, and any other span is replaced
-/// by it. Edits at the same offset are in the order their texts go.
+/// Returns marker edits (empty span = insert, non-empty = replace) in source order.
 pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
     let mut encoder = Encoder {
         prefix,
@@ -216,8 +94,7 @@ pub(super) fn encode(module: &Module, prefix: &str) -> Vec<(Span, String)> {
     encoder.edits
 }
 
-/// `Omit` and `Pick`, unless the module declares or imports the name, at any
-/// depth, which ts-doc then reads as any other generic.
+/// `Omit` and `Pick` when not shadowed by a local declaration or import.
 fn utilities(module: &Module) -> HashSet<Atom> {
     let mut declared = DeclaredTypes::default();
     module.visit_with(&mut declared);
@@ -228,7 +105,6 @@ fn utilities(module: &Module) -> HashSet<Atom> {
         .collect()
 }
 
-/// The names a module declares or imports that can name a generic type.
 #[derive(Default)]
 struct DeclaredTypes(HashSet<Atom>);
 
@@ -263,28 +139,21 @@ impl Visit for DeclaredTypes {
     }
 }
 
-/// Closes a marker's type arguments. The space keeps `>` from joining a
-/// following `>` or `=`.
+// Trailing space prevents `>` from merging with a following `>` or `=`.
 const CLOSE: &str = "> ";
 
 struct Encoder<'a> {
     prefix: &'a str,
     edits: Vec<(Span, String)>,
     generics: Generics,
-    /// The names of `Omit` and `Pick` that get a utility marker.
     utilities: HashSet<Atom>,
-    /// The type parameters of the current declaration whose constraints stay
-    /// as they are.
+    // Type parameters reaching Omit/Pick whose constraints stay unwrapped.
     unwrapped: HashSet<Atom>,
-    /// The type parameters whose uses in the constraint or default being
-    /// visited are on a cycle, and become a parameter marker with just the
-    /// name.
+    // Type parameters on a constraint/default cycle in the current parameter list.
     cyclic: HashSet<Atom>,
 }
 
 impl Encoder<'_> {
-    /// The text that starts marker `kind`'s type arguments, followed by
-    /// `names` as string literal types.
     fn open(&self, kind: Kind, names: &[&str]) -> String {
         let mut text = format!("{}{}<", self.prefix, kind.name());
         for name in names {
@@ -302,15 +171,13 @@ impl Encoder<'_> {
         self.edits.push((Span::new(lo, hi), text.into()));
     }
 
-    /// Makes `ty` the last type argument of a marker that `open` starts.
     fn wrap(&mut self, ty: &TsType, open: String) {
         self.insert(ty.span_lo(), open);
         ty.visit_with(self);
         self.insert(ty.span_hi(), CLOSE);
     }
 
-    /// Visits a member whose type is `ty`, wrapping `ty` in a modifiers
-    /// marker if the member has `modifiers` or `ty` is `typeof` a member.
+    // Wrap `typeof a.b` in an empty modifiers marker so `b`'s modifiers do not leak onto this member.
     fn member<N: VisitWith<Self>>(
         &mut self,
         member: &N,
@@ -328,8 +195,7 @@ impl Encoder<'_> {
         }
     }
 
-    /// The type annotation of a class setter's parameter `pat`. ts-doc reads
-    /// only a named parameter's, so a destructured one is named.
+    // ts-doc reads destructured setter parameter types as `any`, so give them a synthetic name.
     fn setter_type<'p>(&mut self, pat: &'p Pat) -> Option<&'p TsTypeAnn> {
         let ann = match pat {
             Pat::Ident(ident) => return ident.type_ann.as_deref(),
@@ -345,10 +211,6 @@ impl Encoder<'_> {
         ann
     }
 
-    /// Visits a class property or auto-accessor, giving it a type if it has
-    /// none: its initializer's, if that's a literal or an enum member, or
-    /// else, if it has `modifiers` for a marker to wrap, the `any` that
-    /// ts-doc reads it as.
     fn class_property<N: VisitWith<Self> + Spanned>(
         &mut self,
         property: &N,
@@ -375,7 +237,7 @@ impl Encoder<'_> {
         };
         key.visit_with(self);
         let optional = if optional { "?" } else { "" };
-        // Without an initializer, the property ends after its `;`, if any.
+        // Without an initializer, the property span ends after its `;`, if any.
         let (hi, end) = match value {
             Some(value) => (value.span_hi(), ""),
             None => (property.span_hi(), ";"),
@@ -384,9 +246,7 @@ impl Encoder<'_> {
     }
 }
 
-/// The literal type of literal `value`: a string, number, boolean or
-/// bigint, or a negative number or bigint. A bigint's is in a marker that
-/// starts with `prefix`, as ts-doc reads a bigint literal type as `any`.
+/// Formats a literal initializer as a type (bigints use a marker since ts-doc drops them).
 pub(super) fn literal_type(prefix: &str, value: &Expr) -> Option<String> {
     let (sign, lit) = match value {
         Expr::Lit(lit) => ("", lit),
@@ -414,9 +274,6 @@ pub(super) fn literal_type(prefix: &str, value: &Expr) -> Option<String> {
     }
 }
 
-/// The type that enum member reference `value` names: `E.A`, `N.E.A` or
-/// `E['b-c']`. A declaration file allows no other member expression as an
-/// initializer (TS1254).
 pub(super) fn enum_member_type(value: &Expr) -> Option<String> {
     let Expr::Member(MemberExpr { obj, prop, .. }) = value else {
         return None;
@@ -432,7 +289,6 @@ pub(super) fn enum_member_type(value: &Expr) -> Option<String> {
     }
 }
 
-/// `expr` as an entity name, as in `a` or `a.b.c`.
 fn entity_name(expr: &Expr) -> Option<String> {
     match expr {
         Expr::Ident(ident) => Some(ident.sym.to_string()),
@@ -445,7 +301,6 @@ fn entity_name(expr: &Expr) -> Option<String> {
     }
 }
 
-/// A member's modifiers that ts-doc drops, as a modifiers marker names them.
 fn modifiers(is_static: bool, readonly: bool) -> Vec<&'static str> {
     let mut modifiers = Vec::new();
     if is_static {
@@ -457,8 +312,6 @@ fn modifiers(is_static: bool, readonly: bool) -> Vec<&'static str> {
     modifiers
 }
 
-/// Whether `ty` is `typeof a.b`, which ts-doc reads as the node of member
-/// `b`'s type, if `a`'s type has `b`.
 fn is_member_query(ty: &TsType) -> bool {
     match ty {
         TsType::TsParenthesizedType(parenthesized) => is_member_query(&parenthesized.type_ann),
@@ -480,8 +333,7 @@ impl Visit for Encoder<'_> {
         self.unwrapped = outer;
     }
 
-    // The `enums` module rewrites an enum. One it leaves as it is, ts-doc
-    // leaves out.
+    // Handled by `enums.rs`.
     fn visit_ts_enum_decl(&mut self, _: &TsEnumDecl) {}
 
     fn visit_class_prop(&mut self, prop: &ClassProp) {
@@ -491,8 +343,7 @@ impl Visit for Encoder<'_> {
         self.class_property(prop, &prop.key, value, ty, &modifiers, prop.is_optional);
     }
 
-    // ts-doc leaves an auto-accessor out, so it becomes the property it
-    // declares, its modifiers rewritten without `accessor`.
+    // ts-doc omits auto-accessors; rewrite as a property without `accessor`.
     fn visit_auto_accessor(&mut self, accessor: &AutoAccessor) {
         let Key::Public(key) = &accessor.key else {
             return;
@@ -522,8 +373,7 @@ impl Visit for Encoder<'_> {
     }
 
     fn visit_class_method(&mut self, method: &ClassMethod) {
-        // ts-doc keeps a method's `static`, and reads an accessor as a
-        // property of its type.
+        // ts-doc keeps method `static` but treats accessors as properties.
         let function = &method.function;
         let param = function.params.first();
         let ty = match method.kind {
@@ -536,12 +386,9 @@ impl Visit for Encoder<'_> {
         if ty.is_some() || modifiers.is_empty() {
             return;
         }
-        // Without a type, ts-doc reads it as `any`, so the modifiers wrap
-        // that.
         let any = format!("{}any{CLOSE}", self.open(Kind::Modifiers, &modifiers));
         match (method.kind, param) {
-            // A getter without parameters or a body ends after its `;`, if
-            // any.
+            // Getter without params/body ends after its `;`, if any.
             (MethodKind::Getter, None) if function.body.is_none() => {
                 self.replace(
                     method.key.span_hi(),
@@ -549,8 +396,7 @@ impl Visit for Encoder<'_> {
                     format!("(): {any};"),
                 );
             }
-            // The parameter's span ends after its `?`, if any; its pattern's
-            // doesn't.
+            // Param span includes `?`; pattern span does not.
             (MethodKind::Setter, Some(param))
                 if matches!(param.pat, Pat::Ident(_) | Pat::Object(_) | Pat::Array(_)) =>
             {
@@ -586,8 +432,6 @@ impl Visit for Encoder<'_> {
 
     fn visit_ts_type_param_decl(&mut self, decl: &TsTypeParamDecl) {
         for (param, cyclic) in decl.params.iter().zip(cyclic_uses(decl)) {
-            // A use of an enclosing list's parameter on its cycle can be in a
-            // list nested in its constraint.
             let outer = self.cyclic.clone();
             self.cyclic.extend(cyclic);
             match &param.constraint {
@@ -616,8 +460,7 @@ impl Visit for Encoder<'_> {
                 if args.params.len() == 2 && self.utilities.contains(&name.sym) =>
             {
                 reference.visit_children_with(self);
-                // After the children's edits, which can close a marker at the
-                // same offset.
+                // Insert after children so closing markers at the same offset stay ordered.
                 let text = format!(
                     ", {}{}<{}>",
                     self.prefix,
@@ -732,9 +575,7 @@ impl Visit for Encoder<'_> {
     }
 }
 
-/// The names that are type arguments of `Omit` or `Pick`, or of a generic in
-/// `generics` where it passes them on to one, in a type or a base. A class's
-/// `implements`, which ts-doc doesn't read, names none.
+/// Collects type arguments flowing into `Omit`/`Pick` (directly or via tracked generics); skips class `implements`.
 struct OmitPickArguments<'a> {
     generics: &'a Generics,
     names: HashSet<Atom>,
@@ -748,7 +589,6 @@ impl<'a> OmitPickArguments<'a> {
         }
     }
 
-    /// Collects the names among the type arguments `args` of `name`.
     fn reference(&mut self, name: &Atom, args: &TsTypeParamInstantiation) {
         let omit_or_pick = name == "Omit" || name == "Pick";
         let reaching = self.generics.get(name).map_or(&[][..], Vec::as_slice);
@@ -803,11 +643,7 @@ impl Visit for OmitPickArguments<'_> {
     }
 }
 
-/// For each generic type alias, interface and class of a module, by name,
-/// whether each of its type parameters reaches a type argument of `Omit` or
-/// `Pick`, directly or through such generics. ts-doc evaluates a generic's
-/// body with its type arguments when it merges the generic, as a base or as
-/// props.
+/// Per-generic bitmask of type parameters that reach `Omit` or `Pick`.
 type Generics = HashMap<Atom, Vec<bool>>;
 
 fn omit_pick_generics(module: &Module) -> Generics {
@@ -821,10 +657,6 @@ fn omit_pick_generics(module: &Module) -> Generics {
     }
 }
 
-/// A pass of [`omit_pick_generics`], which marks the type parameters that
-/// reach `Omit` or `Pick` through the generics marked so far. A pass only
-/// adds marks, so the passes end, also on a cycle of generics, when one
-/// adds none.
 #[derive(Default)]
 struct OmitPickGenerics {
     generics: Generics,
@@ -870,16 +702,11 @@ impl Visit for OmitPickGenerics {
     }
 }
 
-/// `name` as a string literal.
 pub(super) fn quote(name: &str) -> String {
     serde_json::to_string(name).expect("serializing a string")
 }
 
-/// For each parameter in `decl`, the parameters in `decl` that its
-/// constraint and default use on a cycle of such uses, as in
-/// `<T extends Array<T>>` or `<T extends Array<U>, U = T>`. ts-doc reads a
-/// parameter's constraint and default at each of its uses, so it never
-/// finishes reading a cycle.
+/// Parameters in `decl` participating in a constraint/default cycle (which overflows ts-doc's stack).
 fn cyclic_uses(decl: &TsTypeParamDecl) -> Vec<HashSet<Atom>> {
     let uses: Vec<Vec<usize>> = decl
         .params
@@ -897,7 +724,6 @@ fn cyclic_uses(decl: &TsTypeParamDecl) -> Vec<HashSet<Atom>> {
                 .collect()
         })
         .collect();
-    // Whether parameter `to` is `from` or used by it, directly or not.
     let reaches = |from: usize, to: usize| {
         let mut seen = vec![false; uses.len()];
         let mut next = vec![from];
@@ -922,7 +748,6 @@ fn cyclic_uses(decl: &TsTypeParamDecl) -> Vec<HashSet<Atom>> {
         .collect()
 }
 
-/// The names used as a type without type arguments.
 #[derive(Default)]
 struct NamesUsed(HashSet<Atom>);
 
@@ -935,8 +760,7 @@ impl Visit for NamesUsed {
     }
 }
 
-/// Renames the markers named with `prefix` in ts-doc's parse of a file to
-/// [`SYNTAX_MARKER`] and their kind.
+/// Rewrites file-specific marker prefixes to `SYNTAX_MARKER`.
 pub(super) fn canonicalize(api: &mut API, prefix: &str) {
     for ty in &mut api.types {
         if let Type::Identifier { name } = ty {
@@ -947,8 +771,7 @@ pub(super) fn canonicalize(api: &mut API, prefix: &str) {
     }
 }
 
-/// Wraps the value of each optional method in ts-doc's parse of a file in a
-/// modifiers marker naming `optional`, as the module docs describe.
+/// Wraps optional method values in a modifiers marker (ts-doc parses `?` but omits it on output).
 pub(super) fn mark_optional_methods(api: &mut API) {
     for index in 0..api.types.len() {
         let (Type::Interface { properties, .. } | Type::Object { properties, .. }) =
@@ -984,12 +807,8 @@ pub(super) fn mark_optional_methods(api: &mut API) {
     }
 }
 
-/// Turns each marker in serialized ts-doc output back into the node it
-/// stands for, as the module docs describe. A marker's description and
-/// access move to the node.
 pub(super) fn decode(json: &mut Json) {
-    // These unwrap a parameter marker before its children decode it to the
-    // parameter's name.
+    // Unwrap markers that must be handled before children decode `param` to an identifier.
     match json.get("type").and_then(Json::as_str) {
         Some("typeParameter") => decode_own_constraint(json),
         Some("component") => decode_props(json),
@@ -1005,7 +824,7 @@ pub(super) fn decode(json: &mut Json) {
         Json::Array(items) => items.iter_mut().for_each(decode),
         Json::Object(members) => {
             for (key, value) in members {
-                // A marker's name stays for its application to decode.
+                // Keep marker bases intact for their enclosing application to decode.
                 if !(key == "base" && marker_kind(value).is_some()) {
                     decode(value);
                 }
@@ -1013,8 +832,7 @@ pub(super) fn decode(json: &mut Json) {
         }
         _ => return,
     }
-    // A marker only some parents can place is still a marker after its
-    // children are decoded, so the parent decodes it here.
+    // Context-sensitive markers decode after children.
     match json.get("type").and_then(Json::as_str) {
         Some("tuple") => {
             if let Some(Json::Array(elements)) = json.get_mut("elements") {
@@ -1031,7 +849,6 @@ pub(super) fn decode(json: &mut Json) {
     }
 }
 
-/// A marker node's kind and type arguments.
 fn marker(node: &Json) -> Option<(Kind, &[Json])> {
     match node.get("type")?.as_str()? {
         "identifier" => Some((marker_kind(node)?, &[])),
@@ -1054,7 +871,6 @@ fn marker_kind(identifier: &Json) -> Option<Kind> {
     Kind::named(name.strip_prefix(SYNTAX_MARKER)?)
 }
 
-/// The node a marker that can be anywhere stands for.
 fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
     let node = match (kind, args) {
         (Kind::Is, [name, ty]) => operator(&format!("{} is", literal(name)?), ty.clone()),
@@ -1106,8 +922,6 @@ fn decode_anywhere(kind: Kind, args: &[Json]) -> Option<Json> {
     Some(node)
 }
 
-/// The modifiers a modifiers marker's arguments name, if any, and their
-/// type.
 fn modifiers_of(args: &[Json]) -> Option<(Vec<&'static str>, &Json)> {
     let (ty, names) = args.split_last()?;
     let modifiers = names
@@ -1122,8 +936,6 @@ fn modifiers_of(args: &[Json]) -> Option<(Vec<&'static str>, &Json)> {
     Some((modifiers, ty))
 }
 
-/// Unwraps the modifiers marker around a property's or a method's type, and
-/// sets each modifier it names on it.
 fn decode_modifiers(property: &mut Json) {
     let Some(value) = property.get_mut("value") else {
         return;
@@ -1145,9 +957,7 @@ fn decode_modifiers(property: &mut Json) {
     }
 }
 
-/// Turns an interface that the `enums` module rewrote from an enum back into
-/// an `enum` node. One property's type is an enum marker, which it drops,
-/// and every other's a member marker. The members' values are decoded after.
+/// Reconstructs an `enum` node from the marker interface emitted by `enums.rs`.
 fn decode_enum(interface: &mut Json) {
     let Some(Json::Object(properties)) = interface.get("properties") else {
         return;
@@ -1188,15 +998,11 @@ fn decode_enum(interface: &mut Json) {
     *interface = Json::object(node);
 }
 
-/// Whether `name` can follow a `.`, as an enum member's name.
 fn is_identifier_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(Ident::is_valid_start) && chars.all(Ident::is_valid_continue)
 }
 
-/// Gives `Omit` or `Pick` back its name, which ts-doc replaces with the type
-/// it evaluates, or with its first type argument's name when it can't, and
-/// drops the utility marker that names it, its last type argument.
 fn decode_utility(application: &mut Json) {
     let Some(Json::Array(args)) = application.get_mut("typeParameters") else {
         return;
@@ -1211,20 +1017,13 @@ fn decode_utility(application: &mut Json) {
     application.set("base", identifier(&name));
 }
 
-/// Gives ts-doc's `Omit` or `Pick` of a use on a cycle the parameter's name
-/// where ts-doc put the use's, if the utility has no marker, as when the
-/// file declares its own elsewhere: ts-doc reads `Omit<M_param<"T">, "a">`
-/// as `M_param<M_param<"T">, "a">`, as it reads `Omit` of any name it can't
-/// read, and this decodes to `T<T, "a">`. It reads `Omit` of that with the
-/// same name, so `Omit<Omit<…>, "a">` decodes to `T<T<T, "a">, "a">`.
+// When unmarked `Omit`/`Pick` wraps a cyclic param marker, ts-doc emits `M_param` as the base; restore the param name.
 fn decode_omitted_cycle_use(application: &mut Json) {
     if let Some(name) = omitted_cycle_use(application).map(str::to_owned) {
         application.set("base", identifier(&name));
     }
 }
 
-/// The name of the parameter that `node` is ts-doc's `Omit` or `Pick` of a
-/// use on a cycle of, or of such an `Omit` or `Pick`.
 fn omitted_cycle_use(node: &Json) -> Option<&str> {
     let (Kind::Param, [first, _]) = marker(node)? else {
         return None;
@@ -1236,7 +1035,6 @@ fn omitted_cycle_use(node: &Json) -> Option<&str> {
     }
 }
 
-/// Unwraps the marker around a type parameter's own constraint.
 fn decode_own_constraint(parameter: &mut Json) {
     let Some(name) = parameter.get("name").and_then(Json::as_str) else {
         return;
@@ -1254,8 +1052,6 @@ fn decode_own_constraint(parameter: &mut Json) {
     }
 }
 
-/// Decodes a component's props that are a type parameter, or a member of an
-/// intersection of them, to the parameter's constraint.
 fn decode_props(component: &mut Json) {
     let Some(props) = component.get_mut("props") else {
         return;
@@ -1275,7 +1071,6 @@ fn decode_props(component: &mut Json) {
     }
 }
 
-/// Decodes an optional or rest element of a tuple.
 fn decode_element(element: &mut Json) {
     let Some((kind @ (Kind::Optional | Kind::Rest), [ty])) = marker(element) else {
         return;
@@ -1289,8 +1084,6 @@ fn decode_element(element: &mut Json) {
     replace(element, node);
 }
 
-/// Unwraps the type annotation of a mapped type with a `?` modifier, and
-/// sets its `optional`.
 fn decode_mapped(mapped: &mut Json) {
     let Some(annotation) = mapped.get_mut("typeAnnotation") else {
         return;
@@ -1317,8 +1110,7 @@ fn decode_mapped(mapped: &mut Json) {
     }
 }
 
-/// Replaces a marker with `node`, moving its description and its access to
-/// the end of `node`, where they're serialized.
+// Preserves `description` and `access` at the end of the replacement node.
 fn replace(marker: &mut Json, mut node: Json) {
     for field in ["description", "access"] {
         if let Some(value) = marker.remove(field) {
@@ -1329,7 +1121,6 @@ fn replace(marker: &mut Json, mut node: Json) {
     *marker = node;
 }
 
-/// The value of a string literal type.
 fn literal(node: &Json) -> Option<&str> {
     (node.get("type")?.as_str()? == "string")
         .then(|| node.get("value")?.as_str())
@@ -1404,7 +1195,6 @@ mod tests {
                 "T extends [(infer U extends bigint)?] ? U : never",
                 r#"T extends [__tsdiff_syntax_optional<(__tsdiff_syntax_infer<"U", infer U, __tsdiff_syntax_bigint> )> ] ? U : never"#,
             ),
-            // Markers that nest or meet.
             (
                 "[bigint?, ...bigint[]]",
                 "[__tsdiff_syntax_optional<__tsdiff_syntax_bigint> , \
@@ -1476,7 +1266,6 @@ mod tests {
                 "export interface I<T extends Array<T>> { v: T; }",
                 r#"export interface I<T extends __tsdiff_syntax_param<"T", Array<__tsdiff_syntax_param<"T">>> > { v: T; }"#,
             ),
-            // Through another parameter's constraint or default.
             (
                 "export declare function f<T extends Array<U>, U extends Array<T>>(t: T): U;",
                 r#"export declare function f<T extends __tsdiff_syntax_param<"T", Array<__tsdiff_syntax_param<"U">>> , U extends __tsdiff_syntax_param<"U", Array<__tsdiff_syntax_param<"T">>> >(t: T): U;"#,
@@ -1485,17 +1274,14 @@ mod tests {
                 "export interface I<T extends Array<U>, U = T> {}",
                 r#"export interface I<T extends __tsdiff_syntax_param<"T", Array<__tsdiff_syntax_param<"U">>> , U = __tsdiff_syntax_param<"T">> {}"#,
             ),
-            // In a list in the constraint.
             (
                 "export type F<T extends <U extends T>(u: U) => T> = T;",
                 r#"export type F<T extends __tsdiff_syntax_param<"T", <U extends __tsdiff_syntax_param<"U", __tsdiff_syntax_param<"T">> >(u: U) => __tsdiff_syntax_param<"T">> > = T;"#,
             ),
-            // A parameter in `Omit` keeps its constraint unwrapped.
             (
                 "export interface Q<P extends Omit<P, 'x'>> { o: Omit<P, 'x'>; }",
                 r#"export interface Q<P extends Omit<__tsdiff_syntax_param<"P">, 'x', __tsdiff_syntax_utility<"Omit">>> { o: Omit<P, 'x', __tsdiff_syntax_utility<"Omit">>; }"#,
             ),
-            // Off a cycle, a use stays.
             (
                 "export interface I<T extends Array<string>, U extends Array<T>> {}",
                 r#"export interface I<T extends __tsdiff_syntax_param<"T", Array<string>> , U extends __tsdiff_syntax_param<"U", Array<T>> > {}"#,
@@ -1541,15 +1327,11 @@ mod tests {
                  readonly c?: T; static [k: string]: unknown; }",
                 r#"export declare class C { static a: __tsdiff_syntax_modifiers<"static", string> ; static readonly b: __tsdiff_syntax_modifiers<"static", "readonly", number> ; readonly c?: __tsdiff_syntax_modifiers<"readonly", T> ; static [__tsdiff_index_0: string]: __tsdiff_syntax_modifiers<"static", unknown> ; }"#,
             ),
-            // Accessors are properties of their type, and the initializers
-            // ts-doc reads as `any` are `any`.
             (
                 "export declare class C { static get g(): string; static set s(v: number); \
                  get h(): string; static k = `k`; }",
                 r#"export declare class C { static get g(): __tsdiff_syntax_modifiers<"static", string> ; static set s(v: __tsdiff_syntax_modifiers<"static", number> ); get h(): string; static k: __tsdiff_syntax_modifiers<"static", any> ; }"#,
             ),
-            // So are a property and an accessor without a type, whether or
-            // not a `;` ends them.
             (
                 "export declare class C { static r; readonly [k]; private static p; \
                  static set s(v); static set t(v?); static set u({ a }?); get h(); }",
@@ -1560,8 +1342,6 @@ mod tests {
                 "export declare class C { static o?: __tsdiff_syntax_modifiers<\"static\", any> ;\n \
                  static get g(): __tsdiff_syntax_modifiers<\"static\", any> ;\n }",
             ),
-            // A member's type that is `typeof` a member is in a marker naming
-            // none.
             (
                 "export interface P { t: typeof C.t; u: (typeof o.a); v: typeof o; w: T<typeof o.a>; }",
                 r#"export interface P { t: __tsdiff_syntax_modifiers<typeof C.t> ; u: __tsdiff_syntax_modifiers<(typeof o.a)> ; v: typeof o; w: T<typeof o.a>; }"#,
@@ -1576,8 +1356,6 @@ mod tests {
                 prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
             assert_eq!(prepared.code, expected);
         }
-        // ts-doc keeps a method's `static`, and a getter with a `this`
-        // parameter is left as it is.
         let code = "export declare class C { static m(): void; static get g(this: C); }";
         let prepared = prepare("f.d.ts", code, 0).unwrap();
         assert!(!prepared.code.contains("modifiers"), "{}", prepared.code);
@@ -1590,9 +1368,6 @@ mod tests {
             "export interface Q<P extends B> { o: Omit<P, 'x'>; }",
             "export interface Q<K extends 'a'> { p: Pick<B, (K)>; }",
             "export interface Q<P extends B> extends Omit<P, 'x'> {}",
-            // Through the file's generics, which ts-doc evaluates with their
-            // type arguments as bases and as props, in any order and on a
-            // cycle.
             "type O<X> = { o: Omit<X, 'x'> }; export interface Q<P extends B> { o: O<P>; }",
             "interface W<X> extends Pick<X, 'x'> {} export interface Q<P extends B> extends W<P> {}",
             "declare class K<X> { o: Omit<X, 'x'>; } \
@@ -1603,7 +1378,6 @@ mod tests {
             let prepared = prepare("f.d.ts", code, 0).unwrap();
             assert!(!prepared.code.contains("syntax_param"), "{}", prepared.code);
         }
-        // Each declaration has its own, also in a namespace.
         let code = "export interface Q<P extends B> { o: Omit<P, 'x'>; }\n\
                     export declare namespace N {\n\
                     interface R<P extends B> { p: Pick<P, 'x'>; }\n\
@@ -1625,8 +1399,6 @@ mod tests {
                 r#"Pick<P, 'x', __tsdiff_syntax_utility<"Pick">>"#
             )
         );
-        // A generic's parameter that doesn't reach `Omit`, and a class's
-        // `implements`, which ts-doc doesn't read.
         for code in [
             "type O<X, Y> = Omit<X, 'x'> & Y; export interface Q<P extends B> { o: O<B, P>; }",
             "export declare class Q<P extends B> implements Omit<P, 'x'> {}",
@@ -1649,7 +1421,6 @@ mod tests {
                 "export type A = Omit<B, 'a'> | Pick<B, 'b',>;",
                 r#"export type A = Omit<B, 'a', __tsdiff_syntax_utility<"Omit">> | Pick<B, 'b', __tsdiff_syntax_utility<"Pick">,>;"#,
             ),
-            // Nested, and after a marker that closes at the same offset.
             (
                 "export type A = Omit<B, Pick<C, 'c'>> | Omit<B, keyof Pick<C, 'c'>>;",
                 r#"export type A = Omit<B, Pick<C, 'c', __tsdiff_syntax_utility<"Pick">>, __tsdiff_syntax_utility<"Omit">> | Omit<B, keyof Pick<C, 'c', __tsdiff_syntax_utility<"Pick">>, __tsdiff_syntax_utility<"Omit">>;"#,
@@ -1664,7 +1435,6 @@ mod tests {
                 prepare("f.d.ts", code, 0).unwrap_or_else(|error| panic!("{code}: {error}"));
             assert_eq!(prepared.code, expected);
         }
-        // A base isn't a type reference, but its type arguments are.
         let code = "export interface I extends Omit<B, keyof Pick<C, 'c'>> {}";
         let prepared = prepare("f.d.ts", code, 0).unwrap();
         assert!(
@@ -1674,8 +1444,6 @@ mod tests {
             "{}",
             prepared.code
         );
-        // A name the file declares or imports, at any depth, another number
-        // of type arguments, and a qualified name.
         for code in [
             "type Omit<T, K> = T; export type A = Omit<B, 'a'>;",
             "import { Pick } from 'p'; export type A = Pick<B, 'a'>;",
@@ -1687,7 +1455,6 @@ mod tests {
             let prepared = prepare("f.d.ts", code, 0).unwrap();
             assert_eq!(prepared.syntax_prefix, None, "{}", prepared.code);
         }
-        // Only the declared name.
         let code = "export type Omit<T, K> = T; export type A = Omit<B, 'a'> | Pick<B, 'b'>;";
         let prepared = prepare("f.d.ts", code, 0).unwrap();
         assert_eq!(
@@ -1706,7 +1473,6 @@ mod tests {
         assert_eq!(prepared.syntax_prefix.as_deref(), Some("___tsdiff_syntax_"));
     }
 
-    /// `json` with its markers decoded, compact.
     fn decoded(json: &str) -> String {
         let mut json: Json = serde_json::from_str(json).unwrap();
         decode(&mut json);
@@ -1729,7 +1495,6 @@ mod tests {
         );
     }
 
-    /// The JSON of a modifiers marker naming `modifiers` around `ty`.
     fn modifiers_marker(modifiers: &[&str], ty: &str) -> String {
         let mut args: Vec<String> = modifiers
             .iter()
@@ -1768,10 +1533,7 @@ mod tests {
                 r#","readonly":true"#
             )
         );
-        // Elsewhere, as in `P['a']`, it's its type.
         assert_eq!(decoded(&modifiers_marker(&["static"], string)), string);
-        // One that names none, around the marker of the member a `typeof`
-        // names, keeps that member's modifiers off the property.
         assert_eq!(
             decoded(&property(
                 &modifiers_marker(&[], &modifiers_marker(&["static"], string)),
@@ -1798,16 +1560,12 @@ mod tests {
         );
     }
 
-    /// The JSON of marker `param` for type parameter `name` with constraint
-    /// `ty`.
     fn param(name: &str, ty: &str) -> String {
         format!(
             r#"{{"type":"application","base":{{"type":"identifier","name":"__tsdiff_syntax#param"}},"typeParameters":[{{"type":"string","value":"{name}"}},{ty}]}}"#
         )
     }
 
-    /// The JSON of marker `param` for a use of type parameter `name` on a
-    /// cycle.
     fn param_use(name: &str) -> String {
         format!(
             r#"{{"type":"application","base":{{"type":"identifier","name":"__tsdiff_syntax#param"}},"typeParameters":[{{"type":"string","value":"{name}"}}]}}"#
@@ -1819,7 +1577,6 @@ mod tests {
         let object = r#"{"type":"object"}"#;
         let t = param("T", object);
         let name = r#"{"type":"identifier","name":"T"}"#;
-        // A use, on a cycle or not, and a parameter's own constraint.
         assert_eq!(decoded(&t), name);
         assert_eq!(decoded(&param_use("T")), name);
         assert_eq!(
@@ -1828,7 +1585,6 @@ mod tests {
             )),
             r#"{"type":"typeParameter","name":"T","constraint":{"type":"object"},"default":null}"#
         );
-        // `<U extends T = T>`, with `U` wrapped or not.
         for constraint in [param("U", &t), t.clone()] {
             assert_eq!(
                 decoded(&format!(
@@ -1839,7 +1595,6 @@ mod tests {
                 )
             );
         }
-        // `<T extends Cmp<T>>`.
         let cmp = |arg: &str| {
             format!(
                 r#"{{"type":"application","base":{{"type":"link","id":"Cmp"}},"typeParameters":[{arg}]}}"#
@@ -1855,8 +1610,6 @@ mod tests {
                 cmp(name)
             )
         );
-        // ts-doc's `Omit<T, "x">` of a use on a cycle without a utility
-        // marker, which it reads as it reads `Omit` of a name it can't read.
         let omit = |base: &str, arg: &str| {
             format!(
                 r#"{{"type":"application","base":{base},"typeParameters":[{arg},{{"type":"string","value":"x"}}]}}"#
@@ -1864,12 +1617,10 @@ mod tests {
         };
         let marker = r#"{"type":"identifier","name":"__tsdiff_syntax#param"}"#;
         assert_eq!(decoded(&omit(marker, &param_use("T"))), omit(name, name));
-        // `Omit` of that, which ts-doc gives the innermost name too.
         assert_eq!(
             decoded(&omit(marker, &omit(marker, &param_use("T")))),
             omit(name, &omit(name, name))
         );
-        // `Omit` of any other parameter marker stays one.
         assert_eq!(decoded(&omit(marker, &t)), omit(marker, name));
     }
 
@@ -1888,14 +1639,12 @@ mod tests {
         };
         let x = r#"{"type":"string","value":"x"}"#;
         let omit = r#"{"type":"identifier","name":"Omit"}"#;
-        // ts-doc's evaluated `Omit<B, "x">`.
         let link = r#"{"type":"link","id":"B"}"#;
         let evaluated = r#"{"type":"interface","id":"B","name":"B","properties":{}}"#;
         assert_eq!(
             decoded(&application(evaluated, &[link, x, &utility("Omit")])),
             application(omit, &[link, x])
         );
-        // `Omit` of a use on a cycle, and of that.
         let marker = r#"{"type":"identifier","name":"__tsdiff_syntax#param"}"#;
         let name = r#"{"type":"identifier","name":"T"}"#;
         let inner = application(marker, &[&param_use("T"), x, &utility("Omit")]);
@@ -1904,7 +1653,6 @@ mod tests {
             decoded(&application(marker, &[&inner, x, &utility("Omit")])),
             application(omit, &[&application(omit, &[name, x]), x])
         );
-        // A marker that names no string literal type stays.
         let other = application(
             evaluated,
             &[
@@ -1936,7 +1684,6 @@ mod tests {
                 r#"{{"type":"component","props":{{"type":"intersection","types":[{link},{object}]}}}}"#
             )
         );
-        // Deeper, a use is the parameter's name.
         let props = |arg: &str| {
             format!(
                 r#"{{"type":"component","props":{{"type":"application","base":{link},"typeParameters":[{arg}]}}}}"#
@@ -1951,18 +1698,14 @@ mod tests {
     #[test]
     fn a_marker_out_of_place_stays() {
         for json in [
-            // An optional element outside a tuple.
             r#"{"type":"union","elements":[{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#optional"},"typeParameters":[{"type":"string"}]}]}"#,
-            // A predicate without its type.
             r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#is"},"typeParameters":[{"type":"string","value":"x"}]}"#,
-            // A name that isn't a string literal type.
             r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#asserts"},"typeParameters":[{"type":"string"}]}"#,
             r#"{"type":"application","base":{"type":"identifier","name":"__tsdiff_syntax#param"},"typeParameters":[{"type":"object"},{"type":"string"}]}"#,
             r#"{"type":"identifier","name":"__tsdiff_syntax#unknown"}"#,
         ] {
             assert_eq!(decoded(json), json);
         }
-        // A modifiers marker that names another word.
         let string = r#"{"type":"string"}"#;
         let marker = modifiers_marker(&["abstract"], string);
         assert_eq!(decoded(&marker), marker);

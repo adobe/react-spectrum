@@ -1,6 +1,3 @@
-//! `compare` command: reads two directories of `api.json` files and reports
-//! every API change as text, CI markdown or JSON.
-
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -19,28 +16,16 @@ use crate::meta::{check_stamps, SideStamps, StampCheck};
 
 #[derive(Debug)]
 pub struct CompareOpts {
-    /// Directory containing the "base" (published / main) API files.
     pub base_dir: PathBuf,
-    /// Directory containing the "branch" (local / PR) API files.
     pub branch_dir: PathBuf,
-    /// Root of the repo (used to locate an optional `tsdiff.json`).
     pub repo_root: PathBuf,
-    /// Explicit config file (defaults to `tsdiff.json` at `repo_root`).
     pub config: Option<PathBuf>,
-    /// Only diff this package (optional filter).
     pub package_filter: Option<String>,
-    /// Only diff this interface (optional filter).
     pub interface_filter: Option<String>,
-    /// Output GitHub-compatible markdown, and nothing when no API changed.
     pub is_ci: bool,
-    /// Print extra debug info.
     pub verbose: bool,
-    /// Output as JSON instead of text. Overrides `is_ci`.
     pub json: bool,
-    /// Print per-phase timing breakdown on completion.
     pub timing: bool,
-    /// Compare trees that different extractors wrote, with a warning,
-    /// instead of failing.
     pub allow_extractor_mismatch: bool,
 }
 
@@ -49,9 +34,6 @@ pub async fn execute(opts: CompareOpts) -> Result<()> {
     Ok(())
 }
 
-/// Fails unless the same extractor wrote every `api.json` read from both
-/// trees, or neither tree records its extractor. With `allow_mismatch`, a
-/// mismatch is only a warning.
 fn check_extractors(pairs: &[ApiPair], allow_mismatch: bool) -> Result<()> {
     let base = SideStamps::new(
         pairs
@@ -86,9 +68,6 @@ fn check_extractors(pairs: &[ApiPair], allow_mismatch: bool) -> Result<()> {
     Ok(())
 }
 
-/// The health line naming the exports missing from the branch's `api.json`
-/// and not from the base's, if any. A side without a file lacks none; a file
-/// without `meta.droppedExports` can't be compared.
 fn newly_dropped(pair: &ApiPair) -> Option<String> {
     let dropped = |read: bool, api: &ApiJson| {
         if read {
@@ -102,11 +81,6 @@ fn newly_dropped(pair: &ApiPair) -> Option<String> {
     export_coverage::regression(&base, &branch)
 }
 
-/// What `compare` prints to stdout: the report, or a line saying there was
-/// nothing to compare or nothing changed. With `is_ci`, nothing changed is an
-/// empty report, which CI treats as no API changes. Unless `json` is set, the
-/// report starts with the packages whose extraction health regressed, if any.
-/// `verbose` and `timing` diagnostics go to stderr.
 pub fn report(opts: &CompareOpts) -> Result<String> {
     let t_total = std::time::Instant::now();
     if !opts.base_dir.exists() {
@@ -134,12 +108,10 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
     }
     let discover_elapsed = t_discover.elapsed();
 
-    // Diagnostics go to stderr so they never mix with `--json` output.
     if opts.verbose {
         eprintln!("Found {} package pairs to compare", pairs.len());
     }
 
-    // JSON carries plain diff text: no colors and no markdown fence.
     let is_ci = opts.is_ci && !opts.json;
     if opts.json {
         colored::control::set_override(false);
@@ -191,7 +163,6 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
             _ => PackageChangeKind::Modified,
         };
 
-        // Apply interface filter
         if let Some(ref iface_filter) = opts.interface_filter {
             pkg_diff.diffs.retain(|d| {
                 d.qualified_name
@@ -240,23 +211,17 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
     Ok(output)
 }
 
-/// One changed declaration of one package in `--json` output.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct JsonEntry<'a> {
     package: &'a str,
-    /// `export`, or `referenced` for a declaration the package uses but
-    /// doesn't export.
     kind: &'static str,
-    /// `<package>:<ExportName>` for an export, or the declaration's link id.
     name: &'a str,
     changed_by: &'a [String],
     affects: &'a [String],
     diff: &'a str,
 }
 
-/// Every changed declaration, package by package. Unlike the text report,
-/// a declaration that changed in several packages has an entry in each.
 fn json_report(diffs: &[PackageDiff]) -> Vec<JsonEntry<'_>> {
     diffs
         .iter()

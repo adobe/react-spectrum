@@ -15,7 +15,6 @@ use tsdiff::health::HealthChecks;
 use tsdiff::meta::SCHEMA;
 use tsdiff::ts_doc_adapter::TS_DOC_REV;
 
-/// Options writing to `out`.
 fn opts(out: &Path) -> ExtractOpts {
     ExtractOpts::new(out.to_path_buf())
 }
@@ -24,8 +23,6 @@ fn write_pkg(root: &Path, name: &str, dts: &str) -> PackageEntry {
     write_pkg_files(root, name, &[("index.d.ts", dts)])
 }
 
-/// A built package at `<root>/<name>` with `files` in `dist/types`, where
-/// `index.d.ts` is its types entry.
 fn write_pkg_files(root: &Path, name: &str, files: &[(&str, &str)]) -> PackageEntry {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join("dist/types")).unwrap();
@@ -44,16 +41,12 @@ fn write_pkg_files(root: &Path, name: &str, files: &[(&str, &str)]) -> PackageEn
     }
 }
 
-/// Installs `<root>/node_modules/<name>` without declarations, as `react`
-/// is installed, so names imported from it stay plain identifiers.
 fn write_stub(root: &Path, name: &str) {
     let dir = root.join("node_modules").join(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("package.json"), format!(r#"{{"name":"{name}"}}"#)).unwrap();
 }
 
-/// A repo at `<dir>/repo` whose one workspace package, `name`, declares
-/// `dts`.
 fn write_repo(dir: &Path, name: &str, dts: &str) -> PathBuf {
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -66,8 +59,6 @@ fn write_repo(dir: &Path, name: &str, dts: &str) -> PathBuf {
     repo
 }
 
-/// `compare` checks the stamp that ends each `api.json`. The health beside
-/// it records what extraction lost.
 #[tokio::test]
 async fn get_local_api_ends_each_api_json_with_its_meta() {
     let dir = TempDir::new().unwrap();
@@ -101,9 +92,6 @@ async fn get_local_api_ends_each_api_json_with_its_meta() {
     assert_eq!(api["meta"]["droppedExports"], json!([]));
 }
 
-/// Exports extracted as a bare `any` suggest declarations that the build
-/// didn't finish, so a run fails when more of them than `--max-any-ratio`
-/// are.
 #[test]
 fn get_local_api_fails_when_too_many_exports_are_any() {
     let dir = TempDir::new().unwrap();
@@ -168,8 +156,6 @@ fn get_local_api_fails_when_too_many_exports_are_any() {
     }
 }
 
-/// `meta.droppedExports` of a package `pkg` whose `dist/types` holds
-/// `files`, with `react` installed without declarations.
 async fn dropped_exports(files: &[(&str, &str)]) -> Value {
     let dir = TempDir::new().unwrap();
     let entry = write_pkg_files(dir.path(), "pkg", files);
@@ -183,8 +169,6 @@ async fn dropped_exports(files: &[(&str, &str)]) -> Value {
     api["meta"]["droppedExports"].clone()
 }
 
-/// U2: extraction keeps an enum, whether it's exported where it's declared
-/// or by name.
 #[tokio::test]
 async fn an_enum_is_not_listed() {
     let dropped = dropped_exports(&[(
@@ -195,8 +179,6 @@ async fn an_enum_is_not_listed() {
     assert_eq!(dropped.await, json!([]));
 }
 
-/// U2: an enum merged with a namespace declaration loses the namespace's
-/// members, so it's listed as a namespace.
 #[tokio::test]
 async fn an_enum_merged_with_a_namespace_is_listed() {
     let dropped = dropped_exports(&[(
@@ -208,7 +190,6 @@ async fn an_enum_merged_with_a_namespace_is_listed() {
     assert_eq!(dropped.await, json!([{"name": "E", "reason": "namespace"}]));
 }
 
-/// U16: exported namespace declarations are dropped and listed as `namespace`.
 #[tokio::test]
 async fn a_namespace_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
@@ -219,8 +200,6 @@ async fn a_namespace_missing_from_api_json_is_listed() {
     assert_eq!(dropped.await, json!([{"name": "N", "reason": "namespace"}]));
 }
 
-/// U22: extraction exports an assignment of an identifier, but not of a
-/// qualified name. TypeScript names the export `export=`.
 #[tokio::test]
 async fn an_export_assignment_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
@@ -233,8 +212,6 @@ async fn an_export_assignment_missing_from_api_json_is_listed() {
     );
 }
 
-/// U16: extraction keeps a namespace declaration exported by name, and the
-/// namespace of a module that imports the entry, only as a name.
 #[tokio::test]
 async fn exports_extracted_only_as_a_name_are_listed() {
     let dropped = dropped_exports(&[
@@ -259,8 +236,6 @@ async fn exports_extracted_only_as_a_name_are_listed() {
     );
 }
 
-/// U22: extraction exports a default export of an identifier, but not of a
-/// qualified name.
 #[tokio::test]
 async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
     let dropped = dropped_exports(&[(
@@ -274,8 +249,6 @@ async fn a_default_export_of_a_name_missing_from_api_json_is_listed() {
     );
 }
 
-/// U22: `export =` and `export default` of an identifier are extracted, not
-/// listed as dropped.
 #[tokio::test]
 async fn export_assignments_of_an_identifier_are_not_listed() {
     for source in [
@@ -287,8 +260,6 @@ async fn export_assignments_of_an_identifier_are_not_listed() {
     }
 }
 
-/// U25: extraction exports what TypeScript exports implicitly, so export
-/// coverage finds nothing missing.
 #[tokio::test]
 async fn implicit_exports_are_not_listed() {
     let dropped = dropped_exports(&[(
@@ -298,8 +269,6 @@ async fn implicit_exports_are_not_listed() {
     assert_eq!(dropped.await, json!([]));
 }
 
-/// Forms extraction handles, including namespaces. A namespace import of an
-/// external module stays a name, like its other imports.
 #[tokio::test]
 async fn exports_in_api_json_are_not_listed() {
     let dropped = dropped_exports(&[
@@ -325,8 +294,6 @@ async fn exports_in_api_json_are_not_listed() {
     assert_eq!(dropped.await, json!([]));
 }
 
-/// Missing exports are warnings unless `--deny-dropped-exports` makes them
-/// errors, which fail the run after writing every `api.json`.
 #[test]
 fn deny_dropped_exports_fails_a_run_with_exports_missing_from_api_json() {
     let dir = TempDir::new().unwrap();
@@ -399,11 +366,9 @@ async fn extract_packages_writes_compare_layout_and_self_diffs_clean() {
         .await
         .unwrap_or_else(|e| panic!("{e:#}"));
 
-    // Layout: <out>/<name>/dist/api.json + <out>/<name>/package.json
     assert!(out.path().join("@fix/button/dist/api.json").exists());
     assert!(out.path().join("@fix/button/package.json").exists());
 
-    // Extract-vs-itself must diff clean through the real differ.
     let pairs = discover_pairs(out.path(), out.path()).unwrap();
     assert_eq!(pairs.len(), 2);
     for p in &pairs {
@@ -431,11 +396,8 @@ async fn extract_packages_errors_on_empty_unless_allowed() {
     assert!(extract_packages(&[], &opts_ok).await.is_ok());
 }
 
-/// A declared-but-missing types entry must bail loudly instead of silently
-/// dropping the package from the diff.
 #[tokio::test]
 async fn extract_packages_bails_on_missing_declared_types() {
-    // Declared by `types`, and by an `exports` `types` condition.
     for manifest in [
         r#"{"name":"@fix/incomplete","types":"dist/types/index.d.ts"}"#,
         r#"{"name":"@fix/incomplete","exports":{".":{"types":"./dist/types/index.d.ts","import":"./dist/index.mjs"}}}"#,
@@ -444,8 +406,6 @@ async fn extract_packages_bails_on_missing_declared_types() {
         let dir = pkgs_tmp.path().join("@fix/incomplete");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("package.json"), manifest).unwrap();
-        // Deliberately do NOT write dist/types/index.d.ts: the types entry is
-        // declared in package.json, but missing on disk.
         let entries = vec![PackageEntry {
             name: "@fix/incomplete".to_string(),
             dir,
@@ -465,8 +425,6 @@ async fn extract_packages_bails_on_missing_declared_types() {
     }
 }
 
-/// A package that exports only subpaths, as `@spectrum-icons/*` do, has no
-/// root entry to extract and is skipped rather than failing the run.
 #[tokio::test]
 async fn extract_packages_skips_a_package_without_a_root_export() {
     let pkgs_tmp = TempDir::new().unwrap();
@@ -495,8 +453,6 @@ async fn extract_packages_skips_a_package_without_a_root_export() {
     assert!(!out.path().join("@fix/icons").exists());
 }
 
-/// A package's entry resolves as `import "<package>"` would, so the
-/// declaration file next to an `exports` target is the entry.
 #[tokio::test]
 async fn extract_packages_resolves_the_entry_as_an_import_would() {
     let pkgs_tmp = TempDir::new().unwrap();
@@ -529,13 +485,6 @@ async fn extract_packages_resolves_the_entry_as_an_import_would() {
     assert_eq!(v["exports"]["SiblingProps"]["type"], "interface", "{api}");
 }
 
-/// `get-published-api` points each `PackageEntry::dir` at an install's
-/// `node_modules/<name>`, outside the repo. A bare cross-package import
-/// (`import {DepType} from '@fix/dep'`) must resolve from that install root,
-/// neither failing nor resolving against the repo's own `node_modules`.
-///
-/// Both packages exist only inside a throwaway install root, so a resolved
-/// `DepType` can only have come from there.
 #[tokio::test]
 async fn extract_published_style_cross_package_resolves() {
     let install = TempDir::new().unwrap();
@@ -551,7 +500,6 @@ async fn extract_published_style_cross_package_resolves() {
     assert!(dep_api.exists(), "missing {}", dep_api.display());
     assert!(main_api.exists(), "missing {}", main_api.display());
 
-    // Both packages must also self-diff clean through the real differ.
     let pairs = discover_pairs(out.path(), out.path()).unwrap();
     assert_eq!(pairs.len(), 2);
     for p in &pairs {
@@ -563,8 +511,6 @@ async fn extract_published_style_cross_package_resolves() {
         );
     }
 
-    // The crux: `MainProps.dep` must reference or inline `DepType`, not
-    // come back as `any`.
     let main_json = std::fs::read_to_string(&main_api).unwrap();
     let v: Value = serde_json::from_str(&main_json).unwrap();
     let dep_value = &v["exports"]["MainProps"]["properties"]["dep"]["value"];
@@ -583,9 +529,6 @@ async fn extract_published_style_cross_package_resolves() {
     );
 }
 
-/// A published-tarball install under `install`: `node_modules/@fix/dep`, and
-/// `node_modules/@fix/main`, whose `MainProps.dep` imports `DepType` from
-/// `@fix/dep` by bare specifier.
 fn write_published_install(install: &Path) -> Vec<PackageEntry> {
     write_install(
         install,
@@ -599,7 +542,6 @@ fn write_published_install(install: &Path) -> Vec<PackageEntry> {
     )
 }
 
-/// `(name, index.d.ts)` packages installed under `install/node_modules`.
 fn write_install(install: &Path, packages: &[(&str, &str)]) -> Vec<PackageEntry> {
     packages
         .iter()
@@ -621,8 +563,6 @@ fn write_install(install: &Path, packages: &[(&str, &str)]) -> Vec<PackageEntry>
         .collect()
 }
 
-/// A package whose declarations import from `react` and `react-dom`, as most
-/// of react-spectrum's do.
 const USES_REACT: (&str, &str) = (
     "@fix/ui",
     "import React, {ReactNode} from 'react';\n\
@@ -631,7 +571,6 @@ const USES_REACT: (&str, &str) = (
      export declare function mount(): Root;\n",
 );
 
-/// Writes `(package, file, text)` files under `install/node_modules`.
 fn write_files(install: &Path, files: &[(&str, &str, &str)]) {
     for (package, file, text) in files {
         let path = install.join("node_modules").join(package).join(file);
@@ -640,8 +579,6 @@ fn write_files(install: &Path, files: &[(&str, &str, &str)]) {
     }
 }
 
-/// Extracts `name` from `install` as `get-published-api` does after
-/// installing, returning its `api.json` or the run's error.
 async fn extract_from_install(install: &Path, name: &str) -> Result<String, String> {
     let out = TempDir::new().unwrap();
     get_published::extract_installed(
@@ -657,12 +594,6 @@ async fn extract_from_install(install: &Path, name: &str) -> Result<String, Stri
     Ok(std::fs::read_to_string(out.path().join(name).join("dist/api.json")).unwrap())
 }
 
-/// `get-published-api` installs the `pinnedPeers` (react-spectrum's are
-/// `react`, `react-dom` and their `@types`) beside the tarballs, but no
-/// declarations of theirs are read: `react` ships none, and `@types` packages
-/// aren't followed. Names imported from them stay plain identifiers, so the
-/// output is the same at any React version, or with only the `@types`
-/// packages installed, whatever their files hold.
 #[tokio::test]
 async fn react_peers_extract_the_same_at_any_version_or_from_types_alone() {
     let react_19: &[(&str, &str, &str)] = &[
@@ -713,6 +644,7 @@ async fn react_peers_extract_the_same_at_any_version_or_from_types_alone() {
         ),
         ("react-dom", "index.js", ""),
     ];
+    // `@types` packages are never parsed, so invalid files inside them have no effect.
     let unreadable_types_only: &[(&str, &str, &str)] = &[
         ("@types/react", "package.json", "not json"),
         ("@types/react", "index.d.ts", "export type {"),
@@ -745,10 +677,6 @@ async fn react_peers_extract_the_same_at_any_version_or_from_types_alone() {
     );
 }
 
-/// What the peers' presence and versions can change: a package fails to
-/// extract when it imports a peer installed neither as itself nor as its
-/// `@types` package, or a subpath the installed version's `exports` doesn't
-/// list.
 #[tokio::test]
 async fn react_peer_imports_fail_when_not_installed_or_not_exported() {
     let install = TempDir::new().unwrap();
@@ -783,9 +711,6 @@ async fn react_peer_imports_fail_when_not_installed_or_not_exported() {
     );
 }
 
-/// ts-doc's ids embed each declaration's absolute file path, so base and
-/// branch extracted from different directories would disagree on every id.
-/// Extraction rewrites them to `<package>:<Name>`.
 #[tokio::test]
 async fn extract_packages_link_ids_do_not_depend_on_the_checkout_dir() {
     let mut outputs = Vec::new();
@@ -812,12 +737,7 @@ async fn extract_packages_link_ids_do_not_depend_on_the_checkout_dir() {
     );
 }
 
-/// The CLI passes relative paths: `--repo-root .` (CI uses `..`), which makes
-/// every package dir relative, and a relative `--output` (default
-/// `dist/branch-api`). Extraction must cope with both.
-///
-/// The test runs from the crate dir, and everything it writes lives under the
-/// gitignored `target/`.
+// Uses a relative path under gitignored `target/` to exercise relative CLI paths.
 #[tokio::test]
 async fn extract_packages_works_with_relative_cli_paths() {
     let rel = PathBuf::from(format!("target/reltest-extract-{}", std::process::id()));
@@ -832,7 +752,7 @@ async fn extract_packages_works_with_relative_cli_paths() {
 
     let produced = out.join("@fix/relthing/dist/api.json");
     let produced_exists = produced.exists();
-    let _ = std::fs::remove_dir_all(&rel); // clean up regardless of outcome
+    let _ = std::fs::remove_dir_all(&rel);
 
     result.unwrap_or_else(|e| panic!("{e:#}"));
     assert!(
@@ -842,10 +762,6 @@ async fn extract_packages_works_with_relative_cli_paths() {
     );
 }
 
-/// `tsc` spells a type from a module that isn't imported as an
-/// `import("react").Foo` type query, and one that is as `React.Foo` behind an
-/// import. Both must come back as real component types, never `any`, or every
-/// prop of the component is silently dropped.
 #[tokio::test]
 async fn import_type_queries_survive_extraction() {
     let decl = |ty: &str, name: &str| {
@@ -889,11 +805,6 @@ async fn import_type_queries_survive_extraction() {
     }
 }
 
-/// The full pipeline for a forwardRef component as `tsc` emits it when the
-/// source has no `React` binding in scope: `.d.ts` with `import("react")`
-/// type queries -> `api.json` -> component normalization -> rendered diff.
-/// The props must reach the diff text; a type query erased to `any` would
-/// drop them while the extraction still succeeded.
 #[tokio::test]
 async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
     let component_dts = |extra_prop: &str| {
@@ -904,7 +815,6 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
         )
     };
 
-    // Extract the same package twice: once as-is, once with an added prop.
     let mut out_dirs = Vec::new();
     let mut pkg_tmps = Vec::new();
     for dts in [component_dts(""), component_dts("isFoo?: boolean;")] {
@@ -919,7 +829,6 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
         pkg_tmps.push(pkgs_tmp);
     }
 
-    // The emitted api.json must not have collapsed the component to `any`.
     let api_json =
         std::fs::read_to_string(out_dirs[0].path().join("@fix/button/dist/api.json")).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&api_json).unwrap();
@@ -962,8 +871,6 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
         "the added prop should reach the diff:\n{}",
         button.diff_text
     );
-    // The untouched prop proves props were really collected, not just the one
-    // that changed.
     assert!(
         button.diff_text.contains("isDisabled"),
         "existing props should be rendered as context:\n{}",
@@ -971,7 +878,6 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
     );
 }
 
-/// Every file under `dir`, by its path relative to `dir`.
 fn read_tree(dir: &Path) -> BTreeMap<PathBuf, String> {
     let mut files = BTreeMap::new();
     let mut pending = vec![dir.to_path_buf()];
@@ -989,9 +895,6 @@ fn read_tree(dir: &Path) -> BTreeMap<PathBuf, String> {
     files
 }
 
-/// Workers take packages in whatever order they free up, and each keeps its
-/// own resolver cache, so two runs spread the packages differently. The
-/// bytes written must not change.
 #[tokio::test]
 async fn extract_packages_writes_the_same_bytes_every_run() {
     let packages: Vec<(String, String)> = (0..12)
@@ -1033,12 +936,10 @@ async fn extract_packages_writes_the_same_bytes_every_run() {
     assert_eq!(trees[0], trees[1]);
 }
 
-/// Set in a child process to the test it runs.
 const CASE: &str = "TSDIFF_EXTRACT_CASE";
 const START: &str = "<<<tsdiff-extract-outcome>>>";
 const END: &str = "<<<end-tsdiff-extract-outcome>>>";
 
-/// A package name and its `dist/types` files.
 type Package<'a> = (&'a str, &'a [(&'a str, &'a str)]);
 
 const BEFORE: Package<'static> = (
@@ -1050,8 +951,6 @@ const AFTER: Package<'static> = (
     &[("index.d.ts", "export interface After { a: string; }")],
 );
 
-/// `X` reached through an `export *` cycle between `a` and `b`, which on its
-/// own ts-doc's pinned rev follows until the stack overflows.
 const STAR_CYCLE: Package<'static> = (
     "@fix/star-cycle",
     &[
@@ -1062,7 +961,6 @@ const STAR_CYCLE: Package<'static> = (
     ],
 );
 
-/// `X` re-exported around a loop that never reaches a declaration.
 const NAMED_CYCLE: Package<'static> = (
     "@fix/named-cycle",
     &[
@@ -1072,8 +970,6 @@ const NAMED_CYCLE: Package<'static> = (
     ],
 );
 
-/// Extracts `packages` from a temp repo as `{error, written}`: the run's
-/// error, if any, and each `api.json` written, by package name.
 async fn extract_repo(packages: &[Package<'_>], allow_failures: bool) -> Value {
     let repo = TempDir::new().unwrap();
     let entries: Vec<_> = packages
@@ -1102,9 +998,7 @@ async fn extract_repo(packages: &[Package<'_>], allow_failures: bool) -> Value {
     json!({ "error": result.err().map(|e| format!("{e:#}")), "written": written })
 }
 
-/// [`extract_repo`], run in a child process that runs only `test`, so a
-/// stack overflow from a regressed cycle check fails `test` rather than
-/// aborting this binary.
+/// Runs [`extract_repo`] in a child process so a stack overflow fails only this test.
 async fn isolated(test: &str, packages: &[Package<'_>], allow_failures: bool) -> Value {
     if std::env::var(CASE).as_deref() == Ok(test) {
         println!(
@@ -1134,7 +1028,6 @@ async fn isolated(test: &str, packages: &[Package<'_>], allow_failures: bool) ->
     serde_json::from_str(printed).unwrap()
 }
 
-/// The packages an [`extract_repo`] outcome wrote, sorted.
 fn written(outcome: &Value) -> Vec<&str> {
     let mut names: Vec<_> = outcome["written"]
         .as_object()

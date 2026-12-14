@@ -11,21 +11,15 @@ use tsdiff::export_coverage::{DropReason, DroppedExport};
 use tsdiff::meta::{Meta, SCHEMA};
 use tsdiff::ts_doc_adapter::TS_DOC_REV;
 
-/// `@test/button`'s `index.d.ts` on the base.
 const BASE_DTS: &str = "export interface ButtonProps { isDisabled?: boolean }";
 
-/// [`BASE_DTS`] with `onPress` added.
 const BRANCH_DTS: &str =
     "export interface ButtonProps { isDisabled?: boolean; onPress?: () => void }";
 
-/// The `api.json` of `@test/button`, whose `index.d.ts` is `source`.
 fn button_api(source: &str) -> String {
     api_json("@test/button", &[(ENTRY, source)], &[])
 }
 
-/// `base/button` and `branch/button` packages named `@test/button`, whose
-/// `index.d.ts` is `base_dts` on the base and `branch_dts` on the branch.
-/// Returns the directory that holds them, then the base and branch paths.
 fn make_fixture_dirs(base_dts: &str, branch_dts: &str) -> (TempDir, PathBuf, PathBuf) {
     let dir = temp_dir();
     let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
@@ -120,13 +114,10 @@ fn format_output_contains_package_name_in_header() {
     );
 }
 
-/// A directory for one test's `base` and `branch` trees.
 fn temp_dir() -> TempDir {
     TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
 }
 
-/// Write `<root>/<dir>/dist/api.json`, plus `<root>/<dir>/package.json` unless
-/// `package_json` is `None`.
 fn write_package(root: &Path, dir: &str, package_json: Option<&str>, api_json: &str) {
     let pkg_dir = root.join(dir);
     fs::create_dir_all(pkg_dir.join("dist")).unwrap();
@@ -247,8 +238,6 @@ fn two_packages_with_the_same_name_are_an_error() {
     assert!(format!("{err:#}").contains("@test/button"), "{err:#}");
 }
 
-/// The `api.json` of `@test/button`, whose `index.d.ts` is `button`, when it
-/// imports `PressEvent` from `@test/shared`, whose `index.d.ts` is `shared`.
 fn press_api(button: &str, shared: &str) -> String {
     const SHARED: &str = "/node_modules/@test/shared/index.d.ts";
     let button = format!("import {{ PressEvent }} from '@test/shared';\n{button}");
@@ -259,14 +248,12 @@ fn press_api(button: &str, shared: &str) -> String {
     )
 }
 
-/// What a `tsdiff compare` run printed.
 struct Run {
     success: bool,
     stdout: String,
     stderr: String,
 }
 
-/// `tsdiff compare` plus `args`.
 fn compare_command(base: &Path, branch: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_tsdiff"));
     command
@@ -279,7 +266,6 @@ fn compare_command(base: &Path, branch: &Path, args: &[&str]) -> Command {
     command
 }
 
-/// Run `command`.
 fn run(command: &mut Command) -> Run {
     let out = command.output().unwrap();
     Run {
@@ -289,15 +275,13 @@ fn run(command: &mut Command) -> Run {
     }
 }
 
-/// Run `tsdiff compare` plus `args`, asserting that it succeeds.
 fn compare_ok(base: &Path, branch: &Path, args: &[&str]) -> Run {
     let run = run(&mut compare_command(base, branch, args));
     assert!(run.success, "{}{}", run.stdout, run.stderr);
     run
 }
 
-/// Run `tsdiff compare --json` plus `args`, with colors forced on, and parse
-/// its output.
+// Forces color on to verify `--json` output never contains ANSI escapes.
 fn compare_json(base: &Path, branch: &Path, args: &[&str]) -> serde_json::Value {
     let run = run(
         compare_command(base, branch, &[&["--json"], args].concat()).env("CLICOLOR_FORCE", "1")
@@ -306,13 +290,11 @@ fn compare_json(base: &Path, branch: &Path, args: &[&str]) -> serde_json::Value 
     serde_json::from_str(&run.stdout).unwrap_or_else(|err| panic!("{err}:\n{}", run.stdout))
 }
 
-/// Run `tsdiff compare` plus `args` and return its stdout.
 fn compare_text(base: &Path, branch: &Path, args: &[&str]) -> String {
     compare_ok(base, branch, args).stdout
 }
 
-/// CI treats a non-empty report as API changes: `api-comment.js` posts it and
-/// the weekly workflow commits it.
+// CI treats any non-empty stdout as a detected API change.
 #[test]
 fn ci_output_is_empty_when_nothing_changed() {
     let (_dir, base, branch) = make_fixture_dirs(BASE_DTS, BASE_DTS);
@@ -329,7 +311,6 @@ fn json_output_labels_each_kind_with_a_plain_diff() {
     let dir = temp_dir();
     let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
     let package_json = Some(r#"{"name":"@test/button"}"#);
-    // `ButtonProps` uses `PressEvent`, which `@test/button` doesn't export.
     let base_api = press_api(
         "export interface ButtonProps { lastPress?: PressEvent }",
         "export interface PressEvent { pointerType: string }",
@@ -375,12 +356,10 @@ fn json_output_without_packages_is_an_empty_list() {
     assert_eq!(compare_json(&base, &branch, &[]), json!([]));
 }
 
-/// `api.json` text with `meta` appended, as `get-local-api` writes it.
 fn stamped(api_json: &str, meta: &Meta) -> String {
     meta.append_to(api_json)
 }
 
-/// The stamp of an older extractor, with this tsdiff's schema.
 fn old_ts_doc() -> Meta {
     Meta {
         schema: SCHEMA,
@@ -390,8 +369,6 @@ fn old_ts_doc() -> Meta {
     }
 }
 
-/// `base/button` and `branch/button`, as [`make_fixture_dirs`] writes them,
-/// with `base_meta` and `branch_meta` as their stamps.
 fn make_stamped_dirs(
     base_meta: Option<&Meta>,
     branch_meta: Option<&Meta>,
@@ -490,8 +467,6 @@ fn a_stamped_tree_against_an_unstamped_one_is_an_error() {
     assert!(run.stderr.contains("base:   no stamp\n"), "{}", run.stderr);
 }
 
-/// A package on one side only is compared with an empty API, which no file
-/// was read for, so it has no stamp to check.
 #[test]
 fn a_package_on_one_side_only_has_no_stamp_to_check() {
     let dir = temp_dir();
@@ -527,7 +502,6 @@ fn a_package_on_one_side_only_has_no_stamp_to_check() {
     assert_eq!(run.stderr, "");
 }
 
-/// Each side's stamps are named with one example package per stamp.
 #[test]
 fn a_tree_with_mixed_stamps_is_an_error() {
     let dir = temp_dir();
@@ -556,8 +530,6 @@ fn a_tree_with_mixed_stamps_is_an_error() {
     }
 }
 
-/// `api_json` with `nodes` added to its `section`, `exports` or `links`. For
-/// nodes of kinds tsdiff doesn't model, which extraction doesn't produce.
 fn with_nodes(api_json: &str, section: &str, nodes: &[(&str, serde_json::Value)]) -> String {
     let mut api: serde_json::Value = serde_json::from_str(api_json).unwrap();
     for (name, node) in nodes {
@@ -566,13 +538,10 @@ fn with_nodes(api_json: &str, section: &str, nodes: &[(&str, serde_json::Value)]
     serde_json::to_string_pretty(&api).unwrap()
 }
 
-/// [`BASE_DTS`] with an export that ts-doc extracts as a bare `any`.
 fn with_any_export(source: &str) -> String {
     format!("{source}\nexport declare const Broken: any;")
 }
 
-/// Exports of kinds tsdiff doesn't model: an unknown one and one without a
-/// `type`.
 fn unsupported_exports() -> [(&'static str, serde_json::Value); 2] {
     [
         ("Future", json!({"type": "someFutureNode"})),
@@ -580,8 +549,6 @@ fn unsupported_exports() -> [(&'static str, serde_json::Value); 2] {
     ]
 }
 
-/// Writes `@test/button` with `base_api` and `branch_api` into new `base` and
-/// `branch` trees.
 fn make_button_dirs(base_api: &str, branch_api: &str) -> (TempDir, PathBuf, PathBuf) {
     let dir = temp_dir();
     let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
@@ -591,8 +558,7 @@ fn make_button_dirs(base_api: &str, branch_api: &str) -> (TempDir, PathBuf, Path
     (dir, base, branch)
 }
 
-/// CI truncates a long report from the end, so the health section comes
-/// first.
+// CI truncates long reports from the end, so health regressions come first.
 #[test]
 fn health_regressions_come_first_in_the_report() {
     let branch_api = with_nodes(
@@ -633,7 +599,6 @@ fn health_that_did_not_regress_has_no_section() {
         &unsupported_exports(),
     );
 
-    // The branch fixed them.
     let (_dir, base, branch) = make_button_dirs(&unhealthy, &button_api(BASE_DTS));
     for args in [&[][..], &["--ci"]] {
         let report = compare_text(&base, &branch, args);
@@ -641,7 +606,6 @@ fn health_that_did_not_regress_has_no_section() {
         assert!(!report.contains("Extraction health"), "{args:?}: {report}");
     }
 
-    // Both sides have them, and the API didn't change.
     let (_dir, base, branch) = make_button_dirs(&unhealthy, &unhealthy);
     assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
     assert_eq!(
@@ -650,10 +614,8 @@ fn health_that_did_not_regress_has_no_section() {
     );
 }
 
-/// A regression can hide changes, so it's reported even when no API changed.
 #[test]
 fn a_health_regression_without_an_api_change_is_reported() {
-    // An unsupported node in a declaration that no export uses.
     let branch_api = with_nodes(
         &button_api(BASE_DTS),
         "links",
@@ -690,7 +652,6 @@ fn health_regressions_respect_the_package_filter() {
     );
 }
 
-/// A package on one side only counts as having none of them on the other.
 #[test]
 fn a_new_package_with_unsupported_nodes_is_a_regression() {
     let dir = temp_dir();
@@ -724,7 +685,6 @@ fn a_new_package_with_unsupported_nodes_is_a_regression() {
     assert!(!health.contains("@test/old"), "{report}");
 }
 
-/// [`Meta::current`], listing `dropped` as missing from `api.json`.
 fn dropping(dropped: &[(&str, DropReason)]) -> Meta {
     let dropped = dropped.iter().map(|&(name, reason)| DroppedExport {
         name: name.to_string(),
@@ -770,7 +730,6 @@ fn exports_missing_on_both_sides_are_not_a_regression() {
     );
     assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
 
-    // The branch fixed one.
     let (_dir, base, branch) = make_button_dirs(
         &stamped(&button_api(BASE_DTS), &both),
         &stamped(&button_api(BASE_DTS), &dropping(&[])),
@@ -778,8 +737,6 @@ fn exports_missing_on_both_sides_are_not_a_regression() {
     assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
 }
 
-/// A tree from an extractor that didn't list missing exports can't say which
-/// are new.
 #[test]
 fn missing_exports_are_compared_only_when_both_sides_list_them() {
     let unlisted = Meta {
@@ -793,7 +750,6 @@ fn missing_exports_are_compared_only_when_both_sides_list_them() {
     assert_eq!(compare_text(&base, &branch, &["--ci"]), "");
 }
 
-/// A package on one side only has none missing on the other.
 #[test]
 fn a_new_package_with_missing_exports_is_a_regression() {
     let dir = temp_dir();
@@ -830,13 +786,11 @@ fn compare_respects_display_config_from_tsdiff_json() {
         &button_api(BASE_DTS),
     );
 
-    // Default config summarizes new packages and includes a Summary heading.
     let default_report = compare_text(&base, &branch, &["--ci"]);
     assert!(default_report.contains("### Summary"), "{default_report}");
     assert!(default_report.contains("### New packages"), "{default_report}");
     assert!(!default_report.contains("```diff"), "{default_report}");
 
-    // Custom config disables summary and switches newPackages to full.
     let cfg_path = dir.path().join("tsdiff.json");
     fs::write(
         &cfg_path,

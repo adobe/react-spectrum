@@ -1,11 +1,5 @@
-//! `export *` cycles: references resolved through them (U15), and the names
-//! they merge.
-//!
-//! At ts-doc's pinned rev, `resolve_export` follows `export *` with no
-//! resolve set, so a lookup that reaches a cycle's back-edge first overflows
-//! the stack, which aborts the whole process. Each case therefore runs in a
-//! child process: the test re-runs this binary filtered to itself, and the
-//! child prints its outcome instead of asserting.
+//! Cycle handling for `export *` and self-referential declarations.
+//! Cases run in child processes so a stack overflow fails only that test.
 
 use std::io::Write;
 use std::process::Command;
@@ -14,7 +8,6 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 use tsdiff::graph::{restore_parse_paths, GraphOptions, TsdiffGraph};
 
-/// Set in a child process to the test it runs.
 const CASE: &str = "TSDIFF_CYCLE_CASE";
 const START: &str = "<<<tsdiff-cycle-outcome>>>";
 const END: &str = "<<<end-tsdiff-cycle-outcome>>>";
@@ -30,8 +23,6 @@ const IMPORT_X: (&str, &str) = (
 );
 const RE_EXPORT_X: (&str, &str) = ("index.d.ts", "export { X } from './a';");
 
-/// Writes `files` to a temp dir and packages its `index.d.ts`, as
-/// `{exports, links, warnings}` with ids relative to `<root>`, or `{error}`.
 fn outcome(files: &[(&str, &str)]) -> Value {
     let dir = TempDir::new().unwrap();
     let root = dir.path().canonicalize().unwrap();
@@ -49,8 +40,6 @@ fn outcome(files: &[(&str, &str)]) -> Value {
     outcome
 }
 
-/// [`outcome`], computed in a child process that runs only `test`, so a
-/// stack overflow fails `test` rather than aborting the binary.
 fn isolated(test: &str, files: &[(&str, &str)]) -> Value {
     if std::env::var(CASE).as_deref() == Ok(test) {
         println!("{START}{}{END}", outcome(files));
@@ -195,10 +184,7 @@ fn plain_export_star_cycle() {
     );
 }
 
-/// ts-doc caches each module's `export *` merge. When resolving `A`
-/// processes `a` first, `b` is cached while `a` is still an empty
-/// placeholder, so on its own ts-doc drops `A` from the entry's
-/// `export * from './b'`.
+// Guards against ts-doc caching `b`'s `export *` while `a` is still an empty placeholder.
 #[test]
 fn export_star_into_cycle_after_an_import() {
     let entry = (

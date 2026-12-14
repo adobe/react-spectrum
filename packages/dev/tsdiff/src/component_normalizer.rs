@@ -1,30 +1,7 @@
-//! Recovers `component` nodes from `.d.ts`-derived API JSON.
-//!
-//! The report shows a component as the table of its props, one line per
-//! prop. ts-doc makes a `component` node only of a function declared to
-//! return `JSX.Element`, but `tsc` writes most components in one of two other
-//! shapes:
-//!
-//! ```text
-//! // 1. `export declare const Button: React.ForwardRefExoticComponent<ButtonProps & React.RefAttributes<HTMLButtonElement>>`
-//! application(React.ForwardRefExoticComponent, [ intersection[ link(ButtonProps), application(React.RefAttributes, [HTMLButtonElement]) ] ])
-//!
-//! // 2. `export declare function Breadcrumb(props: BreadcrumbProps & React.RefAttributes<HTMLLIElement>): React.ReactElement | null`
-//! function { parameters: [props], return: union[React.ReactElement, null] }
-//! ```
-//!
-//! Without this pass those render as one entry holding the whole application
-//! and as a `props`/`returnVal` pair. With it, every component renders as its
-//! props table, so changing only how a component is declared, say from
-//! `forwardRef` to a function, isn't reported. The legacy
-//! `parcel-transformer-docs` extractor read source and wrote a `component`
-//! node for every component, so trees it wrote compare cleanly too.
+//! Rewrites `ForwardRefExoticComponent` and single-parameter function exports into `TypeNode::Component` nodes.
 
 use crate::api_json::{ApiJson, TypeNode};
 
-/// Rewrite every export that is really a React component into a
-/// [`TypeNode::Component`], in place. An overloaded function's signatures
-/// are rewritten one by one.
 pub fn normalize_components(json: &mut ApiJson) {
     let keys: Vec<String> = json.exports.keys().cloned().collect();
     for key in keys {
@@ -52,12 +29,8 @@ pub fn normalize_components(json: &mut ApiJson) {
     }
 }
 
-/// Returns the `component` form of `node`, or `None` if it isn't a component.
-/// `export_access` is the access of its export entry, which an `application`
-/// node doesn't model.
 fn as_component(key: &str, node: &TypeNode, export_access: Option<&String>) -> Option<TypeNode> {
     match node {
-        // Shape 1: `React.ForwardRefExoticComponent<Props & RefAttributes<T>>`.
         TypeNode::Application {
             base,
             type_parameters,
@@ -74,13 +47,7 @@ fn as_component(key: &str, node: &TypeNode, export_access: Option<&String>) -> O
             })
         }
 
-        // Shape 2: a single-parameter function with a component-style name
-        // that returns a React element.
-        //
-        // The return check keeps a capitalized utility such as
-        // `Format(value: number): string` a function, so that changes to its
-        // return type stay visible. The name check keeps hooks such as
-        // `useCachedChildren(props): ReactNode` functions.
+        // Name check excludes hooks; return check excludes non-element utilities.
         TypeNode::Function {
             id,
             name,
@@ -91,9 +58,6 @@ fn as_component(key: &str, node: &TypeNode, export_access: Option<&String>) -> O
             access,
         } if is_component_name(key) && returns_element(return_type.as_deref()) => {
             let params = parameters.iter_ordered();
-            // Exactly one parameter: the props bag. A zero-parameter function
-            // (e.g. `UNSTABLE_createLandmarkController()`) is a factory, and
-            // anything taking two or more is a plain function.
             let [(_, param)] = params.as_slice() else {
                 return None;
             };
@@ -116,9 +80,6 @@ fn as_component(key: &str, node: &TypeNode, export_access: Option<&String>) -> O
     }
 }
 
-/// `React.ForwardRefExoticComponent`, `ForwardRefExoticComponent`, and the
-/// `import("react").ForwardRefExoticComponent` spelling all reach us as an
-/// identifier whose final segment is the type name.
 fn is_forward_ref_exotic(base: &TypeNode) -> bool {
     matches!(base, TypeNode::Identifier { name } if last_segment(name) == "ForwardRefExoticComponent")
 }
@@ -144,11 +105,7 @@ fn last_segment(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
 }
 
-/// Whether a function component could have this return type: a React
-/// element or node, optionally `| null` or `| undefined`.
-///
-/// `any` (what `tsc` emits when it can't name the inferred type) and a
-/// missing return carry no signal, so they count too.
+// `None`/`Any` count because `tsc` erases unnameable inferred element return types to `any`.
 fn returns_element(return_type: Option<&TypeNode>) -> bool {
     match return_type {
         None | Some(TypeNode::Any) => true,
@@ -163,8 +120,6 @@ fn returns_element(return_type: Option<&TypeNode>) -> bool {
     }
 }
 
-/// `ReactElement`, `ReactNode`, `ReactPortal` and `JSX.Element`, with any
-/// namespace qualifier and type arguments.
 fn is_element_type(node: &TypeNode) -> bool {
     let base = match node {
         TypeNode::Application { base, .. } => base.as_ref(),
@@ -180,12 +135,7 @@ fn is_element_type(node: &TypeNode) -> bool {
         || name.ends_with(".JSX.Element")
 }
 
-/// A React component is conventionally capitalized — that is in fact what JSX
-/// itself uses to tell a component apart from an intrinsic element.
-///
-/// `UNSTABLE_`/`unstable_` prefixes are stripped first so that
-/// `UNSTABLE_useTreeGridState` is correctly treated as a hook rather than a
-/// component.
+// Strip UNSTABLE_/unstable_ so hooks like UNSTABLE_useX aren't misclassified.
 fn is_component_name(key: &str) -> bool {
     let bare = key
         .strip_prefix("UNSTABLE_")
@@ -194,10 +144,6 @@ fn is_component_name(key: &str) -> bool {
     bare.chars().next().is_some_and(char::is_uppercase)
 }
 
-/// Split `Props & RefAttributes<T>` into `(Props, Some(T))`.
-///
-/// The intersection may carry more than two members, in which case everything
-/// that isn't a `RefAttributes` stays on the props side.
 fn split_props_and_ref(node: &TypeNode) -> (TypeNode, Option<TypeNode>) {
     let TypeNode::Intersection { types } = node else {
         return (node.clone(), None);
@@ -213,7 +159,6 @@ fn split_props_and_ref(node: &TypeNode) -> (TypeNode, Option<TypeNode>) {
     }
 
     let props = match props.len() {
-        // `ForwardRefExoticComponent<RefAttributes<T>>` with no props at all.
         0 => TypeNode::Unknown,
         1 => props.remove(0),
         _ => TypeNode::Intersection { types: props },
@@ -265,8 +210,6 @@ mod tests {
         );
     }
 
-    /// An `application` node doesn't model `access`, so the component takes
-    /// its export entry's.
     #[test]
     fn forward_ref_exotic_component_keeps_its_access() {
         let private = FORWARD_REF.replacen(
@@ -300,8 +243,6 @@ mod tests {
         assert_eq!(description.as_deref(), Some("A breadcrumb."));
     }
 
-    /// `tsc` erases `import("react").ReactElement` to `any`, so the return
-    /// type carries no signal. The component must still be recovered.
     #[test]
     fn rewrites_function_component_with_erased_return() {
         let mut json = api(r#"{"exports":{"Chat":{"type":"function","name":"Chat",
@@ -342,7 +283,6 @@ mod tests {
         }
     }
 
-    /// A capitalized single-parameter `View` export returning `ret`.
     fn single_param_function(ret: &str) -> ApiJson {
         api(&r#"{"exports":{"View":{"type":"function","name":"View",
             "parameters":[{"type":"parameter","name":"props","value":{"type":"link","id":"/x:ViewProps"},"optional":false,"rest":false}],

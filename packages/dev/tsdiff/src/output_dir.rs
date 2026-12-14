@@ -1,12 +1,8 @@
-//! Clearing an output dir without taking anything else with it.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
-/// Remove `out` so a run starts from an empty dir. Refuses when `out` is, or
-/// contains, one of `roots`, the cwd or `$HOME`, so a slip like `--output .`
-/// can't delete a checkout.
+/// Removes `out`, refusing if it is or contains any of `roots`, cwd, or `$HOME`.
 pub fn clear_output_dir(out: &Path, roots: &[&Path]) -> Result<()> {
     if !out.exists() {
         return Ok(());
@@ -30,7 +26,6 @@ pub fn clear_output_dir(out: &Path, roots: &[&Path]) -> Result<()> {
     std::fs::remove_dir_all(out).context("removing existing output directory")
 }
 
-/// Whether `dir` is `path` or one of its ancestors, however either is spelled.
 fn is_or_contains(dir: &Path, path: &Path) -> bool {
     let Ok(path) = path.canonicalize() else {
         return false;
@@ -38,8 +33,7 @@ fn is_or_contains(dir: &Path, path: &Path) -> bool {
     path.ancestors().any(|ancestor| same_dir(dir, ancestor))
 }
 
-// Compares inodes: path strings miss e.g. `a/b/..` or, on macOS, a different
-// letter case.
+// Compare inodes to handle `..`, symlinks, and case-insensitive filesystems.
 #[cfg(unix)]
 fn same_dir(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;

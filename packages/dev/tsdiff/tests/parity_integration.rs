@@ -1,25 +1,9 @@
-//! End-to-end parity tests: legacy-shaped `api.json` vs `.d.ts`-shaped `api.json`.
-//!
-//! The old Node extractor read `.tsx` source, so it could see a component's
-//! declaration directly. The Rust pipeline reads emitted `.d.ts`, where the
-//! same component is spelled as a `ForwardRefExoticComponent<…>` application or
-//! a plain function, props arrive behind entries in the `links` table, and
-//! React utility types survive as unresolvable identifiers.
-//!
-//! Every test here drives the real entry points — `discover_pairs` (which loads
-//! and normalizes both sides) then `diff_package` / `format_output` — with the
-//! *same* public API spelled both ways, and asserts the report comes back
-//! clean. If normalization, link resolution, or rendering regresses, the
-//! spellings stop agreeing and these fail.
-//!
-//! The fixtures are minimized from real generator output, not invented.
+//! End-to-end equivalence tests between component and `.d.ts` `api.json` representations.
 
 use std::fs;
 use tempfile::TempDir;
 use tsdiff::differ::{diff_package, discover_pairs, format_output};
 
-/// Write a `<base|branch>/<pkg>/dist/api.json` pair and load it through the
-/// real discovery path so both sides get normalized exactly as in production.
 fn diff_spellings(pkg_name: &str, legacy_json: &str, dts_json: &str) -> Vec<(String, String)> {
     let dir = TempDir::new().unwrap();
     let slug = pkg_name.replace('/', "-").replace('@', "");
@@ -62,12 +46,7 @@ fn assert_no_diff(pkg: &str, legacy_json: &str, dts_json: &str) {
 
 const EMPTY_API: &str = r#"{"exports": {}, "links": {}}"#;
 
-/// Diff a spelling against an empty package so the report has to spell out
-/// everything the extractor found for it.
-///
-/// Without this, an `assert_no_diff` could pass vacuously: if a shape stopped
-/// resolving entirely, both sides would collapse to nothing and still compare
-/// equal. Asserting the props actually reach the report rules that out.
+/// Diffs against an empty API so props aren't vacuously dropped on both sides.
 fn assert_reports_props(pkg: &str, api_json: &str, export: &str, expected_props: &[&str]) {
     let diffs = diff_spellings(pkg, EMPTY_API, api_json);
     let (_, text) = diffs
@@ -87,7 +66,6 @@ fn assert_reports_props(pkg: &str, api_json: &str, export: &str, expected_props:
     }
 }
 
-/// Legacy read the component straight from source.
 fn legacy_component(name: &str, props_name: &str, props: &str) -> String {
     format!(
         r#"{{
@@ -114,13 +92,8 @@ const PROPS_BODY: &str = r#"{
   "children": {"type":"property","name":"children","value":{"type":"identifier","name":"ReactNode"},"optional":true}
 }"#;
 
-// ───────────────────────── component spellings ─────────────────────────
-
 #[test]
 fn forward_ref_component_matches_the_legacy_component_spelling() {
-    // `.d.ts` spells a forwardRef component as
-    // `ForwardRefExoticComponent<Props & RefAttributes<T>>`, with the props
-    // interface living in the `links` table.
     let dts = format!(
         r#"{{
           "exports": {{
@@ -151,7 +124,6 @@ fn forward_ref_component_matches_the_legacy_component_spelling() {
         }}"#
     );
 
-    // Both spellings must actually carry the props, not both be empty.
     assert_reports_props(
         "@test/button",
         &dts,
@@ -167,8 +139,6 @@ fn forward_ref_component_matches_the_legacy_component_spelling() {
 
 #[test]
 fn plain_function_component_matches_the_legacy_component_spelling() {
-    // Minimized from the real `react-aria-components:Breadcrumb` output: `tsc`
-    // erases the forwardRef wrapper and leaves a one-parameter function.
     let dts = format!(
         r#"{{
           "exports": {{
@@ -228,10 +198,6 @@ fn plain_function_component_matches_the_legacy_component_spelling() {
 
 #[test]
 fn props_wrapped_in_props_without_ref_are_still_reported() {
-    // `@react-spectrum/card:Card` is
-    // `ForwardRefExoticComponent<ItemProps<P> & PropsWithoutRef<P> & RefAttributes<T>>`.
-    // `PropsWithoutRef` resolves to a bare identifier, so if it is not peeled
-    // every prop of `P` silently disappears from the report.
     let dts = format!(
         r#"{{
           "exports": {{
@@ -264,7 +230,6 @@ fn props_wrapped_in_props_without_ref_are_still_reported() {
         }}"#
     );
 
-    // The assertion that matters: the wrapped props survive at all.
     assert_reports_props(
         "@test/card",
         &dts,
@@ -278,13 +243,8 @@ fn props_wrapped_in_props_without_ref_are_still_reported() {
     );
 }
 
-// ───────────────────────── resilience of the loader ─────────────────────────
-
 #[test]
 fn an_export_with_no_type_tag_does_not_discard_the_rest_of_the_package() {
-    // `@react-stately/datepicker` emits `SegmentType` as a bare `{"name":…}`
-    // with no `type` key; it must degrade cleanly rather than aborting the
-    // whole comparison and leaving other exports unchecked.
     let base = r#"{
       "exports": {
         "SegmentType": {"name": "SegmentType"},
@@ -321,7 +281,6 @@ fn an_export_with_no_type_tag_does_not_discard_the_rest_of_the_package() {
 
 #[test]
 fn a_method_without_a_name_does_not_discard_the_rest_of_the_package() {
-    // Computed keys such as `[Symbol.iterator]()` come through with no `name`.
     let with_iterator = |extra: &str| {
         format!(
             r#"{{
@@ -353,12 +312,8 @@ fn a_method_without_a_name_does_not_discard_the_rest_of_the_package() {
     assert!(diffs[0].1.contains("size:"), "got {}", diffs[0].1);
 }
 
-// ───────────────────────── value exports ─────────────────────────
-
 #[test]
 fn an_object_literal_export_reports_its_members_instead_of_untyped() {
-    // `@react-spectrum/s2:ToastQueue` is `export const ToastQueue = {…}`, which
-    // arrives as a bare object literal rather than an interface.
     let base = r#"{
       "exports": {
         "ToastQueue": {
@@ -395,10 +350,6 @@ fn an_object_literal_export_reports_its_members_instead_of_untyped() {
 
 #[test]
 fn a_const_typed_by_identifier_reports_its_type_instead_of_untyped() {
-    // `@react-stately/form:VALID_VALIDITY_STATE` is
-    // `declare const x: ValidityState` — the member names are not in the
-    // `.d.ts`, but collapsing the whole export to UNTYPED would also hide a
-    // later change of its type.
     let base = r#"{
       "exports": {"VALID_VALIDITY_STATE": {"type":"identifier","name":"ValidityState"}},
       "links": {}
@@ -418,12 +369,8 @@ fn a_const_typed_by_identifier_reports_its_type_instead_of_untyped() {
     assert!(diffs[0].1.contains("ValidityStateV2"), "got {}", diffs[0].1);
 }
 
-// ───────────────────────── report stability ─────────────────────────
-
 #[test]
 fn reordering_properties_in_api_json_is_not_reported_as_a_change() {
-    // Export order follows whatever order the extractor walked the file, so a
-    // pure reshuffle must not show up as an API change.
     let iface = |props: &str| {
         format!(
             r#"{{
@@ -446,7 +393,6 @@ fn reordering_properties_in_api_json_is_not_reported_as_a_change() {
 
     assert_no_diff("@test/order", &iface(a), &iface(shuffled));
 
-    // ...but a real rename is still caught, so the sort is not hiding changes.
     let renamed = shuffled.replace("beta", "delta");
     let diffs = diff_spellings("@test/order", &iface(a), &iface(&renamed));
     assert_eq!(diffs.len(), 1, "a renamed property must be reported");
@@ -455,8 +401,6 @@ fn reordering_properties_in_api_json_is_not_reported_as_a_change() {
 
 #[test]
 fn generic_arguments_are_preserved_rather_than_erased() {
-    // Legacy frequently erased type arguments to `{}` / `any`. Losing them
-    // would make `Iterable<T>` and `Iterable<SomethingElse>` compare equal.
     let iface = |arg: &str| {
         format!(
             r#"{{
@@ -486,13 +430,8 @@ fn generic_arguments_are_preserved_rather_than_erased() {
     assert!(diffs[0].1.contains("Iterable<U>"), "got {}", diffs[0].1);
 }
 
-// ───────────────────────── the report itself ─────────────────────────
-
 #[test]
 fn a_genuinely_added_prop_is_reported_and_rendered() {
-    // Guards the whole suite: if normalization ever flattened everything to
-    // UNTYPED, the "no diff" tests above would pass vacuously. A real addition
-    // must still reach the rendered report.
     let dir = TempDir::new().unwrap();
     for (side, props) in [
         ("base", PROPS_BODY.to_string()),
@@ -549,8 +488,6 @@ fn a_genuinely_added_prop_is_reported_and_rendered() {
 
 #[test]
 fn comparing_a_package_against_itself_reports_nothing() {
-    // Every shape in one fixture, compared to itself: the differ must be a
-    // no-op so real runs only surface genuine changes.
     let json = format!(
         r#"{{
           "exports": {{
@@ -584,10 +521,6 @@ fn comparing_a_package_against_itself_reports_nothing() {
 
 #[test]
 fn a_component_whose_props_link_is_missing_degrades_instead_of_crashing() {
-    // Cross-package props sometimes land outside the package's own `links`
-    // table. That must not panic or abort the package — and it must look
-    // visibly different from a resolved component, which is what makes the
-    // `assert_reports_props` checks above meaningful.
     let dangling = r#"{
       "exports": {
         "Button": {
@@ -610,7 +543,6 @@ fn a_component_whose_props_link_is_missing_degrades_instead_of_crashing() {
         .find(|(n, _)| n == "@test/dangling:Button")
         .expect("the export must still be reported");
 
-    // The contrast: a resolved component lists its props, this one cannot.
     assert!(
         !text.contains("isDisabled"),
         "nothing should be invented for an unresolvable link:\n{text}"
@@ -623,9 +555,6 @@ fn a_component_whose_props_link_is_missing_degrades_instead_of_crashing() {
 
 #[test]
 fn swapping_two_type_parameters_is_reported_as_a_change() {
-    // Type parameter position is part of the API (`AsyncListOptions<T, C>` and
-    // `AsyncListOptions<C, T>` differ for callers passing explicit type
-    // arguments), so swapping them must show up as a diff.
     let iface = |first: &str, second: &str| {
         format!(
             r#"{{
@@ -645,7 +574,6 @@ fn swapping_two_type_parameters_is_reported_as_a_change() {
         )
     };
 
-    // Declaration order is preserved, not alphabetised.
     let diffs = diff_spellings("@react-stately/data", EMPTY_API, &iface("T", "C"));
     assert!(
         diffs[0].1.contains("<T, C>"),
@@ -653,7 +581,6 @@ fn swapping_two_type_parameters_is_reported_as_a_change() {
         diffs[0].1
     );
 
-    // And a swap is a reported change rather than a silent one.
     let swapped = diff_spellings("@react-stately/data", &iface("T", "C"), &iface("C", "T"));
     assert_eq!(
         swapped.len(),

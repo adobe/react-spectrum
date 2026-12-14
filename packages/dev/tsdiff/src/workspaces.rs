@@ -1,12 +1,4 @@
-//! Discover the workspace packages that make up a Yarn workspace's public API
-//! surface.
-//!
-//! tsdiff expects a Yarn workspace of publish-ready packages: when the root
-//! has `yarn.lock` or `.yarnrc.yml`, we ask `yarn workspaces list --json` for
-//! the workspace locations. Otherwise (or when Yarn isn't available), we fall
-//! back to globbing `package.json#workspaces` (or `tsdiff.json#workspaces`).
-//! Either way the `package.json` of each candidate is read directly for
-//! `name`/`private`, so the two paths agree on what they report.
+//! Discovers workspace packages via `yarn workspaces list` or globbing `workspaces`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,21 +11,11 @@ use crate::config::{is_excluded, RepoConfig};
 
 #[derive(Debug, Clone)]
 pub struct Workspace {
-    /// Package name as declared in its `package.json` (e.g. `@react-aria/button`).
     pub name: String,
-    /// Absolute path to the workspace directory.
     pub location: PathBuf,
-    /// `private: true` in its `package.json`. Private packages are not
-    /// published, so they're excluded from the API surface but still
-    /// interesting to `env-report`.
     pub private: bool,
 }
 
-/// Discover the repo's workspace packages.
-///
-/// `include_private` keeps `private: true` packages in the result — used by
-/// `env-report`, which needs to reason about every linked workspace, not just
-/// the publishable ones.
 pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Workspace>> {
     let root = cfg
         .repo_root
@@ -46,15 +28,12 @@ pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Wor
     };
 
     let excludes = cfg.exclude_patterns();
-    // Keyed by name so two globs matching the same directory (a very common
-    // case: `packages/*` and `packages/*/*`) can't yield duplicates, and
-    // sorted so output ordering is stable across runs and platforms.
+    // Key by name to deduplicate overlapping globs and keep deterministic order.
     let mut found: BTreeMap<String, Workspace> = BTreeMap::new();
 
     for dir in dirs {
         let rel = dir.strip_prefix(&root).unwrap_or(dir.as_path());
-        // An empty `rel` is the repo root itself, which `glob_locations` only
-        // yields when `.` was declared as a workspace.
+        // Empty `rel` is the repo root itself (when `.` is a workspace).
         if !rel.as_os_str().is_empty() && is_excluded(rel, &excludes) {
             continue;
         }
@@ -92,12 +71,6 @@ pub async fn discover(cfg: &RepoConfig, include_private: bool) -> Result<Vec<Wor
     Ok(found.into_values().collect())
 }
 
-/// Ask Yarn for its workspace locations when `root` looks like a Yarn project
-/// (`yarn.lock` or `.yarnrc.yml` present). Returns `None` otherwise or when
-/// Yarn isn't on PATH — the caller then globs `package.json#workspaces`.
-///
-/// Privateness is read from each manifest so that `include_private` is decided
-/// in one place.
 async fn yarn_locations(root: &Path) -> Option<Vec<PathBuf>> {
     if !root.join("yarn.lock").exists() && !root.join(".yarnrc.yml").exists() {
         return None;
@@ -131,16 +104,14 @@ async fn yarn_locations(root: &Path) -> Option<Vec<PathBuf>> {
         let Some(loc) = v.get("location").and_then(|l| l.as_str()) else {
             continue;
         };
-        // Yarn reports the monorepo root as ".". It's the workspace container,
-        // not a publishable package.
+        // Yarn includes the monorepo root as "."; skip it.
         if loc == "." {
             continue;
         }
         dirs.push(root.join(loc));
     }
 
-    // An empty list means "not a workspace project" rather than "no packages";
-    // fall through to globbing so single-package repos still work.
+    // Fall through to globbing for single-package repos.
     if dirs.is_empty() {
         None
     } else {
@@ -148,12 +119,9 @@ async fn yarn_locations(root: &Path) -> Option<Vec<PathBuf>> {
     }
 }
 
-/// Expand the configured workspace globs against the filesystem, looking for
-/// directories that contain a `package.json`.
 fn glob_locations(root: &Path, cfg: &RepoConfig) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for pattern in &cfg.workspaces {
-        // `.` means the repo root is itself the package.
         if pattern == "." || pattern.is_empty() {
             if root.join("package.json").is_file() {
                 dirs.push(root.to_path_buf());
@@ -161,9 +129,7 @@ fn glob_locations(root: &Path, cfg: &RepoConfig) -> Vec<PathBuf> {
             continue;
         }
 
-        // Normalising through `components()` drops any `./` segments, which
-        // would otherwise leak into the `strip_prefix` result and break
-        // exclusion matching.
+        // Normalize via `components()` so `./` segments don't break `strip_prefix`.
         let joined: PathBuf = root.join(pattern).components().collect();
         let manifest_glob = joined.join("package.json");
         let entries = match glob::glob(&manifest_glob.to_string_lossy()) {
@@ -187,7 +153,6 @@ fn glob_locations(root: &Path, cfg: &RepoConfig) -> Vec<PathBuf> {
     dirs
 }
 
-/// Convenience wrapper: just the names of the publishable packages.
 pub async fn discover_names(cfg: &RepoConfig) -> Result<Vec<String>> {
     Ok(discover(cfg, false)
         .await
@@ -208,9 +173,6 @@ mod tests {
         fs::write(dir.join("package.json"), json).unwrap();
     }
 
-    /// Build a repo shaped like react-spectrum: scoped packages two levels
-    /// deep, an unscoped package one level deep, a private one, and a dev
-    /// tooling subtree that should be excluded by config.
     fn fixture() -> TempDir {
         let dir = TempDir::new().unwrap();
         let root = dir.path();
@@ -281,7 +243,6 @@ mod tests {
         let all = discover(&cfg, true).await.unwrap();
         let secret = all.iter().find(|w| w.name == "@internal/secret").unwrap();
         assert!(secret.private);
-        // The root is private and is not a declared workspace member.
         assert!(!all.iter().any(|w| w.name == "root"));
     }
 
@@ -300,8 +261,6 @@ mod tests {
 
     #[tokio::test]
     async fn without_an_exclusion_dev_packages_are_kept() {
-        // Guards against re-introducing a hard-coded `packages/dev` skip:
-        // the exclusion must come from config, not from the code.
         let dir = fixture();
         let cfg = RepoConfig::load(dir.path(), None).unwrap();
         let all = discover(&cfg, true).await.unwrap();
@@ -336,7 +295,6 @@ mod tests {
             &dir.path().join("packages/a/node_modules/dep"),
             r#"{"name":"dep"}"#,
         );
-        // A glob that would otherwise reach into node_modules.
         fs::write(
             dir.path().join("tsdiff.json"),
             r#"{"workspaces":["packages/*","packages/*/node_modules/*"]}"#,
@@ -384,8 +342,6 @@ mod tests {
 
     #[tokio::test]
     async fn discovery_never_bails_on_a_non_workspace_repo() {
-        // Falls back to globbing when yarn is absent or the repo isn't a yarn
-        // workspace.
         let dir = TempDir::new().unwrap();
         fs::write(
             dir.path().join("package.json"),

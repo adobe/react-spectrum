@@ -1,25 +1,3 @@
-//! tsdiff: TypeScript API comparison tool for Yarn workspaces of
-//! publish-ready packages.
-//!
-//! Compares the public TypeScript API surface of packages between two points
-//! — published npm tarballs or a Yarn workspace staged with publish-ready
-//! packages — and produces a human-readable diff. tsdiff never installs or
-//! builds a repo itself; callers provide a Yarn workspace whose packages
-//! already contain their publishable `.d.ts` declarations.
-//!
-//! Repo-agnostic: workspace discovery comes from Yarn / `package.json#workspaces`
-//! (see `config.rs`), with an optional `tsdiff.json` at the workspace root for
-//! exclusions or peer pins.
-//!
-//! # Commands
-//!
-//! - `inspect` — Show the resolved config and discovered packages for a workspace
-//! - `get-published-api` — Download published packages from npm, extract `.d.ts` API
-//! - `get-local-api` — Extract API from a Yarn workspace of publish-ready packages
-//! - `env-report` — Collect environment and package resolution info for CI debugging
-//! - `compare` — Diff two API snapshots and show changes
-//! - `dump-api` — Print the `api.json` extracted from one `.d.ts` entry
-
 use std::path::PathBuf;
 use tsdiff::commands;
 use tsdiff::health::{self, HealthChecks};

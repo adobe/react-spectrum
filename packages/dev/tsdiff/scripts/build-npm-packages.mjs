@@ -1,36 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Build the publishable npm tree for `tsdiff` under `npm/`.
- *
- * `tsdiff` is a native binary, so it ships the way Parcel, esbuild and friends
- * do: one package per platform carrying just the executable, marked with `os`,
- * `cpu` and `libc` so a package manager downloads only the one it can run, and
- * a thin wrapper that depends on all of them through `optionalDependencies`
- * and execs whichever arrived.
- *
- * The wrapper is generated here rather than committed with those
- * `optionalDependencies` already in place, because they cannot be resolved
- * until the platform packages exist on the registry — and an unresolvable
- * optional dependency is a hard error for both npm and Yarn, which would break
- * `yarn install` for the whole react-spectrum monorepo. Keeping the committed
- * manifest free of them keeps the repo installable; this script produces the
- * published shape.
- *
- * ```sh
- * node scripts/build-npm-packages.mjs            # cross-compile, then stage
- * node scripts/build-npm-packages.mjs --no-build # stage prebuilt CI artifacts
- * node scripts/build-npm-packages.mjs --targets=darwin-arm64,linux-x64
- * ```
- *
- * With --no-build the binaries are expected at target/<rust-target>/release/,
- * which is where `cargo build --target` leaves them and therefore what CI
- * should collect from each runner. `--targets` narrows the matrix, which is
- * how a single runner stages just the platform it built; note that a wrapper
- * generated from a narrowed matrix only lists the targets it was given, so the
- * publishable wrapper has to come from a full run.
- */
+// Stages platform packages and the wrapper package under `npm/`.
+// Wrapper `optionalDependencies` are generated here so the in-repo manifest stays installable.
 
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -40,19 +12,7 @@ import path from 'node:path';
 const CRATE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(CRATE_DIR, 'npm');
 
-/**
- * The platform matrix.
- *
- * `os`, `cpu` and `libc` are npm's own vocabulary and must match what
- * `process.platform`/`process.arch` report, because `bin/tsdiff` derives the
- * package name it looks for from those at runtime rather than reading this
- * table. For another Unix platform, adding a target here and to CI is all it
- * needs.
- *
- * There is no win32 target yet. One needs staging to copy and list
- * `tsdiff.exe`, the name `bin/tsdiff` looks for on Windows, and a Windows CI
- * job that runs the tests, since extraction is untested with Windows paths.
- */
+// `os`/`cpu`/`libc` must match `process.platform`/`process.arch` used by `bin/tsdiff`.
 const TARGETS = [
   {suffix: 'darwin-arm64', rust: 'aarch64-apple-darwin', os: 'darwin', cpu: 'arm64'},
   {suffix: 'darwin-x64', rust: 'x86_64-apple-darwin', os: 'darwin', cpu: 'x64'},
@@ -95,8 +55,6 @@ for (const target of targets) {
   }
   const binary = path.join(CRATE_DIR, 'target', target.rust, 'release', name);
   if (!fs.existsSync(binary)) {
-    // Staging a wrapper that promises a package we never built would fail at
-    // publish time or, worse, install a broken tree.
     throw new Error(
       `missing binary for ${target.suffix} at ${path.relative(CRATE_DIR, binary)}\n` +
         (shouldBuild
@@ -122,7 +80,6 @@ function build(target) {
   });
 }
 
-/** The matrix, narrowed by `--targets=` when given. */
 function selectedTargets() {
   const arg = process.argv.find(a => a.startsWith('--targets='));
   if (!arg) {
@@ -139,7 +96,6 @@ function selectedTargets() {
   return TARGETS.filter(t => wanted.includes(t.suffix));
 }
 
-/** One package per platform, carrying only the executable. */
 function stagePlatformPackage(target, binary) {
   const pkgName = `${name}-${target.suffix}`;
   const dir = path.join(OUT_DIR, pkgName);
@@ -155,14 +111,12 @@ function stagePlatformPackage(target, binary) {
     os: [target.os],
     cpu: [target.cpu],
     ...(target.libc ? {libc: [target.libc]} : {}),
-    // Yarn PnP would otherwise keep the package zipped, and an executable has
-    // to exist on disk to be executed.
+    // Keep binary unpacked on disk under Yarn PnP.
     preferUnplugged: true,
     files: [name]
   });
 
-  // Copy rather than link so the staged tree is self-contained, and restore the
-  // executable bit that a copy does not always carry.
+  // Copy (don't link) and ensure executable permissions.
   const dest = path.join(dir, name);
   fs.copyFileSync(binary, dest);
   fs.chmodSync(dest, 0o755);
@@ -171,17 +125,13 @@ function stagePlatformPackage(target, binary) {
   return pkgName;
 }
 
-/** The wrapper users actually install. */
 function stageWrapper(platformPackages) {
   const dir = path.join(OUT_DIR, name);
   fs.mkdirSync(path.join(dir, 'bin'), {recursive: true});
 
   const published = {...manifest};
-  // `private` exists only to keep the in-repo copy from being published by
-  // accident; publishing the generated one is the whole point.
+  // Strip repo-only fields before publishing.
   delete published.private;
-  // Build scripts and monorepo metadata are meaningless to a consumer and
-  // reference files that are not published.
   delete published.scripts;
   delete published.rsp;
   published.optionalDependencies = Object.fromEntries(platformPackages.map(pkg => [pkg, version]));

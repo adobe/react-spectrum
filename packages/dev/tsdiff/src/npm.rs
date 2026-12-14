@@ -1,5 +1,3 @@
-//! Query the npm registry to discover published packages and their latest versions.
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -12,20 +10,12 @@ pub struct PublishedPackage {
     pub version: String,
 }
 
-/// Query the npm registry for a single package. Returns `None` if the package
-/// is not published or doesn't have the requested tag.
-///
-/// Uses the `/-/package/{name}/dist-tags` endpoint so the response is a tiny
-/// JSON object (just the dist-tags map) rather than the full package metadata
-/// which can be several megabytes for popular packages.
-///
-/// Retries up to 3 times with exponential back-off on transient errors
-/// (network failures, HTTP 429 rate-limit, HTTP 5xx server errors).
 async fn check_published(
     client: &reqwest::Client,
     name: &str,
     tag: &str,
 ) -> Result<Option<PublishedPackage>> {
+    // Use the compact dist-tags endpoint instead of full packument metadata.
     let url = format!(
         "https://registry.npmjs.org/-/package/{}/dist-tags",
         name.replace('/', "%2f")
@@ -56,12 +46,10 @@ async fn check_published(
 
             let status = resp.status();
 
-            // 404 → package is not published; return None immediately (no retry needed)
             if status.as_u16() == 404 {
                 return Ok(None);
             }
 
-            // 429 (rate-limit) or 5xx (server error) → retry with back-off
             if status.as_u16() == 429 || status.is_server_error() {
                 if attempt + 1 < MAX_ATTEMPTS {
                     eprintln!(
@@ -80,7 +68,6 @@ async fn check_published(
             }
 
             if !status.is_success() {
-                // Other non-success status (e.g. 401, 403) — treat as not published
                 return Ok(None);
             }
 
@@ -97,16 +84,12 @@ async fn check_published(
                 }
             }
         }
-        // All attempts exhausted — should be unreachable because the last iteration
-        // always returns, but the compiler needs a value for this branch.
         return Ok(None);
     };
 
-    // Resolve the version for the requested tag
     let version = if let Some(v) = dist_tags.get(tag) {
         v.clone()
     } else if tag == "nightly" {
-        // Fallback: if "nightly" tag doesn't exist, try "latest"
         match dist_tags.get("latest") {
             Some(v) => v.clone(),
             None => return Ok(None),
@@ -115,8 +98,7 @@ async fn check_published(
         return Ok(None);
     };
 
-    // For the "latest" tag, skip packages whose latest version is itself a
-    // nightly build (i.e. the package has never had a stable release).
+    // Skip nightly-only packages that have never had a stable release.
     if tag == "latest" && version.contains("nightly") {
         return Ok(None);
     }
@@ -127,10 +109,6 @@ async fn check_published(
     }))
 }
 
-/// Check which of `names` are published to npm under `tag`, and at which
-/// version. Returns only the packages that are published.
-///
-/// Callers supply the package names from [`crate::workspaces::discover`].
 pub async fn get_published_packages(
     names: Vec<String>,
     concurrency: usize,
@@ -173,8 +151,6 @@ pub async fn get_published_packages(
         }
     }
 
-    // Surface dropped packages loudly so "package missing from diff" doesn't
-    // silently hide behind a registry lookup miss.
     if !dropped.is_empty() {
         eprintln!(
             "  warn: {} package{} not published under tag `{tag}` — excluded from diff:",
@@ -197,11 +173,8 @@ pub async fn get_published_packages(
 mod tests {
     use super::*;
 
-    // ── dist-tags endpoint deserialization ────────────────────────────────
-
     #[test]
     fn test_dist_tags_endpoint_parses_correctly() {
-        // The /-/package/{name}/dist-tags endpoint returns a flat map of tag → version.
         let json = r#"{"latest":"1.2.3","nightly":"2.0.0-nightly.1"}"#;
         let tags: HashMap<String, String> = serde_json::from_str(json).unwrap();
         assert_eq!(tags.get("latest").unwrap(), "1.2.3");
@@ -210,15 +183,12 @@ mod tests {
 
     #[test]
     fn test_nightly_only_package_skipped_for_latest_tag() {
-        // A package whose "latest" dist-tag points to a nightly version
-        // should be excluded — it has never had a stable release.
         let latest_version = "2.0.0-nightly.1";
         assert!(latest_version.contains("nightly"));
     }
 
     #[test]
     fn test_stable_latest_tag_not_skipped() {
-        // A package whose "latest" dist-tag points to a stable version is included.
         let latest_version = "3.7.0";
         assert!(!latest_version.contains("nightly"));
     }

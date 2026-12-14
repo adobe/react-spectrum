@@ -1,21 +1,8 @@
-//! Implicitly exported declarations (U25).
-//!
-//! A declaration file that is a module and has no `export {…}`, `export *`,
-//! `export =` or `export default <expression>` exports every top-level
-//! declaration, with or without `export` (TypeScript's
-//! `setExportContextFlag`). ts-doc only exports declarations marked `export`,
-//! so [`implicit_exports`] finds where to add it.
-//!
-//! A file is a module when it has an import or an export, as TypeScript's
-//! `isExternalModule` decides: `import("x")` types and `export as namespace`
-//! don't count, and neither does `import X = N.Q`. Imports, `declare module
-//! "x"`, `declare global` and everything inside them stay as they are.
+//! Finds top-level declarations implicitly exported in module `.d.ts` files without explicit export clauses.
 
 use swc_core::common::{BytePos, Spanned};
 use swc_core::ecma::ast::{Decl, Module, ModuleDecl, ModuleItem, Stmt, TsModuleName, TsModuleRef};
 
-/// Where `export ` goes before each implicitly exported declaration of
-/// `module`, in source order.
 pub(super) fn implicit_exports(module: &Module) -> Vec<BytePos> {
     if !is_module(module) || has_export_declarations(module) {
         return Vec::new();
@@ -159,7 +146,6 @@ mod tests {
     fn scripts_are_left_alone() {
         for code in [
             "interface R {}\ndeclare const r: R;",
-            // `import()` types don't make a file a module.
             "interface R { x: import('./x').X }",
             "declare namespace N { interface Q {} }\nimport X = N.Q;\ninterface R { x: X }",
             "interface R {}\nexport as namespace Lib;",
@@ -207,7 +193,6 @@ mod tests {
             rewrite("export type A = import('./x').X;\ninterface R {}"),
             "import type { X } from \"./x\";\nexport type A = X;\nexport interface R {}"
         );
-        // The header that replaces `import()` doesn't make a script a module.
         assert_eq!(
             rewrite("interface R { x: import('./x').X }"),
             "import type { X } from \"./x\";\ninterface R { x: X }"

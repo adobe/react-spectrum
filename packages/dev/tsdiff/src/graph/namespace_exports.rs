@@ -1,14 +1,4 @@
-//! Namespace re-exports (U16).
-//!
-//! ts-doc ignores `export * as ns from "x"`. [`namespace_exports`] rewrites
-//! each one as `import * as ns from "x"; export { ns };`, the same export,
-//! which ts-doc reads as an exported namespace import, and the graph's
-//! `namespaces` module follows.
-//!
-//! The rewrite declares `ns` in the file, so it's left as it is when `ns`
-//! can't be a binding, as a reserved word or a string name can't, or when the
-//! file names `ns` anywhere else, where the binding could clash with or
-//! shadow another. Export coverage reports those.
+//! Rewrites safe `export * as ns from "..."` into `import * as ns` + `export { ns }` for ts-doc.
 
 use std::collections::HashMap;
 
@@ -19,9 +9,6 @@ use swc_core::ecma::ast::{
 use swc_core::ecma::atoms::Atom;
 use swc_core::ecma::visit::{Visit, VisitWith};
 
-/// The `import` and `export {…}` that replace each top-level
-/// `export * as ns from "x"` in `module` that can be rewritten, by the
-/// statement's span.
 pub(super) fn namespace_exports(module: &Module) -> Vec<(Span, String)> {
     let mut names = Names::default();
     module.visit_with(&mut names);
@@ -42,6 +29,7 @@ pub(super) fn namespace_exports(module: &Module) -> Vec<(Span, String)> {
             let bindable = !name.is_reserved()
                 && !name.is_reserved_in_strict_mode(true)
                 && !name.is_reserved_in_strict_bind();
+            // Skip if `ns` appears anywhere else in the file to avoid shadowing or clashes.
             if !bindable || names.0.get(&name.sym) != Some(&1) {
                 return None;
             }
@@ -54,8 +42,6 @@ pub(super) fn namespace_exports(module: &Module) -> Vec<(Span, String)> {
         .collect()
 }
 
-/// How many times a module names each identifier, the namespace's own name
-/// included.
 #[derive(Default)]
 struct Names(HashMap<Atom, usize>);
 

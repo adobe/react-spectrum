@@ -1,7 +1,3 @@
-//! `dump-api` command: prints the `api.json` that extraction writes for one
-//! declarations entry, without the `meta` member that `get-local-api` and
-//! `get-published-api` append, for triage and for authoring test fixtures.
-
 use std::path::PathBuf;
 
 use anyhow::{anyhow, Context, Result};
@@ -13,13 +9,10 @@ use crate::ts_doc_adapter::extract_api_json;
 
 #[derive(Debug)]
 pub struct DumpApiOpts {
-    /// The `.d.ts` file to extract.
     pub entry: PathBuf,
-    /// Directory that file names in messages are relative to.
     pub repo_root: Option<PathBuf>,
 }
 
-/// Prints the `api.json` text to stdout and the graph's warnings to stderr.
 pub fn execute(opts: DumpApiOpts) -> Result<()> {
     let options = GraphOptions {
         display_root: opts.repo_root,

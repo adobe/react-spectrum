@@ -1,9 +1,3 @@
-//! `env-report` command: captures environment + per-package state so we can
-//! diff CI vs local runs and pinpoint cross-package TS resolution failures.
-//!
-//! This never modifies anything — purely read-only inspection. The output is
-//! meant to be persisted as a CI artifact and diffed against a local run.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -17,25 +11,17 @@ use crate::workspaces::{discover, Workspace};
 
 #[derive(Debug)]
 pub struct EnvReportOpts {
-    /// Root of the repo.
     pub repo_root: PathBuf,
-    /// Explicit config file, overriding the `tsdiff.json` probe at the root.
     pub config: Option<PathBuf>,
-    /// Where to write the JSON report. If None, stdout only.
     pub output: Option<PathBuf>,
 }
 
 #[derive(Serialize)]
 struct EnvReport {
-    /// ISO-8601 timestamp when the report was generated.
     generated_at: String,
-    /// Tool versions collected via `<tool> --version` subprocesses.
     tools: ToolVersions,
-    /// git state of the repo_root.
     git: GitInfo,
-    /// Per-package state: does its d.ts exist, mtimes, symlink resolution.
     packages: Vec<PackageState>,
-    /// Aggregate counts across all packages.
     summary: Summary,
 }
 
@@ -52,48 +38,29 @@ struct ToolVersions {
 struct GitInfo {
     head_sha: Option<String>,
     branch: Option<String>,
-    /// Number of modified / untracked / staged files by `git status --porcelain`.
     working_tree_changes: usize,
-    /// When `working_tree_changes > 0`, the first ~20 lines of porcelain output
-    /// so CI runs on PR branches show roughly what's dirty.
     working_tree_sample: Vec<String>,
 }
 
 #[derive(Serialize)]
 struct PackageState {
     name: String,
-    /// Path relative to repo_root.
     dir: String,
     private: bool,
-    /// Whether the package declares a types entry, as extraction resolves it.
     has_types_entry: bool,
-    /// The types entry extraction reads, relative to the package dir.
     types_entry: Option<String>,
-    /// Why there's no `types_entry`: the declared one is missing, or the
-    /// package has none.
     types_entry_problem: Option<String>,
-    /// Whether the types entry actually exists on disk.
     types_entry_exists: bool,
-    /// mtime (unix seconds) of the types entry file, if it exists.
     types_entry_mtime: Option<u64>,
-    /// For each workspace dep listed in this package.json, where does
-    /// `realpath(this_pkg/node_modules/<dep>)` actually resolve to? A missing
-    /// entry means the dep isn't reachable from this package at all.
     workspace_dep_resolution: Vec<WorkspaceDepResolution>,
 }
 
 #[derive(Serialize)]
 struct WorkspaceDepResolution {
     dep_name: String,
-    /// The path we looked up: `<pkg>/node_modules/<dep>`.
     lookup_path: String,
-    /// What realpath resolved to. None if the path doesn't exist.
     resolved_to: Option<String>,
-    /// True when resolved_to points back inside the workspace (i.e. this is
-    /// a workspace symlink, not a separately-installed copy).
     is_workspace_symlink: bool,
-    /// Whether the resolved package's types entry exists, as for
-    /// `types_entry_exists`. None when it has no types entry.
     resolved_types_exist: Option<bool>,
 }
 
@@ -104,7 +71,6 @@ struct Summary {
     packages_with_types_entry: usize,
     packages_with_types_on_disk: usize,
     packages_missing_declared_types: usize,
-    /// Sum of workspace deps across all packages that failed to resolve.
     unresolved_workspace_deps: usize,
 }
 
@@ -116,8 +82,6 @@ pub async fn execute(opts: EnvReportOpts) -> Result<()> {
     println!("Collecting environment report from {}", repo_root.display());
     println!("{}", cfg.describe());
 
-    // include_private: the report wants to show every linked workspace, not
-    // just the publishable ones.
     let workspaces = discover(&cfg, true).await?;
     let workspace_names: HashSet<String> = workspaces.iter().map(|w| w.name.clone()).collect();
 
@@ -134,7 +98,6 @@ pub async fn execute(opts: EnvReportOpts) -> Result<()> {
         summary,
     };
 
-    // Pretty-printed to stdout so it shows up in CI logs even without the artifact.
     let json = serde_json::to_string_pretty(&report)?;
     println!("\n===== env-report =====");
     println!("{}", short_summary(&report));
@@ -151,7 +114,6 @@ pub async fn execute(opts: EnvReportOpts) -> Result<()> {
             .context(format!("writing {}", output_path.display()))?;
         println!("env-report written to {}", output_path.display());
     } else {
-        // Dump full JSON to stdout too so `| tee` captures it.
         println!("{}", json);
     }
 
@@ -229,8 +191,6 @@ fn collect_package_states(
     workspace_names: &HashSet<String>,
 ) -> Result<Vec<PackageState>> {
     let mut states = Vec::new();
-    // Reuse the shared discovery so the package set matches what the
-    // extractor sees.
     for ws in workspaces {
         if let Ok(state) = inspect_package(repo_root, &ws.location, workspace_names) {
             states.push(state);
@@ -292,8 +252,6 @@ fn inspect_package(
     })
 }
 
-/// The types entry of the package in `dir` as extraction resolves it: whether
-/// the package declares one, and the file on disk or why there's none.
 fn types_entry(dir: &Path) -> (bool, Result<PathBuf, String>) {
     match find_types_entry(dir).0 {
         TypesEntry::Found(path) => (true, Ok(path)),
@@ -324,17 +282,11 @@ fn inspect_workspace_deps(
             continue;
         };
         for (dep_name, _version) in deps {
-            // Only inspect workspace dependencies (packages published by this workspace).
             if !workspace_names.contains(dep_name) {
                 continue;
             }
-            // Node-style upward resolution: walk up from pkg_dir looking for
-            // node_modules/<dep>. Yarn workspaces hoist to the root's
-            // node_modules, so a package-local lookup would spuriously miss
-            // everything.
+            // Walk upward because Yarn workspaces hoist dependencies to the root node_modules.
             let (lookup_path, resolved) = resolve_node_style(pkg_dir, dep_name);
-            // A genuine workspace link resolves back inside the workspace — and
-            // not into a node_modules copy of the package.
             let is_workspace_symlink = resolved
                 .as_ref()
                 .map(|p| {
@@ -358,9 +310,6 @@ fn inspect_workspace_deps(
     out
 }
 
-/// Node-style resolution: starting at `start_dir`, walk up the tree looking
-/// for `node_modules/<dep>/package.json`. Returns (the path we used for the
-/// lookup_path field, the canonicalized resolution if found).
 fn resolve_node_style(start_dir: &Path, dep_name: &str) -> (String, Option<std::path::PathBuf>) {
     let first = start_dir.join("node_modules").join(dep_name);
     let mut cur = start_dir;
@@ -403,7 +352,6 @@ fn summarize(packages: &[PackageState]) -> Summary {
 }
 
 fn chrono_like_now() -> String {
-    // Avoid pulling in `chrono` just for a timestamp. Unix seconds is enough.
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -415,7 +363,6 @@ fn chrono_like_now() -> String {
 mod tests {
     use super::*;
 
-    /// A temp dir holding each `(path, contents)` of `files`.
     fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::TempDir::new().unwrap();
         for (path, contents) in files {

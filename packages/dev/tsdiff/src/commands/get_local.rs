@@ -1,6 +1,3 @@
-//! `get-local-api` command: extracts the type API from a Yarn workspace of
-//! publish-ready packages (each with its built `.d.ts` declarations on disk).
-
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -13,18 +10,11 @@ use crate::workspaces::discover;
 
 #[derive(Debug)]
 pub struct GetLocalOpts {
-    /// Root of the Yarn workspace to extract.
     pub repo_root: PathBuf,
-    /// Where to write the extracted API files.
     pub output_dir: PathBuf,
-    /// Explicit config file, overriding the `tsdiff.json` probe at the root.
     pub config: Option<PathBuf>,
-    /// Print per-phase timing breakdown on completion.
     pub timing: bool,
-    /// Report packages that fail to extract and continue, rather than
-    /// aborting the run.
     pub allow_failures: bool,
-    /// The checks applied to what extraction lost.
     pub health: HealthChecks,
 }
 
@@ -92,7 +82,6 @@ pub async fn execute(opts: GetLocalOpts) -> Result<()> {
     Ok(())
 }
 
-/// True when at least one discovered package has its declarations entry on disk.
 fn any_types_entry_found(entries: &[PackageEntry]) -> bool {
     entries
         .iter()

@@ -9,9 +9,7 @@ use std::process::{Command, Output};
 
 use tempfile::TempDir;
 
-/// Stands in for `stage-publish-workspace.mjs`: verifies the worktree was
-/// installed and built, creates a staged temp dir recording the worktree path
-/// and HEAD SHA, and prints the staged path to stdout.
+/// Stub for `stage-publish-workspace.mjs`.
 const STAGE_STUB: &str = r#"#!/bin/sh
 set -eu
 wt=
@@ -32,8 +30,7 @@ git -C "$wt" rev-parse HEAD > "$staged/head"
 printf '%s\n' "$staged"
 "#;
 
-/// Stands in for tsdiff: records its argv, verifies `--repo-root` is a staged
-/// workspace, copies the staged HEAD and worktree paths, and creates `--output`.
+/// Stub for `tsdiff`.
 const STUB: &str = r#"#!/bin/sh
 printf '%s\n' "$@" > "$STUB_LOG"
 while [ $# -gt 0 ]; do
@@ -79,11 +76,9 @@ fn describe(out: &Output) -> String {
 struct Fixture {
     _dir: TempDir,
     base: PathBuf,
-    /// `HOME` for git and the script; outside the repo's parent chain.
     home: PathBuf,
     /// Repo with two commits; the first is tagged `v1`.
     repo: PathBuf,
-    /// The script's `TMPDIR`, where it creates its worktree and staged dir.
     tmp: PathBuf,
     stub: PathBuf,
     stage_stub: PathBuf,
@@ -140,8 +135,6 @@ impl Fixture {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    /// Run the script from `cwd`. Install leaves an `installed` marker in the
-    /// worktree; `build` is the build command.
     fn run(&self, cwd: &Path, args: &[&str], build: &str) -> Output {
         isolate(Command::new(script()).args(args), &self.home)
             .current_dir(cwd)
@@ -155,7 +148,6 @@ impl Fixture {
             .expect("failed to run scripts/build-ref-api.sh")
     }
 
-    /// The stub's argv, or `None` if it never ran.
     fn stub_argv(&self) -> Option<Vec<String>> {
         let txt = fs::read_to_string(&self.log).ok()?;
         Some(txt.lines().map(str::to_string).collect())
@@ -246,7 +238,6 @@ fn builds_the_ref_in_a_temporary_worktree_and_cleans_up() {
     assert_eq!(staged.parent(), Some(f.tmp.as_path()), "{argv:?}");
     assert_eq!(wt.parent(), Some(f.tmp.as_path()));
     assert_ne!(staged, wt);
-    // tsdiff saw a staged workspace built from the tagged commit, not the repo's HEAD.
     assert_eq!(f.stub_head(), f.git(&["rev-parse", "v1^{commit}"]));
     assert!(output.is_dir());
 
@@ -259,7 +250,6 @@ fn builds_the_ref_in_a_temporary_worktree_and_cleans_up() {
 #[test]
 fn accepts_a_commit_sha() {
     let f = Fixture::new();
-    // A full SHA, as `git merge-base` prints it.
     let sha = f.git(&["merge-base", "HEAD", "v1"]);
 
     let out = f.run(&f.repo, &[&sha, "api-out"], "touch built");

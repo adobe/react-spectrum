@@ -1,24 +1,18 @@
-//! Renders [`TypeNode`] values into human-readable type strings that look like TypeScript.
-
 use std::fmt::Write as _;
 
 use crate::api_json::{is_access_private, MappedModifier, TypeNode};
 
-/// The link ids a declaration uses, deduplicated, in first-use order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkUses {
-    /// Links rendered as a type name, and the bases of the interfaces
-    /// rendered, which ts-doc doesn't name (see `interface_builder`).
+    /// Links rendered by name plus merged base interfaces.
     pub named: Vec<String>,
-    /// Links whose declaration was inlined instead, such as component props.
+    /// Links whose declaration was inlined (e.g. component props).
     pub inlined: Vec<String>,
 }
 
-/// Tracks state while rendering types: the links used and indentation depth.
 #[derive(Default)]
 pub struct RenderContext {
     links: LinkUses,
-    /// Current indentation depth for nested objects.
     pub(crate) depth: usize,
 }
 
@@ -35,7 +29,6 @@ impl RenderContext {
         push_unique(&mut self.links.inlined, id);
     }
 
-    /// The links used since the last call.
     pub fn take_links(&mut self) -> LinkUses {
         std::mem::take(&mut self.links)
     }
@@ -47,16 +40,12 @@ fn push_unique(ids: &mut Vec<String>, id: &str) {
     }
 }
 
-/// The declaration name in a link id (`<package>:<Name>` or
-/// `<package>:<path>:<Name>`).
 pub fn link_name(id: &str) -> &str {
     id.rsplit(':').next().unwrap_or(id)
 }
 
-/// Render a [`TypeNode`] to a display string.
 pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
     match node {
-        // ── Primitives ──────────────────────────────────────────────
         TypeNode::Any => "any".into(),
         TypeNode::Null => "null".into(),
         TypeNode::Undefined => "undefined".into(),
@@ -73,9 +62,7 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         TypeNode::String { value: None } => "string".into(),
         TypeNode::String { value: Some(v) } => quote_string(v),
 
-        // ── Composite ───────────────────────────────────────────────
-        // Member order doesn't change a union, so sort it to keep reorders out
-        // of the diff. `null` and `undefined` go last, where people write them.
+        // Sort union members for stable diffs, keeping null/undefined last.
         TypeNode::Union { elements } => {
             let mut members = Vec::new();
             flatten_union(elements, &mut members);
@@ -136,9 +123,7 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             let open = if *exact { "{\\" } else { "{" };
             let mut lines = Vec::new();
             ctx.depth += 2;
-            // Sort by key so inline object literals render deterministically —
-            // the TS compiler can emit property order that depends on entry-file
-            // order, which would otherwise produce spurious diff churn.
+            // Sort keys because TS compiler property order can vary across runs.
             let mut sorted: Vec<_> = props.iter().collect();
             sorted.sort_by(|(a, _), (b, _)| a.cmp(b));
             for (_, prop) in sorted {
@@ -163,7 +148,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             properties: None, ..
         } => "object".into(),
 
-        // ── Generics / type-level ───────────────────────────────────
         TypeNode::Application {
             base,
             type_parameters,
@@ -256,7 +240,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
                 Some(MappedModifier::Remove) => "-?",
                 None => "",
             };
-            // The key is a type parameter whose constraint is the `in` clause.
             let key = match type_parameter.as_ref() {
                 TypeNode::TypeParameter {
                     name,
@@ -282,7 +265,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             format!("`{}`", parts.join(""))
         }
 
-        // ── Named references ────────────────────────────────────────
         TypeNode::Identifier { name } => name.clone(),
 
         TypeNode::Link { id: Some(id) } => {
@@ -301,7 +283,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
             .or_else(|| specifier.clone())
             .unwrap_or_else(|| "unknown".into()),
 
-        // ── Declarations (appear when flattening) ───────────────────
         TypeNode::Function {
             parameters,
             return_type,
@@ -333,7 +314,6 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         TypeNode::Parameter { .. } => render_param("", node, ctx),
 
         TypeNode::Property { .. } | TypeNode::Method { .. } => {
-            // Properties/methods are rendered via render_property
             render_property(node, ctx)
         }
 
@@ -341,7 +321,7 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
         | TypeNode::Component { .. }
         | TypeNode::Alias { .. }
         | TypeNode::Enum { .. } => {
-            // These are handled at the interface_builder level
+            // Handled at the interface_builder level.
             "UNTYPED".into()
         }
 
@@ -352,16 +332,13 @@ pub fn render_type(node: &TypeNode, ctx: &mut RenderContext) -> String {
     }
 }
 
-/// How tightly a type binds, loosest first.
+/// Loosest to tightest; used for operand parenthesization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Precedence {
-    /// Function and conditional types.
     Function,
     Union,
     Intersection,
-    /// `keyof T`, `readonly T`, `unique symbol`.
     TypeOperator,
-    /// Everything else, including `T[K]` and `Array<T>`.
     Primary,
 }
 
@@ -377,8 +354,6 @@ fn precedence(node: &TypeNode) -> Precedence {
     }
 }
 
-/// Render `node` as an operand that must bind at least as tightly as `min`,
-/// parenthesizing it if it doesn't.
 fn render_operand(node: &TypeNode, min: Precedence, ctx: &mut RenderContext) -> String {
     let rendered = render_type(node, ctx);
     if precedence(node) < min {
@@ -388,8 +363,6 @@ fn render_operand(node: &TypeNode, min: Precedence, ctx: &mut RenderContext) -> 
     }
 }
 
-/// A tuple element, which is optional (`T?`) or rest (`...T`) when it's an
-/// unnamed parameter that is.
 fn render_tuple_element(element: &TypeNode, ctx: &mut RenderContext) -> String {
     match element {
         TypeNode::Parameter {
@@ -409,7 +382,6 @@ fn render_tuple_element(element: &TypeNode, ctx: &mut RenderContext) -> String {
     }
 }
 
-/// `A | (B | C)` is `A | B | C`, so nested unions are compared flat.
 fn flatten_union<'a>(elements: &'a [TypeNode], out: &mut Vec<&'a TypeNode>) {
     for element in elements {
         match element {
@@ -428,8 +400,6 @@ fn flatten_intersection<'a>(types: &'a [TypeNode], out: &mut Vec<&'a TypeNode>) 
     }
 }
 
-/// Quote a string literal type with the escapes a TypeScript reader expects,
-/// so its text can't be mistaken for other syntax.
 fn quote_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('\'');
@@ -450,8 +420,7 @@ fn quote_string(value: &str) -> String {
     out
 }
 
-/// Escape a literal chunk inside a template literal type so newlines, backticks,
-/// backslashes, and `${` cannot break line-based diffs or mimic interpolations.
+/// Escape template chunks so newlines, backticks, and `${` stay single-line and unambiguous.
 fn escape_template_chunk(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars().peekable();
@@ -472,8 +441,6 @@ fn escape_template_chunk(value: &str) -> String {
     out
 }
 
-/// Render a function parameter as `name?: Type` or `...name: Type`. `key` is
-/// the parameter's key in the legacy map form, used when the node is unnamed.
 fn render_param(key: &str, node: &TypeNode, ctx: &mut RenderContext) -> String {
     let (name, value, optional, rest) = match node {
         TypeNode::Parameter {
@@ -498,9 +465,6 @@ fn render_param(key: &str, node: &TypeNode, ctx: &mut RenderContext) -> String {
     format!("{rest}{name}{optional}: {ty}")
 }
 
-/// Render a property/method node as its lines: one, or one per signature of
-/// an overloaded method. A private or protected member or signature, which
-/// includes a deprecated one, has none, as an interface's has.
 fn render_property_lines(node: &TypeNode, ctx: &mut RenderContext) -> Vec<String> {
     if is_access_private(node.access()) {
         return Vec::new();
@@ -527,7 +491,6 @@ fn render_property_lines(node: &TypeNode, ctx: &mut RenderContext) -> Vec<String
         .collect()
 }
 
-/// Render a property/method node as a single line: `name?: Type = default`
 fn render_property(node: &TypeNode, ctx: &mut RenderContext) -> String {
     match node {
         TypeNode::Property {
@@ -616,8 +579,6 @@ mod tests {
         format!(r#"{{"type":"function","parameters":[{params}],"return":{ret}}}"#)
     }
 
-    // ── Primitives ─────────────────────────────────────────────────────────
-
     #[test]
     fn test_primitive_unit_variants() {
         assert_eq!(render(&TypeNode::Any), "any");
@@ -673,8 +634,6 @@ mod tests {
         );
     }
 
-    // ── Composite ──────────────────────────────────────────────────────────
-
     #[test]
     fn test_union() {
         let node = TypeNode::Union {
@@ -720,8 +679,6 @@ mod tests {
         };
         assert_eq!(render(&node), "A & B");
     }
-
-    // ── Precedence ─────────────────────────────────────────────────────────
 
     #[test]
     fn test_union_operand_of_type_operator_is_parenthesized() {
@@ -831,8 +788,6 @@ mod tests {
         assert_eq!(render(&node), "[string, number]");
     }
 
-    /// ts-doc writes the `object` keyword with no property list and `{}` with
-    /// an empty one.
     #[test]
     fn test_object_keyword_and_empty_object() {
         assert_eq!(
@@ -874,8 +829,6 @@ mod tests {
         let result = render(&node);
         assert_eq!(result, "{\n  x: number\n}");
     }
-
-    // ── Generics ───────────────────────────────────────────────────────────
 
     #[test]
     fn test_application() {
@@ -1005,8 +958,6 @@ mod tests {
         assert_eq!(render(&node), "`prefix-${T}-suffix`");
     }
 
-    // ── Named references ───────────────────────────────────────────────────
-
     #[test]
     fn test_identifier() {
         assert_eq!(
@@ -1085,8 +1036,6 @@ mod tests {
         };
         assert_eq!(render(&node), "Foo");
     }
-
-    // ── Function / Parameter ───────────────────────────────────────────────
 
     #[test]
     fn test_function_with_parameters_and_return() {

@@ -1,9 +1,4 @@
-//! What extraction lost in each package: exports extracted as a bare `any`,
-//! nodes of kinds tsdiff doesn't model, and syntax markers it didn't decode
-//! (the graph's `syntax` module). `get-local-api` and
-//! `get-published-api` report it and write it to `meta.health`. `compare`
-//! reports each package where the branch lost more than the base, since
-//! changes there can go unreported.
+//! Tracks extraction losses (`any` exports, unsupported nodes, undecoded syntax markers).
 
 use std::collections::BTreeMap;
 
@@ -12,23 +7,15 @@ use serde::{Deserialize, Serialize};
 use crate::api_json::{ApiJson, EnumMember, ParameterMap, TypeNode};
 use crate::graph::SYNTAX_MARKER;
 
-/// The default for `--max-any-ratio`.
 pub const DEFAULT_MAX_ANY_RATIO: f64 = 0.5;
 
-/// What extraction lost in a package, or in a run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Health {
-    /// Top-level exports.
     pub exports: usize,
-    /// Top-level exports extracted as a bare `any`. Many of them suggest
-    /// declarations whose imports didn't resolve.
     pub any_exports: usize,
-    /// [`TypeNode::Unsupported`] nodes in `exports` and `links`, by kind. A
-    /// node without a `type` has kind `""`.
+    /// Unsupported nodes in `exports` and `links` by kind (`""` when untagged).
     pub unsupported: BTreeMap<String, usize>,
-    /// Names of syntax markers in `exports` and `links`, each a type whose
-    /// syntax ts-doc dropped and tsdiff couldn't restore.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub syntax_markers: usize,
 }
@@ -38,7 +25,6 @@ fn is_zero(count: &usize) -> bool {
 }
 
 impl Health {
-    /// Counts what extraction lost in `api`.
     pub fn of(api: &ApiJson) -> Health {
         let mut unsupported = BTreeMap::new();
         let mut syntax_markers = 0;
@@ -65,7 +51,6 @@ impl Health {
         }
     }
 
-    /// Adds `other`'s counts to these.
     pub fn add(&mut self, other: &Health) {
         self.exports += other.exports;
         self.any_exports += other.any_exports;
@@ -75,7 +60,6 @@ impl Health {
         self.syntax_markers += other.syntax_markers;
     }
 
-    /// The share of exports extracted as `any`, or 0 without exports.
     pub fn any_ratio(&self) -> f64 {
         if self.exports == 0 {
             0.0
@@ -84,7 +68,6 @@ impl Health {
         }
     }
 
-    /// What extraction lost, for a package's warning, or `None` if nothing.
     pub fn losses(&self) -> Option<String> {
         let mut losses = Vec::new();
         if self.any_exports > 0 {
@@ -102,10 +85,6 @@ impl Health {
         (!losses.is_empty()).then(|| losses.join("; "))
     }
 
-    /// The summary line of a run that extracted `packages` packages with
-    /// these counts in total, where `dropped` exports of the declarations
-    /// were missing from `api.json`. Syntax markers are only mentioned when
-    /// there are some.
     pub fn summary(&self, packages: usize, max_any_ratio: f64, dropped: usize) -> String {
         let markers = if self.syntax_markers > 0 {
             format!(", {}", describe_markers(self.syntax_markers))
@@ -127,13 +106,11 @@ impl Health {
     }
 }
 
-/// E.g. "2 syntax markers left undecoded".
 fn describe_markers(count: usize) -> String {
     let markers = if count == 1 { "marker" } else { "markers" };
     format!("{count} syntax {markers} left undecoded")
 }
 
-/// E.g. "2 unsupported nodes (1 without a type tag, 1 `someFutureNode`)".
 fn describe_unsupported(unsupported: &BTreeMap<String, usize>) -> String {
     let total: usize = unsupported.values().sum();
     let nodes = if total == 1 { "node" } else { "nodes" };
@@ -155,7 +132,6 @@ fn kind_name(kind: &str) -> String {
     }
 }
 
-/// How the branch lost more than the base, one line each.
 pub fn regressions(base: &Health, branch: &Health) -> Vec<String> {
     let mut lines = Vec::new();
     if branch.any_exports > base.any_exports {
@@ -184,9 +160,6 @@ pub fn regressions(base: &Health, branch: &Health) -> Vec<String> {
     lines
 }
 
-/// `compare`'s health section, listing each package's [`regressions`], or
-/// nothing if no package has any. It follows the format of the report's
-/// other sections.
 pub fn format_section(packages: &[(String, Vec<String>)]) -> String {
     if packages.is_empty() {
         return String::new();
@@ -205,7 +178,6 @@ pub fn format_section(packages: &[(String, Vec<String>)]) -> String {
     out
 }
 
-/// Parses a `--max-any-ratio` value: a number from 0 to 1.
 pub fn parse_ratio(value: &str) -> Result<f64, String> {
     match value.parse::<f64>() {
         Ok(ratio) if (0.0..=1.0).contains(&ratio) => Ok(ratio),
@@ -213,13 +185,9 @@ pub fn parse_ratio(value: &str) -> Result<f64, String> {
     }
 }
 
-/// The checks a run applies to what extraction lost.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HealthChecks {
-    /// Fail the run if a larger share of its exports was extracted as `any`.
     pub max_any_ratio: f64,
-    /// Fail the run if an export of a package's declarations is missing from
-    /// its `api.json`, rather than warn.
     pub deny_dropped_exports: bool,
 }
 
@@ -232,10 +200,7 @@ impl Default for HealthChecks {
     }
 }
 
-/// Calls `visit` on `node`, then on each node inside it, parents first.
-///
-/// Its patterns name every field, so a new variant or field doesn't compile
-/// until this decides whether to walk it.
+/// Calls `visit` parents-first; explicit field patterns force updates when variants change.
 pub fn for_each_node<'a>(node: &'a TypeNode, visit: &mut dyn FnMut(&'a TypeNode)) {
     visit(node);
     let mut walk = |child: &'a TypeNode| for_each_node(child, visit);
