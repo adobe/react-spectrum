@@ -24,7 +24,8 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use ts_doc::mock::MockBundleGraph;
 use tsdiff::api_json::ApiJson;
-use tsdiff::differ::{diff_package, format_output};
+use tsdiff::config::DisplayConfig;
+use tsdiff::differ::{diff_package_with_config, format_output_with_config};
 use tsdiff::graph::GraphOptions;
 use tsdiff::link_ids::PackageResolver;
 use tsdiff::ts_doc_adapter::extract_api_json;
@@ -87,12 +88,17 @@ pub fn raw(files: &[(&str, &str)]) -> serde_json::Value {
     serde_json::to_value(output).expect("serializing ts-doc output")
 }
 
-/// The CI report for `base` → `branch`, as posted on PRs, without its
-/// surrounding blank lines; empty when the APIs match.
+/// The raw CI report for `base` → `branch`, without summary or propagation
+/// collapsing so extraction/rendering tests can assert every node and edge.
 pub fn diff(base: &ApiJson, branch: &ApiJson) -> String {
-    format_output(&[diff_package(PACKAGE, base, branch, true)], true)
-        .trim_matches('\n')
-        .to_string()
+    let raw = DisplayConfig::raw();
+    format_output_with_config(
+        &[diff_package_with_config(PACKAGE, base, branch, true, &raw)],
+        true,
+        &raw,
+    )
+    .trim_matches('\n')
+    .to_string()
 }
 
 /// [`diff`] for two versions of a single-file package.

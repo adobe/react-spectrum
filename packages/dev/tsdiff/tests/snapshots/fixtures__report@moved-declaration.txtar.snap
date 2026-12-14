@@ -7,9 +7,14 @@ base (local): @fixture/dep, @fixture/q, @fixture/r
 branch (local): @fixture/dep, @fixture/q, @fixture/r
 
 
+### Summary
+
+- **Breaking changes (2 packages):** `@fixture/q` (1 breaking), `@fixture/r` (1 breaking)
+
+
 ### @fixture/q
 
-#### @fixture/q:QProps
+#### @fixture/q:QProps (breaking)
 ```diff
  QProps {
 -  item: Item
@@ -21,11 +26,11 @@ branch (local): @fixture/dep, @fixture/q, @fixture/r
 
 ### @fixture/r
 
-#### @fixture/r:RProps
+#### @fixture/r:RProps (breaking)
 ```diff
  RProps {
 +  item: Item
-   label: string
+   ...
  }
 ```
 -----------------------------------

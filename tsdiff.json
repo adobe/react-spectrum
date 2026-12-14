@@ -1,4 +1,12 @@
 {
   "exclude": ["packages/dev/**"],
-  "pinnedPeers": ["react", "react-dom", "@types/react", "@types/react-dom"]
+  "pinnedPeers": ["react", "react-dom", "@types/react", "@types/react-dom"],
+  "display": {
+    "collapsePropagated": true,
+    "newPackages": "summary",
+    "externalReferenced": "summary",
+    "contextLines": 0,
+    "maxLinesPerEntry": 30,
+    "summary": true
+  }
 }

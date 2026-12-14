@@ -7,13 +7,21 @@ base (local): @fixture/a
 branch (local): @fixture/a
 
 
-### Referenced types
+### Summary
+
+- **Referenced types:** 1 external across 1 package
+
+
+### External referenced types
+
+<details>
+  <summary><code>dep</code> (1 type) — affects 1 export in 1 package</summary>
 
 #### dep:DepOptions
 ```diff
  DepOptions {
 +  color?: string
-   size: number
+   ...
  }
 ```
 <details>
@@ -23,4 +31,5 @@ branch (local): @fixture/a
    </ul>
 </details>
 
+</details>
 -----------------------------------

@@ -17,6 +17,83 @@ use serde::{Deserialize, Serialize};
 /// Config file names probed at the target workspace root, in order.
 pub const CONFIG_FILE_NAMES: &[&str] = &["tsdiff.json", ".tsdiff.json"];
 
+/// How newly added or removed packages are rendered in the diff report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PackageDisplayMode {
+    /// List the package's exports in a compact summary instead of full diffs.
+    #[default]
+    Summary,
+    /// Render full diff blocks for every export in the package.
+    Full,
+}
+
+/// How referenced types owned by packages outside the compared workspace are rendered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExternalReferencedMode {
+    /// Group external referenced types by package in a compact/collapsible summary.
+    #[default]
+    Summary,
+    /// Render full diff blocks inline under Referenced types.
+    Full,
+    /// Omit external referenced types from the report.
+    Omit,
+}
+
+/// Controls how `tsdiff compare` formats the human-readable diff report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct DisplayConfig {
+    /// Collapse declarations whose changes come solely from upstream changed
+    /// declarations, deduplicate referenced types already reported as exports,
+    /// and show only residual lines on partially propagated entries.
+    pub collapse_propagated: bool,
+    /// How to display newly added or removed packages (`"summary"` or `"full"`).
+    pub new_packages: PackageDisplayMode,
+    /// How to display referenced types owned by packages outside the compared
+    /// workspace (`"summary"`, `"full"`, or `"omit"`).
+    pub external_referenced: ExternalReferencedMode,
+    /// Unchanged context lines kept around changes in unordered members
+    /// (interfaces and enums). Positional constructs (functions and overloads)
+    /// always keep at least 2 context lines.
+    pub context_lines: usize,
+    /// Fold individual CI diff blocks longer than this many lines in
+    /// `<details>` (`0` disables folding).
+    pub max_lines_per_entry: usize,
+    /// Prepend a compact summary and order breaking changes before additive ones.
+    pub summary: bool,
+}
+
+impl Default for DisplayConfig {
+    fn default() -> Self {
+        Self {
+            collapse_propagated: true,
+            new_packages: PackageDisplayMode::Summary,
+            external_referenced: ExternalReferencedMode::Summary,
+            context_lines: 0,
+            max_lines_per_entry: 30,
+            summary: true,
+        }
+    }
+}
+
+impl DisplayConfig {
+    /// Unfiltered report settings: no propagation collapsing, full diffs for
+    /// added/removed packages and external references, 2 context lines, no
+    /// folding, and no summary or reordering.
+    pub fn raw() -> Self {
+        Self {
+            collapse_propagated: false,
+            new_packages: PackageDisplayMode::Full,
+            external_referenced: ExternalReferencedMode::Full,
+            context_lines: 2,
+            max_lines_per_entry: 0,
+            summary: false,
+        }
+    }
+}
+
 /// On-disk shape of the optional `tsdiff.json`. Every field is optional; a
 /// missing one falls back to a value derived from the workspace.
 #[derive(Debug, Default, Deserialize)]
@@ -38,6 +115,8 @@ struct ConfigFile {
     /// whole run. Repos with a package that reliably defeats the extractor set
     /// this so the remainder still diffs.
     allow_failures: Option<bool>,
+    /// Formatting and noise-reduction settings for `compare`.
+    display: Option<DisplayConfig>,
 }
 
 /// Fully resolved configuration for one target workspace.
@@ -50,6 +129,7 @@ pub struct RepoConfig {
     pub exclude: Vec<String>,
     pub pinned_peers: Vec<String>,
     pub allow_failures: bool,
+    pub display: DisplayConfig,
 }
 
 impl RepoConfig {
@@ -90,6 +170,7 @@ impl RepoConfig {
             exclude,
             pinned_peers: file.pinned_peers.unwrap_or_default(),
             allow_failures: file.allow_failures.unwrap_or(false),
+            display: file.display.unwrap_or_default(),
         })
     }
 
@@ -160,10 +241,15 @@ fn split_negations(patterns: Vec<String>) -> (Vec<String>, Vec<String>) {
 }
 
 /// Workspace globs for a root with no config file: its `package.json#workspaces`
-/// declaration if it has one, then a conventional `packages/` layout, then the
-/// root itself (a single-package layout).
+/// declaration if it has one, then `pnpm-workspace.yaml`, then a conventional
+/// `packages/` layout, then the root itself (a single-package layout).
 fn default_workspaces(repo_root: &Path) -> Vec<String> {
     if let Some(ws) = workspaces_from_package_json(repo_root) {
+        if !ws.is_empty() {
+            return ws;
+        }
+    }
+    if let Some(ws) = workspaces_from_pnpm_yaml(repo_root) {
         if !ws.is_empty() {
             return ws;
         }
@@ -172,6 +258,82 @@ fn default_workspaces(repo_root: &Path) -> Vec<String> {
         return vec!["packages/*".to_string(), "packages/*/*".to_string()];
     }
     vec![".".to_string()]
+}
+
+/// `packages:` list from `pnpm-workspace.yaml`.
+fn workspaces_from_pnpm_yaml(repo_root: &Path) -> Option<Vec<String>> {
+    let txt = std::fs::read_to_string(repo_root.join("pnpm-workspace.yaml")).ok()?;
+    let mut in_packages = false;
+    let mut entries = Vec::new();
+    for raw in txt.lines() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
+        if !is_indented {
+            if let Some(rest) = trimmed.strip_prefix("packages:") {
+                let rest = strip_yaml_comment(rest).trim();
+                if let Some(inline) = rest.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                    for part in inline.split(',') {
+                        let item = unquote_yaml(part.trim());
+                        if !item.is_empty() {
+                            entries.push(item.to_string());
+                        }
+                    }
+                    return Some(entries);
+                }
+                in_packages = true;
+                continue;
+            }
+            if in_packages {
+                break;
+            }
+            continue;
+        }
+        if !in_packages {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix('-') {
+            let rest = rest.trim();
+            if rest.is_empty() {
+                continue;
+            }
+            let item = unquote_yaml(strip_yaml_comment(rest).trim());
+            if !item.is_empty() {
+                entries.push(item.to_string());
+            }
+        }
+    }
+    if entries.is_empty() {
+        None
+    } else {
+        Some(entries)
+    }
+}
+
+fn strip_yaml_comment(s: &str) -> &str {
+    let mut in_single = false;
+    let mut in_double = false;
+    let bytes = s.as_bytes();
+    for i in 0..bytes.len() {
+        match bytes[i] {
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single => in_double = !in_double,
+            b'#' if !in_single && !in_double && (i == 0 || bytes[i - 1].is_ascii_whitespace()) => {
+                return &s[..i];
+            }
+            _ => {}
+        }
+    }
+    s
+}
+
+fn unquote_yaml(s: &str) -> &str {
+    s.strip_prefix('\'')
+        .and_then(|s| s.strip_suffix('\''))
+        .or_else(|| s.strip_prefix('"').and_then(|s| s.strip_suffix('"')))
+        .unwrap_or(s)
 }
 
 /// `workspaces: [...]` or `workspaces: {packages: [...]}`.
@@ -350,6 +512,67 @@ mod tests {
         let dir = TempDir::new().unwrap();
         std::fs::write(dir.path().join("package.json"), r#"{"name":"root"}"#).unwrap();
         std::fs::write(dir.path().join("tsdiff.json"), r#"{"excludes":["x"]}"#).unwrap();
+        assert!(RepoConfig::load(dir.path(), None).is_err());
+    }
+
+    #[test]
+    fn workspaces_fall_back_to_pnpm_workspace_yaml() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("package.json"), r#"{"name":"root"}"#).unwrap();
+        std::fs::write(
+            dir.path().join("pnpm-workspace.yaml"),
+            "# workspace config\npackages:\n  - 'packages/@scope/*'\n  - \"apps/web\" # inline comment\n  - '!packages/deprecated/**'\n\nautoInstallPeers: false\n",
+        )
+        .unwrap();
+
+        let cfg = RepoConfig::load(dir.path(), None).unwrap();
+        assert_eq!(
+            cfg.workspaces,
+            vec!["packages/@scope/*".to_string(), "apps/web".to_string()]
+        );
+        assert_eq!(cfg.exclude, vec!["packages/deprecated/**".to_string()]);
+    }
+
+    #[test]
+    fn display_config_defaults_and_overrides() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("package.json"), r#"{"name":"root"}"#).unwrap();
+
+        let cfg = RepoConfig::load(dir.path(), None).unwrap();
+        assert_eq!(cfg.display, DisplayConfig::default());
+        assert!(cfg.display.collapse_propagated);
+        assert_eq!(cfg.display.new_packages, PackageDisplayMode::Summary);
+        assert_eq!(
+            cfg.display.external_referenced,
+            ExternalReferencedMode::Summary
+        );
+        assert_eq!(cfg.display.context_lines, 0);
+        assert_eq!(cfg.display.max_lines_per_entry, 30);
+        assert!(cfg.display.summary);
+
+        std::fs::write(
+            dir.path().join("tsdiff.json"),
+            r#"{"display":{"collapsePropagated":false,"newPackages":"full","externalReferenced":"omit","contextLines":2,"maxLinesPerEntry":0,"summary":false}}"#,
+        )
+        .unwrap();
+        let cfg = RepoConfig::load(dir.path(), None).unwrap();
+        assert!(!cfg.display.collapse_propagated);
+        assert_eq!(cfg.display.new_packages, PackageDisplayMode::Full);
+        assert_eq!(cfg.display.external_referenced, ExternalReferencedMode::Omit);
+        assert_eq!(cfg.display.context_lines, 2);
+        assert_eq!(cfg.display.max_lines_per_entry, 0);
+        assert!(!cfg.display.summary);
+    }
+
+    #[test]
+    fn display_config_rejects_unknown_keys() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("package.json"), r#"{"name":"root"}"#).unwrap();
+        std::fs::write(
+            dir.path().join("tsdiff.json"),
+            r#"{"display":{"unknownOption":true}}"#,
+        )
+        .unwrap();
         assert!(RepoConfig::load(dir.path(), None).is_err());
     }
 }

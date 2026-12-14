@@ -9,11 +9,39 @@ use indexmap::{IndexMap, IndexSet};
 use similar::{ChangeTag, TextDiff};
 
 use crate::api_json::ApiJson;
-use crate::interface_builder::{rebuild_api, RebuiltApi, RebuiltItem};
+use crate::config::{DisplayConfig, ExternalReferencedMode, PackageDisplayMode};
+use crate::interface_builder::{
+    format_interface, rebuild_api, PropertyData, RebuiltApi, RebuiltExport, RebuiltItem,
+};
 use crate::type_renderer::link_name;
 
+/// How a package as a whole changed between base and branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackageChangeKind {
+    Modified,
+    Added,
+    Removed,
+}
+
+/// Coarse compatibility classification for one changed declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ChangeKind {
+    /// Removing declarations/members, changing types/signatures, or adding required members.
+    Breaking,
+    /// Adding declarations, optional properties, enum members, trailing optional params, or overloads.
+    Additive,
+}
+
+/// Whether a declaration was added, removed, or modified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryStatus {
+    Added,
+    Removed,
+    Modified,
+}
+
 /// A single interface diff result.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InterfaceDiff {
     /// `<package>:<ExportName>` for an export, or the link id of a
     /// referenced declaration, with its `<path>` if a side has several
@@ -27,13 +55,20 @@ pub struct InterfaceDiff {
     pub affects: Vec<String>,
     /// Whether this is a declaration the package uses but doesn't export.
     pub referenced: bool,
+    /// Structural breaking-vs-additive classification.
+    pub change_kind: ChangeKind,
+    /// Whether this declaration was added, removed, or modified.
+    pub status: EntryStatus,
+    /// True when the declaration has unordered members (interface or enum).
+    pub unordered: bool,
 }
 
 /// Result of diffing one package pair.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PackageDiff {
     /// Display name like `@react-aria/button`
     pub package_name: String,
+    pub change_kind: PackageChangeKind,
     pub diffs: Vec<InterfaceDiff>,
 }
 
@@ -127,15 +162,54 @@ pub fn diff_package(
     branch_json: &ApiJson,
     is_ci: bool,
 ) -> PackageDiff {
+    diff_package_with_config(
+        package_name,
+        base_json,
+        branch_json,
+        is_ci,
+        &DisplayConfig::default(),
+    )
+}
+
+/// Compare a base api.json against a branch api.json for a single package with
+/// explicit display settings.
+pub fn diff_package_with_config(
+    package_name: &str,
+    base_json: &ApiJson,
+    branch_json: &ApiJson,
+    is_ci: bool,
+    display: &DisplayConfig,
+) -> PackageDiff {
     let base = rebuild_api(base_json);
     let branch = rebuild_api(branch_json);
-    diff_apis(
+    diff_apis_with_config(
         package_name,
         &base,
         &branch,
         &Declarations::new([&base]),
         &Declarations::new([&branch]),
         is_ci,
+        display,
+    )
+}
+
+/// Compare a package's base and branch APIs using the default display settings.
+pub fn diff_apis<'a>(
+    package_name: &str,
+    base: &'a RebuiltApi,
+    branch: &'a RebuiltApi,
+    base_decls: &Declarations,
+    branch_decls: &Declarations,
+    is_ci: bool,
+) -> PackageDiff {
+    diff_apis_with_config(
+        package_name,
+        base,
+        branch,
+        base_decls,
+        branch_decls,
+        is_ci,
+        &DisplayConfig::default(),
     )
 }
 
@@ -149,33 +223,47 @@ pub fn diff_package(
 /// there: the package just started or stopped using it. Exports are sorted
 /// by name and referenced declarations by id, so the output doesn't depend
 /// on the order the compiler walked the exports.
-pub fn diff_apis<'a>(
+pub fn diff_apis_with_config<'a>(
     package_name: &str,
     base: &'a RebuiltApi,
     branch: &'a RebuiltApi,
-    base_decls: &Declarations,
-    branch_decls: &Declarations,
+    base_decls: &Declarations<'a>,
+    branch_decls: &Declarations<'a>,
     is_ci: bool,
+    display: &DisplayConfig,
 ) -> PackageDiff {
     let pairs = pair_referenced(base, branch, base_decls, branch_decls);
-    let display = |api: &'a RebuiltApi, id: &'a str| {
+    let display_ref = |api: &'a RebuiltApi, id: &'a str| {
         let identity = api.identity(id);
         display_id(id, identity, [base_decls, branch_decls])
     };
 
+    struct Compared<'a> {
+        base_text: String,
+        branch_text: String,
+        base_item: Option<&'a RebuiltItem>,
+        branch_item: Option<&'a RebuiltItem>,
+    }
+
     let mut base_canon = HashMap::new();
     let mut branch_canon = HashMap::new();
-    let mut texts: BTreeMap<Node, (String, String)> = BTreeMap::new();
+    let mut compared: BTreeMap<Node, Compared<'a>> = BTreeMap::new();
     for name in base.exports.keys().chain(branch.exports.keys()) {
-        let text = |item: Option<&RebuiltItem>| item.map(RebuiltItem::format).unwrap_or_default();
-        texts
-            .entry(Node::Export(name))
-            .or_insert_with(|| (text(base.exports.get(name)), text(branch.exports.get(name))));
+        compared.entry(Node::Export(name)).or_insert_with(|| {
+            let base_item = base.exports.get(name);
+            let branch_item = branch.exports.get(name);
+            Compared {
+                base_text: base_item.map(RebuiltItem::format).unwrap_or_default(),
+                branch_text: branch_item.map(RebuiltItem::format).unwrap_or_default(),
+                base_item,
+                branch_item,
+            }
+        });
     }
     for &(b, r) in &pairs {
         let canon = match (b, r) {
-            (_, Some(r)) => display(branch, r),
-            (Some(b), None) => display(base, b),
+            (_, Some(r)) => display_ref(branch, r),
+            (Some(b), None) => display_ref(base, b),
             (None, None) => continue,
         };
         if let Some(b) = b {
@@ -184,16 +272,37 @@ pub fn diff_apis<'a>(
         if let Some(r) = r {
             branch_canon.insert(r, canon);
         }
-        let pair_texts = match (b, r) {
+        let pair_compared = match (b, r) {
             (Some(b), Some(r)) => {
-                Some((base.referenced[b].format(), branch.referenced[r].format()))
+                let base_item = &base.referenced[b];
+                let branch_item = &branch.referenced[r];
+                Some(Compared {
+                    base_text: base_item.format(),
+                    branch_text: branch_item.format(),
+                    base_item: Some(base_item),
+                    branch_item: Some(branch_item),
+                })
             }
-            (Some(b), None) => one_sided(base, b, branch, branch_decls),
-            (None, Some(r)) => one_sided(branch, r, base, base_decls).map(|(r, b)| (b, r)),
+            (Some(b), None) => one_sided(base, b, branch, branch_decls).map(
+                |(base_text, branch_text, branch_item)| Compared {
+                    base_text,
+                    branch_text,
+                    base_item: Some(&base.referenced[b]),
+                    branch_item,
+                },
+            ),
+            (None, Some(r)) => one_sided(branch, r, base, base_decls).map(
+                |(branch_text, base_text, base_item)| Compared {
+                    base_text,
+                    branch_text,
+                    base_item,
+                    branch_item: Some(&branch.referenced[r]),
+                },
+            ),
             (None, None) => None,
         };
-        if let Some(pair_texts) = pair_texts {
-            texts.insert(Node::Referenced(canon), pair_texts);
+        if let Some(entry) = pair_compared {
+            compared.insert(Node::Referenced(canon), entry);
         }
     }
 
@@ -207,12 +316,39 @@ pub fn diff_apis<'a>(
         }
     }
 
-    let mut changed: BTreeMap<Node, String> = BTreeMap::new();
-    for (&node, (base_text, branch_text)) in &texts {
-        if base_text != branch_text {
-            let diff_text = compute_diff(base_text, branch_text, is_ci);
+    struct ChangedEntry {
+        diff_text: String,
+        change_kind: ChangeKind,
+        status: EntryStatus,
+        unordered: bool,
+    }
+
+    let mut changed: BTreeMap<Node, ChangedEntry> = BTreeMap::new();
+    for (&node, entry) in &compared {
+        if entry.base_text != entry.branch_text {
+            let unordered = items_unordered(entry.base_item, entry.branch_item);
+            let context = if unordered {
+                display.context_lines
+            } else {
+                display.context_lines.max(POSITIONAL_DIFF_CONTEXT)
+            };
+            let diff_text = compute_diff(&entry.base_text, &entry.branch_text, is_ci, context);
             if !diff_text.is_empty() {
-                changed.insert(node, diff_text);
+                let status = match (entry.base_text.is_empty(), entry.branch_text.is_empty()) {
+                    (true, false) => EntryStatus::Added,
+                    (false, true) => EntryStatus::Removed,
+                    _ => EntryStatus::Modified,
+                };
+                let change_kind = classify_change(entry.base_item, entry.branch_item);
+                changed.insert(
+                    node,
+                    ChangedEntry {
+                        diff_text,
+                        change_kind,
+                        status,
+                        unordered,
+                    },
+                );
             }
         }
     }
@@ -223,9 +359,9 @@ pub fn diff_apis<'a>(
     };
     let diffs = changed
         .iter()
-        .map(|(&node, diff_text)| InterfaceDiff {
+        .map(|(&node, entry)| InterfaceDiff {
             qualified_name: qualified(node),
-            diff_text: diff_text.clone(),
+            diff_text: entry.diff_text.clone(),
             changed_by: reachable(node, &edges)
                 .into_iter()
                 .filter(|dep| changed.contains_key(dep))
@@ -237,11 +373,15 @@ pub fn diff_apis<'a>(
                 .map(qualified)
                 .collect(),
             referenced: matches!(node, Node::Referenced(_)),
+            change_kind: entry.change_kind,
+            status: entry.status,
+            unordered: entry.unordered,
         })
         .collect();
 
     PackageDiff {
         package_name: package_name.to_string(),
+        change_kind: PackageChangeKind::Modified,
         diffs,
     }
 }
@@ -319,25 +459,25 @@ fn pair_referenced<'a>(
 }
 
 /// The text of the referenced declaration `id`, which only `api`'s side of a
-/// package uses, and the same declaration's text on the `other` side, if that
-/// side has it. `None` if `other` exports it, which reports it as that
+/// package uses, and the same declaration's text (and item) on the `other` side,
+/// if that side has it. `None` if `other` exports it, which reports it as that
 /// export, or has it unchanged.
-fn one_sided(
+fn one_sided<'a>(
     api: &RebuiltApi,
     id: &str,
     other: &RebuiltApi,
-    other_decls: &Declarations,
-) -> Option<(String, String)> {
+    other_decls: &Declarations<'a>,
+) -> Option<(String, String, Option<&'a RebuiltItem>)> {
     let identity = api.identity(id);
     let item = &api.referenced[id];
     if other.exports_identity(identity) || other_decls.contains(identity, item) {
         return None;
     }
-    let other_text = other_decls
-        .get(identity)
+    let other_item = other_decls.get(identity);
+    let other_text = other_item
         .map(|other| other.format_named(&item.name))
         .unwrap_or_default();
-    Some((item.format(), other_text))
+    Some((item.format(), other_text, other_item))
 }
 
 /// The id to report the referenced declaration `identity`, written `id`, as:
@@ -395,15 +535,149 @@ fn reachable<'a>(start: Node<'a>, edges: &Graph<'a>) -> BTreeSet<Node<'a>> {
     seen
 }
 
-/// How many unchanged lines to preserve on each side of a change.
-const DIFF_CONTEXT: usize = 2;
+/// Minimum unchanged context lines preserved around positional constructs
+/// (functions and overload lists), where neighboring lines establish parameter
+/// position.
+const POSITIONAL_DIFF_CONTEXT: usize = 2;
+
+fn is_unordered(export: &RebuiltExport) -> bool {
+    matches!(
+        export,
+        RebuiltExport::Interface { .. } | RebuiltExport::Enum { .. }
+    )
+}
+
+fn items_unordered(base: Option<&RebuiltItem>, branch: Option<&RebuiltItem>) -> bool {
+    match (base, branch) {
+        (Some(b), Some(r)) => is_unordered(&b.export) && is_unordered(&r.export),
+        (Some(b), None) => is_unordered(&b.export),
+        (None, Some(r)) => is_unordered(&r.export),
+        (None, None) => false,
+    }
+}
+
+fn prop_eq(a: &PropertyData, b: &PropertyData) -> bool {
+    a.optional == b.optional
+        && a.default_val == b.default_val
+        && a.values == b.values
+        && a.modifiers == b.modifiers
+}
+
+fn classify_export_change(base: &RebuiltExport, branch: &RebuiltExport) -> ChangeKind {
+    match (base, branch) {
+        (
+            RebuiltExport::Interface {
+                type_params: b_tp,
+                extends: b_ext,
+                properties: b_props,
+            },
+            RebuiltExport::Interface {
+                type_params: r_tp,
+                extends: r_ext,
+                properties: r_props,
+            },
+        ) => {
+            if b_tp != r_tp || b_ext != r_ext {
+                return ChangeKind::Breaking;
+            }
+            for (name, b_prop) in b_props {
+                match r_props.get(name) {
+                    Some(r_prop) if prop_eq(b_prop, r_prop) => {}
+                    _ => return ChangeKind::Breaking,
+                }
+            }
+            for (name, r_prop) in r_props {
+                if !b_props.contains_key(name) && !r_prop.optional {
+                    return ChangeKind::Breaking;
+                }
+            }
+            ChangeKind::Additive
+        }
+        (
+            RebuiltExport::Enum {
+                is_const: b_const,
+                members: b_members,
+            },
+            RebuiltExport::Enum {
+                is_const: r_const,
+                members: r_members,
+            },
+        ) => {
+            if b_const != r_const {
+                return ChangeKind::Breaking;
+            }
+            let r_map: HashMap<&str, &Option<String>> =
+                r_members.iter().map(|(k, v)| (k.as_str(), v)).collect();
+            for (name, val) in b_members {
+                match r_map.get(name.as_str()) {
+                    Some(r_val) if *r_val == val => {}
+                    _ => return ChangeKind::Breaking,
+                }
+            }
+            ChangeKind::Additive
+        }
+        (
+            RebuiltExport::Function {
+                type_params: b_tp,
+                params: b_params,
+                return_type: b_ret,
+            },
+            RebuiltExport::Function {
+                type_params: r_tp,
+                params: r_params,
+                return_type: r_ret,
+            },
+        ) => {
+            if b_tp != r_tp || b_ret != r_ret || r_params.len() < b_params.len() {
+                return ChangeKind::Breaking;
+            }
+            for ((bn, bp), (rn, rp)) in b_params.iter().zip(r_params.iter()) {
+                if bn != rn || !prop_eq(bp, rp) {
+                    return ChangeKind::Breaking;
+                }
+            }
+            if r_params[b_params.len()..]
+                .iter()
+                .all(|(_, p)| p.optional)
+            {
+                ChangeKind::Additive
+            } else {
+                ChangeKind::Breaking
+            }
+        }
+        (RebuiltExport::Overloads(b_sigs), RebuiltExport::Overloads(r_sigs)) => {
+            let r_formatted: HashSet<String> = r_sigs
+                .iter()
+                .map(|s| format_interface("", s))
+                .collect();
+            if b_sigs
+                .iter()
+                .all(|s| r_formatted.contains(&format_interface("", s)))
+            {
+                ChangeKind::Additive
+            } else {
+                ChangeKind::Breaking
+            }
+        }
+        _ => ChangeKind::Breaking,
+    }
+}
+
+fn classify_change(base: Option<&RebuiltItem>, branch: Option<&RebuiltItem>) -> ChangeKind {
+    match (base, branch) {
+        (None, Some(_)) => ChangeKind::Additive,
+        (Some(_), None) => ChangeKind::Breaking,
+        (Some(b), Some(r)) => classify_export_change(&b.export, &r.export),
+        (None, None) => ChangeKind::Breaking,
+    }
+}
 
 /// Compute a colored/marked diff between two formatted interface strings.
 ///
 /// Unchanged lines that are far from any change are collapsed to `...` so the
 /// output stays readable for large interfaces. The first line (interface header)
 /// and last line (closing `}`) are always shown so the output is self-contained.
-fn compute_diff(base: &str, branch: &str, is_ci: bool) -> String {
+fn compute_diff(base: &str, branch: &str, is_ci: bool, context_lines: usize) -> String {
     let text_diff = TextDiff::from_lines(base, branch);
 
     let has_changes = text_diff
@@ -450,15 +724,15 @@ fn compute_diff(base: &str, branch: &str, is_ci: bool) -> String {
         return String::new();
     }
 
-    // Decide which lines to keep: every changed line, DIFF_CONTEXT lines around
+    // Decide which lines to keep: every changed line, `context_lines` around
     // it, plus always the first (interface header) and last (closing brace).
     let mut keep = vec![false; n];
     keep[0] = true;
     keep[n - 1] = true;
     for (i, line) in all_lines.iter().enumerate() {
         if line.0 != ChangeTag::Equal {
-            let lo = i.saturating_sub(DIFF_CONTEXT);
-            let hi = (i + DIFF_CONTEXT + 1).min(n);
+            let lo = i.saturating_sub(context_lines);
+            let hi = (i + context_lines + 1).min(n);
             keep[lo..hi].fill(true);
         }
     }
@@ -604,77 +878,924 @@ fn read_manifest(path: &Path) -> anyhow::Result<(String, bool)> {
 
 // ── Output formatting ───────────────────────────────────────────────────────
 
-/// Format the full comparison output.
+/// Format the full comparison output using the default display settings.
+pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
+    format_output_with_config(package_diffs, is_ci, &DisplayConfig::default())
+}
+
+/// Format the full comparison output according to `display`.
 ///
 /// Each package with changed exports gets a section of them. Changed
 /// declarations that packages use but don't export follow in one final
 /// section, where a declaration that changed the same way in several packages
 /// has a single entry listing the dependents from all of them.
-pub fn format_output(package_diffs: &[PackageDiff], is_ci: bool) -> String {
-    let mut sections = Vec::new();
+pub fn format_output_with_config(
+    package_diffs: &[PackageDiff],
+    is_ci: bool,
+    display: &DisplayConfig,
+) -> String {
+    let compared_packages: HashSet<&str> = package_diffs
+        .iter()
+        .map(|p| p.package_name.as_str())
+        .collect();
+
+    // 1. Partition added/removed packages when `new_packages == Summary`.
+    let mut removed_pkgs: Vec<&PackageDiff> = Vec::new();
+    let mut added_pkgs: Vec<&PackageDiff> = Vec::new();
+    let mut active_pkgs: Vec<&PackageDiff> = Vec::new();
 
     for pkg in package_diffs {
-        let entries: Vec<String> = pkg
-            .diffs
-            .iter()
-            .filter(|diff| !diff.referenced)
-            .map(|diff| {
-                let mut dependents = Dependents::new();
-                add_dependents(&mut dependents, &pkg.package_name, &diff.affects);
-                format_entry(
-                    &diff.qualified_name,
-                    &diff.changed_by,
-                    &diff.diff_text,
-                    &format_dependents(&dependents, is_ci),
-                )
-            })
-            .collect();
-        if !entries.is_empty() {
-            sections.push(format_section(&pkg.package_name, &entries));
+        if display.new_packages == PackageDisplayMode::Summary {
+            match pkg.change_kind {
+                PackageChangeKind::Removed => {
+                    if pkg.diffs.iter().any(|d| !d.referenced) {
+                        removed_pkgs.push(pkg);
+                    }
+                    continue;
+                }
+                PackageChangeKind::Added => {
+                    if pkg.diffs.iter().any(|d| !d.referenced) {
+                        added_pkgs.push(pkg);
+                    }
+                    continue;
+                }
+                PackageChangeKind::Modified => {}
+            }
+        }
+        active_pkgs.push(pkg);
+    }
+
+    // 2. Build export entries and index them by `(qualified_name, stripped_diff)`
+    //    so duplicate referenced entries can be merged onto their owning export.
+    struct ExportWork<'a> {
+        package_name: &'a str,
+        diff: &'a InterfaceDiff,
+        dependents: Dependents<'a>,
+        rendered_diff: String,
+        change_kind: ChangeKind,
+        collapsed: bool,
+    }
+
+    let mut exports: Vec<ExportWork<'_>> = Vec::new();
+    let mut export_index: HashMap<(&str, String), Vec<usize>> = HashMap::new();
+
+    for pkg in &active_pkgs {
+        for diff in pkg.diffs.iter().filter(|d| !d.referenced) {
+            let mut dependents = Dependents::new();
+            add_dependents(&mut dependents, &pkg.package_name, &diff.affects);
+            let idx = exports.len();
+            let norm = strip_ansi(&diff.diff_text);
+            export_index
+                .entry((diff.qualified_name.as_str(), norm))
+                .or_default()
+                .push(idx);
+            exports.push(ExportWork {
+                package_name: &pkg.package_name,
+                diff,
+                dependents,
+                rendered_diff: diff.diff_text.clone(),
+                change_kind: diff.change_kind,
+                collapsed: false,
+            });
         }
     }
 
-    let referenced = format_referenced(package_diffs, is_ci);
-    if !referenced.is_empty() {
-        sections.push(format_section("Referenced types", &referenced));
+    // 3. Collect merged referenced entries across active packages, deduplicating
+    //    any referenced entry whose `(id, diff)` matches an exported entry when
+    //    `collapse_propagated` is enabled.
+    struct RefWork<'a> {
+        id: &'a str,
+        diff_text: &'a str,
+        rendered_diff: String,
+        changed_by: Vec<&'a str>,
+        affects: Dependents<'a>,
+        change_kind: ChangeKind,
+        status: EntryStatus,
+        unordered: bool,
+        external: bool,
+        collapsed: bool,
     }
 
-    sections.join("\n")
-}
-
-/// The entries of the final section, one per referenced declaration id and
-/// diff, ordered by id and then by the first package with that diff.
-fn format_referenced(package_diffs: &[PackageDiff], is_ci: bool) -> Vec<String> {
-    /// What the packages with the same diff of a declaration report about it.
     #[derive(Default)]
-    struct Merged<'a> {
+    struct MergedRef<'a> {
         changed_by: BTreeSet<&'a str>,
         affects: Dependents<'a>,
+        change_kind: Option<ChangeKind>,
+        status: Option<EntryStatus>,
+        unordered: bool,
     }
 
-    let mut entries: IndexMap<(&str, &str), Merged> = IndexMap::new();
-    for pkg in package_diffs {
-        for diff in pkg.diffs.iter().filter(|diff| diff.referenced) {
-            let merged = entries
+    let mut merged_refs: IndexMap<(&str, &str), MergedRef<'_>> = IndexMap::new();
+    for pkg in &active_pkgs {
+        for diff in pkg.diffs.iter().filter(|d| d.referenced) {
+            if display.collapse_propagated {
+                let norm = strip_ansi(&diff.diff_text);
+                if let Some(indices) = export_index.get(&(diff.qualified_name.as_str(), norm)) {
+                    for &idx in indices {
+                        add_dependents(
+                            &mut exports[idx].dependents,
+                            &pkg.package_name,
+                            &diff.affects,
+                        );
+                    }
+                    continue;
+                }
+            }
+            let merged = merged_refs
                 .entry((diff.qualified_name.as_str(), diff.diff_text.as_str()))
                 .or_default();
             merged
                 .changed_by
                 .extend(diff.changed_by.iter().map(String::as_str));
             add_dependents(&mut merged.affects, &pkg.package_name, &diff.affects);
+            merged.change_kind = Some(match merged.change_kind {
+                Some(ChangeKind::Breaking) => ChangeKind::Breaking,
+                _ => diff.change_kind,
+            });
+            merged.status = Some(match merged.status {
+                Some(EntryStatus::Modified) => EntryStatus::Modified,
+                _ => diff.status,
+            });
+            merged.unordered = merged.unordered || diff.unordered;
         }
     }
     // Stable, so the diffs of one id stay in the order of their first package.
-    entries.sort_by(|(a, _), _, (b, _), _| a.cmp(b));
+    merged_refs.sort_by(|(a, _), _, (b, _), _| a.cmp(b));
 
-    entries
-        .iter()
-        .map(|(&(id, diff_text), merged)| {
-            let changed_by: Vec<&str> = merged.changed_by.iter().copied().collect();
-            let dependents = format_dependents(&merged.affects, is_ci);
-            format_entry(id, &changed_by, diff_text, &dependents)
+    let mut refs: Vec<RefWork<'_>> = merged_refs
+        .into_iter()
+        .map(|((id, diff_text), merged)| {
+            let owner = id.split(':').next().unwrap_or(id);
+            let external = !compared_packages.contains(owner);
+            RefWork {
+                id,
+                diff_text,
+                rendered_diff: diff_text.to_string(),
+                changed_by: merged.changed_by.into_iter().collect(),
+                affects: merged.affects,
+                change_kind: merged.change_kind.unwrap_or(ChangeKind::Breaking),
+                status: merged.status.unwrap_or(EntryStatus::Modified),
+                unordered: merged.unordered,
+                external,
+                collapsed: false,
+            }
         })
-        .collect()
+        .collect();
+
+    // 4. Propagation collapse and residual diffing (cycle-safe).
+    let mut propagated_counts: BTreeMap<&str, usize> = BTreeMap::new();
+    if display.collapse_propagated {
+        #[derive(Clone, Copy)]
+        enum Candidate {
+            Export(usize),
+            Ref(usize),
+        }
+
+        let mut order: Vec<(usize, bool, &str, Candidate)> = Vec::new();
+        for (i, e) in exports.iter().enumerate() {
+            order.push((
+                e.diff.changed_by.len(),
+                false,
+                e.diff.qualified_name.as_str(),
+                Candidate::Export(i),
+            ));
+        }
+        for (i, r) in refs.iter().enumerate() {
+            // External entries omitted from the report cannot be ancestors or
+            // meaningfully collapsed.
+            if r.external && display.external_referenced == ExternalReferencedMode::Omit {
+                continue;
+            }
+            order.push((r.changed_by.len(), true, r.id, Candidate::Ref(i)));
+        }
+        order.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+
+        // Map `qualified_name` -> union of (deleted_lines, added_lines) across
+        // already-kept entries whose diff is actually shown in the report.
+        let mut kept_ancestors: HashMap<&str, (HashSet<String>, HashSet<String>)> = HashMap::new();
+
+        for (_, _, _, candidate) in order {
+            match candidate {
+                Candidate::Export(i) => {
+                    let (name, status, unordered, changed_by, diff_text, pkg_name) = {
+                        let e = &exports[i];
+                        (
+                            e.diff.qualified_name.as_str(),
+                            e.diff.status,
+                            e.diff.unordered,
+                            e.diff.changed_by.as_slice(),
+                            e.diff.diff_text.as_str(),
+                            e.package_name,
+                        )
+                    };
+                    let mut anc_del = HashSet::new();
+                    let mut anc_add = HashSet::new();
+                    let mut has_kept_ancestor = false;
+                    for dep in changed_by {
+                        if let Some((d, a)) = kept_ancestors.get(dep.as_str()) {
+                            has_kept_ancestor = true;
+                            anc_del.extend(d.iter().cloned());
+                            anc_add.extend(a.iter().cloned());
+                        }
+                    }
+
+                    if status == EntryStatus::Modified && has_kept_ancestor {
+                        match filter_propagation(diff_text, unordered, is_ci, &anc_del, &anc_add) {
+                            PropagationOutcome::PurePropagation => {
+                                exports[i].collapsed = true;
+                                *propagated_counts.entry(pkg_name).or_insert(0) += 1;
+                                // Its changed lines are already shown by an upstream ancestor.
+                                let (del, add) = extract_changed_lines(diff_text);
+                                let entry = kept_ancestors.entry(name).or_default();
+                                entry.0.extend(del);
+                                entry.1.extend(add);
+                                continue;
+                            }
+                            PropagationOutcome::Partial {
+                                residual_diff,
+                                residual_kind,
+                            } => {
+                                exports[i].rendered_diff = residual_diff;
+                                exports[i].change_kind = residual_kind;
+                            }
+                            PropagationOutcome::KeepFull => {}
+                        }
+                    }
+
+                    let (del, add) = extract_changed_lines(diff_text);
+                    let entry = kept_ancestors.entry(name).or_default();
+                    entry.0.extend(del);
+                    entry.1.extend(add);
+                }
+                Candidate::Ref(i) => {
+                    let (id, status, unordered, external, diff_text) = {
+                        let r = &refs[i];
+                        (r.id, r.status, r.unordered, r.external, r.diff_text)
+                    };
+                    let mut anc_del = HashSet::new();
+                    let mut anc_add = HashSet::new();
+                    let mut has_kept_ancestor = false;
+                    for dep in &refs[i].changed_by {
+                        if let Some((d, a)) = kept_ancestors.get(dep) {
+                            has_kept_ancestor = true;
+                            anc_del.extend(d.iter().cloned());
+                            anc_add.extend(a.iter().cloned());
+                        }
+                    }
+
+                    if status == EntryStatus::Modified && has_kept_ancestor {
+                        match filter_propagation(diff_text, unordered, is_ci, &anc_del, &anc_add) {
+                            PropagationOutcome::PurePropagation => {
+                                refs[i].collapsed = true;
+                                let (del, add) = extract_changed_lines(diff_text);
+                                let entry = kept_ancestors.entry(id).or_default();
+                                entry.0.extend(del);
+                                entry.1.extend(add);
+                                continue;
+                            }
+                            PropagationOutcome::Partial {
+                                residual_diff,
+                                residual_kind,
+                            } => {
+                                refs[i].rendered_diff = residual_diff;
+                                refs[i].change_kind = residual_kind;
+                            }
+                            PropagationOutcome::KeepFull => {}
+                        }
+                    }
+
+                    // Only entries whose diff is visibly rendered can absorb
+                    // downstream propagations.
+                    let diff_visible = !external
+                        || display.external_referenced == ExternalReferencedMode::Full
+                        || (is_ci && display.external_referenced == ExternalReferencedMode::Summary);
+                    if diff_visible {
+                        let (del, add) = extract_changed_lines(diff_text);
+                        let entry = kept_ancestors.entry(id).or_default();
+                        entry.0.extend(del);
+                        entry.1.extend(add);
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Group kept exports by package, compute per-package stats, and sort.
+    struct PkgGroup<'a> {
+        package_name: &'a str,
+        entries: Vec<usize>,
+        breaking: usize,
+        additive: usize,
+    }
+
+    let mut pkg_groups: Vec<PkgGroup<'_>> = Vec::new();
+    let mut pkg_pos: HashMap<&str, usize> = HashMap::new();
+    for (idx, exp) in exports.iter().enumerate() {
+        if exp.collapsed {
+            continue;
+        }
+        let g = *pkg_pos.entry(exp.package_name).or_insert_with(|| {
+            let p = pkg_groups.len();
+            pkg_groups.push(PkgGroup {
+                package_name: exp.package_name,
+                entries: Vec::new(),
+                breaking: 0,
+                additive: 0,
+            });
+            p
+        });
+        pkg_groups[g].entries.push(idx);
+        match exp.change_kind {
+            ChangeKind::Breaking => pkg_groups[g].breaking += 1,
+            ChangeKind::Additive => pkg_groups[g].additive += 1,
+        }
+    }
+
+    if display.summary {
+        for group in &mut pkg_groups {
+            group.entries.sort_by(|&a, &b| {
+                (
+                    exports[a].change_kind,
+                    exports[a].diff.qualified_name.as_str(),
+                )
+                    .cmp(&(
+                        exports[b].change_kind,
+                        exports[b].diff.qualified_name.as_str(),
+                    ))
+            });
+        }
+        pkg_groups.sort_by(|a, b| {
+            (a.breaking == 0, a.package_name).cmp(&(b.breaking == 0, b.package_name))
+        });
+    }
+
+    // Split kept referenced entries into internal and external.
+    let mut internal_refs: Vec<usize> = Vec::new();
+    let mut external_refs: Vec<usize> = Vec::new();
+    for (i, r) in refs.iter().enumerate() {
+        if r.collapsed {
+            continue;
+        }
+        if r.external {
+            match display.external_referenced {
+                ExternalReferencedMode::Omit => {}
+                ExternalReferencedMode::Full => internal_refs.push(i),
+                ExternalReferencedMode::Summary => external_refs.push(i),
+            }
+        } else {
+            internal_refs.push(i);
+        }
+    }
+    if display.summary {
+        internal_refs
+            .sort_by(|&a, &b| (refs[a].change_kind, refs[a].id).cmp(&(refs[b].change_kind, refs[b].id)));
+    }
+
+    // Propagated-only packages: packages whose every changed export collapsed.
+    let visible_pkg_names: HashSet<&str> = pkg_groups.iter().map(|g| g.package_name).collect();
+    let propagated_only: Vec<(&str, usize)> = propagated_counts
+        .into_iter()
+        .filter(|(pkg, count)| *count > 0 && !visible_pkg_names.contains(pkg))
+        .collect();
+
+    // If nothing remains to report at all, return empty string (CI relies on this).
+    if removed_pkgs.is_empty()
+        && added_pkgs.is_empty()
+        && pkg_groups.is_empty()
+        && internal_refs.is_empty()
+        && external_refs.is_empty()
+    {
+        return String::new();
+    }
+
+    // 6. Render sections: Summary -> Removed packages -> Modified packages ->
+    //    New packages -> Referenced types -> External referenced types.
+    let mut sections: Vec<String> = Vec::new();
+
+    if display.summary {
+        let mut summary_lines: Vec<String> = Vec::new();
+
+        if !removed_pkgs.is_empty() {
+            let list: Vec<String> = removed_pkgs
+                .iter()
+                .map(|p| {
+                    let count = p.diffs.iter().filter(|d| !d.referenced).count();
+                    format!("`{}` ({})", p.package_name, plural(count, "export"))
+                })
+                .collect();
+            summary_lines.push(format!(
+                "- **Removed packages ({}):** {}",
+                removed_pkgs.len(),
+                list.join(", ")
+            ));
+        }
+
+        let breaking_pkgs: Vec<&PkgGroup<'_>> =
+            pkg_groups.iter().filter(|g| g.breaking > 0).collect();
+        if !breaking_pkgs.is_empty() {
+            let list: Vec<String> = breaking_pkgs
+                .iter()
+                .map(|g| {
+                    if g.additive > 0 {
+                        format!(
+                            "`{}` ({} breaking, {} additive)",
+                            g.package_name, g.breaking, g.additive
+                        )
+                    } else {
+                        format!("`{}` ({} breaking)", g.package_name, g.breaking)
+                    }
+                })
+                .collect();
+            summary_lines.push(format!(
+                "- **Breaking changes ({}):** {}",
+                plural(breaking_pkgs.len(), "package"),
+                list.join(", ")
+            ));
+        }
+
+        let additive_pkgs: Vec<&PkgGroup<'_>> =
+            pkg_groups.iter().filter(|g| g.breaking == 0).collect();
+        if !additive_pkgs.is_empty() {
+            let list: Vec<String> = additive_pkgs
+                .iter()
+                .map(|g| format!("`{}` ({} additive)", g.package_name, g.additive))
+                .collect();
+            summary_lines.push(format!(
+                "- **Additive changes ({}):** {}",
+                plural(additive_pkgs.len(), "package"),
+                list.join(", ")
+            ));
+        }
+
+        if !propagated_only.is_empty() {
+            let list: Vec<String> = propagated_only
+                .iter()
+                .map(|(pkg, count)| format!("`{pkg}` ({})", plural(*count, "export")))
+                .collect();
+            summary_lines.push(format!(
+                "- **Propagated only ({}):** {}",
+                plural(propagated_only.len(), "package"),
+                list.join(", ")
+            ));
+        }
+
+        if !added_pkgs.is_empty() {
+            let list: Vec<String> = added_pkgs
+                .iter()
+                .map(|p| {
+                    let count = p.diffs.iter().filter(|d| !d.referenced).count();
+                    format!("`{}` ({})", p.package_name, plural(count, "export"))
+                })
+                .collect();
+            summary_lines.push(format!(
+                "- **New packages ({}):** {}",
+                added_pkgs.len(),
+                list.join(", ")
+            ));
+        }
+
+        if !internal_refs.is_empty() || !external_refs.is_empty() {
+            let mut parts = Vec::new();
+            if !internal_refs.is_empty() {
+                parts.push(format!("{} internal", internal_refs.len()));
+            }
+            if !external_refs.is_empty() {
+                let ext_pkgs: BTreeSet<&str> = external_refs
+                    .iter()
+                    .map(|&i| refs[i].id.split(':').next().unwrap_or(refs[i].id))
+                    .collect();
+                parts.push(format!(
+                    "{} external across {}",
+                    external_refs.len(),
+                    plural(ext_pkgs.len(), "package")
+                ));
+            }
+            summary_lines.push(format!("- **Referenced types:** {}", parts.join(", ")));
+        }
+
+        if !summary_lines.is_empty() {
+            sections.push(format!(
+                "\n### Summary\n\n{}\n",
+                summary_lines.join("\n")
+            ));
+        }
+    }
+
+    if !removed_pkgs.is_empty() {
+        let entries: Vec<String> = removed_pkgs
+            .iter()
+            .map(|p| format_package_summary(p, true, is_ci))
+            .collect();
+        sections.push(format_section("Removed packages", &entries));
+    }
+
+    for group in &pkg_groups {
+        let entries: Vec<String> = group
+            .entries
+            .iter()
+            .map(|&idx| {
+                let exp = &exports[idx];
+                let badge = entry_badge(exp.diff.status, exp.change_kind, display.summary);
+                let body = fold_diff_if_needed(&exp.rendered_diff, is_ci, display.max_lines_per_entry);
+                format_entry(
+                    &exp.diff.qualified_name,
+                    badge,
+                    &exp.diff.changed_by,
+                    &body,
+                    &format_dependents(&exp.dependents, is_ci),
+                )
+            })
+            .collect();
+        sections.push(format_section(group.package_name, &entries));
+    }
+
+    if !added_pkgs.is_empty() {
+        let entries: Vec<String> = added_pkgs
+            .iter()
+            .map(|p| format_package_summary(p, false, is_ci))
+            .collect();
+        sections.push(format_section("New packages", &entries));
+    }
+
+    if !internal_refs.is_empty() {
+        let entries: Vec<String> = internal_refs
+            .iter()
+            .map(|&idx| {
+                let r = &refs[idx];
+                let badge = entry_badge(r.status, r.change_kind, display.summary);
+                let body = fold_diff_if_needed(&r.rendered_diff, is_ci, display.max_lines_per_entry);
+                format_entry(
+                    r.id,
+                    badge,
+                    &r.changed_by,
+                    &body,
+                    &format_dependents(&r.affects, is_ci),
+                )
+            })
+            .collect();
+        sections.push(format_section("Referenced types", &entries));
+    }
+
+    if !external_refs.is_empty() {
+        let mut by_pkg: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for &idx in &external_refs {
+            let owner = refs[idx].id.split(':').next().unwrap_or(refs[idx].id);
+            by_pkg.entry(owner).or_default().push(idx);
+        }
+        let entries: Vec<String> = by_pkg
+            .into_iter()
+            .map(|(owner, indices)| {
+                let mut combined_dependents: Dependents<'_> = Dependents::new();
+                for &idx in &indices {
+                    for (&pkg, names) in &refs[idx].affects {
+                        combined_dependents
+                            .entry(pkg)
+                            .or_default()
+                            .extend(names.iter().copied());
+                    }
+                }
+                let type_names: Vec<&str> = indices
+                    .iter()
+                    .map(|&idx| link_name(refs[idx].id))
+                    .collect();
+                let dep_count: usize = combined_dependents.values().map(IndexSet::len).sum();
+                let pkg_count = combined_dependents.len();
+                if is_ci {
+                    let mut inner = Vec::new();
+                    for &idx in &indices {
+                        let r = &refs[idx];
+                        let badge = entry_badge(r.status, r.change_kind, display.summary);
+                        let body = fold_diff_if_needed(
+                            &r.rendered_diff,
+                            is_ci,
+                            display.max_lines_per_entry,
+                        );
+                        inner.push(format_entry(
+                            r.id,
+                            badge,
+                            &r.changed_by,
+                            &body,
+                            &format_dependents(&r.affects, is_ci),
+                        ));
+                    }
+                    let summary = if dep_count > 0 {
+                        format!(
+                            "<code>{owner}</code> ({}) — affects {} in {}",
+                            plural(indices.len(), "type"),
+                            plural(dep_count, "export"),
+                            plural(pkg_count, "package"),
+                        )
+                    } else {
+                        format!("<code>{owner}</code> ({})", plural(indices.len(), "type"))
+                    };
+                    format!(
+                        "\n<details>\n  <summary>{summary}</summary>\n{}\n</details>",
+                        inner.join("\n")
+                    )
+                } else {
+                    let mut block = format!(
+                        "\n#### {owner} ({}): {}",
+                        plural(indices.len(), "type"),
+                        type_names.join(", ")
+                    );
+                    if dep_count > 0 {
+                        block.push_str(&format!(
+                            "\naffects {} in {}\n",
+                            plural(dep_count, "export"),
+                            plural(pkg_count, "package"),
+                        ));
+                    }
+                    block
+                }
+            })
+            .collect();
+        sections.push(format_section("External referenced types", &entries));
+    }
+
+    sections.join("\n")
+}
+
+/// Optional badge appended to an entry heading when `show_summary` is enabled.
+fn entry_badge(status: EntryStatus, change_kind: ChangeKind, show_summary: bool) -> Option<&'static str> {
+    if !show_summary {
+        return None;
+    }
+    match (status, change_kind) {
+        (EntryStatus::Removed, _) => Some("removed"),
+        (EntryStatus::Added, _) => Some("added"),
+        (EntryStatus::Modified, ChangeKind::Breaking) => Some("breaking"),
+        (EntryStatus::Modified, ChangeKind::Additive) => None,
+    }
+}
+
+/// Compact summary block for a newly added or removed package.
+fn format_package_summary(pkg: &PackageDiff, removed: bool, is_ci: bool) -> String {
+    let prefix = format!("{}:", pkg.package_name);
+    let mut names: Vec<&str> = pkg
+        .diffs
+        .iter()
+        .filter(|d| !d.referenced)
+        .map(|d| d.qualified_name.strip_prefix(&prefix).unwrap_or(&d.qualified_name))
+        .collect();
+    names.sort_unstable();
+    let count = names.len();
+    let verb = if removed { " removed" } else { "" };
+    if is_ci {
+        let code_names: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+        let summary_label = if removed {
+            format!("Removed exports ({count})")
+        } else {
+            format!("Exports ({count})")
+        };
+        format!(
+            "\n#### `{}` ({}{verb})\n<details>\n  <summary>{summary_label}</summary>\n\n{}\n</details>",
+            pkg.package_name,
+            plural(count, "export"),
+            code_names.join(", ")
+        )
+    } else {
+        format!(
+            "\n#### {} ({}{verb})\n{}",
+            pkg.package_name,
+            plural(count, "export"),
+            names.join(", ")
+        )
+    }
+}
+
+/// Strip ANSI color escapes so propagation matching works identically in CI and
+/// colored terminal output.
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.as_str().starts_with('[') {
+            chars.next();
+            for ch in chars.by_ref() {
+                if ('@'..='~').contains(&ch) {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Extract normalized (`-` / `+`) changed lines from a diff block.
+fn extract_changed_lines(diff_text: &str) -> (HashSet<String>, HashSet<String>) {
+    let mut deleted = HashSet::new();
+    let mut added = HashSet::new();
+    for raw in diff_text.lines() {
+        let clean = strip_ansi(raw);
+        if clean.starts_with("```") {
+            continue;
+        }
+        if clean.starts_with('-') {
+            deleted.insert(clean);
+        } else if clean.starts_with('+') {
+            added.insert(clean);
+        }
+    }
+    (deleted, added)
+}
+
+/// Best-effort member key for pairing `- prop: A` / `+ prop: B` lines within an
+/// unordered interface or enum diff so a modified member isn't half-stripped.
+fn member_key(stripped_line: &str) -> Option<&str> {
+    let body = stripped_line
+        .strip_prefix('+')
+        .or_else(|| stripped_line.strip_prefix('-'))?;
+    let body = body.strip_prefix("  ")?;
+    let body = body.strip_prefix("static ").unwrap_or(body);
+    let body = body.strip_prefix("readonly ").unwrap_or(body);
+    // Interface property: `name?: ...` or `name: ...`
+    if let Some((head, _)) = body.split_once(':') {
+        let key = head.strip_suffix('?').unwrap_or(head).trim();
+        if !key.is_empty() && !key.contains(' ') {
+            return Some(key);
+        }
+    }
+    // Enum member: `Name = ...` or `Name`
+    if let Some((head, _)) = body.split_once(" = ") {
+        let key = head.trim();
+        if !key.is_empty() && !key.contains(' ') {
+            return Some(key);
+        }
+    }
+    let trimmed = body.trim();
+    if !trimmed.is_empty() && !trimmed.contains(' ') && !trimmed.ends_with('{') && trimmed != "}" {
+        return Some(trimmed);
+    }
+    None
+}
+
+enum PropagationOutcome {
+    PurePropagation,
+    Partial {
+        residual_diff: String,
+        residual_kind: ChangeKind,
+    },
+    KeepFull,
+}
+
+/// Compare `diff_text`'s changed lines against kept upstream ancestors' changed
+/// lines to decide whether this entry is a pure propagation, a partial
+/// propagation with residual lines, or completely independent.
+fn filter_propagation(
+    diff_text: &str,
+    unordered: bool,
+    is_ci: bool,
+    ancestor_deleted: &HashSet<String>,
+    ancestor_added: &HashSet<String>,
+) -> PropagationOutcome {
+    let mut has_fence = false;
+    let mut raw_lines: Vec<&str> = Vec::new();
+    for line in diff_text.lines() {
+        let clean = strip_ansi(line);
+        if clean.starts_with("```") {
+            has_fence = true;
+            continue;
+        }
+        raw_lines.push(line);
+    }
+    if raw_lines.is_empty() {
+        return PropagationOutcome::KeepFull;
+    }
+
+    let cleaned: Vec<String> = raw_lines.iter().map(|l| strip_ansi(l)).collect();
+
+    // Collect every changed line and group by member key so modified properties
+    // (`- prop: A` + `+ prop: B`) are evaluated together as a unit.
+    let mut groups: IndexMap<String, Vec<usize>> = IndexMap::new();
+    let mut changed_count = 0usize;
+    let mut header_changed = false;
+    for (idx, line) in cleaned.iter().enumerate() {
+        let is_changed = line.starts_with('-') || line.starts_with('+');
+        if !is_changed {
+            continue;
+        }
+        changed_count += 1;
+        if idx == 0 || idx + 1 == cleaned.len() {
+            header_changed = true;
+        }
+        let key = member_key(line)
+            .map(|k| format!("m:{k}"))
+            .unwrap_or_else(|| format!("u:{idx}"));
+        groups.entry(key).or_default().push(idx);
+    }
+
+    if changed_count == 0 {
+        return PropagationOutcome::KeepFull;
+    }
+
+    let mut inherited_indices: HashSet<usize> = HashSet::new();
+    let mut residual_indices: HashSet<usize> = HashSet::new();
+
+    for indices in groups.values() {
+        let all_inherited = indices.iter().all(|&idx| {
+            let line = &cleaned[idx];
+            if line.starts_with('-') {
+                ancestor_deleted.contains(line)
+            } else {
+                ancestor_added.contains(line)
+            }
+        });
+        if all_inherited {
+            inherited_indices.extend(indices);
+        } else {
+            residual_indices.extend(indices);
+        }
+    }
+
+    if inherited_indices.is_empty() {
+        return PropagationOutcome::KeepFull;
+    }
+    if residual_indices.is_empty() {
+        return PropagationOutcome::PurePropagation;
+    }
+    if !unordered || header_changed {
+        return PropagationOutcome::KeepFull;
+    }
+
+    // Rebuild an unordered diff containing only the header, residual changed
+    // lines, `   ...` placeholders where unchanged/inherited lines were elided,
+    // and the closing brace.
+    let n = raw_lines.len();
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut in_gap = false;
+    for (i, line) in raw_lines.iter().enumerate() {
+        let keep = i == 0 || i + 1 == n || residual_indices.contains(&i);
+        if keep {
+            in_gap = false;
+            out_lines.push((*line).to_string());
+        } else if !in_gap {
+            out_lines.push("   ...".to_string());
+            in_gap = true;
+        }
+    }
+
+    let residual_diff = if has_fence || is_ci {
+        format!("```diff\n{}\n```", out_lines.join("\n"))
+    } else {
+        out_lines.join("\n")
+    };
+
+    // Reclassify based on residual lines alone: if every residual line is an
+    // added optional member (`+  foo?: ...`) or added enum member (no `:`),
+    // it's additive; otherwise breaking.
+    let all_additive = residual_indices.iter().all(|&idx| {
+        let line = &cleaned[idx];
+        let Some(body) = line.strip_prefix("+  ") else {
+            return false;
+        };
+        if let Some((head, _)) = body.split_once(':') {
+            head.ends_with('?')
+        } else {
+            // Enum member addition (no colon)
+            true
+        }
+    });
+    let residual_kind = if all_additive {
+        ChangeKind::Additive
+    } else {
+        ChangeKind::Breaking
+    };
+
+    PropagationOutcome::Partial {
+        residual_diff,
+        residual_kind,
+    }
+}
+
+/// In CI mode, fold oversized diff blocks into a collapsible `<details>`.
+fn fold_diff_if_needed(diff_text: &str, is_ci: bool, max_lines: usize) -> String {
+    if !is_ci || max_lines == 0 {
+        return diff_text.to_string();
+    }
+    let mut total = 0usize;
+    let mut added = 0usize;
+    let mut removed = 0usize;
+    for line in diff_text.lines() {
+        if line.starts_with("```") {
+            continue;
+        }
+        total += 1;
+        if line.starts_with('+') {
+            added += 1;
+        } else if line.starts_with('-') {
+            removed += 1;
+        }
+    }
+    if total <= max_lines {
+        return diff_text.to_string();
+    }
+    format!(
+        "<details>\n  <summary>Show diff ({} : +{added}/-{removed})</summary>\n\n{diff_text}\n\n</details>",
+        plural(total, "line")
+    )
+    .replace(" :", ":")
 }
 
 /// Dependent export names, by package in report order.
@@ -702,11 +1823,15 @@ fn format_section(title: &str, entries: &[String]) -> String {
 /// then `dependents`.
 fn format_entry(
     name: &str,
+    badge: Option<&str>,
     changed_by: &[impl AsRef<str>],
     diff_text: &str,
     dependents: &str,
 ) -> String {
-    let mut entry = format!("\n#### {name}\n");
+    let mut entry = match badge {
+        Some(badge) => format!("\n#### {name} ({badge})\n"),
+        None => format!("\n#### {name}\n"),
+    };
     if !changed_by.is_empty() {
         entry.push_str("changed by:\n");
         for dep in changed_by {
@@ -715,12 +1840,17 @@ fn format_entry(
         entry.push('\n');
     }
 
-    // Remove extra blank lines from the diff for readability
-    let cleaned: String = diff_text
-        .lines()
-        .filter(|l| !l.trim().is_empty() || l.starts_with("```"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    // Remove extra blank lines inside diffs while preserving blank lines
+    // required inside `<details>` around fenced code blocks.
+    let cleaned: String = if diff_text.starts_with("<details>") {
+        diff_text.to_string()
+    } else {
+        diff_text
+            .lines()
+            .filter(|l| !l.trim().is_empty() || l.starts_with("```"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     entry.push_str(&cleaned);
     entry.push_str(dependents);
     entry
@@ -1151,6 +2281,7 @@ mod tests {
     fn test_format_output_empty_diffs_produces_empty_string() {
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
+            change_kind: PackageChangeKind::Modified,
             diffs: vec![],
         };
         assert!(format_output(&[pkg], false).is_empty());
@@ -1164,9 +2295,13 @@ mod tests {
             changed_by: vec![],
             affects: vec![],
             referenced: false,
+            change_kind: ChangeKind::Breaking,
+            status: EntryStatus::Modified,
+            unordered: true,
         };
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
+            change_kind: PackageChangeKind::Modified,
             diffs: vec![diff],
         };
         let out = format_output(&[pkg], true);
@@ -1182,9 +2317,13 @@ mod tests {
             changed_by: vec![],
             affects: vec!["@pkg:OtherProps".into(), "@pkg:MoreProps".into()],
             referenced: false,
+            change_kind: ChangeKind::Breaking,
+            status: EntryStatus::Modified,
+            unordered: true,
         };
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
+            change_kind: PackageChangeKind::Modified,
             diffs: vec![diff],
         };
         let out = format_output(&[pkg], true);
@@ -1205,9 +2344,13 @@ mod tests {
             changed_by: vec![],
             affects: vec!["@pkg:OtherProps".into()],
             referenced: false,
+            change_kind: ChangeKind::Breaking,
+            status: EntryStatus::Modified,
+            unordered: true,
         };
         let pkg = PackageDiff {
             package_name: "@pkg".into(),
+            change_kind: PackageChangeKind::Modified,
             diffs: vec![diff],
         };
         let out = format_output(&[pkg], false);
@@ -1226,10 +2369,14 @@ mod tests {
             changed_by: changed_by.iter().map(|s| s.to_string()).collect(),
             affects: affects.iter().map(|s| s.to_string()).collect(),
             referenced,
+            change_kind: ChangeKind::Breaking,
+            status: EntryStatus::Modified,
+            unordered: true,
         };
         let packages = [
             PackageDiff {
                 package_name: "@b".into(),
+                change_kind: PackageChangeKind::Modified,
                 diffs: vec![
                     diff("@b:P", &["@s:A"], &[], false),
                     diff("@s:A", &["@s:Z"], &["@b:P", "@b:Q"], true),
@@ -1237,11 +2384,18 @@ mod tests {
             },
             PackageDiff {
                 package_name: "@a".into(),
+                change_kind: PackageChangeKind::Modified,
                 diffs: vec![diff("@s:A", &["@s:Y", "@s:Z"], &["@a:R"], true)],
             },
         ];
+        let raw_cfg = DisplayConfig {
+            collapse_propagated: false,
+            external_referenced: ExternalReferencedMode::Full,
+            summary: false,
+            ..DisplayConfig::default()
+        };
         assert_eq!(
-            format_output(&packages, false),
+            format_output_with_config(&packages, false, &raw_cfg),
             [
                 "",
                 "### @b",
@@ -1465,14 +2619,24 @@ mod tests {
             options_user("@a", &["P"], string(), number()),
             options_user("@b", &["Q", "R"], string(), number()),
         ];
+        // Raw mode keeps the legacy flat Referenced types section.
         assert_eq!(
-            format_output(&packages, true),
+            format_output_with_config(&packages, true, &DisplayConfig::raw()),
             referenced_section(&[options_entry(
                 "number",
                 "3 exports in 2 packages",
                 &["@a: P", "@b: Q, R"]
             )])
         );
+        // Default mode groups external `@s` once inside External referenced types.
+        let out = format_output(&packages, true);
+        assert!(out.contains("### Summary"), "{out}");
+        assert!(out.contains("### External referenced types"), "{out}");
+        assert!(
+            out.contains("<summary><code>@s</code> (1 type) — affects 3 exports in 2 packages</summary>"),
+            "{out}"
+        );
+        assert_eq!(out.matches("#### @s:Options").count(), 1, "{out}");
     }
 
     #[test]
@@ -1482,28 +2646,414 @@ mod tests {
             options_user("@b", &["Q"], string(), boolean()),
         ];
         assert_eq!(
-            format_output(&packages, true),
+            format_output_with_config(&packages, true, &DisplayConfig::raw()),
             referenced_section(&[
                 options_entry("number", "1 export in 1 package", &["@a: P"]),
                 options_entry("boolean", "1 export in 1 package", &["@b: Q"]),
             ])
         );
+        let out = format_output(&packages, true);
+        assert!(
+            out.contains("<summary><code>@s</code> (2 types) — affects 2 exports in 2 packages</summary>"),
+            "{out}"
+        );
+        assert_eq!(out.matches("#### @s:Options").count(), 2, "{out}");
     }
 
     #[test]
-    fn test_format_output_keeps_an_export_apart_from_its_references() {
+    fn test_format_output_deduplicates_export_and_referenced_by_default() {
         let side = |ty| api_with_links(vec![decl("@s:Options", vec![("a", ty)])], vec![]);
         let packages = [
             options_user("@a", &["P"], string(), number()),
             diff_package("@s", &side(string()), &side(number()), true),
         ];
+        // Default mode merges `@a: P` onto `@s:Options` once and omits the duplicate
+        // Referenced types entry.
+        let out = format_output(&packages, true);
+        assert_eq!(out.matches("#### @s:Options").count(), 1, "{out}");
+        assert!(out.contains("<li>@a: P</li>"), "{out}");
+        assert!(!out.contains("### Referenced types"), "{out}");
+
+        // Raw mode preserves separate Export and Referenced types entries.
         let export = "\n### @s\n\n#### @s:Options\n```diff\n Options {\n-  a: string\n+  a: number\n }\n```\n\
                       -----------------------------------\n";
         let referenced =
             referenced_section(&[options_entry("number", "1 export in 1 package", &["@a: P"])]);
         assert_eq!(
-            format_output(&packages, true),
+            format_output_with_config(&packages, true, &DisplayConfig::raw()),
             format!("{export}\n{referenced}")
+        );
+    }
+
+    #[test]
+    fn test_pure_propagation_collapses_chain_and_reports_propagated_only_package() {
+        let mut base_a = ApiJson::default();
+        base_a.exports.insert(
+            "Base".into(),
+            iface_named(Some("Base"), vec![("a", false, string())]),
+        );
+        let mut branch_a = ApiJson::default();
+        branch_a.exports.insert(
+            "Base".into(),
+            iface_named(Some("Base"), vec![("a", false, number())]),
+        );
+
+        let pkg_a = diff_package("@pkg/a", &base_a, &branch_a, true);
+
+        // `@pkg/b:Child` only changes because it inherits `a` from `@pkg/a:Base`.
+        let mut pkg_b = PackageDiff {
+            package_name: "@pkg/b".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/b:Child".into(),
+                diff_text: "```diff\n Child {\n-  a: string\n+  a: number\n }\n```".into(),
+                affects: vec![],
+                changed_by: vec!["@pkg/a:Base".into()],
+                referenced: false,
+                change_kind: ChangeKind::Breaking,
+                status: EntryStatus::Modified,
+                unordered: true,
+            }],
+        };
+        // `@pkg/b:GrandChild` only lists `@pkg/b:Child` in `changed_by` (1-hop chain).
+        pkg_b.diffs.push(InterfaceDiff {
+            qualified_name: "@pkg/b:GrandChild".into(),
+            diff_text: "```diff\n GrandChild {\n-  a: string\n+  a: number\n }\n```".into(),
+            affects: vec![],
+            changed_by: vec!["@pkg/b:Child".into()],
+            referenced: false,
+            change_kind: ChangeKind::Breaking,
+            status: EntryStatus::Modified,
+            unordered: true,
+        });
+
+        let out = format_output(&[pkg_a, pkg_b], true);
+        assert!(out.contains("### @pkg/a"), "{out}");
+        assert!(!out.contains("### @pkg/b"), "pure-propagation package should collapse:\n{out}");
+        assert!(
+            out.contains("- **Propagated only (1 package):** `@pkg/b` (2 exports)"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn test_partial_propagation_shows_residual_only_and_reclassifies_additive() {
+        let base_pkg = PackageDiff {
+            package_name: "@pkg/base".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/base:Base".into(),
+                diff_text: "```diff\n Base {\n-  shared: string\n+  shared: number\n }\n```".into(),
+                affects: vec!["@pkg/child:Child".into()],
+                changed_by: vec![],
+                referenced: false,
+                change_kind: ChangeKind::Breaking,
+                status: EntryStatus::Modified,
+                unordered: true,
+            }],
+        };
+        // `Child` inherits `shared` breaking change AND adds its own optional `extra?: boolean`.
+        let child_pkg = PackageDiff {
+            package_name: "@pkg/child".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/child:Child".into(),
+                diff_text: "```diff\n Child {\n+  extra?: boolean\n-  shared: string\n+  shared: number\n }\n```".into(),
+                affects: vec![],
+                changed_by: vec!["@pkg/base:Base".into()],
+                referenced: false,
+                change_kind: ChangeKind::Breaking,
+                status: EntryStatus::Modified,
+                unordered: true,
+            }],
+        };
+
+        let out = format_output(&[base_pkg, child_pkg], true);
+        assert!(out.contains("#### @pkg/child:Child\n"), "residual optional prop is additive (no breaking badge):\n{out}");
+        assert!(out.contains("+  extra?: boolean"), "{out}");
+        // Inherited `shared` lines should only appear once (under `@pkg/base:Base`).
+        assert_eq!(out.matches("-  shared: string").count(), 1, "{out}");
+        assert_eq!(out.matches("+  shared: number").count(), 1, "{out}");
+        assert!(
+            out.contains("- **Additive changes (1 package):** `@pkg/child` (1 additive)"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn test_mutual_cycle_in_changed_by_keeps_at_least_one_entry() {
+        let pkg = PackageDiff {
+            package_name: "@pkg/cycle".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![
+                InterfaceDiff {
+                    qualified_name: "@pkg/cycle:A".into(),
+                    diff_text: "```diff\n A {\n-  x: string\n+  x: number\n }\n```".into(),
+                    affects: vec!["@pkg/cycle:B".into()],
+                    changed_by: vec!["@pkg/cycle:B".into()],
+                    referenced: false,
+                    change_kind: ChangeKind::Breaking,
+                    status: EntryStatus::Modified,
+                    unordered: true,
+                },
+                InterfaceDiff {
+                    qualified_name: "@pkg/cycle:B".into(),
+                    diff_text: "```diff\n B {\n-  x: string\n+  x: number\n }\n```".into(),
+                    affects: vec!["@pkg/cycle:A".into()],
+                    changed_by: vec!["@pkg/cycle:A".into()],
+                    referenced: false,
+                    change_kind: ChangeKind::Breaking,
+                    status: EntryStatus::Modified,
+                    unordered: true,
+                },
+            ],
+        };
+        let out = format_output(&[pkg], true);
+        assert!(out.contains("#### @pkg/cycle:A (breaking)"), "{out}");
+        assert!(!out.contains("#### @pkg/cycle:B"), "{out}");
+    }
+
+    #[test]
+    fn test_new_and_removed_packages_respect_package_display_mode() {
+        let added = PackageDiff {
+            package_name: "@pkg/new".into(),
+            change_kind: PackageChangeKind::Added,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/new:Widget".into(),
+                diff_text: "```diff\n+Widget {\n+  a: string\n+}\n```".into(),
+                affects: vec![],
+                changed_by: vec![],
+                referenced: false,
+                change_kind: ChangeKind::Additive,
+                status: EntryStatus::Added,
+                unordered: true,
+            }],
+        };
+        let removed = PackageDiff {
+            package_name: "@pkg/old".into(),
+            change_kind: PackageChangeKind::Removed,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/old:Legacy".into(),
+                diff_text: "```diff\n-Legacy {\n-  a: string\n-}\n```".into(),
+                affects: vec![],
+                changed_by: vec![],
+                referenced: false,
+                change_kind: ChangeKind::Breaking,
+                status: EntryStatus::Removed,
+                unordered: true,
+            }],
+        };
+
+        let summary_out = format_output(&[added.clone(), removed.clone()], true);
+        assert!(summary_out.contains("### Removed packages"), "{summary_out}");
+        assert!(summary_out.contains("### New packages"), "{summary_out}");
+        assert!(summary_out.contains("`Legacy`"), "{summary_out}");
+        assert!(summary_out.contains("`Widget`"), "{summary_out}");
+        assert!(!summary_out.contains("```diff"), "summary mode omits full diff blocks:\n{summary_out}");
+        assert!(
+            summary_out.find("### Removed packages").unwrap()
+                < summary_out.find("### New packages").unwrap(),
+            "removed packages should appear before new packages:\n{summary_out}"
+        );
+
+        let full_cfg = DisplayConfig {
+            new_packages: PackageDisplayMode::Full,
+            ..DisplayConfig::default()
+        };
+        let full_out = format_output_with_config(&[added, removed], true, &full_cfg);
+        assert!(full_out.contains("### @pkg/old"), "{full_out}");
+        assert!(full_out.contains("### @pkg/new"), "{full_out}");
+        assert!(full_out.contains("```diff"), "{full_out}");
+    }
+
+    #[test]
+    fn test_external_referenced_modes_summary_full_omit() {
+        let packages = [options_user("@a", &["P"], string(), number())];
+
+        let omit_cfg = DisplayConfig {
+            external_referenced: ExternalReferencedMode::Omit,
+            ..DisplayConfig::default()
+        };
+        assert_eq!(format_output_with_config(&packages, true, &omit_cfg), "");
+
+        let full_cfg = DisplayConfig {
+            external_referenced: ExternalReferencedMode::Full,
+            ..DisplayConfig::default()
+        };
+        let full_out = format_output_with_config(&packages, true, &full_cfg);
+        assert!(full_out.contains("### Referenced types"), "{full_out}");
+        assert!(!full_out.contains("### External referenced types"), "{full_out}");
+
+        // Non-CI Summary mode lists external types compactly without diff fences.
+        let cli_out = format_output(&packages, false);
+        assert!(cli_out.contains("### External referenced types"), "{cli_out}");
+        assert!(cli_out.contains("#### @s (1 type): Options"), "{cli_out}");
+    }
+
+    #[test]
+    fn test_context_lines_zero_for_interfaces_but_keeps_context_for_functions() {
+        // Interface with 5 properties; middle one changes.
+        let base_iface = api(
+            "Props",
+            iface_named(
+                Some("Props"),
+                vec![
+                    ("a", false, string()),
+                    ("b", false, string()),
+                    ("c", false, string()),
+                    ("d", false, string()),
+                    ("e", false, string()),
+                ],
+            ),
+        );
+        let branch_iface = api(
+            "Props",
+            iface_named(
+                Some("Props"),
+                vec![
+                    ("a", false, string()),
+                    ("b", false, string()),
+                    ("c", false, number()),
+                    ("d", false, string()),
+                    ("e", false, string()),
+                ],
+            ),
+        );
+        let iface_diff = diff_package("@p", &base_iface, &branch_iface, true);
+        let text = &iface_diff.diffs[0].diff_text;
+        assert!(text.contains("-  c: string"), "{text}");
+        assert!(text.contains("+  c: number"), "{text}");
+        assert!(!text.contains("b: string"), "unordered interface should elide unchanged context:\n{text}");
+        assert!(!text.contains("d: string"), "{text}");
+        assert!(text.contains("   ..."), "{text}");
+
+        // Function with 5 positional parameters; middle one changes -> keeps >= 2 context lines.
+        let make_fn = |mid: TypeNode| {
+            let mut params = IndexMap::new();
+            for (name, ty) in [
+                ("a", string()),
+                ("b", string()),
+                ("c", mid),
+                ("d", string()),
+                ("e", string()),
+            ] {
+                params.insert(
+                    name.into(),
+                    TypeNode::Parameter {
+                        name: Some(name.into()),
+                        value: Box::new(ty),
+                        optional: false,
+                        rest: false,
+                    },
+                );
+            }
+            api(
+                "fn",
+                TypeNode::Function {
+                    id: None,
+                    name: Some("fn".into()),
+                    parameters: ParameterMap::Map(params),
+                    return_type: Some(Box::new(TypeNode::Void)),
+                    type_parameters: vec![],
+                    description: None,
+                    access: None,
+                },
+            )
+        };
+        let fn_diff = diff_package("@p", &make_fn(string()), &make_fn(number()), true);
+        let fn_text = &fn_diff.diffs[0].diff_text;
+        assert!(fn_text.contains("b: string"), "positional function should retain context:\n{fn_text}");
+        assert!(fn_text.contains("d: string"), "positional function should retain context:\n{fn_text}");
+    }
+
+    #[test]
+    fn test_max_lines_per_entry_folds_oversized_ci_diff_only() {
+        let mut lines = vec!["```diff".to_string(), " Big {".to_string()];
+        for i in 0..10 {
+            lines.push(format!("+  p{i}?: string"));
+        }
+        lines.push(" }".to_string());
+        lines.push("```".to_string());
+        let pkg = PackageDiff {
+            package_name: "@pkg/big".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/big:Big".into(),
+                diff_text: lines.join("\n"),
+                affects: vec![],
+                changed_by: vec![],
+                referenced: false,
+                change_kind: ChangeKind::Additive,
+                status: EntryStatus::Modified,
+                unordered: true,
+            }],
+        };
+        let cfg = DisplayConfig {
+            max_lines_per_entry: 5,
+            ..DisplayConfig::default()
+        };
+        let ci_out = format_output_with_config(std::slice::from_ref(&pkg), true, &cfg);
+        assert!(
+            ci_out.contains("<details>\n  <summary>Show diff (12 lines: +10/-0)</summary>\n\n```diff"),
+            "{ci_out}"
+        );
+        // Non-CI never emits `<details>`.
+        let cli_out = format_output_with_config(std::slice::from_ref(&pkg), false, &cfg);
+        assert!(!cli_out.contains("<details>"), "{cli_out}");
+    }
+
+    #[test]
+    fn test_summary_orders_breaking_before_additive() {
+        let additive_pkg = PackageDiff {
+            package_name: "@pkg/aaa".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![InterfaceDiff {
+                qualified_name: "@pkg/aaa:Good".into(),
+                diff_text: "```diff\n Good {\n+  x?: string\n }\n```".into(),
+                affects: vec![],
+                changed_by: vec![],
+                referenced: false,
+                change_kind: ChangeKind::Additive,
+                status: EntryStatus::Modified,
+                unordered: true,
+            }],
+        };
+        let breaking_pkg = PackageDiff {
+            package_name: "@pkg/zzz".into(),
+            change_kind: PackageChangeKind::Modified,
+            diffs: vec![
+                InterfaceDiff {
+                    qualified_name: "@pkg/zzz:AddFirst".into(),
+                    diff_text: "```diff\n AddFirst {\n+  y?: string\n }\n```".into(),
+                    affects: vec![],
+                    changed_by: vec![],
+                    referenced: false,
+                    change_kind: ChangeKind::Additive,
+                    status: EntryStatus::Modified,
+                    unordered: true,
+                },
+                InterfaceDiff {
+                    qualified_name: "@pkg/zzz:BreakSecond".into(),
+                    diff_text: "```diff\n BreakSecond {\n-  z: string\n }\n```".into(),
+                    affects: vec![],
+                    changed_by: vec![],
+                    referenced: false,
+                    change_kind: ChangeKind::Breaking,
+                    status: EntryStatus::Modified,
+                    unordered: true,
+                },
+            ],
+        };
+
+        let out = format_output(&[additive_pkg, breaking_pkg], true);
+        assert!(
+            out.find("### @pkg/zzz").unwrap() < out.find("### @pkg/aaa").unwrap(),
+            "breaking package should precede additive package:\n{out}"
+        );
+        assert!(
+            out.find("#### @pkg/zzz:BreakSecond (breaking)").unwrap()
+                < out.find("#### @pkg/zzz:AddFirst").unwrap(),
+            "breaking entry should precede additive entry within a package:\n{out}"
         );
     }
 }

@@ -130,7 +130,7 @@ base() {
 
 compare() {
   echo "==> Comparing $BASE_API_DIR against $BRANCH_API_DIR"
-  "$TSDIFF" compare --base-api-dir "$BASE_API_DIR" --branch-api-dir "$BRANCH_API_DIR" --ci
+  "$TSDIFF" compare --base-api-dir "$BASE_API_DIR" --branch-api-dir "$BRANCH_API_DIR" --config tsdiff.json --ci
 }
 
 case "$cmd" in

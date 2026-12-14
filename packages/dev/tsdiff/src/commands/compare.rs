@@ -7,7 +7,11 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::api_json::ApiJson;
-use crate::differ::{diff_apis, discover_pairs, format_output, ApiPair, Declarations, PackageDiff};
+use crate::config::{DisplayConfig, RepoConfig};
+use crate::differ::{
+    diff_apis_with_config, discover_pairs, format_output_with_config, ApiPair, Declarations,
+    PackageChangeKind, PackageDiff,
+};
 use crate::export_coverage;
 use crate::health::{self, Health};
 use crate::interface_builder::rebuild_api;
@@ -19,6 +23,10 @@ pub struct CompareOpts {
     pub base_dir: PathBuf,
     /// Directory containing the "branch" (local / PR) API files.
     pub branch_dir: PathBuf,
+    /// Root of the repo (used to locate an optional `tsdiff.json`).
+    pub repo_root: PathBuf,
+    /// Explicit config file (defaults to `tsdiff.json` at `repo_root`).
+    pub config: Option<PathBuf>,
     /// Only diff this package (optional filter).
     pub package_filter: Option<String>,
     /// Only diff this interface (optional filter).
@@ -116,6 +124,8 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
         );
     }
 
+    let display: DisplayConfig = RepoConfig::load(&opts.repo_root, opts.config.as_deref())?.display;
+
     let t_discover = std::time::Instant::now();
     let pairs = discover_pairs(&opts.base_dir, &opts.branch_dir)?;
     check_extractors(&pairs, opts.allow_extractor_mismatch)?;
@@ -166,14 +176,20 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
             }
         }
 
-        let mut pkg_diff = diff_apis(
+        let mut pkg_diff = diff_apis_with_config(
             &pair.package_name,
             base,
             branch,
             &base_decls,
             &branch_decls,
             is_ci,
+            &display,
         );
+        pkg_diff.change_kind = match (pair.base_read, pair.branch_read) {
+            (false, true) => PackageChangeKind::Added,
+            (true, false) => PackageChangeKind::Removed,
+            _ => PackageChangeKind::Modified,
+        };
 
         // Apply interface filter
         if let Some(ref iface_filter) = opts.interface_filter {
@@ -197,7 +213,7 @@ pub fn report(opts: &CompareOpts) -> Result<String> {
             serde_json::to_string_pretty(&json_report(&all_diffs))?
         )
     } else {
-        let mut api = format_output(&all_diffs, is_ci);
+        let mut api = format_output_with_config(&all_diffs, is_ci, &display);
         if api.is_empty() && !is_ci {
             api = "No API changes detected.\n".to_string();
         }

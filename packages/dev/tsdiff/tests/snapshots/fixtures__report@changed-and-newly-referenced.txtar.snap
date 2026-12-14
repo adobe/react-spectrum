@@ -7,15 +7,21 @@ base (local): @fixture/a, @fixture/b
 branch (local): @fixture/a, @fixture/b
 
 
+### Summary
+
+- **Breaking changes (1 package):** `@fixture/a` (1 breaking)
+- **Referenced types:** 1 internal
+
+
 ### @fixture/a
 
-#### @fixture/a:AProps
+#### @fixture/a:AProps (breaking)
 changed by:
  - @fixture/b:Size
 
 ```diff
  AProps {
-   label: string
+   ...
 +  options: Options
  }
 ```
@@ -24,7 +30,7 @@ changed by:
 
 ### Referenced types
 
-#### @fixture/b:Size
+#### @fixture/b:Size (breaking)
 ```diff
  Size {
 -  Size: 'L' | 'S'

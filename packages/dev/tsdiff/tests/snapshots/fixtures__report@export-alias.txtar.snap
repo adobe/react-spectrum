@@ -7,12 +7,17 @@ base (local): @fixture/a, @fixture/dep
 branch (local): @fixture/a, @fixture/dep
 
 
+### Summary
+
+- **Breaking changes (1 package):** `@fixture/a` (1 breaking)
+
+
 ### @fixture/a
 
-#### @fixture/a:AProps
+#### @fixture/a:AProps (breaking)
 ```diff
  AProps {
-   label: string
+   ...
 +  y: Y
  }
 ```

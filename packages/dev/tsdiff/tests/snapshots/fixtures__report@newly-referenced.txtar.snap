@@ -7,9 +7,15 @@ base (local): @fixture/a, @fixture/b
 branch (local): @fixture/a, @fixture/b
 
 
+### Summary
+
+- **Additive changes (2 packages):** `@fixture/a` (1 additive), `@fixture/b` (1 additive)
+- **Referenced types:** 1 internal
+
+
 ### @fixture/a
 
-#### @fixture/a:BProps
+#### @fixture/a:BProps (added)
 changed by:
  - @fixture/a:Tone
  - @fixture/b:Shape
@@ -27,23 +33,11 @@ changed by:
 
 ### @fixture/b
 
-#### @fixture/b:Shape
+#### @fixture/b:Shape (added)
 ```diff
 +Shape {
 +
 +  Shape: 'round' | 'square'
-+}
-```
------------------------------------
-
-
-### Referenced types
-
-#### @fixture/a:Tone
-```diff
-+Tone {
-+
-+  Tone: 'accent' | 'neutral'
 +}
 ```
 <details>
@@ -53,12 +47,16 @@ changed by:
    </ul>
 </details>
 
+-----------------------------------
 
-#### @fixture/b:Shape
+
+### Referenced types
+
+#### @fixture/a:Tone (added)
 ```diff
-+Shape {
++Tone {
 +
-+  Shape: 'round' | 'square'
++  Tone: 'accent' | 'neutral'
 +}
 ```
 <details>

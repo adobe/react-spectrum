@@ -39,7 +39,7 @@ tsdiff expects a **Yarn workspace of publish-ready packages**:
 
 | Requirement | Details |
 | --- | --- |
-| Workspace discovery | `yarn workspaces list --json` when `yarn.lock` or `.yarnrc.yml` is present; otherwise `package.json#workspaces`, then `packages/*` + `packages/*/*`, then `.` |
+| Workspace discovery | `yarn workspaces list --json` when `yarn.lock` or `.yarnrc.yml` is present; otherwise `package.json#workspaces`, then `pnpm-workspace.yaml` (`packages:`), then `packages/*` + `packages/*/*`, then `.` |
 | Declarations entry | Resolved like an import of the package itself: `exports["."]`, or without `exports`, `typings` / `types` / `main`, then `index.d.ts` |
 | Dependencies | Workspace packages and external dependencies reachable via `node_modules/` (standard Node upward resolution) |
 
@@ -62,7 +62,26 @@ pass `--config <path>`. Every key is optional:
   // pinned to the versions in the local `node_modules`.
   "pinnedPeers": ["react", "react-dom", "@types/react", "@types/react-dom"],
   // Report packages that fail to extract and continue (also `--allow-failures`).
-  "allowFailures": false
+  "allowFailures": false,
+  // Report formatting and noise-reduction settings for `compare`.
+  "display": {
+    // Deduplicate referenced types already reported as exports, collapse pure
+    // propagation chains, and show only residual changes on partial propagations.
+    "collapsePropagated": true,
+    // How to display newly added or removed packages: "summary" | "full".
+    "newPackages": "summary",
+    // How to display referenced types owned by packages outside the compared
+    // workspace: "summary" | "full" | "omit".
+    "externalReferenced": "summary",
+    // Unchanged context lines around changes in unordered members (interfaces
+    // and enums). Functions and overloads always keep at least 2 context lines.
+    "contextLines": 0,
+    // Fold individual CI diff blocks longer than this many lines in `<details>`
+    // (`0` disables folding).
+    "maxLinesPerEntry": 30,
+    // Prepend a top-level `### Summary` and order breaking changes first.
+    "summary": true
+  }
 }
 ```
 
@@ -114,6 +133,8 @@ tsdiff compare
 
 | Flag | Description |
 | --- | --- |
+| `--repo-root <dir>` | Workspace root probed for `tsdiff.json` (default: `.`) |
+| `--config <path>` | Explicit `tsdiff.json` path for `display` settings |
 | `--base-api-dir <dir>` | Base API directory (default: `dist/base-api`) |
 | `--branch-api-dir <dir>` | Branch API directory (default: `dist/branch-api`) |
 | `--package <name>` | Filter to packages matching substring |
@@ -192,11 +213,20 @@ The text report contains:
 
 - `### Extraction health` (optional, first): shown whenever the branch lost more
   of a package's API than the base, even if no API diff was detected.
-- `### <package>`: one `#### <package>:<Export>` entry per changed export, with
+- `### Summary` (optional, enabled by default): counts of removed/new packages,
+  breaking vs. additive package changes, propagated-only packages, and
+  referenced types.
+- `### Removed packages` / `### New packages`: compact export lists by default
+  (configurable via `display.newPackages`).
+- `### <package>`: breaking packages first, with one `#### <package>:<Export>`
+  entry per changed export, optional `(breaking)`/`(added)`/`(removed)` badges,
   `+`/`-` diffs, `changed by:` upstream causes, and `it changed` downstream
-  exports. Interfaces include members inherited from their bases.
-- `### Referenced types`: changed declarations used by exports but not exported
-  by the consuming package, deduplicated across packages when identical.
+  exports. Pure propagations collapse into their upstream root cause; partial
+  propagations show only their residual lines; oversized CI diffs fold into
+  `<details>`.
+- `### Referenced types` / `### External referenced types`: changed non-exported
+  declarations deduplicated across packages, with external dependencies grouped
+  by owning package by default (configurable via `display.externalReferenced`).
 
 Notable rendering rules:
 

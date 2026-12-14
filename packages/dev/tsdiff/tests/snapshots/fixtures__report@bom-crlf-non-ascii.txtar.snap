@@ -7,9 +7,14 @@ base (local): @fixture/a
 branch (local): @fixture/a
 
 
+### Summary
+
+- **Breaking changes (1 package):** `@fixture/a` (3 breaking)
+
+
 ### @fixture/a
 
-#### @fixture/a:d
+#### @fixture/a:d (removed)
 ```diff
 -d {
 -
@@ -17,7 +22,7 @@ branch (local): @fixture/a
 -}
 ```
 
-#### @fixture/a:e
+#### @fixture/a:e (removed)
 ```diff
 -e {
 -
@@ -25,7 +30,7 @@ branch (local): @fixture/a
 -}
 ```
 
-#### @fixture/a:oldP
+#### @fixture/a:oldP (removed)
 ```diff
 -oldP {
 -

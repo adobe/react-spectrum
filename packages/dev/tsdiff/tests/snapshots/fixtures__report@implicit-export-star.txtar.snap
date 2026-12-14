@@ -7,25 +7,18 @@ base (local): @fixture/a, @fixture/b
 branch (local): @fixture/a, @fixture/b
 
 
+### Summary
+
+- **Additive changes (1 package):** `@fixture/b` (1 additive)
+
+
 ### @fixture/b
 
 #### @fixture/b:Style
 ```diff
  Style {
 +  color?: string
-   theme: Theme
- }
-```
------------------------------------
-
-
-### Referenced types
-
-#### @fixture/b:Style
-```diff
- Style {
-+  color?: string
-   theme: Theme
+   ...
  }
 ```
 <details>

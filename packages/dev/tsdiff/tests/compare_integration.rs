@@ -155,9 +155,14 @@ fn removed_package_lists_every_export_as_removed() {
         .collect();
     insta::assert_snapshot!(format_output(&diffs, true), @"
 
+    ### Summary
+
+    - **Breaking changes (1 package):** `@test/button` (1 breaking)
+
+
     ### @test/button
 
-    #### @test/button:ButtonProps
+    #### @test/button:ButtonProps (removed)
     ```diff
     -ButtonProps {
     -
@@ -347,7 +352,7 @@ fn json_output_labels_each_kind_with_a_plain_diff() {
                 "name": "@test/button:ButtonProps",
                 "changedBy": ["@test/shared:PressEvent"],
                 "affects": [],
-                "diff": " ButtonProps {\n+  isDisabled?: boolean\n   lastPress?: PressEvent\n }",
+                "diff": " ButtonProps {\n+  isDisabled?: boolean\n   ...\n }",
             },
             {
                 "package": "@test/button",
@@ -355,7 +360,7 @@ fn json_output_labels_each_kind_with_a_plain_diff() {
                 "name": "@test/shared:PressEvent",
                 "changedBy": [],
                 "affects": ["@test/button:ButtonProps"],
-                "diff": " PressEvent {\n   pointerType: string\n+  shiftKey: boolean\n }",
+                "diff": " PressEvent {\n   ...\n+  shiftKey: boolean\n }",
             },
         ])
     );
@@ -601,7 +606,7 @@ fn health_regressions_come_first_in_the_report() {
     let [ci, text] = [&["--ci"][..], &[]].map(|args| {
         let report = compare_text(&base, &branch, args);
         let (health, api) = report
-            .split_once("\n\n### @test/button\n")
+            .split_once("\n\n### Summary\n")
             .unwrap_or_else(|| panic!("{args:?}: {report}"));
         assert!(api.contains("onPress?:"), "{args:?}: {report}");
         health.to_string()
@@ -709,7 +714,7 @@ fn a_new_package_with_unsupported_nodes_is_a_regression() {
     );
 
     let report = compare_text(&base, &branch, &["--ci"]);
-    let (health, _) = report.split_once("\n\n### @test/new\n").unwrap();
+    let (health, _) = report.split_once("\n\n### Summary\n").unwrap();
     assert!(
         health.ends_with(
             "\n#### @test/new\n- unsupported `someFutureNode` nodes: 0 → 1\n\
@@ -804,7 +809,7 @@ fn a_new_package_with_missing_exports_is_a_regression() {
     );
 
     let report = compare_text(&base, &branch, &["--ci"]);
-    let (health, _) = report.split_once("\n\n### @test/new\n").unwrap();
+    let (health, _) = report.split_once("\n\n### Summary\n").unwrap();
     assert!(
         health.ends_with(
             "\n#### @test/new\n- exports newly missing from api.json: `E` (enum)\n\
@@ -812,4 +817,36 @@ fn a_new_package_with_missing_exports_is_a_regression() {
         ),
         "{report}"
     );
+}
+
+#[test]
+fn compare_respects_display_config_from_tsdiff_json() {
+    let dir = temp_dir();
+    let (base, branch) = (dir.path().join("base"), dir.path().join("branch"));
+    fs::create_dir_all(&base).unwrap();
+    write_package(
+        &branch,
+        "new",
+        Some(r#"{"name":"@test/new"}"#),
+        &button_api(BASE_DTS),
+    );
+
+    // Default config summarizes new packages and includes a Summary heading.
+    let default_report = compare_text(&base, &branch, &["--ci"]);
+    assert!(default_report.contains("### Summary"), "{default_report}");
+    assert!(default_report.contains("### New packages"), "{default_report}");
+    assert!(!default_report.contains("```diff"), "{default_report}");
+
+    // Custom config disables summary and switches newPackages to full.
+    let cfg_path = dir.path().join("tsdiff.json");
+    fs::write(
+        &cfg_path,
+        r#"{"display":{"summary":false,"newPackages":"full"}}"#,
+    )
+    .unwrap();
+    let cfg_str = cfg_path.to_str().unwrap();
+    let custom_report = compare_text(&base, &branch, &["--ci", "--config", cfg_str]);
+    assert!(!custom_report.contains("### Summary"), "{custom_report}");
+    assert!(custom_report.contains("### @test/new"), "{custom_report}");
+    assert!(custom_report.contains("```diff"), "{custom_report}");
 }

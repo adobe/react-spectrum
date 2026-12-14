@@ -7,9 +7,14 @@ base (local): @fixture/c, @fixture/dep
 branch (local): @fixture/c, @fixture/dep
 
 
+### Summary
+
+- **Breaking changes (1 package):** `@fixture/c` (1 breaking)
+
+
 ### @fixture/c
 
-#### @fixture/c:CProps
+#### @fixture/c:CProps (breaking)
 ```diff
  CProps {
 -  item: L

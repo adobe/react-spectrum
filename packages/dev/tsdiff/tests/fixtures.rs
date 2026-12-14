@@ -332,6 +332,8 @@ async fn run(case: &Case) -> Result<String> {
     let report = compare::report(&CompareOpts {
         base_dir: out.path().join("base"),
         branch_dir: out.path().join("branch"),
+        repo_root: local_root.to_path_buf(),
+        config: None,
         package_filter: None,
         interface_filter: None,
         is_ci: true,

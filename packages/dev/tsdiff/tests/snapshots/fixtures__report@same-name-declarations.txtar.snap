@@ -7,15 +7,21 @@ base (local): @fixture/a, @fixture/b, @fixture/dep
 branch (local): @fixture/a, @fixture/b, @fixture/dep
 
 
+### Summary
+
+- **Breaking changes (2 packages):** `@fixture/a` (1 breaking), `@fixture/b` (1 breaking)
+- **Referenced types:** 1 internal
+
+
 ### @fixture/a
 
-#### @fixture/a:AProps
+#### @fixture/a:AProps (breaking)
 changed by:
  - @fixture/dep:dist/left:X
 
 ```diff
  AProps {
-   l: L
+   ...
 +  r: R
  }
 ```
@@ -24,14 +30,14 @@ changed by:
 
 ### @fixture/b
 
-#### @fixture/b:BProps
+#### @fixture/b:BProps (breaking)
 changed by:
  - @fixture/dep:dist/left:X
 
 ```diff
  BProps {
 +  l: L
-   label: string
+   ...
  }
 ```
 -----------------------------------
@@ -39,7 +45,7 @@ changed by:
 
 ### Referenced types
 
-#### @fixture/dep:dist/left:X
+#### @fixture/dep:dist/left:X (breaking)
 ```diff
  X {
 -  value: string

@@ -216,6 +216,14 @@ enum Commands {
         #[arg(long, default_value = "dist/branch-api")]
         branch_api_dir: PathBuf,
 
+        /// Root of the repo (used to locate an optional `tsdiff.json`).
+        #[arg(long, default_value = ".")]
+        repo_root: PathBuf,
+
+        /// Explicit config file (defaults to `tsdiff.json` at the repo root).
+        #[arg(long)]
+        config: Option<PathBuf>,
+
         /// Only compare a specific package (substring match).
         #[arg(long)]
         package: Option<String>,
@@ -346,6 +354,8 @@ async fn main() -> anyhow::Result<()> {
         Commands::Compare {
             base_api_dir,
             branch_api_dir,
+            repo_root,
+            config,
             package,
             interface_filter,
             ci,
@@ -357,6 +367,8 @@ async fn main() -> anyhow::Result<()> {
             commands::compare::execute(commands::compare::CompareOpts {
                 base_dir: base_api_dir,
                 branch_dir: branch_api_dir,
+                repo_root,
+                config,
                 package_filter: package,
                 interface_filter,
                 is_ci: ci,

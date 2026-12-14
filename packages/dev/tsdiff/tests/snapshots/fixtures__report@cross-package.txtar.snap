@@ -7,30 +7,18 @@ base (local): @fixture/a, @fixture/b
 branch (local): @fixture/a, @fixture/b
 
 
+### Summary
+
+- **Additive changes (1 package):** `@fixture/b` (1 additive)
+
+
 ### @fixture/b
 
 #### @fixture/b:Options
 ```diff
  Options {
-   clear?: () => void
-+  color?: string
-   format?: (value: string) => string
-   format?: (value: number) => string
    ...
- }
-```
------------------------------------
-
-
-### Referenced types
-
-#### @fixture/b:Options
-```diff
- Options {
-   clear?: () => void
 +  color?: string
-   format?: (value: string) => string
-   format?: (value: number) => string
    ...
  }
 ```

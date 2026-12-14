@@ -930,11 +930,12 @@ async fn forward_ref_component_props_survive_from_dts_to_diff_output() {
 
     let pairs = discover_pairs(out_dirs[0].path(), out_dirs[1].path()).unwrap();
     assert_eq!(pairs.len(), 1);
-    let diff = diff_package(
+    let diff = tsdiff::differ::diff_package_with_config(
         &pairs[0].package_name,
         &pairs[0].base,
         &pairs[0].branch,
         true,
+        &tsdiff::config::DisplayConfig::raw(),
     );
 
     let button = diff
