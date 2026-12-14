@@ -726,13 +726,8 @@ const chineseIMEPrompt = new PromptFieldValue(
 );
 
 function ChineseIMERender(args: React.ComponentProps<typeof PromptField>) {
-  let [isComposing, setIsComposing] = useState(false);
-
   return (
-    <div
-      className={style({display: 'flex', flexDirection: 'column', gap: 16, font: 'body'})}
-      onCompositionStart={() => setIsComposing(true)}
-      onCompositionEnd={() => setIsComposing(false)}>
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 16, font: 'body'})}>
       <ol className={style({margin: 0, paddingStart: 24})}>
         <li>Switch your keyboard to Simplified Chinese - Pinyin.</li>
         <li>
@@ -749,9 +744,6 @@ function ChineseIMERender(args: React.ComponentProps<typeof PromptField>) {
           keyboard's popup.
         </li>
       </ol>
-      <p role="status" className={style({margin: 0})}>
-        Composition: {isComposing ? 'active (uncommitted)' : 'inactive'}
-      </p>
       <PromptField {...args} defaultValue={chineseIMEPrompt}>
         <PromptTokenField
           completionTrigger={/(?<=^|\s)@/}
