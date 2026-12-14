@@ -27,10 +27,8 @@ module.exports = new Resolver({
   async resolve({dependency, options, specifier, config: resolver}) {
     if (
       dependency.specifier.startsWith('docs:') ||
-      dependency.specifier.startsWith('apiCheck:') ||
       dependency.pipeline === 'docs' ||
-      dependency.pipeline === 'docs-json' ||
-      dependency.pipeline === 'apiCheck'
+      dependency.pipeline === 'docs-json'
     ) {
       let resolved = await resolver.resolve({
         filename: specifier,

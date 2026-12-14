@@ -4819,7 +4819,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@parcel/fs@npm:2.16.4, @parcel/fs@npm:^2.12.0, @parcel/fs@npm:^2.16.3":
+"@parcel/fs@npm:2.16.4, @parcel/fs@npm:^2.12.0":
   version: 2.16.4
   resolution: "@parcel/fs@npm:2.16.4"
   dependencies:
@@ -15236,7 +15236,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"diff@npm:^5.0.0, diff@npm:^5.1.0":
+"diff@npm:^5.0.0":
   version: 5.1.0
   resolution: "diff@npm:5.1.0"
   checksum: 10c0/77a0d9beb9ed54796154ac2511872288432124ac90a1cabb1878783c9b4d81f1847f3b746a0630b1e836181461d2c76e1e6b95559bef86ed16294d114862e364
@@ -19293,13 +19293,6 @@ __metadata:
   version: 4.0.0
   resolution: "is-promise@npm:4.0.0"
   checksum: 10c0/ebd5c672d73db781ab33ccb155fb9969d6028e37414d609b115cc534654c91ccd061821d5b987eefaa97cf4c62f0b909bb2f04db88306de26e91bfe8ddc01503
-  languageName: node
-  linkType: hard
-
-"is-pure-object@npm:^1.0.0":
-  version: 1.0.1
-  resolution: "is-pure-object@npm:1.0.1"
-  checksum: 10c0/149cf81e6e8afd14bdb5a2e506ef65c915b34ab7dd3bcdff5014619aa6a04a46f7c72d98203c38cda106d9713ddf284c18b6c07cc03baed78c78379f263b92ab
   languageName: node
   linkType: hard
 
@@ -24047,8 +24040,6 @@ __metadata:
     "@babel/parser": "npm:^7.24.0"
     "@babel/traverse": "npm:^7.24.0"
     "@babel/types": "npm:^7.24.0"
-    "@parcel/core": "npm:^2.16.3"
-    "@parcel/fs": "npm:^2.16.3"
     "@parcel/plugin": "npm:^2.16.3"
     doctrine: "npm:^3.0.0"
   languageName: unknown
@@ -25405,7 +25396,6 @@ __metadata:
     cross-env: "npm:^7.0.2"
     cross-spawn: "npm:^7.0.5"
     delta-e: "npm:^0.0.8"
-    diff: "npm:^5.1.0"
     eslint-import-resolver-node: "npm:^0.3.10"
     eslint-plugin-jest: "npm:29.15.2"
     exceljs: "npm:^4.4.0"
@@ -25462,7 +25452,6 @@ __metadata:
     vite-plugin-svgr: "npm:^4.5.0"
     vitest: "npm:^4.0.17"
     vitest-browser-react: "npm:^2.0.2"
-    walk-object: "npm:^4.0.0"
     xml: "npm:^1.0.1"
   languageName: unknown
   linkType: soft
@@ -30330,15 +30319,6 @@ __metadata:
   bin:
     wait-port: bin/wait-port.js
   checksum: 10c0/fd2709651c27070233f1b1ab32042f1f015cecbbc93fafc94c2def7d37ded0c562ee69a4235436e70990ce526cbd274203b4a998374ec5e19648281af829f89c
-  languageName: node
-  linkType: hard
-
-"walk-object@npm:^4.0.0":
-  version: 4.0.0
-  resolution: "walk-object@npm:4.0.0"
-  dependencies:
-    is-pure-object: "npm:^1.0.0"
-  checksum: 10c0/8902a6cb337859e12f29eb0b4701d972dcc4b2782290fec4873c69638b864ce155239d43e25c3c3cf35859097826d8e6007ba96068302e376e849b76360da409
   languageName: node
   linkType: hard
 

@@ -83,11 +83,6 @@
     "release": "lerna publish from-package --yes",
     "version:nightly": "yarn workspaces foreach --all --no-private -t version -d --force 3.0.0-nightly-$(git rev-parse --short HEAD)-$(date +'%y%m%d') && yarn apply-nightly --all",
     "publish:nightly": "yarn workspaces foreach --all --no-private -t npm publish --tag nightly --access public",
-    "build:api-published": "node scripts/buildBranchAPI.js --githash=$(git rev-list -n 1 $(git tag -l 'react-aria-components@*' | grep -E '@[0-9]+\\.[0-9]+\\.0$' | sort -V | tail -1)) --output=base-api",
-    "build:api-branch": "node scripts/buildBranchAPI.js",
-    "compare:apis": "node scripts/compareAPIs.js",
-    "check-apis": "yarn build:api-branch --githash=\"origin/main\" --output=\"base-api\" && yarn build:api-branch && yarn compare:apis",
-    "check-published-apis": "yarn build:api-published && yarn build:api-branch && yarn compare:apis",
     "bumpVersions": "node scripts/bumpVersions.js",
     "test:parcel": "jest --testMatch '**/*.parceltest.{ts,tsx}'",
     "blc:local": "npx git+ssh://git@github.com:ktabors/rsp-blc.git -u http://localhost:1234/",
@@ -166,7 +161,6 @@
     "cross-env": "^7.0.2",
     "cross-spawn": "^7.0.5",
     "delta-e": "^0.0.8",
-    "diff": "^5.1.0",
     "eslint-import-resolver-node": "^0.3.10",
     "eslint-plugin-jest": "29.15.2",
     "exceljs": "^4.4.0",
@@ -223,7 +217,6 @@
     "vite-plugin-svgr": "^4.5.0",
     "vitest": "^4.0.17",
     "vitest-browser-react": "^2.0.2",
-    "walk-object": "^4.0.0",
     "xml": "^1.0.1"
   },
   "resolutions": {

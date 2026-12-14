@@ -193,10 +193,6 @@ hooks-starter: sync-starter-css
 s2-storybook-docs:
 	yarn build:s2-storybook-docs -o dist/production/docs/s2
 
-s2-api-diff:
-	node scripts/buildBranchAPI.js
-	node scripts/api-diff.js --skip-same --skip-style-props
-
 s2-docs:
 	DOCS_ENV=stage PUBLIC_URL=/$(BRANCH_TYPE)/$(HASH) $(MAKE) build-s2-docs
 	cp packages/dev/docs/pages/disallow-robots.txt dist/s2-docs/react-aria/$(BRANCH_TYPE)/$(HASH)/robots.txt
