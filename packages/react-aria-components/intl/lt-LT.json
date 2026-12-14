@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Spalvų pavyzdžiai",
   "dropzoneLabel": "„DropZone“",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Užbaigtas",
+  "progressListItemCurrent": "Dabartinis",
+  "progressListItemNotCompleted": "Neužbaigtas",
+  "progressListItemRoleDescription": "žingsnis",
   "selectPlaceholder": "Pasirinkite elementą",
   "tableResizer": "Dydžio keitiklis"
 }

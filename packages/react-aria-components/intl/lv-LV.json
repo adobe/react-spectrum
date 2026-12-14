@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Krāsu paraugi",
   "dropzoneLabel": "DropZone",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Pabeigtā",
+  "progressListItemCurrent": "Pašreizējā",
+  "progressListItemNotCompleted": "Nepabeigtā",
+  "progressListItemRoleDescription": "darbība",
   "selectPlaceholder": "Izvēlēties vienumu",
   "tableResizer": "Izmēra mainītājs"
 }
