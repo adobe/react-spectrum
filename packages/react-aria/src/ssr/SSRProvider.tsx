@@ -13,7 +13,17 @@
 // We must avoid a circular dependency with @react-aria/utils, and this useLayoutEffect is
 // guarded by a check that it only runs on the client side.
 // eslint-disable-next-line rsp-rules/use-layout-effect-rule
-import React, {JSX, ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {
+  JSX,
+  ReactNode,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
+import {useLayoutEffect as useClientLayoutEffect} from '../utils/useLayoutEffect';
 
 // To support SSR, the auto incrementing id counter is stored in a context. This allows
 // it to be reset on every request to ensure the client and server are consistent.
@@ -201,26 +211,19 @@ function subscribe(onStoreChange: () => void): () => void {
   return () => {};
 }
 
-interface DidSSRStore {
-  didSSR: boolean;
-  getSnapshot: () => boolean;
-}
-
-function createDidSSRStore(): DidSSRStore {
-  let store = {didSSR: false, getSnapshot: () => store.didSSR};
-  return store;
-}
-
 // Returns whether the component was first rendered on the server or during hydration, and keeps
 // returning that value afterward. Unlike useIsSSR, this does not re-render the component after
-// hydration: once a component has hydrated, its client snapshot matches the server snapshot.
+// hydration: the layout effect makes the client snapshot match the server snapshot before React
+// compares them, which happens in a passive effect.
 function useDidSSR(): boolean {
-  let [store] = useState(createDidSSRStore);
-  let isSSR = React['useSyncExternalStore'](subscribe, store.getSnapshot, getServerSnapshot);
-  if (isSSR) {
-    // oxlint-disable-next-line react/react-compiler
-    store.didSSR = true;
-  }
+  let didSSR = useRef(false);
+  let getDidSSRSnapshot = useCallback(() => didSSR.current, []);
+  let isSSR = React['useSyncExternalStore'](subscribe, getDidSSRSnapshot, getServerSnapshot);
+  useClientLayoutEffect(() => {
+    if (isSSR) {
+      didSSR.current = true;
+    }
+  }, [isSSR]);
   return isSSR;
 }
 
