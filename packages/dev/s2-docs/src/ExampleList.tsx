@@ -3,6 +3,8 @@ import bezierEditorDark from 'url:../pages/react-aria/examples/bezier-editor-dar
 import {Card, CardPreview, Content, Image, ImageCoordinator, Text} from '@react-spectrum/s2';
 import circularDial from 'url:../pages/react-aria/examples/circular-dial.png?as=avif&quality=50';
 import circularDialDark from 'url:../pages/react-aria/examples/circular-dial-dark.png?as=avif&quality=50';
+import columnView from 'url:../pages/react-aria/examples/column-view.png?as=avif&quality=50';
+import columnViewDark from 'url:../pages/react-aria/examples/column-view-dark.png?as=avif&quality=50';
 import crud from 'url:../pages/react-aria/examples/crud.png?as=avif&quality=50';
 import crudDark from 'url:../pages/react-aria/examples/crud-dark.png?as=avif&quality=50';
 import emojiPicker from 'url:../pages/react-aria/examples/emoji-picker.png?as=avif&quality=50';
@@ -46,6 +48,7 @@ import weekCalendarDark from 'url:../pages/react-aria/examples/week-calendar-dar
 export const images: Record<string, [string, string]> = {
   'bezier-editor': [bezierEditor, bezierEditorDark],
   'circular-dial': [circularDial, circularDialDark],
+  'column-view': [columnView, columnViewDark],
   'ios-list': [iosList, iosListDark],
   'emoji-picker': [emojiPicker, emojiPickerDark],
   'event-calendar': [eventCalendar, eventCalendarDark],
