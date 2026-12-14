@@ -13,7 +13,7 @@ const WIDTH = 960;
 const HEIGHT = 600;
 const AVIF_QUALITY = 80;
 
-const GLASS_CSS = `
+export const GLASS_CSS = `
   * {
     box-sizing: border-box;
     margin: 0;
@@ -325,7 +325,7 @@ const GLASS_CSS = `
   }
 `;
 
-const SHADOW_SCRIPT = `
+export const SHADOW_SCRIPT = `
   (() => {
     const svgNS = 'http://www.w3.org/2000/svg';
     let gradIdx = 0;
@@ -379,6 +379,8 @@ const SHADOW_SCRIPT = `
     // while preserving mix-blend-mode: plus-lighter on all glass layers beneath.
     const bgUrl = canvas.dataset.bgUrl;
     if (bgUrl) {
+      const stageEl = document.getElementById('stage');
+      const stageZoom = (stageEl && parseFloat(getComputedStyle(stageEl).zoom)) || 1;
       let cursorClipIdx = 0;
       for (const el of document.querySelectorAll('.glass-cursor')) {
         const svg = el.querySelector('svg');
@@ -399,12 +401,12 @@ const SHADOW_SCRIPT = `
         const clipId = 'glass-cursor-clip-' + cursorClipIdx++;
 
         const backdrop = document.createElementNS(svgNS, 'svg');
-        backdrop.setAttribute('width', String(r.width));
-        backdrop.setAttribute('height', String(r.height));
+        backdrop.setAttribute('width', String(r.width / stageZoom));
+        backdrop.setAttribute('height', String(r.height / stageZoom));
         backdrop.setAttribute('viewBox', [vx, vy, vw, vh].join(' '));
         backdrop.style.position = 'fixed';
-        backdrop.style.left = dx + 'px';
-        backdrop.style.top = dy + 'px';
+        backdrop.style.left = (dx / stageZoom) + 'px';
+        backdrop.style.top = (dy / stageZoom) + 'px';
         backdrop.style.pointerEvents = 'none';
         backdrop.style.zIndex = getComputedStyle(el).zIndex !== 'auto' ? getComputedStyle(el).zIndex : '1';
 
@@ -421,8 +423,8 @@ const SHADOW_SCRIPT = `
         img.setAttribute('href', bgUrl);
         img.setAttribute('x', String(vx - dx * sx));
         img.setAttribute('y', String(vy - dy * sy));
-        img.setAttribute('width', String(960 * sx));
-        img.setAttribute('height', String(600 * sy));
+        img.setAttribute('width', String(canvasRect.width * sx));
+        img.setAttribute('height', String(canvasRect.height * sy));
         img.setAttribute('preserveAspectRatio', 'none');
         img.setAttribute('clip-path', 'url(#' + clipId + ')');
         backdrop.appendChild(img);
@@ -898,7 +900,9 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}

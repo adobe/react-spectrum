@@ -29,6 +29,7 @@ interface Dimensions {
   totalHeight: number;
   top: number;
   left: number;
+  viewportTop: number;
   scroll: Position;
 }
 
@@ -117,7 +118,8 @@ function getContainerDimensions(
     totalWidth = 0,
     totalHeight = 0,
     top = 0,
-    left = 0;
+    left = 0,
+    viewportTop = 0;
   let scroll: Position = {};
   let isPinchZoomedIn = (visualViewport?.scale ?? 1) > 1;
 
@@ -144,6 +146,8 @@ function getContainerDimensions(
     }
   } else {
     ({width, height, top, left} = getOffset(containerNode, false));
+    // Unlike top, this doesn't include the page scroll. It is 0 for BODY/HTML, where scroll already accounts for it.
+    viewportTop = getRect(containerNode, false).top;
     scroll.top = containerNode.scrollTop;
     scroll.left = containerNode.scrollLeft;
     totalWidth = width;
@@ -165,7 +169,7 @@ function getContainerDimensions(
     left = visualViewport?.pageLeft ?? 0;
   }
 
-  return {width, height, totalWidth, totalHeight, scroll, top, left};
+  return {width, height, totalWidth, totalHeight, scroll, top, left, viewportTop};
 }
 
 function getScroll(node: Element): Offset {
@@ -354,7 +358,9 @@ function getMaxHeight(
     ),
     bottom: Math.min(
       boundaryDimensions.top + boundaryDimensions.height + boundaryToContainerTransformOffset,
-      (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? 0)
+      (visualViewport?.offsetTop ?? 0) +
+        (visualViewport?.height ?? 0) -
+        containerDimensions.viewportTop
     )
   };
   let maxHeight =

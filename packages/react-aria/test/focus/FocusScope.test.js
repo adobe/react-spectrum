@@ -24,7 +24,7 @@ import {enableShadowDOM} from 'react-stately/private/flags/flags';
 import {FocusScope, useFocusManager} from '../../src/focus/FocusScope';
 import {focusScopeTree} from '../../src/focus/FocusScope';
 import {Provider} from '@adobe/react-spectrum/Provider';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
 import {Example as StorybookExample} from '../../stories/focus/FocusScope.stories';
 import {UNSAFE_PortalProvider} from '../../src/overlays/PortalProvider';
@@ -1129,6 +1129,110 @@ describe('FocusScope', function () {
       act(() => jest.runAllTimers());
       expect(document.activeElement).toBe(getByTestId('other'));
     });
+  });
+
+  describe('restoreFocus without contain', function () {
+    // Once focus moves outside all scopes, the panel should no longer be the active scope,
+    // whatever its restoreFocus value.
+    let panelRestoreFocus = [
+      ['false', false],
+      ['true', true],
+      ['a function', () => false]
+    ];
+
+    function Panel({restoreFocus}) {
+      let [isOpen, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(!isOpen)}>Panel</button>
+          {isOpen && (
+            <FocusScope restoreFocus={restoreFocus}>
+              <button>Panel action</button>
+            </FocusScope>
+          )}
+        </>
+      );
+    }
+
+    it.each(panelRestoreFocus)(
+      'does not restore focus from a later dialog to the panel trigger (panel restoreFocus: %s)',
+      async function (_, restoreFocus) {
+        function Test() {
+          let [rows, setRows] = useState(['Alpha', 'Beta']);
+          let [deleting, setDeleting] = useState(null);
+          let listRef = useRef(null);
+          return (
+            <div>
+              <Panel restoreFocus={restoreFocus} />
+              <ul ref={listRef} tabIndex={-1} aria-label="Rows">
+                {rows.map(row => (
+                  <li key={row}>
+                    <button onClick={() => setDeleting(row)}>Delete {row}</button>
+                  </li>
+                ))}
+              </ul>
+              {deleting && (
+                <FocusScope
+                  contain
+                  autoFocus
+                  restoreFocus={({defaultTarget}) => defaultTarget ?? listRef.current}>
+                  <button
+                    onClick={() => {
+                      setRows(rows.filter(row => row !== deleting));
+                      setDeleting(null);
+                    }}>
+                    Confirm
+                  </button>
+                </FocusScope>
+              )}
+            </div>
+          );
+        }
+
+        let {getByRole} = render(<Test />);
+        await user.click(getByRole('button', {name: 'Panel'}));
+        await user.click(getByRole('button', {name: 'Panel action'}));
+        await user.click(getByRole('button', {name: 'Delete Alpha'}));
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Confirm'}));
+
+        // The dialog's trigger is removed, so there is no default target to restore to.
+        await user.click(getByRole('button', {name: 'Confirm'}));
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('list'));
+      }
+    );
+
+    it.each(panelRestoreFocus)(
+      'tabs out of a popover to the element after its trigger (panel restoreFocus: %s)',
+      async function (_, restoreFocus) {
+        function Test() {
+          let [isOpen, setOpen] = useState(false);
+          return (
+            <div>
+              <button onClick={() => setOpen(!isOpen)}>Popover</button>
+              <button>After popover</button>
+              <Panel restoreFocus={restoreFocus} />
+              <button>Save</button>
+              {/* Rendered last, like a portaled popover. */}
+              {isOpen && (
+                <FocusScope restoreFocus>
+                  <button>Popover action</button>
+                </FocusScope>
+              )}
+            </div>
+          );
+        }
+
+        let {getByRole} = render(<Test />);
+        await user.click(getByRole('button', {name: 'Popover'}));
+        await user.click(getByRole('button', {name: 'Panel'}));
+        await user.click(getByRole('button', {name: 'Panel action'}));
+        await user.click(getByRole('button', {name: 'Save'}));
+        await user.click(getByRole('button', {name: 'Popover action'}));
+        await user.tab();
+        expect(document.activeElement).toBe(getByRole('button', {name: 'After popover'}));
+      }
+    );
   });
 
   describe('auto focus', function () {

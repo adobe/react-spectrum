@@ -734,6 +734,44 @@ describe('Table', () => {
     expect(checkbox2).toBeChecked();
   });
 
+  it('should let Escape close a parent dialog when the selection cannot be emptied', async () => {
+    let tree = render(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Modal>
+          <Dialog aria-label="Choose one">
+            <Table
+              aria-label="Options"
+              selectionMode="single"
+              disallowEmptySelection
+              defaultSelectedKeys={['a']}>
+              <TableHeader>
+                <Column isRowHeader>Name</Column>
+              </TableHeader>
+              <TableBody>
+                <Row id="a">
+                  <Cell>A</Cell>
+                </Row>
+                <Row id="b">
+                  <Cell>B</Cell>
+                </Row>
+              </TableBody>
+            </Table>
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    await user.click(tree.getByRole('button', {name: 'Open'}));
+    let dialog = tree.getByRole('dialog');
+    await user.tab();
+    expect(document.activeElement).toBe(tree.getAllByRole('row')[1]);
+
+    await user.keyboard('{Escape}');
+    act(() => jest.runAllTimers());
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it('should not render checkboxes for selection with selectionBehavior=replace', async () => {
     let {getAllByRole} = renderTable({
       tableProps: {
