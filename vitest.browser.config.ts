@@ -198,6 +198,13 @@ declare module 'vitest/browser' {
     mouseDownOnElement: (selector: string, offsetX?: number, offsetY?: number) => Promise<void>;
     // Same as above
     mouseUp: () => Promise<void>;
+    // Moves the mouse in a straight line between two elements. Goes through their vertical center,
+    // and the horizontal position that fromX and toX give, from 0 (left) to 1 (right).
+    mouseMoveBetween: (
+      from: string,
+      to: string,
+      options?: {steps?: number; fromX?: number; toX?: number}
+    ) => Promise<void>;
   }
 }
 
@@ -346,6 +353,28 @@ export default defineConfig({
         },
         mouseUp: async ({page}: any) => {
           await page.mouse.up();
+        },
+        mouseMoveBetween: async (
+          {page, iframe}: any,
+          from: string,
+          to: string,
+          {steps = 1, fromX = 0.5, toX = 0.5} = {}
+        ) => {
+          let start = await iframe.locator(from).boundingBox();
+          let end = await iframe.locator(to).boundingBox();
+          let startX = start.x + start.width * fromX;
+          let startY = start.y + start.height / 2;
+          let endX = end.x + end.width * toX;
+          let endY = end.y + end.height / 2;
+          for (let i = 0; i <= steps; i++) {
+            let progress = i / steps;
+            await page.mouse.move(
+              startX + (endX - startX) * progress,
+              startY + (endY - startY) * progress
+            );
+            // The browser merges the moves within a frame, so leave one for each.
+            await new Promise(resolve => setTimeout(resolve, 16));
+          }
         }
       }
     },

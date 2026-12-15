@@ -1,194 +1,222 @@
-import {nodeContains} from '../utils/shadowdom/DOMFunctions';
+import {getEventTarget, nodeContains} from '../utils/shadowdom/DOMFunctions';
 import {RefObject} from '@react-types/shared';
-import {useEffect, useRef, useState} from 'react';
-import {useEffectEvent} from '../utils/useEffectEvent';
-import {useInteractionModality} from '../interactions/useFocusVisible';
-import {useLayoutEffect} from '../utils/useLayoutEffect';
-import {useResizeObserver} from '../utils/useResizeObserver';
+import {useEffect} from 'react';
 
 interface SafelyMouseToSubmenuOptions {
   /** Ref for the parent menu. */
   menuRef: RefObject<Element | null>;
   /** Ref for the submenu. */
   submenuRef: RefObject<Element | null>;
+  /** Ref for the item that opens the submenu. */
+  triggerRef: RefObject<Element | null>;
   /** Whether the submenu is open. */
   isOpen: boolean;
   /** Whether this feature is disabled. */
   isDisabled?: boolean;
 }
 
-const ALLOWED_INVALID_MOVEMENTS = 2;
-const THROTTLE_TIME = 50;
-const TIMEOUT_TIME = 1000;
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Distance the pointer travels before its direction is read. Positions are whole pixels, so over
+ * shorter distances the angle is mostly rounding error.
+ */
+const SAMPLE_DISTANCE = 10;
+/** How long the pointer can rest over another item before that item is hovered. */
+const REST_TIME = 100;
 const ANGLE_PADDING = Math.PI / 12; // 15°
 
 /**
  * Allows the user to move their pointer to the submenu without it closing when their mouse leaves
- * the trigger element. Prevents pointer events from going to the underlying menu if the user is
- * moving their pointer towards the sub-menu.
+ * the trigger element. Prevents pointer events from going to the underlying menu while the user is
+ * moving their pointer towards the submenu.
+ *
+ * This is decided in the event where the pointer leaves the trigger. Any later, and the item it
+ * moved onto has already been hovered, which closes the submenu. As soon as the pointer moves in
+ * another direction, the item under it is hovered in that same event.
  */
 export function useSafelyMouseToSubmenu(options: SafelyMouseToSubmenuOptions): void {
-  let {menuRef, submenuRef, isOpen, isDisabled} = options;
-  let prevPointerPos = useRef<{x: number; y: number} | undefined>(undefined);
-  let submenuRect = useRef<DOMRect | undefined>(undefined);
-  let lastProcessedTime = useRef<number>(0);
-  let timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  let autoCloseTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  let submenuSide = useRef<'left' | 'right' | undefined>(undefined);
-  let movementsTowardsSubmenuCount = useRef<number>(2);
-  let [preventPointerEvents, setPreventPointerEvents] = useState(false);
-
-  let updateSubmenuRect = () => {
-    if (submenuRef.current) {
-      submenuRect.current = submenuRef.current.getBoundingClientRect();
-      submenuSide.current = undefined;
-    }
-  };
-  useResizeObserver({ref: isOpen ? submenuRef : undefined, onResize: updateSubmenuRect});
-
-  let reset = () => {
-    setPreventPointerEvents(false);
-    movementsTowardsSubmenuCount.current = ALLOWED_INVALID_MOVEMENTS;
-    prevPointerPos.current = undefined;
-  };
-
-  let modality = useInteractionModality();
-
-  // Prevent mouse down over safe triangle. Clicking while pointer-events: none is applied
-  // will cause focus to move unexpectedly since it will go to an element behind the menu.
-  let onPointerDown = useEffectEvent((e: PointerEvent) => {
-    if (preventPointerEvents) {
-      e.preventDefault();
-    }
-  });
+  let {menuRef, submenuRef, triggerRef, isOpen, isDisabled} = options;
 
   useEffect(() => {
-    if (preventPointerEvents && menuRef.current) {
-      (menuRef.current as HTMLElement).style.pointerEvents = 'none';
-    } else {
-      (menuRef.current as HTMLElement).style.pointerEvents = '';
-    }
-  }, [menuRef, preventPointerEvents]);
-
-  useLayoutEffect(() => {
-    let submenu = submenuRef.current;
-    let menu = menuRef.current;
-
-    if (isDisabled || !submenu || !isOpen || modality !== 'pointer' || !menu) {
-      reset();
+    let menu = menuRef.current as HTMLElement | null;
+    let trigger = triggerRef.current as HTMLElement | null;
+    if (isDisabled || !isOpen || !menu || !trigger) {
       return;
     }
-    submenuRect.current = submenu.getBoundingClientRect();
+
+    // Within a shadow root, the events between two of its elements don't reach the window.
+    let root = trigger.getRootNode() as Document | ShadowRoot;
+    let isBlocked = false;
+    let isMovingTowardsSubmenu = true;
+    let lastSample: Point | undefined;
+    let restTimeout: ReturnType<typeof setTimeout> | undefined;
+    let restFrame: number | undefined;
+
+    let cancelRest = () => {
+      clearTimeout(restTimeout);
+      if (restFrame != null) {
+        cancelAnimationFrame(restFrame);
+        restFrame = undefined;
+      }
+    };
+
+    // Written directly rather than through state, so that it applies before the next pointer event.
+    let setBlocked = (value: boolean) => {
+      cancelRest();
+      isBlocked = value;
+      menu.style.pointerEvents = value ? 'none' : '';
+      // The pointer can always come back to the trigger.
+      trigger.style.pointerEvents = value ? 'auto' : '';
+    };
+
+    // Unblocks the menu, and moves the hover that was held on the trigger to the item under the
+    // pointer, without waiting for the pointer to move again.
+    let hoverItem = ({x, y}: Point) => {
+      setBlocked(false);
+      let target = root.elementFromPoint(x, y);
+      if (!target || !nodeContains(menu, target)) {
+        return;
+      }
+      let init = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerType: 'mouse',
+        clientX: x,
+        clientY: y
+      };
+      trigger.dispatchEvent(new PointerEvent('pointerout', {...init, relatedTarget: target}));
+      target.dispatchEvent(new PointerEvent('pointerover', {...init, relatedTarget: trigger}));
+    };
+
+    let waitForRest = (point: Point) => {
+      restTimeout = setTimeout(() => {
+        // At a low frame rate there can be a pointer event waiting, which arrives before the frame.
+        restFrame = requestAnimationFrame(() => hoverItem(point));
+      }, REST_TIME);
+    };
+
+    let updateDirection = (point: Point) => {
+      if (!lastSample || !submenuRef.current) {
+        lastSample = point;
+      } else if (getDistance(lastSample, point) >= SAMPLE_DISTANCE) {
+        isMovingTowardsSubmenu = isTowards(
+          submenuRef.current.getBoundingClientRect(),
+          lastSample,
+          point
+        );
+        lastSample = point;
+      }
+    };
 
     let onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch' || e.pointerType === 'pen') {
         return;
       }
 
-      let currentTime = Date.now();
-
-      // Throttle
-      if (currentTime - lastProcessedTime.current < THROTTLE_TIME) {
-        return;
-      }
-      clearTimeout(timeout.current);
-      clearTimeout(autoCloseTimeout.current);
-
-      let {clientX: mouseX, clientY: mouseY} = e;
-
-      if (!prevPointerPos.current) {
-        prevPointerPos.current = {x: mouseX, y: mouseY};
+      let point = {x: e.clientX, y: e.clientY};
+      if (!isBlocked) {
+        // Keep track of the direction within the trigger, for when the pointer leaves it.
+        if (nodeContains(trigger, getEventTarget(e) as Element)) {
+          updateDirection(point);
+        }
         return;
       }
 
-      if (!submenuRect.current) {
-        return;
-      }
-
-      if (!submenuSide.current) {
-        submenuSide.current = mouseX > submenuRect.current.right ? 'left' : 'right';
-      }
-
-      // Pointer is outside of parent menu
+      cancelRest();
       if (
-        mouseX < menu.getBoundingClientRect().left ||
-        mouseX > menu.getBoundingClientRect().right ||
-        mouseY < menu.getBoundingClientRect().top ||
-        mouseY > menu.getBoundingClientRect().bottom
+        nodeContains(trigger, getEventTarget(e) as Element) ||
+        !containsPoint(menu.getBoundingClientRect(), point)
       ) {
-        reset();
+        setBlocked(false);
         return;
       }
 
-      /* Check if pointer is moving towards submenu.
-        Uses the 2-argument arctangent (https://en.wikipedia.org/wiki/Atan2) to calculate:
-          - angle between previous pointer and top of submenu
-          - angle between previous pointer and bottom of submenu
-          - angle between previous pointer and current pointer (delta)
-        If the pointer delta angle value is between the top and bottom angle values, we know the pointer is moving towards the submenu.
-      */
-      let prevMouseX = prevPointerPos.current.x;
-      let prevMouseY = prevPointerPos.current.y;
-      let toSubmenuX =
-        submenuSide.current === 'right'
-          ? submenuRect.current.left - prevMouseX
-          : prevMouseX - submenuRect.current.right;
-      let angleTop = Math.atan2(prevMouseY - submenuRect.current.top, toSubmenuX) + ANGLE_PADDING;
-      let angleBottom =
-        Math.atan2(prevMouseY - submenuRect.current.bottom, toSubmenuX) - ANGLE_PADDING;
-      let anglePointer = Math.atan2(
-        prevMouseY - mouseY,
-        submenuSide.current === 'left' ? -(mouseX - prevMouseX) : mouseX - prevMouseX
-      );
-      let isMovingTowardsSubmenu = anglePointer < angleTop && anglePointer > angleBottom;
-
-      movementsTowardsSubmenuCount.current = isMovingTowardsSubmenu
-        ? Math.min(movementsTowardsSubmenuCount.current + 1, ALLOWED_INVALID_MOVEMENTS)
-        : Math.max(movementsTowardsSubmenuCount.current - 1, 0);
-
-      if (movementsTowardsSubmenuCount.current >= ALLOWED_INVALID_MOVEMENTS) {
-        setPreventPointerEvents(true);
+      updateDirection(point);
+      if (isMovingTowardsSubmenu) {
+        waitForRest(point);
       } else {
-        setPreventPointerEvents(false);
+        hoverItem(point);
+      }
+    };
+
+    let onPointerOut = (e: PointerEvent) => {
+      let point = {x: e.clientX, y: e.clientY};
+      if (
+        isBlocked ||
+        !e.isTrusted ||
+        e.pointerType !== 'mouse' ||
+        !nodeContains(trigger, getEventTarget(e) as Element) ||
+        nodeContains(trigger, e.relatedTarget as Element) ||
+        !nodeContains(menu, e.relatedTarget as Element)
+      ) {
+        return;
       }
 
-      lastProcessedTime.current = currentTime;
-      prevPointerPos.current = {x: mouseX, y: mouseY};
-
-      // If the pointer is moving towards the submenu, start a timeout to close if no other movements are made after 500ms.
+      updateDirection(point);
       if (isMovingTowardsSubmenu) {
-        timeout.current = setTimeout(() => {
-          reset();
-          autoCloseTimeout.current = setTimeout(() => {
-            // Fire a pointerover event to trigger the menu to close.
-            // Wait until pointer-events:none is no longer applied
-            let target = document.elementFromPoint(mouseX, mouseY);
-            if (target && nodeContains(menu, target)) {
-              target.dispatchEvent(
-                new PointerEvent('pointerover', {bubbles: true, cancelable: true})
-              );
-            }
-          }, 100);
-        }, TIMEOUT_TIME);
+        // React also derives the enter event of the next item from this one.
+        e.stopPropagation();
+        setBlocked(true);
+        waitForRest(point);
+      }
+    };
+
+    // The browser still reports the item that the pointer moved onto when the menu was blocked.
+    let onPointerOver = (e: PointerEvent) => {
+      if (
+        isBlocked &&
+        nodeContains(menu, getEventTarget(e) as Element) &&
+        !nodeContains(trigger, getEventTarget(e) as Element)
+      ) {
+        e.stopPropagation();
+      }
+    };
+
+    // Pressing while the menu is blocked would move focus to an element behind it.
+    let onPointerDown = (e: PointerEvent) => {
+      if (isBlocked && !nodeContains(trigger, getEventTarget(e) as Element)) {
+        e.preventDefault();
       }
     };
 
     window.addEventListener('pointermove', onPointerMove);
-
-    // Prevent pointer down over the safe triangle. See above comment.
-    // Do not enable in tests, because JSDom doesn't do hit testing.
-    if (process.env.NODE_ENV !== 'test') {
-      window.addEventListener('pointerdown', onPointerDown, true);
-    }
+    root.addEventListener('pointerout', onPointerOut as EventListener, true);
+    root.addEventListener('pointerover', onPointerOver as EventListener, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
 
     return () => {
+      setBlocked(false);
       window.removeEventListener('pointermove', onPointerMove);
-      if (process.env.NODE_ENV !== 'test') {
-        window.removeEventListener('pointerdown', onPointerDown, true);
-      }
-      clearTimeout(timeout.current);
-      clearTimeout(autoCloseTimeout.current);
-      movementsTowardsSubmenuCount.current = ALLOWED_INVALID_MOVEMENTS;
+      root.removeEventListener('pointerout', onPointerOut as EventListener, true);
+      root.removeEventListener('pointerover', onPointerOver as EventListener, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [isDisabled, isOpen, menuRef, modality, setPreventPointerEvents, submenuRef]);
+  }, [isDisabled, isOpen, menuRef, submenuRef, triggerRef]);
+}
+
+function getDistance(a: Point, b: Point) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function containsPoint(rect: DOMRect, {x, y}: Point) {
+  return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+}
+
+/**
+ * Whether the direction between two points falls within the triangle that goes from the first one
+ * to the near corners of the submenu. Uses the 2-argument arctangent
+ * (https://en.wikipedia.org/wiki/Atan2).
+ */
+function isTowards(submenu: DOMRect, from: Point, to: Point) {
+  let isLeft = submenu.left + submenu.right < from.x * 2;
+  let distance = isLeft ? from.x - submenu.right : submenu.left - from.x;
+  let angleTop = Math.atan2(from.y - submenu.top, distance) + ANGLE_PADDING;
+  let angleBottom = Math.atan2(from.y - submenu.bottom, distance) - ANGLE_PADDING;
+  let angle = Math.atan2(from.y - to.y, isLeft ? from.x - to.x : to.x - from.x);
+  return angle < angleTop && angle > angleBottom;
 }
