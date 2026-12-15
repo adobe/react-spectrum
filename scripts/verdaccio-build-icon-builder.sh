@@ -38,11 +38,24 @@ echo 'test icon builder'
 cd examples/s2-webpack-5-example
 mkdir icon-test
 
-npm cache clean --force
+# Parcel 2's JSON parser is incompatible with @lezer/lr 1.4.14.
+cat > icon-test/package.json << EOF
+{
+  "private": true,
+  "devDependencies": {
+    "@react-spectrum/s2-icon-builder": "latest"
+  },
+  "overrides": {
+    "@lezer/lr": "1.4.13"
+  }
+}
+EOF
+npm install --prefix ./icon-test --registry "$registry"
+
 cp ../../packages/@react-spectrum/s2/s2wf-icons/S2_Icon_3D_20_N.svg icon-test/S2_Icon_3D_20_N.svg
-npm_config_registry=$registry npx @react-spectrum/s2-icon-builder@latest -i ./icon-test/S2_Icon_3D_20_N.svg -o ./icon-dist
+npm exec --prefix ./icon-test -- transform-icons -i ./icon-test/S2_Icon_3D_20_N.svg -o ./icon-dist
 cp ../../packages/@react-spectrum/s2/spectrum-illustrations/linear/S2_lin_3D_48.svg icon-test/S2_lin_3D_48.svg
-npm_config_registry=$registry npx @react-spectrum/s2-icon-builder@latest --type illustration -i ./icon-test/S2_lin_3D_48.svg -o ./icon-dist
+npm exec --prefix ./icon-test -- transform-icons --type illustration -i ./icon-test/S2_lin_3D_48.svg -o ./icon-dist
 echo 'concluded icon builder'
 
 echo 'testing icon builder library'
@@ -75,6 +88,9 @@ cat > icon-library-test/package.json << EOF
     "@react-spectrum/s2": "latest",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "resolutions": {
+    "@lezer/lr": "1.4.13"
   },
   "publishConfig": {
     "access": "public"

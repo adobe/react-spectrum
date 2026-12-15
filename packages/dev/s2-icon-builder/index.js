@@ -86,16 +86,9 @@ if (args.values.isLibrary) {
 let bundler = new Parcel(options);
 
 async function run() {
-  try {
-    let {bundleGraph, buildTime} = await bundler.run();
-    let bundles = bundleGraph.getBundles();
-    console.log(`✨ Built ${bundles.length} icons in ${buildTime}ms!`);
-  } catch (err) {
-    console.log(err);
-  }
-}
-
-run().then(() => {
+  let {bundleGraph, buildTime} = await bundler.run();
+  let bundles = bundleGraph.getBundles();
+  console.log(`✨ Built ${bundles.length} icons in ${buildTime}ms!`);
   if (args.values.isLibrary) {
     for (let file of globSync(`${path.join(args.values.output, '.')}/*.mjs`)) {
       fs.writeFileSync(
@@ -109,4 +102,9 @@ export default Icon;
       );
     }
   }
+}
+
+run().catch(err => {
+  console.error(err);
+  process.exitCode = 1;
 });
