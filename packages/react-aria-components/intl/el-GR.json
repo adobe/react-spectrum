@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Χρωματικά δείγματα",
   "dropzoneLabel": "DropZone",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Ολοκληρώθηκε",
+  "progressListItemCurrent": "Τρέχον",
+  "progressListItemNotCompleted": "Δεν ολοκληρώθηκε",
+  "progressListItemRoleDescription": "βήμα",
   "selectPlaceholder": "Επιλέξτε ένα αντικείμενο",
   "tableResizer": "Αλλαγή μεγέθους"
 }

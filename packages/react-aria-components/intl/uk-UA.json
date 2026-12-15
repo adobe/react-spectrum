@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Зразки кольорів",
   "dropzoneLabel": "DropZone",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Завершено",
+  "progressListItemCurrent": "Поточний",
+  "progressListItemNotCompleted": "Не завершено",
+  "progressListItemRoleDescription": "крок",
   "selectPlaceholder": "Виберіть елемент",
   "tableResizer": "Засіб змінення розміру"
 }
