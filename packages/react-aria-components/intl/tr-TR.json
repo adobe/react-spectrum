@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Renk örnekleri",
   "dropzoneLabel": "Bırakma Bölgesi",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Tamamlanmış",
+  "progressListItemCurrent": "Geçerli",
+  "progressListItemNotCompleted": "Tamamlanmamış",
+  "progressListItemRoleDescription": "adım",
   "selectPlaceholder": "Bir öğe seçin",
   "tableResizer": "Yeniden boyutlandırıcı"
 }

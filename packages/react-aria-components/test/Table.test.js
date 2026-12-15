@@ -734,6 +734,127 @@ describe('Table', () => {
     expect(checkbox2).toBeChecked();
   });
 
+  it('should support range selection with shift+click on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[3]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+
+    // Shift-clicking another row extends the range from the same anchor row.
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[2]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[2][0])).toEqual(new Set(['1', '2']));
+
+    // The range selection should not break normal checkbox toggling.
+    await user.click(checkboxes[3]);
+    expect(new Set(onSelectionChange.mock.calls[3][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
+  it('should support range selection with shift+space on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(checkboxes[1]);
+
+    await user.keyboard(' ');
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(document.activeElement).toBe(checkboxes[3]);
+
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
+  it('should extend checkbox selection when selectedKeys is controlled', async () => {
+    let onSelectionChange = jest.fn();
+    function ControlledTable() {
+      // Pass the Selection object received from onSelectionChange back through
+      // selectedKeys so its range anchor is preserved between renders.
+      let [selected, setSelected] = useState(new Set());
+      return (
+        <TestTable
+          tableProps={{
+            selectionMode: 'multiple',
+            selectedKeys: selected,
+            onSelectionChange: keys => {
+              setSelected(keys);
+              onSelectionChange(keys);
+            }
+          }}
+        />
+      );
+    }
+
+    let {getAllByRole} = render(<ControlledTable />);
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[3]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+
+    // Shift-clicking another row extends the range from the same anchor row.
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[2]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[2][0])).toEqual(new Set(['1', '2']));
+  });
+
+  it('should let Escape close a parent dialog when the selection cannot be emptied', async () => {
+    let tree = render(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Modal>
+          <Dialog aria-label="Choose one">
+            <Table
+              aria-label="Options"
+              selectionMode="single"
+              disallowEmptySelection
+              defaultSelectedKeys={['a']}>
+              <TableHeader>
+                <Column isRowHeader>Name</Column>
+              </TableHeader>
+              <TableBody>
+                <Row id="a">
+                  <Cell>A</Cell>
+                </Row>
+                <Row id="b">
+                  <Cell>B</Cell>
+                </Row>
+              </TableBody>
+            </Table>
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    await user.click(tree.getByRole('button', {name: 'Open'}));
+    let dialog = tree.getByRole('dialog');
+    await user.tab();
+    expect(document.activeElement).toBe(tree.getAllByRole('row')[1]);
+
+    await user.keyboard('{Escape}');
+    act(() => jest.runAllTimers());
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it('should not render checkboxes for selection with selectionBehavior=replace', async () => {
     let {getAllByRole} = renderTable({
       tableProps: {

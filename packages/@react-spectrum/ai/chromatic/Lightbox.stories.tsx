@@ -11,7 +11,7 @@
  */
 
 import {Attachment, AttachmentList, AttachmentPreview} from '../src/AttachmentList';
-import {expect, userEvent, within} from 'storybook/test';
+import {expect, userEvent, waitFor, within} from 'storybook/test';
 import {Image} from '@react-spectrum/s2/Image';
 import {
   LightboxCarousel,
@@ -86,7 +86,8 @@ export const Dialog: Story = {
     chromaticProvider: {
       colorSchemes: ['light'],
       locales: ['en-US']
-    }
+    },
+    chromatic: {delay: 300}
   },
   render: () => (
     <LightboxTrigger>
@@ -107,7 +108,7 @@ export const Dialog: Story = {
   play: async ({canvasElement}) => {
     await userEvent.click(within(canvasElement).getByLabelText('Photo 2'));
     let dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
-    await expect(dialog).toBeVisible();
+    await waitFor(() => expect(dialog).toBeVisible());
     await within(dialog).findByRole('img', {name: 'Photo 2'});
   }
 };
