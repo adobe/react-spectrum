@@ -330,7 +330,7 @@ function AddRemoveExample(props) {
   return (
     <div className={style({width: 600})}>
       <Tabs {...props} aria-label="Tabs">
-        <div className={style({display: 'flex', alginSelf: 'stretch'})}>
+        <div className={style({display: 'flex'})}>
           <TabList items={tabs} styles={style({flexShrink: 1, flexGrow: 1, flexBasis: 'auto'})}>
             {tab => <Tab id={tab.id}>{tab.title}</Tab>}
           </TabList>
