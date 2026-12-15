@@ -20,6 +20,8 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
 import {FileCode2, FileText, FolderOpen, PanelLeft, PanelRight, RotateCcw} from 'lucide-react';
+import {Button} from 'vanilla-starter/Button';
+import {ToggleButton} from 'vanilla-starter/ToggleButton';
 import {SplitPane, SplitPanePanel, Splitter} from './split-pane/SplitPane';
 
 ///- begin collapse -///
@@ -257,20 +259,20 @@ export default function SplitPaneWorkbench() {
           </span>
         </div>
         <div className="split-titlebar-actions">
-          <FocusButton
+          <ToggleButton
             className="split-icon-button"
             aria-label={sidebarPx > 0 ? 'Collapse file explorer' : 'Expand file explorer'}
-            aria-pressed={sidebarPx > 0}
-            onClick={toggleSidebar}>
+            isPressed={sidebarPx > 0}
+            onChange={toggleSidebar}>
             <PanelLeft size={14} />
-          </FocusButton>
-          <FocusButton
+          </ToggleButton>
+          <ToggleButton
             className="split-icon-button"
             aria-label={inspectorPx > 0 ? 'Collapse inspector' : 'Expand inspector'}
-            aria-pressed={inspectorPx > 0}
-            onClick={toggleInspector}>
+            isPressed={inspectorPx > 0}
+            onChange={toggleInspector}>
             <PanelRight size={14} />
-          </FocusButton>
+          </ToggleButton>
         </div>
       </div>
 
@@ -417,10 +419,10 @@ export default function SplitPaneWorkbench() {
               </ul>
             </div>
 
-            <FocusButton className="split-reset-button" onClick={resetLayout}>
+            <Button variant="secondary" onPress={resetLayout}>
               <RotateCcw size={13} aria-hidden="true" />
-              Reset layout
-            </FocusButton>
+              <span>Reset layout</span>
+            </Button>
           </div>
         </SplitPanePanel>
       </SplitPane>

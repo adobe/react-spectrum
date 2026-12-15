@@ -107,6 +107,10 @@ function ToolbarContainer({children}: {children: React.ReactNode}) {
 
 `onResize` receives no arguments—read measurements directly from `ref.current` and update state only when a breakpoint or derived value actually changes. It fires once on mount via `ResizeObserver` (falling back to `window` resize events when `ResizeObserver` is unavailable), expects `ref.current` to exist when the component mounts, and is best reserved for JavaScript layout logic when CSS `@container` queries aren't enough.
 
+## Examples
+
+<ExampleList tag="useResizeObserver" pages={props.pages} />
+
 ## API
 
 <FunctionAPI function={docs.exports.useResizeObserver} links={docs.links} />

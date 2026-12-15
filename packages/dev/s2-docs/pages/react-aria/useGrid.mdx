@@ -335,6 +335,10 @@ let {gridCellProps} = useGridCell({node: cell, focusMode: 'child'}, state, cellR
 
 Always pass `ref` (or legacy `layout`) to `GridKeyboardDelegate`—even alongside a custom `layoutDelegate` when `isVirtualized: true`—and pass `collator` from `useCollator` to enable typeahead. Pass `disabledKeys` to `useGridState` to disable rows, and reflect `isDisabled` on any interactive controls inside those cells.
 
+## Examples
+
+<ExampleList tag="useGrid" pages={props.pages} />
+
 ## API
 
 <FunctionAPIGroup

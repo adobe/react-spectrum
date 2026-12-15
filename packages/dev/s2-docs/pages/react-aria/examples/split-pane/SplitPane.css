@@ -211,35 +211,14 @@
 }
 
 .split-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-color);
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
-}
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: var(--radius-sm) !important;
 
-.split-icon-button:hover {
-  background: var(--highlight-hover);
-  color: var(--field-text-color);
-}
-
-.split-icon-button[aria-pressed='true'] {
-  background: var(--highlight-background);
-  color: var(--field-text-color);
-}
-
-.split-icon-button[data-focus-visible] {
-  outline: 2px solid var(--focus-ring-color);
-  outline-offset: 1px;
+  > span > svg {
+    width: 14px;
+    height: 14px;
+  }
 }
 
 .split-pane-header {
@@ -533,36 +512,6 @@
   font-size: 10px;
   color: var(--gray-1000);
   flex-shrink: 0;
-}
-
-.split-reset-button {
-  margin-top: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--overlay-background);
-  color: var(--field-text-color);
-  font-family: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-
-.split-reset-button:hover {
-  background: var(--highlight-hover);
-}
-
-.split-reset-button[data-focus-visible] {
-  outline: 2px solid var(--focus-ring-color);
-  outline-offset: 2px;
 }
 
 /* Status bar */

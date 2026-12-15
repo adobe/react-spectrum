@@ -147,6 +147,10 @@ Disabling the hook while a nested overlay is open also keeps clicks inside a por
 * **`onInteractOutsideStart` requires `onInteractOutside`** — The start callback fires on `pointerdown` only when `onInteractOutside` is also provided.
 * **Pair with overlay hooks for dialogs and popovers** — For surfaces that also need Escape dismissal, focus management, or nested overlay stacking, prefer [usePopover](Popover/usePopover) or [useModalOverlay](Modal/useModalOverlay).
 
+## Examples
+
+<ExampleList tag="useInteractOutside" pages={props.pages} />
+
 ## API
 
 <FunctionAPI function={docs.exports.useInteractOutside} links={docs.links} />

@@ -71,12 +71,13 @@ export const images: Record<string, [string, string]> = {
 };
 
 export function ExampleList({tag, pages}) {
+  let lowerTag = tag?.toLowerCase();
   let examples = pages
     .filter(
       page =>
         page.name.startsWith('react-aria/examples/') &&
         !page.name.endsWith('index') &&
-        (!tag || page.exports?.keywords.includes(tag))
+        (!lowerTag || page.exports?.keywords?.some(k => k.toLowerCase() === lowerTag))
     )
     .sort((a, b) => getTitle(a).localeCompare(getTitle(b)));
 

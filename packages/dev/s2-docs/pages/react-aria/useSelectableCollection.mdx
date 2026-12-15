@@ -423,6 +423,10 @@ let {collectionProps} = useSelectableCollection({ref, selectionManager: manager,
 * **Combine props with `mergeProps`** — Merge `itemProps` with `useFocusRing().focusProps` or drag/hover hooks so focus and press handlers chain instead of overwriting each other.
 * **Pass a `collator` for typeahead** — `ListKeyboardDelegate` returns `null` from `getKeyForSearch` unless constructed with `useCollator({usage: 'search', sensitivity: 'base'})`.
 
+## Examples
+
+<ExampleList tag="useSelectableCollection" pages={props.pages} />
+
 ## API
 
 <FunctionAPIGroup
