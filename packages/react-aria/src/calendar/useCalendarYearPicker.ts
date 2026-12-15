@@ -115,11 +115,16 @@ export function useCalendarYearPicker(
     value,
     onChange: key => {
       if (key != null) {
-        // Preserve focused month/day. Year items may carry bound month/day when
-        // visibleYears was clamped to minValue/maxValue.
         let yearDate = years[key].date;
         let focused = state.focusedDate;
-        state.setFocusedDate(yearDate.set({month: focused.month, day: focused.day}));
+        // Calendar arithmetic preserves month identity across leap-month years.
+        let date = focused.add({years: yearDate.year - focused.year});
+        if (date.era !== yearDate.era || date.year !== yearDate.year) {
+          // Preserve the selected era and year at calendar boundaries.
+          date = yearDate.set({month: focused.month, day: focused.day});
+        }
+
+        state.setFocusedDate(date);
       }
     },
     items: years

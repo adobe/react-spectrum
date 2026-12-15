@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Amostras de cores",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Concluído",
+  "progressListItemCurrent": "Atual",
+  "progressListItemNotCompleted": "Não concluído",
+  "progressListItemRoleDescription": "etapa",
   "selectPlaceholder": "Selecione um item",
   "tableResizer": "Redimensionador"
 }

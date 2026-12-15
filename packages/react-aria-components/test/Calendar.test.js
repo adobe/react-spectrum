@@ -30,11 +30,14 @@ import {
 import {
   CalendarDate,
   getLocalTimeZone,
+  HebrewCalendar,
+  JapaneseCalendar,
   startOfMonth,
   startOfWeek,
   today
 } from '@internationalized/date';
 import {Custom454Calendar} from '/packages/@internationalized/date/tests/customCalendarImpl';
+import {I18nProvider} from 'react-aria/I18nProvider';
 import {ListBox, ListBoxItem} from '../src/ListBox';
 import {Popover} from '../src/Popover';
 import React, {useContext, useState} from 'react';
@@ -792,6 +795,217 @@ describe('Calendar', () => {
     expect(grid).toHaveAttribute('aria-label', 'Appointment date, June 2030');
   });
 
+  describe('year changes', () => {
+    function YearPickerExample({visibleYears, ...calendarProps}) {
+      return (
+        <Calendar aria-label="Appointment date" {...calendarProps}>
+          <header>
+            <CalendarMonthPicker>
+              {({items, value, onChange, 'aria-label': ariaLabel}) => (
+                <select
+                  aria-label={ariaLabel}
+                  value={value}
+                  onChange={e => onChange(e.target.value)}>
+                  {items.map(item => (
+                    <option key={item.id} value={item.id}>
+                      {item.formatted}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </CalendarMonthPicker>
+            <CalendarYearPicker visibleYears={visibleYears}>
+              {({items, value, onChange, 'aria-label': ariaLabel}) => (
+                <select
+                  aria-label={ariaLabel}
+                  value={value}
+                  onChange={e => onChange(e.target.value)}>
+                  {items.map(item => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                      data-date={item.date.toString()}
+                      data-year={item.date.year}
+                      data-era={item.date.era}>
+                      {item.formatted}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </CalendarYearPicker>
+          </header>
+          <CalendarGrid>{date => <CalendarCell date={date} />}</CalendarGrid>
+        </Calendar>
+      );
+    }
+
+    it.each([
+      {
+        name: 'a bounded full-range list',
+        focusedDate: new CalendarDate(2026, 6, 15),
+        minValue: new CalendarDate(2000, 1, 1),
+        maxValue: new CalendarDate(2100, 12, 31),
+        visibleYears: 101,
+        targetYear: '2028',
+        expectedDate: new CalendarDate(2028, 6, 15),
+        expectedHeading: 'June 2028',
+        itemDate: '2028-01-01'
+      },
+      {
+        name: 'the default year window',
+        focusedDate: new CalendarDate(2026, 6, 15),
+        minValue: new CalendarDate(2000, 1, 1),
+        maxValue: new CalendarDate(2100, 12, 31),
+        targetYear: '2028',
+        expectedDate: new CalendarDate(2028, 6, 15),
+        expectedHeading: 'June 2028',
+        itemDate: '2028-06-15'
+      },
+      {
+        name: 'an unbounded full-range list',
+        focusedDate: new CalendarDate(2026, 6, 15),
+        visibleYears: 101,
+        targetYear: '2028',
+        expectedDate: new CalendarDate(2028, 6, 15),
+        expectedHeading: 'June 2028',
+        itemDate: '2028-06-15'
+      },
+      {
+        name: 'a leap day changing to a non-leap year',
+        focusedDate: new CalendarDate(2024, 2, 29),
+        minValue: new CalendarDate(2000, 1, 1),
+        maxValue: new CalendarDate(2100, 12, 31),
+        visibleYears: 101,
+        targetYear: '2025',
+        expectedDate: new CalendarDate(2025, 2, 28),
+        expectedHeading: 'February 2025',
+        itemDate: '2025-01-01'
+      },
+      {
+        name: 'a target year constrained by the minimum date',
+        focusedDate: new CalendarDate(2026, 2, 15),
+        minValue: new CalendarDate(2025, 8, 3),
+        maxValue: new CalendarDate(2100, 12, 31),
+        visibleYears: 101,
+        targetYear: '2025',
+        expectedDate: new CalendarDate(2025, 8, 3),
+        expectedHeading: 'August 2025',
+        itemDate: '2025-08-03'
+      },
+      {
+        name: 'a target year constrained by the maximum date',
+        focusedDate: new CalendarDate(2026, 10, 15),
+        minValue: new CalendarDate(2000, 1, 1),
+        maxValue: new CalendarDate(2028, 2, 3),
+        visibleYears: 101,
+        targetYear: '2028',
+        expectedDate: new CalendarDate(2028, 2, 3),
+        expectedHeading: 'February 2028',
+        itemDate: '2028-01-01'
+      }
+    ])(
+      'preserves valid month/day and date bounds with $name',
+      async ({
+        focusedDate,
+        minValue,
+        maxValue,
+        visibleYears,
+        targetYear,
+        expectedDate,
+        expectedHeading,
+        itemDate
+      }) => {
+        let onFocusChange = jest.fn();
+        let tree = render(
+          <YearPickerExample
+            defaultFocusedValue={focusedDate}
+            minValue={minValue}
+            maxValue={maxValue}
+            visibleYears={visibleYears}
+            onFocusChange={onFocusChange}
+          />
+        );
+        let yearPicker = tree.getByLabelText('year');
+        let option = within(yearPicker).getByRole('option', {name: targetYear});
+        expect(option).toHaveAttribute('data-date', itemDate);
+        await user.selectOptions(yearPicker, option);
+        expect(tree.getByLabelText('month')).toHaveValue(String(expectedDate.month));
+        expect(tree.getByRole('grid')).toHaveAttribute(
+          'aria-label',
+          `Appointment date, ${expectedHeading}`
+        );
+        expect(onFocusChange).toHaveBeenLastCalledWith(expectedDate);
+      }
+    );
+
+    it.each([
+      {
+        name: 'a Hebrew leap year to a non-leap year',
+        locale: 'en-US-u-ca-hebrew',
+        focusedDate: new CalendarDate(new HebrewCalendar(), 5784, 8, 15),
+        expectedDate: new CalendarDate(new HebrewCalendar(), 5785, 7, 15)
+      },
+      {
+        name: 'a Hebrew non-leap year to a leap year',
+        locale: 'en-US-u-ca-hebrew',
+        focusedDate: new CalendarDate(new HebrewCalendar(), 5785, 7, 15),
+        expectedDate: new CalendarDate(new HebrewCalendar(), 5784, 8, 15)
+      },
+      {
+        name: 'a BC year with inverse year numbering',
+        locale: 'en-US',
+        focusedDate: new CalendarDate('BC', 2, 6, 15),
+        expectedDate: new CalendarDate('BC', 1, 6, 15)
+      },
+      {
+        name: 'the end of a Japanese era',
+        locale: 'en-US-u-ca-japanese',
+        focusedDate: new CalendarDate(new JapaneseCalendar(), 'heisei', 30, 6, 30),
+        expectedDate: new CalendarDate(new JapaneseCalendar(), 'heisei', 31, 4, 30),
+        minValue: new CalendarDate(new JapaneseCalendar(), 'heisei', 20, 1, 1),
+        maxValue: new CalendarDate(new JapaneseCalendar(), 'reiwa', 10, 12, 31),
+        visibleYears: 101
+      },
+      {
+        name: 'a different Japanese era',
+        locale: 'en-US-u-ca-japanese',
+        focusedDate: new CalendarDate(new JapaneseCalendar(), 'reiwa', 7, 6, 15),
+        expectedDate: new CalendarDate(new JapaneseCalendar(), 'heisei', 30, 6, 15),
+        minValue: new CalendarDate(new JapaneseCalendar(), 'heisei', 20, 1, 1),
+        maxValue: new CalendarDate(new JapaneseCalendar(), 'reiwa', 10, 12, 31),
+        visibleYears: 101
+      }
+    ])(
+      'preserves the calendar month and selected era with $name',
+      async ({locale, focusedDate, expectedDate, minValue, maxValue, visibleYears}) => {
+        let onFocusChange = jest.fn();
+        let tree = render(
+          <I18nProvider locale={locale}>
+            <YearPickerExample
+              defaultFocusedValue={focusedDate}
+              minValue={minValue}
+              maxValue={maxValue}
+              visibleYears={visibleYears}
+              onFocusChange={onFocusChange}
+            />
+          </I18nProvider>
+        );
+        let yearPicker = tree.getByLabelText('year');
+        let option = within(yearPicker)
+          .getAllByRole('option')
+          .find(
+            option =>
+              option.getAttribute('data-year') === String(expectedDate.year) &&
+              option.getAttribute('data-era') === expectedDate.era
+          );
+        expect(option).toBeDefined();
+        await user.selectOptions(yearPicker, option);
+        expect(onFocusChange).toHaveBeenLastCalledWith(expectedDate);
+        expect(tree.getByLabelText('month')).toHaveValue(String(expectedDate.month));
+      }
+    );
+  });
+
   it('should support weeksInMonth prop', async () => {
     let tree = render(
       <TestCalendar
@@ -997,66 +1211,26 @@ describe('Calendar', () => {
     ).toEqual(['2026']);
   });
 
-  // https://github.com/adobe/react-spectrum/issues/10838
-  it('preserves the focused month when changing years in a bounded full-range list', async () => {
-    function Example() {
-      return (
-        <Calendar
-          aria-label="Appointment date"
-          defaultFocusedValue={new CalendarDate(2026, 6, 15)}
-          minValue={new CalendarDate(2000, 1, 1)}
-          maxValue={new CalendarDate(2100, 12, 31)}>
-          <header>
-            <CalendarMonthPicker>
-              {({items, value, onChange, 'aria-label': ariaLabel}) => (
-                <select
-                  aria-label={ariaLabel}
-                  value={value}
-                  onChange={e => onChange(Number(e.target.value))}>
-                  {items.map(item => (
-                    <option key={item.id} value={item.id}>
-                      {item.formatted}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </CalendarMonthPicker>
-            <CalendarYearPicker visibleYears={101}>
-              {({items, value, onChange, 'aria-label': ariaLabel}) => (
-                <select
-                  aria-label={ariaLabel}
-                  value={value}
-                  onChange={e => onChange(Number(e.target.value))}>
-                  {items.map(item => (
-                    <option key={item.id} value={item.id} data-date={item.date.toString()}>
-                      {item.formatted}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </CalendarYearPicker>
-          </header>
-          <CalendarGrid>{date => <CalendarCell date={date} />}</CalendarGrid>
-        </Calendar>
-      );
-    }
+  describe('timeZone', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-10T23:30:00Z'));
+    });
 
-    let tree = render(<Example />);
-    let monthPicker = tree.getByLabelText('month');
-    let yearPicker = tree.getByLabelText('year');
-    let grid = tree.getByRole('grid');
+    afterEach(() => {
+      jest.useRealTimers();
+    });
 
-    expect(monthPicker).toHaveValue('6');
-    expect(grid).toHaveAttribute('aria-label', 'Appointment date, June 2026');
-    // Bounded full-range list clamps the start to minValue (Jan 1), so year
-    // options carry January dates — selecting one must not jump the month.
-    expect(within(yearPicker).getByRole('option', {name: '2028'})).toHaveAttribute(
-      'data-date',
-      '2028-01-01'
-    );
-
-    await user.selectOptions(yearPicker, '2028');
-    expect(monthPicker).toHaveValue('6');
-    expect(grid).toHaveAttribute('aria-label', 'Appointment date, June 2028');
+    it.each([
+      ['Europe/Berlin', 'Today, Friday, December 11, 2026'],
+      ['America/New_York', 'Today, Thursday, December 10, 2026']
+    ])('should mark the current date in %s as today', (timeZone, name) => {
+      let {getByRole} = renderCalendar({timeZone});
+      let todayCells = within(getByRole('grid'))
+        .getAllByRole('button')
+        .filter(cell => cell.hasAttribute('data-today'));
+      expect(todayCells).toHaveLength(1);
+      expect(todayCells[0]).toHaveAccessibleName(expect.stringContaining(name));
+    });
   });
 });
