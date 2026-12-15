@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "색상 견본",
   "dropzoneLabel": "드롭 영역",
+  "progressListItemCompleted": "완료됨",
+  "progressListItemCurrent": "현재",
+  "progressListItemNotCompleted": "완료되지 않음",
+  "progressListItemRoleDescription": "단계",
   "selectPlaceholder": "항목 선택",
   "tableResizer": "크기 조정기"
 }

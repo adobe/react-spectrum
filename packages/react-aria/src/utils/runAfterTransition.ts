@@ -44,9 +44,10 @@ function onTransitionStart(e: Event) {
     transitions = new Set();
     transitionsByElement.set(eventTarget, transitions);
 
-    // The transitioncancel event must be registered on the element itself, rather than as a global
-    // event. This enables us to handle when the node is deleted from the document while it is transitioning.
-    // In that case, the cancel event would have nowhere to bubble to so we need to handle it directly.
+    // Listen for transitionend and transitioncancel on the element itself, since it may be removed from the
+    // document while transitioning, or after its transition finishes but before transitionend is dispatched
+    // (e.g. when an exit animation unmounts it). In that case, the event can't bubble to the document.
+    eventTarget.addEventListener('transitionend', onTransitionEnd);
     eventTarget.addEventListener('transitioncancel', onTransitionEnd);
   }
 
@@ -69,8 +70,9 @@ function onTransitionEnd(e: Event) {
 
   properties.delete(e.propertyName);
 
-  // If empty, remove transitioncancel event, and remove the element from the list of transitioning elements.
+  // If empty, remove the element's listeners, and remove the element from the list of transitioning elements.
   if (properties.size === 0) {
+    eventTarget.removeEventListener('transitionend', onTransitionEnd);
     eventTarget.removeEventListener('transitioncancel', onTransitionEnd);
     transitionsByElement.delete(eventTarget);
   }

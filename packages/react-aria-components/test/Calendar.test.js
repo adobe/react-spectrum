@@ -1070,4 +1070,27 @@ describe('Calendar', () => {
     expect(tree.getByLabelText('year')).toHaveValue('1');
     expect(options[1]).toHaveAttribute('data-date', '9999-02-03');
   });
+
+  describe('timeZone', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-10T23:30:00Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ['Europe/Berlin', 'Today, Friday, December 11, 2026'],
+      ['America/New_York', 'Today, Thursday, December 10, 2026']
+    ])('should mark the current date in %s as today', (timeZone, name) => {
+      let {getByRole} = renderCalendar({timeZone});
+      let todayCells = within(getByRole('grid'))
+        .getAllByRole('button')
+        .filter(cell => cell.hasAttribute('data-today'));
+      expect(todayCells).toHaveLength(1);
+      expect(todayCells[0]).toHaveAccessibleName(expect.stringContaining(name));
+    });
+  });
 });
