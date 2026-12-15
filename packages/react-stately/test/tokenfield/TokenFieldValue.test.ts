@@ -902,6 +902,19 @@ describeOrSkip('TokenFieldValue', () => {
         });
       });
 
+      it('returns the start position when empty', () => {
+        let list = new TokenFieldValue([]);
+        for (let direction of [
+          TokenFieldValue.Direction.Backward,
+          TokenFieldValue.Direction.Forward
+        ]) {
+          expect(list.findLineBoundary({index: 0, offset: 0}, direction)).toEqual({
+            index: 0,
+            offset: 0
+          });
+        }
+      });
+
       it('falls back to document end when no newline after caret', () => {
         let list = new TokenFieldValue([text('hello')]);
         expect(

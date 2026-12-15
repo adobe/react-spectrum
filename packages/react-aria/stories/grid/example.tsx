@@ -33,6 +33,7 @@ export function Grid(props: any): JSX.Element {
           columnCount: 1,
           items: [...state.collection].map(item => ({
             type: 'item',
+            textValue: item.textValue,
             childNodes: [
               {
                 ...item,

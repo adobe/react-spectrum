@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Próbki kolorów",
   "dropzoneLabel": "Strefa upuszczania",
+  "progressListItemCompleted": "Ukończony",
+  "progressListItemCurrent": "Aktualny",
+  "progressListItemNotCompleted": "Nieukończony",
+  "progressListItemRoleDescription": "krok",
   "selectPlaceholder": "Wybierz element",
   "tableResizer": "Zmiana rozmiaru"
 }

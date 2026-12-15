@@ -117,17 +117,14 @@ export interface PopoverProps
    * focused when the popover opened. Pass a ref or a function to choose another element, for
    * example when that element was removed while the popover was open. A function receives the
    * current interaction modality and the element focus is about to return to by default, or
-   * `null` if there is none. Returning a boolean is the same as passing it directly in.
-   *
-   * @default true
+   * `null` if there is none.
    */
   restoreFocus?:
-    | boolean
     | RefObject<FocusableElement | null>
     | ((details: {
         modality: Modality | null;
         defaultTarget: FocusableElement | null;
-      }) => FocusableElement | boolean | null);
+      }) => FocusableElement | null);
   /**
    * The additional offset applied along the main axis between the element and its
    * anchor element.

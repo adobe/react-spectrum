@@ -42,6 +42,7 @@ import {
   weirdColorToken
 } from './tokens' with {type: 'macro'};
 import type * as CSS from 'csstype';
+import {formatInvalidColorState, suggestValue, validateColorOpacity} from './diagnostics';
 
 interface MacroContext {
   addAsset(asset: {type: string; content: string}): void;
@@ -146,14 +147,15 @@ export function resolveColorToken(token: string | ColorToken | ColorRef): ColorT
   return {
     type: 'color',
     light: light.light,
-    dark: dark.dark
+    dark: dark.dark,
+    forcedColors: token.forcedColors ?? light.forcedColors ?? dark.forcedColors
   };
 }
 
 export function colorTokenToString(token: ColorToken, opacity?: string | number) {
   let result =
     token.light === token.dark ? token.light : `light-dark(${token.light}, ${token.dark})`;
-  if (opacity) {
+  if (opacity != null && opacity !== '') {
     result = `rgb(from ${result} r g b / ${opacity}%)`;
   }
   return result;
@@ -170,17 +172,17 @@ function nextColorStop(name: string, token: string | ColorToken | ColorRef): Col
       type: 'color',
       light: light.light,
       dark: dark.dark,
-      forcedColors: token.forcedColors
+      forcedColors: token.forcedColors ?? light.forcedColors ?? dark.forcedColors
     };
   }
 
   let index = colorList.indexOf(name);
-  if (index === -1) {
+  if (index === -1 || !/-\d+$/.test(name)) {
     throw new Error(`${name} does not support states`);
   }
 
   let key = colorList[index + 1];
-  if (key.split('-')[0] !== name.split('-')[0]) {
+  if (!key || key.replace(/-\d+$/, '') !== name.replace(/-\d+$/, '')) {
     throw new Error(`${name} does not support states`);
   }
 
@@ -195,12 +197,39 @@ class SpectrumColorProperty<C extends string> extends ArbitraryProperty<C> {
     this.mapping = mapping;
   }
 
-  toCSSValue(value: Color<C>): PropertyValueDefinition<Value> {
-    let [colorWithOpacity, state] = value.split(':');
-    let [color, opacity] = colorWithOpacity.split('/');
-    let token: string | ColorToken | ColorRef = this.mapping[color];
+  toCSSValue(value: Color<C>, sourceProperty?: string): PropertyValueDefinition<Value> {
+    let propertyName = sourceProperty || this.property;
+    if (typeof value !== 'string') {
+      let hint = suggestValue(value, Object.keys(this.mapping), {
+        allowArbitrary: true,
+        arbitraryLabel: 'CSS color'
+      });
+      throw new Error(`Invalid color ${value} for property "${propertyName}".${hint}`);
+    }
+    let [colorWithOpacity, state, ...extra] = value.split(':');
+    let [color, ...opacityParts] = colorWithOpacity.split('/');
+    let token: string | ColorToken | ColorRef | undefined = Object.prototype.hasOwnProperty.call(
+      this.mapping,
+      color
+    )
+      ? this.mapping[color]
+      : undefined;
     if (!token) {
-      throw new Error('Invalid color ' + value);
+      let hint = suggestValue(color, Object.keys(this.mapping), {
+        allowArbitrary: true,
+        arbitraryLabel: 'CSS color'
+      });
+      throw new Error(`Invalid color ${value} for property "${propertyName}".${hint}`);
+    }
+
+    let opacity = validateColorOpacity(color, opacityParts, value, propertyName);
+
+    if (
+      extra.length > 0 ||
+      (state !== undefined && state !== 'hovered' && state !== 'pressed' && state !== 'focused')
+    ) {
+      let fullState = [state, ...extra].join(':');
+      throw new Error(formatInvalidColorState(value, colorWithOpacity, fullState, propertyName));
     }
 
     if (state === 'hovered' || state === 'pressed' || state === 'focused') {
@@ -268,12 +297,30 @@ type SpectrumColor = Color<BaseColor> | ArbitraryValue;
  * @returns A CSS color string.
  */
 export function color(value: SpectrumColor): string {
+  if (typeof value !== 'string') {
+    let hint = suggestValue(value, Object.keys(baseColors), {
+      allowArbitrary: true,
+      arbitraryLabel: 'CSS color'
+    });
+    throw new Error(`Invalid color ${value}.${hint}`);
+  }
   let arbitrary = parseArbitraryValue(value);
   if (arbitrary) {
     return arbitrary;
   }
-  let [colorValue, opacity] = value.split('/');
-  return colorTokenToString(resolveColorToken(baseColors[colorValue]), opacity);
+  let [colorValue, ...opacityParts] = value.split('/');
+  let token = Object.prototype.hasOwnProperty.call(baseColors, colorValue)
+    ? baseColors[colorValue]
+    : undefined;
+  if (!token) {
+    let hint = suggestValue(colorValue, Object.keys(baseColors), {
+      allowArbitrary: true,
+      arbitraryLabel: 'CSS color'
+    });
+    throw new Error(`Invalid color ${value}.${hint}`);
+  }
+  let opacity = validateColorOpacity(colorValue, opacityParts, value);
+  return colorTokenToString(resolveColorToken(token), opacity);
 }
 
 /**
@@ -596,23 +643,39 @@ const fontWeightBase = {
   }
 } as const;
 
+type FontWeightName = keyof typeof fontWeightBase;
+
+function resolveFontWeight(
+  sansSerif: FontWeightName,
+  cjk: FontWeightName
+): {readonly default: string} | {readonly default: string; readonly ':lang(ja, ko, zh)': string} {
+  let defaultWeight = fontWeightBase[sansSerif].default;
+  let cjkEntry = fontWeightBase[cjk];
+  let cjkWeight =
+    ':lang(ja, ko, zh)' in cjkEntry ? cjkEntry[':lang(ja, ko, zh)'] : cjkEntry.default;
+  if (cjkWeight === defaultWeight) {
+    return {default: defaultWeight};
+  }
+  return {
+    default: defaultWeight,
+    ':lang(ja, ko, zh)': cjkWeight
+  };
+}
+
 export const fontWeight = {
   ...fontWeightBase,
-  heading: {
-    ...fontWeightBase[getToken('heading-sans-serif-font-weight') as keyof typeof fontWeightBase],
-    ':lang(ja, ko, zh, zh-Hant, zh-Hans)':
-      fontWeightBase[getToken('heading-cjk-font-weight') as keyof typeof fontWeightBase]
-  },
-  title: {
-    ...fontWeightBase[getToken('title-sans-serif-font-weight') as keyof typeof fontWeightBase],
-    ':lang(ja, ko, zh, zh-Hant, zh-Hans)':
-      fontWeightBase[getToken('title-cjk-font-weight') as keyof typeof fontWeightBase]
-  },
-  detail: {
-    ...fontWeightBase[getToken('detail-sans-serif-font-weight') as keyof typeof fontWeightBase],
-    ':lang(ja, ko, zh, zh-Hant, zh-Hans)':
-      fontWeightBase[getToken('detail-cjk-font-weight') as keyof typeof fontWeightBase]
-  }
+  heading: resolveFontWeight(
+    getToken('heading-sans-serif-font-weight') as FontWeightName,
+    getToken('heading-cjk-font-weight') as FontWeightName
+  ),
+  title: resolveFontWeight(
+    getToken('title-sans-serif-font-weight') as FontWeightName,
+    getToken('title-cjk-font-weight') as FontWeightName
+  ),
+  detail: resolveFontWeight(
+    getToken('detail-sans-serif-font-weight') as FontWeightName,
+    getToken('detail-cjk-font-weight') as FontWeightName
+  )
 } as const;
 
 export const i18nFonts = {
@@ -1263,7 +1326,8 @@ export const style = createTheme({
       'bottom right',
       'bottom',
       'bottom left',
-      'left'
+      'left',
+      'top left'
     ] as const,
     cursor: [
       'auto',

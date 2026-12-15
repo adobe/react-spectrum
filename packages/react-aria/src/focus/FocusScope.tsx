@@ -404,7 +404,13 @@ function useFocusContainment(scopeRef: RefObject<Element[] | null>, contain?: bo
       e.preventDefault();
       if (nextElement) {
         focusElement(nextElement, true);
-        if (nextElement instanceof getOwnerWindow(nextElement).HTMLInputElement) {
+        // A focus handler may have already moved focus elsewhere (e.g. a collection restoring focus
+        // to its last focused item). Only select if the input still has focus, because select()
+        // moves focus back to the input in some browsers.
+        if (
+          nextElement instanceof getOwnerWindow(nextElement).HTMLInputElement &&
+          getActiveElement(ownerDocument) === nextElement
+        ) {
           nextElement.select();
         }
       }
@@ -668,13 +674,17 @@ function useRestoreFocus(
     }
 
     let onFocus = () => {
+      let activeElement = getActiveElement(ownerDocument);
       // If focusing an element in a child scope of the currently active scope, the child becomes active.
       // Moving out of the active scope to an ancestor is not allowed.
       if (
         (!activeScope || isAncestorScope(activeScope, scopeRef)) &&
-        isElementInScope(getActiveElement(ownerDocument), scopeRef.current)
+        isElementInScope(activeElement, scopeRef.current)
       ) {
         activeScope = scopeRef;
+      } else if (activeScope === scopeRef && activeElement && !isElementInAnyScope(activeElement)) {
+        // Focus left all scopes, so this scope is no longer active.
+        activeScope = null;
       }
     };
 
