@@ -14,6 +14,7 @@ import type {
   Condition,
   CSSProperties,
   CSSValue,
+  CustomProperty,
   CustomValue,
   Property,
   PropertyValueDefinition,
@@ -316,7 +317,11 @@ export function createTheme<T extends Theme>(
 
   let dependencies = new Set<string>();
   let hasConditions = false;
-  return function style(this: MacroContext | void, style, allowedOverrides?: readonly string[]) {
+  return function style(
+    this: MacroContext | void,
+    style,
+    allowedOverrides?: readonly (Extract<keyof ThemeProperties<T>, string> | CustomProperty)[]
+  ) {
     // Check if `this` is undefined, which means style was not called as a macro but as a normal function.
     // We also check if this is globalThis, which happens in non-strict mode bundles.
     // Also allow style to be called as a normal function in tests.
