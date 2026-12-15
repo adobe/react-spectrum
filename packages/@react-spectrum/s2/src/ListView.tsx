@@ -204,10 +204,8 @@ const listView = style<GridListRenderProps & {isQuiet?: boolean; isDropTarget?: 
   backgroundColor: {
     default: 'gray-25',
     isQuiet: 'transparent',
-    isDropTarget: {
-      default: dropTargetBackground,
-      forcedColors: 'Background'
-    }
+    isDropTarget: dropTargetBackground,
+    forcedColors: 'Background'
   },
   borderRadius: {
     default: 'default',
@@ -493,7 +491,6 @@ const listitem = style<
   borderBottomWidth: {
     default: 1,
     isLastItem: {
-      default: 1,
       isQuiet: 0
     }
   },
@@ -748,7 +745,6 @@ let listRowFocusRing = style<
   outlineColor: {
     default: 'focus-ring',
     forcedColors: {
-      default: 'Highlight',
       selectionStyle: {
         highlight: 'ButtonBorder'
       }
