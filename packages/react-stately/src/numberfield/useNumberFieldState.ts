@@ -208,9 +208,6 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   }
 
   let parsedValue = useMemo(() => numberParser.parse(inputValue), [numberParser, inputValue]);
-  // Whether the input was edited since the last commit or step. It's a ref so that a commit running
-  // from an out-of-date render (e.g. a blur fired while React commits the render that disabled the
-  // field) sees the latest answer instead of reverting a newer value.
   let isEditedRef = useRef(false);
   let setEditedInputValue = (val: string) => {
     isEditedRef.current = true;

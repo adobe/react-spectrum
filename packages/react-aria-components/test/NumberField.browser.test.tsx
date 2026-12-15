@@ -19,7 +19,6 @@ import React, {useState} from 'react';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-// The example from https://github.com/adobe/react-spectrum/issues/10044
 function DisableOnChange() {
   let [value, setValue] = useState(25);
   let [disabled, setDisabled] = useState(false);
