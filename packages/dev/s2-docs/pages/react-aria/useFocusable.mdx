@@ -178,7 +178,7 @@ Hover or focus the first chip to show its tooltip, and click or press Space on t
 * **Forward refs and DOM props** — `<Focusable>` and `<Pressable>` clone props and a ref onto their single child element, so custom child components must forward their `ref` to a DOM node and spread incoming props.
 * **Use a semantic element or interactive ARIA role** — Non-native elements like `<span>` or `<div>` need an interactive widget role such as `role="button"`; in development mode, both wrappers warn when a role or `tabIndex` is missing.
 * **Pair with press and focus-ring hooks for clickable controls** — `useFocusable` handles focus and keyboard events only; combine it with [usePress](usePress) (or `<Pressable>`) and [useFocusRing](useFocusRing) for accessible activation and focus styling.
-* **`FocusableProvider` subpath** — `FocusableProvider` is currently exported from the internal `react-aria/private/interactions/useFocusable` subpath and is how React Aria triggers forward DOM props and refs to the nearest focusable child (omitted while disabled).
+* **`FocusableProvider`** — Exported from `react-aria/useFocusable`, `FocusableProvider` is how React Aria triggers forward DOM props and refs to the nearest focusable child (omitted while disabled).
 
 ## API
 

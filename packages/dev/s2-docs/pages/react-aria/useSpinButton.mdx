@@ -12,8 +12,7 @@ export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
-import docs from 'docs:react-aria/private/spinbutton/useSpinButton';
+import docs from 'docs:react-aria/useSpinButton';
 import 'vanilla-starter/theme.css';
 import 'vanilla-starter/utilities.css';
 import './behaviors.css';
@@ -26,15 +25,10 @@ export const tags = ['spinbutton', 'stepper', 'number', 'increment', 'decrement'
 
 <PageDescription>Provides the ARIA `spinbutton` role, keyboard stepping, press-and-hold increment/decrement button behavior, and assistive technology announcements for numeric or stepped controls.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Internal API</Heading>
-  <Content>This hook is currently exported from an internal <code>private/</code> subpath and its API may change before it is promoted to a public export.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React from 'react';
-import {useSpinButton} from 'react-aria/private/spinbutton/useSpinButton';
+import {useSpinButton} from 'react-aria/useSpinButton';
 import {useButton} from 'react-aria/useButton';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';

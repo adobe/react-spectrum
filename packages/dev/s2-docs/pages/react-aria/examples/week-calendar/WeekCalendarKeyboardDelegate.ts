@@ -2,8 +2,8 @@ import type {Key} from '@react-types/shared';
 import {
   GridKeyboardDelegate,
   type GridKeyboardDelegateOptions
-} from 'react-aria/private/grid/GridKeyboardDelegate';
-import {GridCollection} from 'react-stately/private/grid/GridCollection';
+} from 'react-aria/GridKeyboardDelegate';
+import {GridCollection} from 'react-stately/useGridState';
 import {type CalendarWeekEvent, getTimeMinutes} from './utils';
 
 /**

@@ -23,7 +23,7 @@ import {Underlay} from './Underlay';
 import {useDOMRef} from '../utils/useDOMRef';
 import {useObjectRef} from 'react-aria/useObjectRef';
 import {useStyleProps} from '../utils/styleProps';
-import {useViewportSize} from 'react-aria/private/utils/useViewportSize';
+import {useViewportSize} from 'react-aria/useViewportSize';
 
 interface ModalProps
   extends AriaModalOverlayProps, StyleProps, Omit<OverlayProps, 'nodeRef' | 'shouldContainFocus'> {

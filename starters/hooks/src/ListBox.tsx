@@ -6,10 +6,16 @@ import {useListBox, useOption, type AriaListBoxOptions} from 'react-aria/useList
 import {useListState, type ListProps, type ListState} from 'react-stately/useListState';
 import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {Collection} from 'react-aria-components/Collection';
-import {ItemNode} from 'react-aria/private/collections/BaseCollection';
+import {ItemNode} from 'react-aria/CollectionBuilder';
 import type {Collection as ICollection, Key, Node} from '@react-types/shared';
-import {createContext, Fragment, useContext, useRef} from 'react';
-import type {ForwardedRef, ReactNode} from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useRef,
+  type ForwardedRef,
+  type ReactNode
+} from 'react';
 import './ListBox.css';
 
 export interface ListBoxItemProps {

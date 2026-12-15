@@ -11,10 +11,9 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import 'vanilla-starter/theme.css';
 import './behaviors.css';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
-import docs from 'docs:react-aria/private/overlays/ariaHideOutside';
+import docs from 'docs:react-aria/ariaHideOutside';
 
 export const section = 'Overlays';
 export const description = 'Hides DOM elements outside specified targets from assistive technologies using aria-hidden or inert, with automatic mutation tracking.';
@@ -24,15 +23,10 @@ export const tags = ['aria-hidden', 'inert', 'screen reader', 'a11y', 'accessibi
 
 <PageDescription>{docs.exports.ariaHideOutside.description}</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Internal API</Heading>
-  <Content>This function is currently exported from an internal <code>private/</code> subpath and its API may change before it is promoted to a public export.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React, {useEffect, useRef, useState} from 'react';
-import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
+import {ariaHideOutside} from 'react-aria/ariaHideOutside';
 import {Button} from 'vanilla-starter/Button';
 import {Checkbox} from 'vanilla-starter/Checkbox';
 import {Eye, EyeOff, ShieldCheck} from 'lucide-react';

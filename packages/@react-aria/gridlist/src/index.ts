@@ -27,7 +27,4 @@ export type {
   AriaGridListSectionProps,
   GridListSectionAria
 } from 'react-aria/useGridList';
-export type {
-  AriaGridSelectionCheckboxProps,
-  GridSelectionCheckboxAria
-} from 'react-aria/private/grid/useGridSelectionCheckbox';
+export type {AriaGridSelectionCheckboxProps, GridSelectionCheckboxAria} from 'react-aria/useGrid';

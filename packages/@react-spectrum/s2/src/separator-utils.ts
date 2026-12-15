@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {BaseCollection, CollectionNode} from 'react-aria/private/collections/BaseCollection';
+import {BaseCollection, CollectionNode} from 'react-aria/CollectionBuilder';
 import {Collection, Node} from '@react-types/shared';
 
 export class SeparatorNode extends CollectionNode<any> {

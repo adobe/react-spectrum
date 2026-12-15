@@ -1,4 +1,4 @@
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 
 export const SLIDE_WIDTH = 960;
 export const SLIDE_HEIGHT = 540;

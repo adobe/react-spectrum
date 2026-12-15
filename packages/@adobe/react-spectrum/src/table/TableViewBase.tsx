@@ -33,18 +33,16 @@ import type {DroppableCollectionState} from 'react-stately/useDroppableCollectio
 import {FocusRing} from 'react-aria/FocusRing';
 import {FocusScope} from 'react-aria/FocusScope';
 import {getActiveElement, isFocusWithin} from 'react-aria/private/utils/shadowdom/DOMFunctions';
-import {
-  getInteractionModality,
-  isFocusVisible
-} from 'react-aria/private/interactions/useFocusVisible';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {getInteractionModality} from 'react-aria/useFocusVisible';
+import {GridNode} from 'react-stately/useGridState';
 import {HoverProps, useHover} from 'react-aria/useHover';
 import {InsertionIndicator} from './InsertionIndicator';
 import intlMessages from '../../intl/table/*.json';
 import {isAndroid} from 'react-aria/private/utils/platform';
+import {isFocusVisible} from 'react-aria/private/interactions/useFocusVisible';
 import {Item} from 'react-stately/Item';
 import {LayoutInfo, Rect, ReusableView} from 'react-stately/useVirtualizerState';
-import {layoutInfoToStyle, VirtualizerItem} from 'react-aria/private/virtualizer/VirtualizerItem';
+import {layoutInfoToStyle, ScrollView, VirtualizerItem} from 'react-aria/Virtualizer';
 import ListGripper from '@spectrum-icons/ui/ListGripper';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {Menu} from '../menu/Menu';
@@ -67,7 +65,6 @@ import React, {
 import {Resizer, ResizeStateContext} from './Resizer';
 import {RootDropIndicator} from './RootDropIndicator';
 import {scrollIntoView, scrollIntoViewport} from 'react-aria/private/utils/scrollIntoView';
-import {ScrollView} from 'react-aria/private/virtualizer/ScrollView';
 import {setScrollLeft} from 'react-aria/private/virtualizer/utils';
 import {SpectrumColumnProps} from './types';
 import {DragPreview as SpectrumDragPreview} from './DragPreview';

@@ -12,7 +12,7 @@
 
 jest.mock('react-aria/src/live-announcer/LiveAnnouncer');
 import {act, fireEvent, pointerMap, render, within} from '@react-spectrum/test-utils-internal';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Example} from '../../stories/actionbar/Example';
 import {getFocusableTreeWalker} from 'react-aria/private/focus/FocusScope';
 import {Provider} from '../../src/provider/Provider';

@@ -2,14 +2,14 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
 import {useLocale} from 'react-aria/I18nProvider';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {clamp} from 'react-stately/private/utils/number';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {clamp} from 'react-stately/clamp';
 import {parseColor, type Color} from 'react-aria-components/ColorPicker';
 import {Group, Input, Label, NumberField} from 'react-aria-components/NumberField';
 import {Button} from 'vanilla-starter/Button';
 import {Check, Copy, Plus, Trash2} from 'lucide-react';
 import './GradientEditor.css';
-import { GradientSlider } from './GradientSlider';
+import {GradientSlider} from './GradientSlider';
 
 export interface GradientStop {
   /** Unique identifier for this color stop. */

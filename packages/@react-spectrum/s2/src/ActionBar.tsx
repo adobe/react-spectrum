@@ -11,7 +11,7 @@
  */
 
 import {ActionButtonGroup} from './ActionButtonGroup';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {CloseButton} from './CloseButton';
 import {ContextValue, SlotProps} from 'react-aria-components/slots';
 import {
@@ -34,11 +34,11 @@ import {lightDark, style} from '../style' with {type: 'macro'};
 import {StyleProps} from './style-utils' with {type: 'macro'};
 import {useControlledState} from 'react-stately/useControlledState';
 import {useDOMRef} from './useDOMRef';
-import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
 import {useObjectRef} from 'react-aria/useObjectRef';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useSpectrumContextProps} from './useSpectrumContextProps';
 
 const actionBarStyles = style({

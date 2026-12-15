@@ -300,7 +300,7 @@ export {useFilter} from 'react-aria/useFilter';
 export {Pressable} from 'react-aria/Pressable';
 export {Focusable} from 'react-aria/Focusable';
 export {VisuallyHidden} from 'react-aria/VisuallyHidden';
-export {FormValidationContext} from 'react-stately/private/form/useFormValidationState';
+export {FormValidationContext} from 'react-stately/useFormValidationState';
 export {parseColor, getColorChannels} from 'react-stately/Color';
 export {setInteractionModality} from 'react-aria/useFocusVisible';
 export {ToastQueue as UNSTABLE_ToastQueue} from 'react-stately/useToastState';
@@ -697,7 +697,7 @@ export type {
   AsyncListLoadOptions,
   AsyncListStateUpdate
 } from 'react-stately/useAsyncList';
-export type {AutocompleteState} from 'react-stately/private/autocomplete/useAutocompleteState';
+export type {AutocompleteState} from 'react-stately/useAutocompleteState';
 export type {
   ListLayoutOptions,
   GridLayoutOptions,

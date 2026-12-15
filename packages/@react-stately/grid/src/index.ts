@@ -10,8 +10,12 @@
  * governing permissions and limitations under the License.
  */
 
-export {useGridState} from 'react-stately/private/grid/useGridState';
+export {useGridState, GridCollection} from 'react-stately/useGridState';
 
-export {GridCollection} from 'react-stately/private/grid/GridCollection';
-export type {GridStateOptions, GridState} from 'react-stately/private/grid/useGridState';
-export type {IGridCollection, GridNode, GridRow} from 'react-stately/private/grid/GridCollection';
+export type {
+  GridStateOptions,
+  GridState,
+  IGridCollection,
+  GridNode,
+  GridRow
+} from 'react-stately/useGridState';

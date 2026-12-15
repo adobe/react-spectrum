@@ -15,12 +15,11 @@ import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {ClassAPI} from '../../../src/ClassAPI';
 import {StaticTable} from '../../../src/StaticTable';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import statelyDocs from 'docs:react-stately/useVirtualizerState';
-import virtualizerDocs from 'docs:react-aria/private/virtualizer/Virtualizer';
-import scrollViewDocs from 'docs:react-aria/private/virtualizer/ScrollView';
-import itemDocs from 'docs:react-aria/private/virtualizer/useVirtualizerItem';
-import virtualizerItemDocs from 'docs:react-aria/private/virtualizer/VirtualizerItem';
+import virtualizerDocs from 'docs:react-aria/Virtualizer';
+import scrollViewDocs from 'docs:react-aria/Virtualizer';
+import itemDocs from 'docs:react-aria/Virtualizer';
+import virtualizerItemDocs from 'docs:react-aria/Virtualizer';
 
 export const section = 'Hooks';
 export const isSubpage = true;
@@ -30,11 +29,6 @@ export const tags = ['virtualizer', 'windowing', 'layout', 'scroll', 'hooks'];
 # useVirtualizer & Custom Layouts
 
 <PageDescription>Manages windowed rendering, scroll observation, dynamic item measurement, and custom geometry via `Layout` subclasses for large collections.</PageDescription>
-
-<InlineAlert variant="notice">
-  <Heading>Public vs. private subpaths</Heading>
-  <Content>`useVirtualizerState`, `Layout`, `LayoutInfo`, `Rect`, `Size`, `Point`, and the built-in layouts are publicly exported from `react-stately/useVirtualizerState` (and `Layout`, `LayoutInfo`, `Rect`, `Size`, `Point` are also re-exported from `react-aria-components/Virtualizer`). The lower-level DOM primitives (`Virtualizer`, `ScrollView`, `useScrollView`, `VirtualizerItem`, `useVirtualizerItem`) currently live under `react-aria/private/virtualizer/*` and may change without a major version bump.</Content>
-</InlineAlert>
 
 ```tsx render
 "use client";
@@ -47,9 +41,8 @@ import {
 } from 'react-stately/useVirtualizerState';
 import {useListState} from 'react-stately/useListState';
 import {Item} from 'react-stately/Item';
-import {ScrollView} from 'react-aria/private/virtualizer/ScrollView';
-import {useVirtualizerItem} from 'react-aria/private/virtualizer/useVirtualizerItem';
-import {layoutInfoToStyle} from 'react-aria/private/virtualizer/VirtualizerItem';
+import {ScrollView, useVirtualizerItem} from 'react-aria/Virtualizer';
+import {layoutInfoToStyle} from 'react-aria/Virtualizer';
 import {useLocale} from 'react-aria/I18nProvider';
 import type {Node} from '@react-types/shared';
 

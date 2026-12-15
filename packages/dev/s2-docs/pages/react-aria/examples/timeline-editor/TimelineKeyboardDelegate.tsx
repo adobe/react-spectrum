@@ -1,7 +1,10 @@
-import type { Key } from 'react-aria-components';
-import { GridKeyboardDelegate, type GridKeyboardDelegateOptions } from 'react-aria/private/grid/GridKeyboardDelegate';
-import { GridCollection } from 'react-stately/private/grid/GridCollection';
-import { Clip } from './Timeline';
+import type {Key} from 'react-aria-components';
+import {
+  GridKeyboardDelegate,
+  type GridKeyboardDelegateOptions
+} from 'react-aria/GridKeyboardDelegate';
+import {GridCollection} from 'react-stately/useGridState';
+import {Clip} from './Timeline';
 
 export class TimelineKeyboardDelegate extends GridKeyboardDelegate<Clip, GridCollection<Clip>> {
   constructor(options: GridKeyboardDelegateOptions<GridCollection<Clip>>) {
@@ -137,8 +140,10 @@ export class TimelineKeyboardDelegate extends GridKeyboardDelegate<Clip, GridCol
 
     for (let i = 0; i < allCells.length; i++) {
       let cell = allCells[(startIndex + i) % allCells.length];
-      if (cell.textValue &&
-        this.collator.compare(cell.textValue.slice(0, search.length), search) === 0) {
+      if (
+        cell.textValue &&
+        this.collator.compare(cell.textValue.slice(0, search.length), search) === 0
+      ) {
         return cell.key;
       }
     }

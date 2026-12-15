@@ -1,9 +1,8 @@
 'use client';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useGrid} from 'react-aria/private/grid/useGrid';
-import {useGridState} from 'react-stately/private/grid/useGridState';
-import {GridCollection} from 'react-stately/private/grid/GridCollection';
-import {useScrollWheel} from 'react-aria/private/interactions/useScrollWheel';
+import {useGrid} from 'react-aria/useGrid';
+import {useGridState, GridCollection} from 'react-stately/useGridState';
+import {useScrollWheel} from 'react-aria/useScrollWheel';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
 import {useHover} from 'react-aria/useHover';
 import {useCollator} from 'react-aria/useCollator';
@@ -11,10 +10,10 @@ import {useLocale} from 'react-aria/I18nProvider';
 import type {Key} from '@react-types/shared';
 import {Film, Layers, Volume2} from 'lucide-react';
 import './TimelineEditor.css';
-import { TimelineKeyboardDelegate } from './TimelineKeyboardDelegate';
-import { TimelineRuler } from './TimelineRuler';
-import { TimelinePlayhead } from './TimelinePlayhead';
-import { TimelineTrack } from './TimelineTrack';
+import {TimelineKeyboardDelegate} from './TimelineKeyboardDelegate';
+import {TimelineRuler} from './TimelineRuler';
+import {TimelinePlayhead} from './TimelinePlayhead';
+import {TimelineTrack} from './TimelineTrack';
 
 export type TrackKind = 'video' | 'overlay' | 'audio';
 

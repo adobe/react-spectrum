@@ -22,10 +22,7 @@ import {
   ValueBase
 } from '@react-types/shared';
 import {AriaTextFieldProps} from '../textfield/useTextField';
-import {
-  AutocompleteProps,
-  AutocompleteState
-} from 'react-stately/private/autocomplete/useAutocompleteState';
+import {AutocompleteProps, AutocompleteState} from 'react-stately/useAutocompleteState';
 import {CLEAR_FOCUS_EVENT, FOCUS_EVENT} from '../utils/constants';
 import {
   dispatchVirtualBlur,

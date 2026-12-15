@@ -1,7 +1,8 @@
 'use client';
 import './StarRating.css';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {clamp, snapValueToStep} from 'react-stately/private/utils/number';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {clamp} from 'react-stately/clamp';
+import {snapValueToStep} from 'react-stately/snapValueToStep';
 import {
   Label,
   Slider,

@@ -31,7 +31,7 @@ import React, {useRef} from 'react';
 // @ts-ignore
 import {resizingTests} from 'react-aria/test/table/tableResizingTests.tsx';
 import {Scale} from '../../src/provider/types';
-import {setInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {setInteractionModality} from 'react-aria/useFocusVisible';
 import {defaultTheme as theme} from '../../src/theme-default/defaultTheme';
 import {UNSAFE_PortalProvider} from 'react-aria/PortalProvider';
 import userEvent from '@testing-library/user-event';

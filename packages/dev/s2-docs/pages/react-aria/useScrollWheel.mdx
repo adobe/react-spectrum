@@ -11,8 +11,7 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
-import docs from 'docs:react-aria/private/interactions/useScrollWheel';
+import docs from 'docs:react-aria/useScrollWheel';
 import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
 import 'vanilla-starter/theme.css';
 import './behaviors.css';
@@ -25,15 +24,10 @@ export const tags = ['scroll', 'wheel', 'trackpad', 'scrub', 'non-passive', 'int
 
 <PageDescription>Attaches a non-passive `wheel` event listener to an element so custom controls can respond to mouse wheel and trackpad scrolling without scrolling the page.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Internal API</Heading>
-  <Content>This hook is currently exported from an internal <code>private/</code> subpath and its API may change before it is promoted to a public export.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React from 'react';
-import {useScrollWheel} from 'react-aria/private/interactions/useScrollWheel';
+import {useScrollWheel} from 'react-aria/useScrollWheel';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {mergeProps} from 'react-aria/mergeProps';

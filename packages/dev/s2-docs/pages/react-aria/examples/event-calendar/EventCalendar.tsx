@@ -10,14 +10,9 @@ import {
   startOfWeek,
   parseDate
 } from '@internationalized/date';
-import {useGrid} from 'react-aria/private/grid/useGrid';
-import {useGridRow} from 'react-aria/private/grid/useGridRow';
-import {GridState, useGridState} from 'react-stately/private/grid/useGridState';
-import {
-  GridCollection,
-  type GridNode,
-  type GridRow
-} from 'react-stately/private/grid/GridCollection';
+import {useGrid, useGridRow} from 'react-aria/useGrid';
+import {GridState, useGridState} from 'react-stately/useGridState';
+import {GridCollection, type GridNode, type GridRow} from 'react-stately/useGridState';
 import {isTextDropItem} from 'react-aria/useDrop';
 import {useDroppableCollection} from 'react-aria/useDroppableCollection';
 import {
@@ -27,10 +22,10 @@ import {
 import {useDateFormatter} from 'react-aria/useDateFormatter';
 import {useLocale} from 'react-aria/I18nProvider';
 import {mergeProps} from 'react-aria/mergeProps';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from 'vanilla-starter/Button';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
-import {GridKeyboardDelegate} from 'react-aria/private/grid/GridKeyboardDelegate';
+import {GridKeyboardDelegate} from 'react-aria/GridKeyboardDelegate';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {CalendarDayCell, type CalendarDayData} from './CalendarDayCell';
 import './EventCalendar.css';

@@ -14,13 +14,12 @@ import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
-import collectionDocs from 'docs:react-aria/private/selection/useSelectableCollection';
-import itemDocs from 'docs:react-aria/private/selection/useSelectableItem';
+import collectionDocs from 'docs:react-aria/useSelectableCollection';
+import itemDocs from 'docs:react-aria/useSelectableCollection';
 import stateDocs from 'docs:react-stately/useMultipleSelectionState';
-import managerDocs from 'docs:react-stately/private/selection/SelectionManager';
+import managerDocs from 'docs:react-stately/useMultipleSelectionState';
 import delegateDocs from 'docs:react-aria/ListKeyboardDelegate';
-import layoutDocs from 'docs:react-aria/private/selection/DOMLayoutDelegate';
+import layoutDocs from 'docs:react-aria/useSelectableCollection';
 
 export const section = 'Selection';
 export const description = 'Handles selection state, keyboard navigation, roving focus, typeahead, and pointer selection for custom collections.';
@@ -30,19 +29,12 @@ export const tags = ['selection', 'collection', 'roving tabindex', 'keyboard nav
 
 <PageDescription>Manages selection state, keyboard navigation, roving focus, typeahead, and pointer selection for custom collections using `useMultipleSelectionState`, `SelectionManager`, `useSelectableCollection`, and `useSelectableItem`.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Public vs. internal subpaths</Heading>
-  <Content><code>useMultipleSelectionState</code> (<code>react-stately/useMultipleSelectionState</code>) and <code>ListKeyboardDelegate</code> (<code>react-aria/ListKeyboardDelegate</code>) are public exports. <code>useSelectableCollection</code>, <code>useSelectableItem</code>, <code>DOMLayoutDelegate</code>, and <code>SelectionManager</code> currently live under internal <code>private/</code> subpaths and their APIs may change before promotion.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React, {useMemo, useRef} from 'react';
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
-import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
@@ -232,11 +224,9 @@ Keys listed in `disabledKeys` cannot be selected—including during range extens
 ```tsx render
 "use client";
 import React, {useMemo, useRef, useState} from 'react';
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
-import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';

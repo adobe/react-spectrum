@@ -11,7 +11,7 @@
  */
 
 import {AriaMeterProps, useMeter} from 'react-aria/useMeter';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {
   ClassNameOrFunction,
   ContextValue,

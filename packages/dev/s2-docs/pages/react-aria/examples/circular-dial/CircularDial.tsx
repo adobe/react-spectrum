@@ -1,7 +1,7 @@
 'use client';
 import './CircularDial.css';
-import {clamp, snapValueToStep} from 'react-stately/private/utils/number';
-import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
+import {clamp} from 'react-stately/clamp';
+import {snapValueToStep} from 'react-stately/snapValueToStep';
 import {mergeProps} from 'react-aria/mergeProps';
 import React, {ChangeEvent, useCallback, useMemo, useRef, useState} from 'react';
 import {useControlledState} from 'react-stately/useControlledState';
@@ -11,7 +11,7 @@ import {useKeyboard} from 'react-aria/useKeyboard';
 import {useLabel} from 'react-aria/useLabel';
 import {useMove} from 'react-aria/useMove';
 import {useNumberFormatter} from 'react-aria/useNumberFormatter';
-import {useScrollWheel} from 'react-aria/private/interactions/useScrollWheel';
+import {useScrollWheel} from 'react-aria/useScrollWheel';
 import {useVisuallyHidden} from 'react-aria/VisuallyHidden';
 
 const MIN_ANGLE = -135;
@@ -230,7 +230,7 @@ export function CircularDial({
 
   let focusInput = useCallback(() => {
     if (inputRef.current && !isDisabled) {
-      focusWithoutScrolling(inputRef.current);
+      inputRef.current.focus({preventScroll: true});
     }
   }, [isDisabled]);
 

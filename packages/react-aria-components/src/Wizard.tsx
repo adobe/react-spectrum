@@ -22,12 +22,11 @@ import {
   StyleOrFunction,
   useContextProps
 } from './utils';
-import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
-import {CollectionNode} from 'react-aria/private/collections/BaseCollection';
+import {CollectionBuilder, CollectionNode, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {DOMAttributes, FocusableElement, forwardRefType, RefObject} from '@react-types/shared';
 import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
 import {getActiveElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
-import {getInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {getInteractionModality} from 'react-aria/useFocusVisible';
 import {getScrollParent} from 'react-aria/private/utils/getScrollParent';
 import {Collection as ICollection, Key, Node, Orientation} from '@react-types/shared';
 import intlMessages from '../intl/*.json';

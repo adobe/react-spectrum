@@ -1,7 +1,7 @@
 import React, {useContext, useMemo, useRef} from 'react';
 import {type CalendarDate, type Time} from '@internationalized/date';
-import {useGridRow} from 'react-aria/private/grid/useGridRow';
-import {type GridNode} from 'react-stately/private/grid/GridCollection';
+import {useGridRow} from 'react-aria/useGrid';
+import {type GridNode} from 'react-stately/useGridState';
 import {WeekCalendarContext} from './WeekCalendar';
 import {WeekEvent} from './WeekEvent';
 import {type CalendarWeekEvent, getTimeMinutes, layoutDayEvents} from './utils';

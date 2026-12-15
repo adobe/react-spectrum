@@ -30,16 +30,13 @@ import {
   DateRangePickerState,
   DateValue
 } from 'react-stately/useDateRangePickerState';
-import {
-  DEFAULT_VALIDATION_RESULT,
-  mergeValidation,
-  privateValidationStateProp
-} from 'react-stately/private/form/useFormValidationState';
+import {DEFAULT_VALIDATION_RESULT, mergeValidation} from 'react-stately/useFormValidationState';
 import {filterDOMProps} from '../utils/filterDOMProps';
 import {focusManagerSymbol, roleSymbol} from './useDateField';
 import intlMessages from '../../intl/datepicker/*.json';
 import {mergeProps} from '../utils/mergeProps';
 import {nodeContains} from '../utils/shadowdom/DOMFunctions';
+import {privateValidationStateProp} from 'react-stately/private/form/useFormValidationState';
 import {RangeCalendarProps} from 'react-stately/useRangeCalendarState';
 import {useDatePickerGroup} from './useDatePickerGroup';
 import {useDescription} from '../utils/useDescription';

@@ -1,7 +1,7 @@
 import React, {useContext, useMemo, useRef} from 'react';
 import {type CalendarDate} from '@internationalized/date';
-import {useGridCell} from 'react-aria/private/grid/useGridCell';
-import {type GridNode} from 'react-stately/private/grid/GridCollection';
+import {useGridCell} from 'react-aria/useGrid';
+import {type GridNode} from 'react-stately/useGridState';
 import {useDroppableItem} from 'react-aria/useDroppableCollection';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';

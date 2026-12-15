@@ -13,17 +13,17 @@
 import {classNames} from '../utils/classNames';
 
 import {LayoutInfo} from 'react-stately/useVirtualizerState';
-import {layoutInfoToStyle} from 'react-aria/private/virtualizer/VirtualizerItem';
+import {
+  layoutInfoToStyle,
+  useVirtualizerItem,
+  VirtualizerItemOptions
+} from 'react-aria/Virtualizer';
 import {ListBoxContext} from './ListBoxContext';
 import {Node} from '@react-types/shared';
 import React, {Fragment, JSX, ReactNode, useContext, useRef} from 'react';
 import styles from '@adobe/spectrum-css-temp/components/menu/vars.css';
 import {useListBoxSection} from 'react-aria/useListBox';
 import {useLocale} from 'react-aria/I18nProvider';
-import {
-  useVirtualizerItem,
-  VirtualizerItemOptions
-} from 'react-aria/private/virtualizer/useVirtualizerItem';
 
 interface ListBoxSectionProps<T> extends Omit<VirtualizerItemOptions, 'ref' | 'layoutInfo'> {
   layoutInfo: LayoutInfo;

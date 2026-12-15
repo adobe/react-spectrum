@@ -20,7 +20,7 @@ import {getParentElement} from 'react-aria/private/utils/shadowdom/DOMFunctions'
 import {style} from '../style' with {type: 'macro'};
 import {useDOMRef} from './useDOMRef';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useSpectrumContextProps} from './useSpectrumContextProps';
 import {useValueEffect} from 'react-aria/private/utils/useValueEffect';
 

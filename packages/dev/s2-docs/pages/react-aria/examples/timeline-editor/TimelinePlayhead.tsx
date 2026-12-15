@@ -1,7 +1,6 @@
-import React, { useRef } from 'react';
-import { useMove, useFocusRing, useKeyboard, mergeProps } from 'react-aria';
-import { clamp, roundTime, formatTime } from './Timeline';
-
+import React, {useRef} from 'react';
+import {useMove, useFocusRing, useKeyboard, mergeProps} from 'react-aria';
+import {clamp, roundTime, formatTime} from './Timeline';
 
 export interface TimelinePlayheadProps {
   playhead: number;
@@ -15,13 +14,20 @@ export interface TimelinePlayheadProps {
 }
 
 export function TimelinePlayhead({
-  playhead, duration, pxPerSecond, isScrubbing, playheadRef: externalRef, onScrubStart, onScrubEnd, onChange
+  playhead,
+  duration,
+  pxPerSecond,
+  isScrubbing,
+  playheadRef: externalRef,
+  onScrubStart,
+  onScrubEnd,
+  onChange
 }: TimelinePlayheadProps) {
   let internalRef = useRef<HTMLDivElement>(null);
   let ref = externalRef ?? internalRef;
   let rawPlayheadRef = useRef(playhead);
 
-  let { moveProps } = useMove({
+  let {moveProps} = useMove({
     onMoveStart() {
       onScrubStart?.();
       rawPlayheadRef.current = playhead;
@@ -48,8 +54,8 @@ export function TimelinePlayhead({
     }
   });
 
-  let { focusProps, isFocusVisible } = useFocusRing();
-  let { keyboardProps } = useKeyboard({
+  let {focusProps, isFocusVisible} = useFocusRing();
+  let {keyboardProps} = useKeyboard({
     shortcuts: {
       Home: () => {
         onScrubStart?.();
@@ -65,11 +71,11 @@ export function TimelinePlayhead({
   });
 
   return (
-    <div className="timeline-playhead" style={{ left: playhead * pxPerSecond }}>
+    <div className="timeline-playhead" style={{left: playhead * pxPerSecond}}>
       <div
         {...mergeProps(moveProps, focusProps, keyboardProps, {
           onPointerDown: () => {
-            ref.current?.focus({ preventScroll: true });
+            ref.current?.focus({preventScroll: true});
           }
         })}
         ref={ref}
@@ -84,7 +90,8 @@ export function TimelinePlayhead({
         className="timeline-playhead-head"
         data-dragging={isScrubbing || undefined}
         data-focus-visible={isFocusVisible || undefined}
-        style={{ touchAction: 'none' }} />
+        style={{touchAction: 'none'}}
+      />
       <div className="timeline-playhead-line" aria-hidden="true" />
     </div>
   );

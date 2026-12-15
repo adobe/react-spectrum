@@ -13,7 +13,6 @@ import 'vanilla-starter/theme.css';
 import '../behaviors.css';
 import {StaticTable} from '../../../src/StaticTable';
 import {Link} from '../../../src/Link';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import CollectionArchitecture from './CollectionArchitecture.svg';
 
 export const section = 'Selection';
@@ -24,19 +23,12 @@ export const tags = ['collections', 'selection', 'architecture', 'custom compone
 
 <PageDescription>While [Collections](../collections) and [Selection](../selection) cover consuming React Aria Components, this guide explains the lower-level data structures, state management, and focus pipeline used to build custom collection components from hooks.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Public vs. internal subpaths</Heading>
-  <Content><code>useMultipleSelectionState</code>, <code>useListState</code>, <code>ListKeyboardDelegate</code>, and <code>CollectionBuilder</code> are public exports. Several lower-level primitives covered here—<code>useSelectableCollection</code>, <code>useSelectableItem</code>, <code>SelectionManager</code>, <code>ListCollection</code>, <code>useTypeSelect</code>, and <code>useGrid</code>—currently live under <code>private/</code> subpaths and their APIs may change before promotion.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React, {useMemo, useRef, useState} from 'react';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {ListCollection} from 'react-stately/useListState';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
@@ -276,7 +268,7 @@ The returned state exposes `collection`, `selectionManager`, and `disabledKeys` 
 For custom widgets driven directly by data arrays—like the preset strip above—you can construct a `ListCollection` inside `useMemo` without JSX collection parsing.
 
 ```tsx
-import {ListCollection} from 'react-stately/private/list/ListCollection';
+import {ListCollection} from 'react-stately/useListState';
 import type {Node} from '@react-types/shared';
 
 let collection = useMemo(
@@ -335,8 +327,7 @@ This is the same engine React Aria Components uses to subscribe to JSX collectio
 Selection is split between [`useMultipleSelectionState`](../useSelectableCollection#selection-modes-ranges-and-select-all), which stores controlled or uncontrolled React state, and `SelectionManager`, which runs collection-aware operations like `select`, `toggleSelection`, `extendSelection`, and `toggleSelectAll`. Rather than copying every key on select all, `Selection` stores the sentinel string `'all'` so large or virtualized lists never have to enumerate every item.
 
 ```tsx
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
 
 let selectionState = useMultipleSelectionState({
   selectionMode: 'multiple',
@@ -363,14 +354,13 @@ Disabled keys are always skipped by selection, including select all. Setting `di
 import React, {useRef, useState} from 'react';
 import {useListState} from 'react-stately/useListState';
 import {Item} from 'react-stately/Item';
-import {useSelectableList} from 'react-aria/private/selection/useSelectableList';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useSelectableList, useSelectableItem} from 'react-aria/useSelectableList';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import {Button} from 'vanilla-starter/Button';
 import {Checkbox} from 'vanilla-starter/Checkbox';
 import type {Node} from '@react-types/shared';
-import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import type {SelectionManager} from 'react-stately/useMultipleSelectionState';
 
 interface Permission {
   id: string;
@@ -520,13 +510,12 @@ By default, a collection behaves as a single tab stop: only the active item gets
 import React, {useRef, useState} from 'react';
 import {useListState} from 'react-stately/useListState';
 import {Item} from 'react-stately/Item';
-import {useSelectableList} from 'react-aria/private/selection/useSelectableList';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useSelectableList, useSelectableItem} from 'react-aria/useSelectableList';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import {Button} from 'vanilla-starter/Button';
 import type {Node} from '@react-types/shared';
-import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import type {SelectionManager} from 'react-stately/useMultipleSelectionState';
 
 interface DraftFile {
   id: string;

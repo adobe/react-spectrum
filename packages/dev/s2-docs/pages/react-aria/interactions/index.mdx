@@ -225,8 +225,8 @@ Higher-level hooks like [useButton](../Button/useButton) and [useSlider](../Slid
       'Continuous manipulation & scroll',
       <>
         <Link href="../useMove">useMove</Link>,{' '}
-        <Link href="../useScrollWheel">useScrollWheel</Link>*,{' '}
-        <Link href="../useSpinButton">useSpinButton</Link>*
+        <Link href="../useScrollWheel">useScrollWheel</Link>,{' '}
+        <Link href="../useSpinButton">useSpinButton</Link>
       </>,
       'Pointer drag and arrow-key deltas, non-passive wheel scrubbing, and ARIA spinbutton stepping with press-and-hold repeat.'
     ],
@@ -251,8 +251,6 @@ Higher-level hooks like [useButton](../Button/useButton) and [useSlider](../Slid
     ]
   ]}
 />
-
-\* [useScrollWheel](../useScrollWheel) and [useSpinButton](../useSpinButton) are currently exported from internal `react-aria/private/*` subpaths.
 
 ## Combining hooks safely
 
@@ -380,11 +378,11 @@ Interaction hooks stay focused on input behavior. Pair them with [useControlledS
 
 ```tsx
 import {useControlledState} from 'react-stately/useControlledState';
-import {useFormValidationState} from 'react-stately/private/form/useFormValidationState';
+import {useFormValidationState} from 'react-stately/useFormValidationState';
 import {useField} from 'react-aria/useField';
-import {useDescription} from 'react-aria/private/utils/useDescription';
-import {useFormValidation} from 'react-aria/private/form/useFormValidation';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {useDescription} from 'react-aria/useDescription';
+import {useFormValidation} from 'react-aria/useFormValidation';
+import {announce} from 'react-aria/LiveAnnouncer';
 
 function GainField(props: GainFieldProps) {
   let inputRef = React.useRef<HTMLInputElement>(null);
@@ -409,8 +407,6 @@ function GainField(props: GainFieldProps) {
   );
 }
 ```
-
-[useDescription](../useDescription), [useFormValidation](../useFormValidation), and [LiveAnnouncer](../LiveAnnouncer) are currently exported from internal `private/` subpaths.
 
 ## Things to watch out for
 

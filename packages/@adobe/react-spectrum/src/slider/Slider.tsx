@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {classNames} from '../utils/classNames';
 import {FocusableRef, InputDOMProps} from '@react-types/shared';
 import React, {ReactNode} from 'react';

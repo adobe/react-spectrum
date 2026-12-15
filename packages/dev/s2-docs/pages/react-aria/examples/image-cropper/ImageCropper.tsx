@@ -5,9 +5,8 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {VisuallyHidden, useVisuallyHidden} from 'react-aria/VisuallyHidden';
 import {mergeProps} from 'react-aria/mergeProps';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Group, Input, Label, NumberField} from 'react-aria-components/NumberField';
 import type {Key} from 'react-aria-components/ToggleButtonGroup';
 import {ToggleButtonGroup} from 'vanilla-starter/ToggleButtonGroup';
@@ -484,7 +483,7 @@ function EdgeHandle({
 
   let focusInput = () => {
     if (inputRef.current) {
-      focusWithoutScrolling(inputRef.current);
+      inputRef.current.focus({preventScroll: true});
     }
   };
 

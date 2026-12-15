@@ -38,7 +38,10 @@ import {Collection} from 'react-aria/Collection';
 import {
   CollectionBuilder,
   createBranchComponent,
-  createLeafComponent
+  createLeafComponent,
+  ItemNode,
+  LoaderNode,
+  SectionNode
 } from 'react-aria/CollectionBuilder';
 import {
   CollectionProps,
@@ -75,7 +78,6 @@ import {
 import {FocusScope} from 'react-aria/FocusScope';
 import {HeaderContext} from './Header';
 import {inertValue} from 'react-aria/private/utils/inertValue';
-import {ItemNode, LoaderNode, SectionNode} from 'react-aria/private/collections/BaseCollection';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {ListState, UNSTABLE_useFilteredListState, useListState} from 'react-stately/useListState';
 import {

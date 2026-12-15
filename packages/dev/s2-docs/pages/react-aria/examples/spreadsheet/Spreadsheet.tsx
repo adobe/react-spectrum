@@ -1,20 +1,14 @@
 'use client';
 import React, {type CSSProperties, useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useGrid} from 'react-aria/private/grid/useGrid';
-import {useGridRow} from 'react-aria/private/grid/useGridRow';
-import {useGridCell} from 'react-aria/private/grid/useGridCell';
-import {useGridState, type GridState} from 'react-stately/private/grid/useGridState';
-import {
-  GridCollection,
-  type GridNode,
-  type GridRow
-} from 'react-stately/private/grid/GridCollection';
+import {useGrid, useGridRow, useGridCell} from 'react-aria/useGrid';
+import {useGridState, type GridState} from 'react-stately/useGridState';
+import {GridCollection, type GridNode, type GridRow} from 'react-stately/useGridState';
 import {useClipboard, type TextDropItem} from 'react-aria/useClipboard';
 import {useInteractOutside} from 'react-aria/useInteractOutside';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from 'vanilla-starter/Button';
 import {Copy, ClipboardPaste, RotateCcw} from 'lucide-react';
 import type {Key} from '@react-types/shared';

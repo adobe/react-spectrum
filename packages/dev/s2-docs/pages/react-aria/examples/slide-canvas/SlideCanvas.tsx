@@ -1,8 +1,8 @@
 'use client';
 import React, {useRef, useState} from 'react';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {clamp} from 'react-stately/private/utils/number';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {clamp} from 'react-stately/clamp';
 import {Button} from 'vanilla-starter/Button';
 import {Toolbar} from 'vanilla-starter/Toolbar';
 import {Menu, MenuItem, MenuTrigger, Text} from 'vanilla-starter/Menu';

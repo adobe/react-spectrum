@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {GridCollection} from 'react-stately/private/grid/GridCollection';
+import {GridCollection, useGridState} from 'react-stately/useGridState';
 
 import {mergeProps} from '../../src/utils/mergeProps';
 import React, {JSX} from 'react';
@@ -18,7 +18,6 @@ import {useFocus} from '../../src/interactions/useFocus';
 import {useGrid} from '../../src/grid/useGrid';
 import {useGridCell} from '../../src/grid/useGridCell';
 import {useGridRow} from '../../src/grid/useGridRow';
-import {useGridState} from 'react-stately/private/grid/useGridState';
 import {useListState} from 'react-stately/useListState';
 
 export function Grid(props: any): JSX.Element {

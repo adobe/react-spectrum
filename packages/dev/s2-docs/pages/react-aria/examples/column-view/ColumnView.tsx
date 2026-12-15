@@ -10,11 +10,9 @@ import React, {
 } from 'react';
 import {CollectionBuilder, createBranchComponent} from 'react-aria/CollectionBuilder';
 import {Collection} from 'react-aria/Collection';
-import {BaseCollection, ItemNode} from 'react-aria/private/collections/BaseCollection';
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {BaseCollection, ItemNode} from 'react-aria/CollectionBuilder';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useFocusRing} from 'react-aria/useFocusRing';

@@ -13,8 +13,7 @@ import 'vanilla-starter/theme.css';
 import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
-import docs from 'docs:react-aria/private/selection/useTypeSelect';
+import docs from 'docs:react-aria/useTypeSelect';
 
 export const section = 'Selection';
 export const description = 'Handles typeahead keyboard navigation to jump focus to matching items in any collection.';
@@ -24,22 +23,16 @@ export const tags = ['typeahead', 'type-to-select', 'search', 'keyboard', 'colle
 
 <PageDescription>{docs.exports.useTypeSelect.description}</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Internal API</Heading>
-  <Content><code>useTypeSelect</code> is currently exported from the internal <code>react-aria/private/selection/useTypeSelect</code> subpath and its API may change before it is promoted to a public export.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React, {useMemo, useRef, useState} from 'react';
-import {useTypeSelect} from 'react-aria/private/selection/useTypeSelect';
+import {useTypeSelect} from 'react-aria/useTypeSelect';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {useCollator} from 'react-aria/useCollator';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
 import type {Node} from '@react-types/shared';
 
 const COUNTRIES = [

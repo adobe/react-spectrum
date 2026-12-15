@@ -14,38 +14,25 @@ import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
-import gridDocs from 'docs:react-aria/private/grid/useGrid';
-import rowDocs from 'docs:react-aria/private/grid/useGridRow';
-import cellDocs from 'docs:react-aria/private/grid/useGridCell';
-import checkboxDocs from 'docs:react-aria/private/grid/useGridSelectionCheckbox';
-import delegateDocs from 'docs:react-aria/private/grid/GridKeyboardDelegate';
-import stateDocs from 'docs:react-stately/private/grid/useGridState';
-import collectionDocs from 'docs:react-stately/private/grid/GridCollection';
+import gridDocs from 'docs:react-aria/useGrid';
+import delegateDocs from 'docs:react-aria/GridKeyboardDelegate';
+import stateDocs from 'docs:react-stately/useGridState';
+import collectionDocs from 'docs:react-stately/useGridState';
 
 export const section = 'Selection';
 export const description = 'Provides 2D keyboard navigation, focus management, and selection for interactive grid components.';
-export const tags = ['grid', '2d navigation', 'matrix', 'row', 'cell', 'selection', 'useGridRow', 'useGridCell', 'useGridSelectionCheckbox', 'GridKeyboardDelegate', 'useGridState', 'GridCollection'];
+export const tags = ['grid', '2d navigation', 'matrix', 'row', 'cell', 'selection', 'useGrid', 'GridKeyboardDelegate', 'useGridState', 'GridCollection'];
 
 # useGrid
 
 <PageDescription>Provides 2D keyboard navigation, focus management, and selection for interactive grid components.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Internal API</Heading>
-  <Content><code>useGrid</code>, <code>useGridRow</code>, <code>useGridCell</code>, <code>useGridSelectionCheckbox</code>, <code>GridKeyboardDelegate</code>, <code>useGridState</code>, and <code>GridCollection</code> are currently exported from internal <code>private/</code> subpaths and their APIs may change before they are promoted to public exports.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React, {useMemo, useRef, useState} from 'react';
-import {useGrid} from 'react-aria/private/grid/useGrid';
-import {useGridRow} from 'react-aria/private/grid/useGridRow';
-import {useGridCell} from 'react-aria/private/grid/useGridCell';
-import {useGridSelectionCheckbox} from 'react-aria/private/grid/useGridSelectionCheckbox';
-import {GridKeyboardDelegate} from 'react-aria/private/grid/GridKeyboardDelegate';
-import {useGridState, type GridState} from 'react-stately/private/grid/useGridState';
-import {GridCollection, type GridNode} from 'react-stately/private/grid/GridCollection';
+import {useGrid, useGridRow, useGridCell, useGridSelectionCheckbox} from 'react-aria/useGrid';
+import {GridKeyboardDelegate} from 'react-aria/GridKeyboardDelegate';
+import {useGridState, type GridState, GridCollection, type GridNode} from 'react-stately/useGridState';
 import {Checkbox} from 'vanilla-starter/Checkbox';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
@@ -342,9 +329,9 @@ Always pass `ref` (or legacy `layout`) to `GridKeyboardDelegate`—even alongsid
   functions={[
     {function: stateDocs.exports.useGridState, links: stateDocs.links},
     {function: gridDocs.exports.useGrid, links: gridDocs.links},
-    {function: rowDocs.exports.useGridRow, links: rowDocs.links},
-    {function: cellDocs.exports.useGridCell, links: cellDocs.links},
-    {function: checkboxDocs.exports.useGridSelectionCheckbox, links: checkboxDocs.links}
+    {function: gridDocs.exports.useGridRow, links: gridDocs.links},
+    {function: gridDocs.exports.useGridCell, links: gridDocs.links},
+    {function: gridDocs.exports.useGridSelectionCheckbox, links: gridDocs.links}
   ]}
 />
 
@@ -366,27 +353,27 @@ Always pass `ref` (or legacy `layout`) to `GridKeyboardDelegate`—even alongsid
 
 ### GridRowProps
 
-<InterfaceType {...rowDocs.exports.GridRowProps} links={rowDocs.links} />
+<InterfaceType {...gridDocs.exports.GridRowProps} links={gridDocs.links} />
 
 ### GridRowAria
 
-<InterfaceType {...rowDocs.exports.GridRowAria} links={rowDocs.links} grouped={false} />
+<InterfaceType {...gridDocs.exports.GridRowAria} links={gridDocs.links} grouped={false} />
 
 ### GridCellProps
 
-<InterfaceType {...cellDocs.exports.GridCellProps} links={cellDocs.links} />
+<InterfaceType {...gridDocs.exports.GridCellProps} links={gridDocs.links} />
 
 ### GridCellAria
 
-<InterfaceType {...cellDocs.exports.GridCellAria} links={cellDocs.links} grouped={false} />
+<InterfaceType {...gridDocs.exports.GridCellAria} links={gridDocs.links} grouped={false} />
 
 ### AriaGridSelectionCheckboxProps
 
-<InterfaceType {...checkboxDocs.exports.AriaGridSelectionCheckboxProps} links={checkboxDocs.links} grouped={false} />
+<InterfaceType {...gridDocs.exports.AriaGridSelectionCheckboxProps} links={gridDocs.links} grouped={false} />
 
 ### GridSelectionCheckboxAria
 
-<InterfaceType {...checkboxDocs.exports.GridSelectionCheckboxAria} links={checkboxDocs.links} grouped={false} />
+<InterfaceType {...gridDocs.exports.GridSelectionCheckboxAria} links={gridDocs.links} grouped={false} />
 
 ### GridKeyboardDelegateOptions
 

@@ -24,7 +24,7 @@ import {
 } from '@react-spectrum/test-utils-internal';
 import {ActionButton} from '../../src/button/ActionButton';
 import Add from '@spectrum-icons/workflow/Add';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from '../../src/button/Button';
 import {ButtonGroup} from '../../src/buttongroup/ButtonGroup';
 import {Cell, Column, Row, TableBody, TableHeader, TableView} from '../../src/table/TableView';

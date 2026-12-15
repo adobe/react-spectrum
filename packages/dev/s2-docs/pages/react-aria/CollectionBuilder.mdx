@@ -12,10 +12,9 @@ export default Layout;
 import 'vanilla-starter/theme.css';
 import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import builderDocs from 'docs:react-aria/CollectionBuilder';
 import collectionDocs from 'docs:react-aria/Collection';
-import baseCollectionDocs from 'docs:react-aria/private/collections/BaseCollection';
+import baseCollectionDocs from 'docs:react-aria/CollectionBuilder';
 
 export const section = 'Selection';
 export const description = 'Builds reactive, immutable Collection objects from custom JSX components with CollectionBuilder, Collection, createLeafComponent, and createBranchComponent.';
@@ -24,11 +23,6 @@ export const tags = ['collection', 'CollectionBuilder', 'Collection', 'createLea
 # CollectionBuilder
 
 <PageDescription>Turns arbitrary JSX—static items, sections, custom wrapper components, and dynamic item renderers—into an immutable `Collection` that plugs directly into `useListState`, `useSelectableList`, `useSelectableCollection`, or `Virtualizer`.</PageDescription>
-
-<InlineAlert variant="notice">
-  <Heading>Public vs. internal subpaths</Heading>
-  <Content><code>CollectionBuilder</code>, <code>createLeafComponent</code>, and <code>createBranchComponent</code> are public exports from <code>react-aria/CollectionBuilder</code>, and <code>Collection</code> is exported from <code>react-aria/Collection</code>. <code>BaseCollection</code>, <code>ItemNode</code>, <code>SectionNode</code>, and <code>useCachedChildren</code> currently live under internal <code>react-aria/private/collections/*</code> subpaths and their APIs may change before promotion.</Content>
-</InlineAlert>
 
 ```tsx render
 "use client";
@@ -39,11 +33,9 @@ import {
   createLeafComponent
 } from 'react-aria/CollectionBuilder';
 import {Collection} from 'react-aria/Collection';
-import {BaseCollection, ItemNode, SectionNode} from 'react-aria/private/collections/BaseCollection';
-import {useListState} from 'react-stately/useListState';
-import type {ListState} from 'react-stately/useListState';
-import {useSelectableList} from 'react-aria/private/selection/useSelectableList';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {BaseCollection, ItemNode, SectionNode} from 'react-aria/CollectionBuilder';
+import {useListState, type ListState} from 'react-stately/useListState';
+import {useSelectableList, useSelectableItem} from 'react-aria/useSelectableList';
 import {useFilter} from 'react-aria/useFilter';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useObjectRef} from 'react-aria/useObjectRef';
@@ -247,8 +239,7 @@ Because `BaseCollection` links nodes in a flat key map rather than allocating ch
 Use `createLeafComponent` for items with no collection children and `createBranchComponent` for containers like sections, rows, or tree nodes. Pass either a string node type (such as `'item'`) or a `CollectionNode` subclass (`ItemNode`, `SectionNode`, `HeaderNode`) when you want built-in `collection.filter()` behavior that filters items and drops empty sections automatically.
 
 ```tsx
-import {createBranchComponent, createLeafComponent} from 'react-aria/CollectionBuilder';
-import {ItemNode, SectionNode} from 'react-aria/private/collections/BaseCollection';
+import {createBranchComponent, createLeafComponent, ItemNode, SectionNode} from 'react-aria/CollectionBuilder';
 
 const CommandItem = createLeafComponent(ItemNode, (props: ItemProps, ref, node) => {
   // Runs during the real DOM pass with the finalized Node<T>.
@@ -294,7 +285,7 @@ Pass `dependencies` whenever the render function closes over external state so c
 Pass a `createCollection` factory to `CollectionBuilder` to back the tree with a custom `BaseCollection` subclass—useful for attaching domain-specific indexes, custom `CollectionNode` subclasses, or tailored `filter()` rules.
 
 ```tsx
-import {BaseCollection, CollectionNode} from 'react-aria/private/collections/BaseCollection';
+import {BaseCollection, CollectionNode} from 'react-aria/CollectionBuilder';
 
 class CommandNode<T> extends CollectionNode<T> {
   static readonly type = 'item';

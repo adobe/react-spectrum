@@ -14,8 +14,9 @@ import {useHover} from 'react-aria/useHover';
 import {mergeProps} from 'react-aria/mergeProps';
 import {useLocale} from 'react-aria/I18nProvider';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {clamp, snapValueToStep} from 'react-stately/private/utils/number';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {clamp} from 'react-stately/clamp';
+import {snapValueToStep} from 'react-stately/snapValueToStep';
 import './ScrubbableNumberField.css';
 
 const SCRUB_THRESHOLD = 3;

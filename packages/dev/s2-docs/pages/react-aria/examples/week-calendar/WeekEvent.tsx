@@ -1,13 +1,13 @@
 import React, {type RefObject, useContext, useRef, useState} from 'react';
 import {type CalendarDateTime} from '@internationalized/date';
-import {useGridCell} from 'react-aria/private/grid/useGridCell';
+import {useGridCell} from 'react-aria/useGrid';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useMove} from 'react-aria/useMove';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {usePress} from 'react-aria/usePress';
 import {mergeProps} from 'react-aria/mergeProps';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {type GridNode} from 'react-stately/private/grid/GridCollection';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {type GridNode} from 'react-stately/useGridState';
 import {WeekCalendarContext} from './WeekCalendar';
 import {WeekEventPopover} from './WeekEventPopover';
 import {

@@ -10,11 +10,15 @@
  * governing permissions and limitations under the License.
  */
 
-export {Virtualizer} from 'react-aria/private/virtualizer/Virtualizer';
+export {
+  Virtualizer,
+  useVirtualizerItem,
+  VirtualizerItem,
+  layoutInfoToStyle,
+  ScrollView,
+  useScrollView
+} from 'react-aria/Virtualizer';
 
-export {useVirtualizerItem} from 'react-aria/private/virtualizer/useVirtualizerItem';
-export {VirtualizerItem, layoutInfoToStyle} from 'react-aria/private/virtualizer/VirtualizerItem';
-export {ScrollView, useScrollView} from 'react-aria/private/virtualizer/ScrollView';
 export {getRTLOffsetType, getScrollLeft, setScrollLeft} from 'react-aria/private/virtualizer/utils';
 export type {RTLOffsetType} from 'react-aria/private/virtualizer/utils';
-export type {VirtualizerItemOptions} from 'react-aria/private/virtualizer/useVirtualizerItem';
+export type {VirtualizerItemOptions} from 'react-aria/Virtualizer';

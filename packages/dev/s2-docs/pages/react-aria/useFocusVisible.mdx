@@ -81,14 +81,14 @@ When `isTextInput: true` is passed, typing inside a clicked text field keeps foc
 
 ## Imperative modality utilities
 
-Focus modality updates automatically on user input, but programmatic focus jumps—such as moving focus to the first invalid field after clicking Submit—keep the prior modality. Call `setInteractionModality('keyboard')` from `react-aria/useFocusVisible` before focusing so the target displays a focus ring. For low-level reads or subscriptions without re-rendering, `getInteractionModality` and `useFocusVisibleListener` are also available from the internal `react-aria/private/interactions/useFocusVisible` subpath.
+Focus modality updates automatically on user input, but programmatic focus jumps—such as moving focus to the first invalid field after clicking Submit—keep the prior modality. Call `setInteractionModality('keyboard')` from `react-aria/useFocusVisible` before focusing so the target displays a focus ring. For low-level reads or subscriptions without re-rendering, `getInteractionModality` and `useFocusVisibleListener` are also exported from `react-aria/useFocusVisible`.
 
 ```tsx
-import {setInteractionModality} from 'react-aria/useFocusVisible';
 import {
   getInteractionModality,
+  setInteractionModality,
   useFocusVisibleListener
-} from 'react-aria/private/interactions/useFocusVisible';
+} from 'react-aria/useFocusVisible';
 
 function focusFirstInvalid(input: HTMLInputElement | null) {
   if (getInteractionModality() !== 'keyboard') {

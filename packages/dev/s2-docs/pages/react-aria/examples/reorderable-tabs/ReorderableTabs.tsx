@@ -21,7 +21,7 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {mergeProps} from 'react-aria/mergeProps';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {useListData, type ListData} from 'react-stately/useListData';
 import {useTabListState, type TabListState} from 'react-stately/useTabListState';
 import {

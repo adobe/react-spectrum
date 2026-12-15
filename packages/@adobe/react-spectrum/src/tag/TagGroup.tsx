@@ -26,7 +26,7 @@ import {FocusRing} from 'react-aria/FocusRing';
 import {FocusScope} from 'react-aria/FocusScope';
 import {getParentElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import intlMessages from '../../intl/tag/*.json';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
+import {ListCollection, useListState} from 'react-stately/useListState';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {Provider, useProvider, useProviderProps} from '../provider/Provider';
 import React, {JSX, ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -36,10 +36,9 @@ import {useDOMRef} from '../utils/useDOMRef';
 import {useFormProps} from '../form/Form';
 import {useId} from 'react-aria/useId';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
-import {useListState} from 'react-stately/useListState';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useValueEffect} from 'react-aria/private/utils/useValueEffect';
 
 const TAG_STYLES = {

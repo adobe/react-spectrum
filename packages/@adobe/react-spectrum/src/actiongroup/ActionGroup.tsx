@@ -48,7 +48,7 @@ import {useHover} from 'react-aria/useHover';
 import {useId} from 'react-aria/useId';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useStyleProps} from '../utils/styleProps';
 import {useValueEffect} from 'react-aria/private/utils/useValueEffect';
 

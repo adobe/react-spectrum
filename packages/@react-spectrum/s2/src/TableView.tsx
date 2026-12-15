@@ -93,7 +93,7 @@ import {
   nodeContains
 } from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {getOwnerDocument} from 'react-aria/private/utils/domHelpers';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {GridNode} from 'react-stately/useGridState';
 import {IconContext} from './Icon';
 import intlMessages from '../intl/*.json';
 import {Key} from '@react-types/shared';

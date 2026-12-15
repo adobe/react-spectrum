@@ -20,7 +20,7 @@ import {
   render as renderComponent,
   within
 } from '@react-spectrum/test-utils-internal';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {
   DynamicExpandableRowsStoryRender as DynamicExpandableTable,
   EmptyTreeGridStoryRender as EmptyStateTable,

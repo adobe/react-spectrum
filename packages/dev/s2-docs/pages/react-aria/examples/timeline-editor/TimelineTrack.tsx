@@ -1,9 +1,8 @@
-import React, { useRef } from 'react';
-import { useGridRow } from 'react-aria/private/grid/useGridRow';
-import { type GridNode, GridCollection } from 'react-stately/private/grid/GridCollection';
-import type { GridState } from 'react-stately/private/grid/useGridState';
-import { Clip, Track } from './Timeline';
-import { TimelineClip } from './TimelineClip';
+import React, {useRef} from 'react';
+import {useGridRow} from 'react-aria/useGrid';
+import {type GridNode, GridCollection, type GridState} from 'react-stately/useGridState';
+import {Clip, Track} from './Timeline';
+import {TimelineClip} from './TimelineClip';
 
 export interface TimelineTrackProps {
   row: GridNode<Clip>;
@@ -20,10 +19,20 @@ export interface TimelineTrackProps {
 }
 
 export function TimelineTrack({
-  row, track, state, allClips, duration, minClipDuration, pxPerSecond, selectedClipId, onSelectClip, onMoveClip, onTrimClip
+  row,
+  track,
+  state,
+  allClips,
+  duration,
+  minClipDuration,
+  pxPerSecond,
+  selectedClipId,
+  onSelectClip,
+  onMoveClip,
+  onTrimClip
 }: TimelineTrackProps) {
   let rowRef = useRef<HTMLDivElement>(null);
-  let { rowProps } = useGridRow({ node: row }, state, rowRef);
+  let {rowProps} = useGridRow({node: row}, state, rowRef);
 
   return (
     <div
@@ -45,7 +54,8 @@ export function TimelineTrack({
           isSelected={selectedClipId === cell.key}
           onSelectClip={onSelectClip}
           onMoveClip={onMoveClip}
-          onTrimClip={onTrimClip} />
+          onTrimClip={onTrimClip}
+        />
       ))}
     </div>
   );

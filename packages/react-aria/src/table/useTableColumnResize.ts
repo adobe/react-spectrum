@@ -16,7 +16,7 @@ import {DOMAttributes, FocusableElement, Key, RefObject} from '@react-types/shar
 import {focusSafely} from '../interactions/focusSafely';
 import {getActiveElement, getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {getColumnHeaderId} from './utils';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {GridNode} from 'react-stately/useGridState';
 import intlMessages from '../../intl/table/*.json';
 import {mergeProps} from '../utils/mergeProps';
 import {TableColumnResizeState} from 'react-stately/useTableState';

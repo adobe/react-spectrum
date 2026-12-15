@@ -6,8 +6,8 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {useLandmark, type AriaLandmarkRole} from 'react-aria/useLandmark';
 import {mergeProps} from 'react-aria/mergeProps';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
+import {announce} from 'react-aria/LiveAnnouncer';
 import './SplitPane.css';
 
 const DEFAULT_COLLAPSE_THRESHOLD = 68;

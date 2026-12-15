@@ -1,6 +1,6 @@
-import React, { useRef, useMemo } from 'react';
-import { useMove, mergeProps } from 'react-aria';
-import { clamp, roundTime } from './Timeline';
+import React, {useRef, useMemo} from 'react';
+import {useMove, mergeProps} from 'react-aria';
+import {clamp, roundTime} from './Timeline';
 
 export interface TimelineRulerProps {
   duration: number;
@@ -13,12 +13,18 @@ export interface TimelineRulerProps {
 }
 
 export function TimelineRuler({
-  duration, pxPerSecond, majorStep, playheadRef, onScrubStart, onScrubEnd, onSeek
+  duration,
+  pxPerSecond,
+  majorStep,
+  playheadRef,
+  onScrubStart,
+  onScrubEnd,
+  onSeek
 }: TimelineRulerProps) {
   let rulerRef = useRef<HTMLDivElement>(null);
   let rawTimeRef = useRef(0);
 
-  let { moveProps } = useMove({
+  let {moveProps} = useMove({
     onMoveStart() {
       onScrubStart?.();
     },
@@ -42,33 +48,33 @@ export function TimelineRuler({
     rawTimeRef.current = time;
     onScrubStart?.();
     onSeek(time);
-    playheadRef?.current?.focus({ preventScroll: true });
+    playheadRef?.current?.focus({preventScroll: true});
   };
 
   let minorStep = majorStep / 2;
   let ticks = useMemo(() => {
-    let result: { time: number; isMajor: boolean; }[] = [];
+    let result: {time: number; isMajor: boolean}[] = [];
     for (let t = 0; t <= duration + 1e-6; t += minorStep) {
       let rounded = roundTime(t);
       let isMajor = Math.abs(rounded % majorStep) < 1e-4;
-      result.push({ time: rounded, isMajor });
+      result.push({time: rounded, isMajor});
     }
     return result;
   }, [duration, majorStep, minorStep]);
 
   return (
     <div
-      {...mergeProps({ onPointerDown }, moveProps)}
+      {...mergeProps({onPointerDown}, moveProps)}
       ref={rulerRef}
       className="timeline-ruler"
-      style={{ touchAction: 'none' }}
+      style={{touchAction: 'none'}}
       aria-hidden="true">
       {ticks.map(tick => (
         <div
           key={tick.time}
           className="timeline-tick"
           data-major={tick.isMajor || undefined}
-          style={{ left: tick.time * pxPerSecond }}>
+          style={{left: tick.time * pxPerSecond}}>
           {tick.isMajor && <span className="timeline-tick-label">{tick.time}s</span>}
         </div>
       ))}

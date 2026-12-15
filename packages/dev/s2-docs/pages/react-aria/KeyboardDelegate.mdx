@@ -13,11 +13,10 @@ import 'vanilla-starter/theme.css';
 import './behaviors.css';
 import {InterfaceType} from '../../src/types';
 import {StaticTable} from '../../src/StaticTable';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import sharedDocs from 'docs:@react-types/shared/src/collections.d.ts';
 import listDelegateDocs from 'docs:react-aria/ListKeyboardDelegate';
-import gridDelegateDocs from 'docs:react-aria/private/grid/GridKeyboardDelegate';
-import domLayoutDocs from 'docs:react-aria/private/selection/DOMLayoutDelegate';
+import gridDelegateDocs from 'docs:react-aria/GridKeyboardDelegate';
+import domLayoutDocs from 'docs:react-aria/useSelectableCollection';
 
 export const section = 'Selection';
 export const description = 'Reference for KeyboardDelegate and LayoutDelegate—pre-built delegates and how to build custom spatial keyboard navigation and layout geometry.';
@@ -27,20 +26,12 @@ export const tags = ['KeyboardDelegate', 'LayoutDelegate', 'ListKeyboardDelegate
 
 <PageDescription>`KeyboardDelegate` and `LayoutDelegate` decouple spatial keyboard navigation and item geometry from selection and focus management, allowing `useSelectableCollection` to power lists, grids, tables, virtualized views, or custom spatial layouts like seat maps and canvases.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Public vs. internal subpaths</Heading>
-  <Content><code>ListKeyboardDelegate</code> (<code>react-aria/ListKeyboardDelegate</code>) and the <code>KeyboardDelegate</code> and <code>LayoutDelegate</code> TypeScript interfaces (<code>@react-types/shared</code>) are public exports. <code>GridKeyboardDelegate</code> (<code>react-aria/private/grid/GridKeyboardDelegate</code>) and <code>DOMLayoutDelegate</code> (<code>react-aria/private/selection/DOMLayoutDelegate</code>) currently live under internal <code>private/</code> subpaths and may change before promotion.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React, {useMemo, useRef} from 'react';
-import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
-import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
-import {DOMLayoutDelegate} from 'react-aria/private/selection/DOMLayoutDelegate';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import {useSelectableCollection, useSelectableItem, DOMLayoutDelegate} from 'react-aria/useSelectableCollection';
 import {useCollator} from 'react-aria/useCollator';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
@@ -340,12 +331,12 @@ Most collections can use one of the built-in keyboard and layout delegates direc
     ],
     [
       <code>GridKeyboardDelegate</code>,
-      <code>react-aria/private/grid/GridKeyboardDelegate</code>,
+      <code>react-aria/GridKeyboardDelegate</code>,
       '2D row and cell collections built with GridCollection. Supports row and cell focus modes, preserves column position across colSpan cells, mirrors Left and Right in RTL, and handles Cmd/Ctrl + Home/End global jumps.'
     ],
     [
       <code>DOMLayoutDelegate</code>,
-      <code>react-aria/private/selection/DOMLayoutDelegate</code>,
+      <code>react-aria/useSelectableCollection</code>,
       'Default LayoutDelegate for non-virtualized collections. Measures item rectangles relative to the container scroll position by querying [data-collection] and [data-key] attributes in the DOM.'
     ],
     [

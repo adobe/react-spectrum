@@ -6,9 +6,8 @@ import {useHover} from 'react-aria/useHover';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {useVisuallyHidden} from 'react-aria/VisuallyHidden';
 import {mergeProps} from 'react-aria/mergeProps';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
-import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
-import {clamp} from 'react-stately/private/utils/number';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {clamp} from 'react-stately/clamp';
 import {use2DSlider} from './use2DSlider';
 import {
   HANDLES,
@@ -468,7 +467,7 @@ function EdgeHandle({handle, name, rect, scale, onActiveChange, onResize}: EdgeH
 
   let focusInput = () => {
     if (inputRef.current) {
-      focusWithoutScrolling(inputRef.current);
+      inputRef.current.focus({preventScroll: true});
     }
   };
 

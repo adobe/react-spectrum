@@ -13,9 +13,8 @@ import 'vanilla-starter/theme.css';
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
 import {StaticTable} from '../../../src/StaticTable';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/useAutocomplete';
-import statelyDocs from 'docs:react-stately/private/autocomplete/useAutocompleteState';
+import statelyDocs from 'docs:react-stately/useAutocompleteState';
 
 export const section = 'Hooks';
 export const isSubpage = true;
@@ -26,16 +25,11 @@ export const tags = ['autocomplete', 'filter', 'search', 'virtual focus', 'hooks
 
 <PageDescription>{docs.exports.useAutocomplete.description}</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Private state subpath</Heading>
-  <Content>`useAutocomplete` is publicly exported from `react-aria/useAutocomplete`, while `useAutocompleteState` currently lives under `react-stately/private/autocomplete/useAutocompleteState`. Private subpath exports may change without a major version bump.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import {type ReactNode, useRef} from 'react';
 import {useAutocomplete, type AriaAutocompleteProps} from 'react-aria/useAutocomplete';
-import {useAutocompleteState} from 'react-stately/private/autocomplete/useAutocompleteState';
+import {useAutocompleteState} from 'react-stately/useAutocompleteState';
 import {useFilter} from 'react-aria/useFilter';
 import {Provider} from 'react-aria-components/slots';
 import {

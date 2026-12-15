@@ -53,4 +53,4 @@ export {
 } from '@adobe/react-spectrum/private/utils/BreakpointProvider';
 export type {StyleHandlers} from '@adobe/react-spectrum/private/utils/styleProps';
 export {useValueEffect} from 'react-aria/private/utils/useValueEffect';
-export {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+export {useResizeObserver} from 'react-aria/useResizeObserver';

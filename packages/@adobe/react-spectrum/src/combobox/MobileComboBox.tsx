@@ -43,7 +43,7 @@ import React, {
   useState
 } from 'react';
 import searchStyles from '@adobe/spectrum-css-temp/components/search/vars.css';
-import {setInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {setInteractionModality} from 'react-aria/useFocusVisible';
 import {SpectrumComboBoxProps} from './ComboBox';
 import styles from '@adobe/spectrum-css-temp/components/inputgroup/vars.css';
 import {TextFieldBase} from '../textfield/TextFieldBase';
@@ -54,8 +54,7 @@ import {useComboBox} from 'react-aria/useComboBox';
 import {useDialog} from 'react-aria/useDialog';
 import {useField} from 'react-aria/useField';
 import {useFilter} from 'react-aria/useFilter';
-import {useFormReset} from 'react-aria/private/utils/useFormReset';
-import {useFormValidation} from 'react-aria/private/form/useFormValidation';
+import {useFormReset, useFormValidation} from 'react-aria/useFormValidation';
 import {useHover} from 'react-aria/useHover';
 import {useId} from 'react-aria/useId';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';

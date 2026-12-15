@@ -14,10 +14,9 @@ import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {StaticTable} from '../../src/StaticTable';
 import {InterfaceType} from '../../src/types';
-import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
-import docs from 'docs:react-aria/private/form/useFormValidation';
-import statelyDocs from 'docs:react-stately/private/form/useFormValidationState';
-import resetDocs from 'docs:react-aria/private/utils/useFormReset';
+import docs from 'docs:react-aria/useFormValidation';
+import statelyDocs from 'docs:react-stately/useFormValidationState';
+import resetDocs from 'docs:react-aria/useFormValidation';
 import sharedDocs from 'docs:@react-types/shared/src/inputs.d.ts';
 
 export const section = 'Utilities';
@@ -28,17 +27,12 @@ export const tags = ['useFormValidation', 'useFormValidationState', 'useFormRese
 
 <PageDescription>Connects custom form controls to native HTML constraint validation, custom validation functions, server errors, and form reset behavior.</PageDescription>
 
-<InlineAlert variant="notice">
-  <Heading>Internal API</Heading>
-  <Content>This API is currently exported from an internal <code>private/</code> subpath and may change before it is promoted to a public export.</Content>
-</InlineAlert>
-
 ```tsx render
 "use client";
 import React from 'react';
-import {useFormValidation} from 'react-aria/private/form/useFormValidation';
-import {useFormValidationState} from 'react-stately/private/form/useFormValidationState';
-import {useFormReset} from 'react-aria/private/utils/useFormReset';
+import {useFormValidation} from 'react-aria/useFormValidation';
+import {useFormValidationState} from 'react-stately/useFormValidationState';
+import {useFormReset} from 'react-aria/useFormValidation';
 import {Button} from 'vanilla-starter/Button';
 
 function ValidatedUsername({

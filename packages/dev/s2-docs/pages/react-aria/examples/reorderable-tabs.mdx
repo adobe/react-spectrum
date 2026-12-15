@@ -29,7 +29,7 @@ export const description = 'Editor tab bar with horizontal drag-and-drop reorder
 import React, {useRef, useState} from 'react';
 import type {Key} from '@react-types/shared';
 import {useListData} from 'react-stately/useListData';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from 'vanilla-starter/Button';
 import {FileCode2, FileJson, FileText, Palette, RotateCcw} from 'lucide-react';
 import {ReorderableTabs, type ReorderableTabItem} from './reorderable-tabs/ReorderableTabs';

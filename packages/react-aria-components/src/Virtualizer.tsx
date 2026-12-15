@@ -25,8 +25,7 @@ import {
   VirtualizerState
 } from 'react-stately/useVirtualizerState';
 import React, {createContext, JSX, ReactNode, useContext, useMemo} from 'react';
-import {useScrollView} from 'react-aria/private/virtualizer/ScrollView';
-import {VirtualizerItem} from 'react-aria/private/virtualizer/VirtualizerItem';
+import {useScrollView, VirtualizerItem} from 'react-aria/Virtualizer';
 
 type View = ReusableView<Node<unknown>, ReactNode>;
 

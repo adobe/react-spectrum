@@ -1,5 +1,4 @@
 'use client';
-import {focusWithoutScrolling} from 'react-aria/private/utils/focusWithoutScrolling';
 import {isAndroid, isIOS} from 'react-aria/private/utils/platform';
 import {mergeProps} from 'react-aria/mergeProps';
 import type {ChangeEvent, ComponentPropsWithRef, HTMLAttributes, PointerEvent} from 'react';
@@ -100,7 +99,7 @@ export function use2DSlider(options: Slider2DOptions): Slider2DResult {
   let focusInput = (axis: 'x' | 'y' = focusedAxisRef.current) => {
     let input = axis === 'y' ? yInputRef.current : xInputRef.current;
     if (input) {
-      focusWithoutScrolling(input);
+      input.focus({preventScroll: true});
     }
   };
 

@@ -23,7 +23,7 @@ import styles from '@adobe/spectrum-css-temp/components/breadcrumb/vars.css';
 import {useDOMRef} from '../utils/useDOMRef';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useProviderProps} from '../provider/Provider';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useStyleProps} from '../utils/styleProps';
 import {useValueEffect} from 'react-aria/private/utils/useValueEffect';
 

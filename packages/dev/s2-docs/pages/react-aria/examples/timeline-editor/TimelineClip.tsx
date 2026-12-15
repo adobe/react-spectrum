@@ -1,10 +1,17 @@
-import React, { useRef, useState } from 'react';
-import { useFocusRing, useMove, useKeyboard, mergeProps } from 'react-aria';
-import { useGridCell } from 'react-aria/private/grid/useGridCell';
-import { announce } from 'react-aria/private/live-announcer/LiveAnnouncer';
-import { type GridNode, GridCollection } from 'react-stately/private/grid/GridCollection';
-import type { GridState } from 'react-stately/private/grid/useGridState';
-import { Clip, Track, getNeighborBounds, roundTime, clamp, formatTime, WAVEFORM_BARS } from './Timeline';
+import React, {useRef, useState} from 'react';
+import {useFocusRing, useMove, useKeyboard, mergeProps} from 'react-aria';
+import {useGridCell} from 'react-aria/useGrid';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {type GridNode, GridCollection, type GridState} from 'react-stately/useGridState';
+import {
+  Clip,
+  Track,
+  getNeighborBounds,
+  roundTime,
+  clamp,
+  formatTime,
+  WAVEFORM_BARS
+} from './Timeline';
 
 export interface TimelineClipProps {
   cell: GridNode<Clip>;
@@ -21,7 +28,17 @@ export interface TimelineClipProps {
 }
 
 export function TimelineClip({
-  cell, track, state, allClips, duration, minClipDuration, pxPerSecond, isSelected, onSelectClip, onMoveClip, onTrimClip
+  cell,
+  track,
+  state,
+  allClips,
+  duration,
+  minClipDuration,
+  pxPerSecond,
+  isSelected,
+  onSelectClip,
+  onMoveClip,
+  onTrimClip
 }: TimelineClipProps) {
   let clip = cell.value!;
   let clipRef = useRef<HTMLDivElement>(null);
@@ -29,14 +46,14 @@ export function TimelineClip({
   let rawStartRef = useRef(clip.start);
   let latestStartRef = useRef(clip.start);
 
-  let { gridCellProps } = useGridCell(
-    { node: cell, focusMode: 'cell', shouldSelectOnPressUp: true },
+  let {gridCellProps} = useGridCell(
+    {node: cell, focusMode: 'cell', shouldSelectOnPressUp: true},
     state,
     clipRef
   );
-  let { focusProps, isFocusVisible } = useFocusRing();
+  let {focusProps, isFocusVisible} = useFocusRing();
 
-  let { moveProps } = useMove({
+  let {moveProps} = useMove({
     onMoveStart() {
       onSelectClip(clip.id);
       rawStartRef.current = clip.start;
@@ -44,7 +61,7 @@ export function TimelineClip({
       setDragging(true);
     },
     onMove(e) {
-      let { minStart, maxEnd } = getNeighborBounds(allClips, clip, duration);
+      let {minStart, maxEnd} = getNeighborBounds(allClips, clip, duration);
       let maxStart = Math.max(minStart, roundTime(maxEnd - clip.duration));
       rawStartRef.current += e.deltaX / pxPerSecond;
       let nextStart = clamp(roundTime(rawStartRef.current), minStart, maxStart);
@@ -64,10 +81,10 @@ export function TimelineClip({
 
   // Only use pointer handlers from useMove; plain arrows navigate the grid,
   // while Alt+Arrow nudges the focused clip via useKeyboard below.
-  let { onKeyDown: _ignoredMoveKeyDown, ...pointerMoveProps } = moveProps;
+  let {onKeyDown: _ignoredMoveKeyDown, ...pointerMoveProps} = moveProps;
 
   let nudgeClip = (delta: number) => {
-    let { minStart, maxEnd } = getNeighborBounds(allClips, clip, duration);
+    let {minStart, maxEnd} = getNeighborBounds(allClips, clip, duration);
     let maxStart = Math.max(minStart, roundTime(maxEnd - clip.duration));
     let nextStart = clamp(roundTime(clip.start + delta), minStart, maxStart);
     if (nextStart !== clip.start) {
@@ -80,7 +97,7 @@ export function TimelineClip({
     }
   };
 
-  let { keyboardProps: nudgeKeyboardProps } = useKeyboard({
+  let {keyboardProps: nudgeKeyboardProps} = useKeyboard({
     allowRepeats: true,
     shortcuts: {
       'Alt+ArrowLeft': e => {
@@ -119,7 +136,7 @@ export function TimelineClip({
         onPointerDown: (e: React.PointerEvent) => {
           if (e.button === 0) {
             onSelectClip(clip.id);
-            clipRef.current?.focus({ preventScroll: true });
+            clipRef.current?.focus({preventScroll: true});
           }
         }
       })}
@@ -146,7 +163,8 @@ export function TimelineClip({
         isClipSelected={isSelected}
         onSelectClip={onSelectClip}
         onTrimClip={onTrimClip}
-        onReturnFocus={() => clipRef.current?.focus({ preventScroll: true })} />
+        onReturnFocus={() => clipRef.current?.focus({preventScroll: true})}
+      />
 
       <div className="timeline-clip-header">
         <span className="timeline-clip-title">{clip.label}</span>
@@ -159,11 +177,12 @@ export function TimelineClip({
       )}
       {track.kind === 'audio' && (
         <div className="timeline-clip-waveform" aria-hidden="true">
-          {Array.from({ length: waveCount }, (_, i) => (
+          {Array.from({length: waveCount}, (_, i) => (
             <span
               key={i}
               className="timeline-wave-bar"
-              style={{ height: `${WAVEFORM_BARS[i % WAVEFORM_BARS.length]}%` }} />
+              style={{height: `${WAVEFORM_BARS[i % WAVEFORM_BARS.length]}%`}}
+            />
           ))}
         </div>
       )}
@@ -178,7 +197,8 @@ export function TimelineClip({
         isClipSelected={isSelected}
         onSelectClip={onSelectClip}
         onTrimClip={onTrimClip}
-        onReturnFocus={() => clipRef.current?.focus({ preventScroll: true })} />
+        onReturnFocus={() => clipRef.current?.focus({preventScroll: true})}
+      />
     </div>
   );
 }
@@ -197,16 +217,25 @@ interface TrimHandleProps {
 }
 
 function TrimHandle({
-  edge, clip, allClips, duration, minClipDuration, pxPerSecond, isClipSelected, onSelectClip, onTrimClip, onReturnFocus
+  edge,
+  clip,
+  allClips,
+  duration,
+  minClipDuration,
+  pxPerSecond,
+  isClipSelected,
+  onSelectClip,
+  onTrimClip,
+  onReturnFocus
 }: TrimHandleProps) {
   let ref = useRef<HTMLDivElement>(null);
   let [isTrimming, setTrimming] = useState(false);
   let rawEdgeRef = useRef(edge === 'start' ? clip.start : clip.start + clip.duration);
-  let latestRangeRef = useRef({ start: clip.start, duration: clip.duration });
+  let latestRangeRef = useRef({start: clip.start, duration: clip.duration});
 
-  let { focusProps, isFocusVisible } = useFocusRing();
+  let {focusProps, isFocusVisible} = useFocusRing();
 
-  let { minStart, maxEnd } = getNeighborBounds(allClips, clip, duration);
+  let {minStart, maxEnd} = getNeighborBounds(allClips, clip, duration);
   let clipEnd = roundTime(clip.start + clip.duration);
   let valueMin = edge === 'start' ? minStart : roundTime(clip.start + minClipDuration);
   let valueMax = edge === 'start' ? roundTime(clipEnd - minClipDuration) : maxEnd;
@@ -223,10 +252,11 @@ function TrimHandle({
   let trimToEdge = (targetValue: number, shouldAnnounce = false) => {
     let clampedValue = clamp(roundTime(targetValue), valueMin, valueMax);
     let nextStart = edge === 'start' ? clampedValue : clip.start;
-    let nextDuration = edge === 'start' ? roundTime(clipEnd - clampedValue) : roundTime(clampedValue - clip.start);
+    let nextDuration =
+      edge === 'start' ? roundTime(clipEnd - clampedValue) : roundTime(clampedValue - clip.start);
 
     if (nextStart !== clip.start || nextDuration !== clip.duration) {
-      latestRangeRef.current = { start: nextStart, duration: nextDuration };
+      latestRangeRef.current = {start: nextStart, duration: nextDuration};
       onTrimClip(clip.id, nextStart, nextDuration);
       if (shouldAnnounce) {
         announceTrim(nextStart, nextDuration);
@@ -234,11 +264,11 @@ function TrimHandle({
     }
   };
 
-  let { moveProps } = useMove({
+  let {moveProps} = useMove({
     onMoveStart() {
       onSelectClip(clip.id);
       rawEdgeRef.current = valueNow;
-      latestRangeRef.current = { start: clip.start, duration: clip.duration };
+      latestRangeRef.current = {start: clip.start, duration: clip.duration};
       setTrimming(true);
     },
     onMove(e) {
@@ -247,14 +277,14 @@ function TrimHandle({
     },
     onMoveEnd() {
       setTrimming(false);
-      let { start, duration: nextDuration } = latestRangeRef.current;
+      let {start, duration: nextDuration} = latestRangeRef.current;
       announceTrim(start, nextDuration);
     }
   });
 
-  let { onKeyDown: _ignoredMoveKeyDown, ...pointerMoveProps } = moveProps;
+  let {onKeyDown: _ignoredMoveKeyDown, ...pointerMoveProps} = moveProps;
 
-  let { keyboardProps } = useKeyboard({
+  let {keyboardProps} = useKeyboard({
     allowRepeats: true,
     shortcuts: {
       ArrowLeft: () => trimToEdge(valueNow - 0.5, true),
@@ -274,7 +304,7 @@ function TrimHandle({
         onPointerDown: (e: React.PointerEvent) => {
           if (e.button === 0) {
             onSelectClip(clip.id);
-            ref.current?.focus({ preventScroll: true });
+            ref.current?.focus({preventScroll: true});
           }
         }
       })}
@@ -291,6 +321,7 @@ function TrimHandle({
       data-edge={edge}
       data-trimming={isTrimming || undefined}
       data-focus-visible={isFocusVisible || undefined}
-      style={{ touchAction: 'none' }} />
+      style={{touchAction: 'none'}}
+    />
   );
 }

@@ -17,7 +17,7 @@ import dropIndicatorStyles from '@adobe/spectrum-css-temp/components/dropindicat
 import {DroppableCollectionDropEvent, Node} from '@react-types/shared';
 import {FocusRing} from '../../src/focus/FocusRing';
 import Folder from '@spectrum-icons/workflow/Folder';
-import {GridCollection} from 'react-stately/private/grid/GridCollection';
+import {GridCollection, useGridState} from 'react-stately/useGridState';
 import {Item} from 'react-stately/Item';
 import {ListDropTargetDelegate} from '../../src/dnd/ListDropTargetDelegate';
 import {ListKeyboardDelegate} from '../../src/selection/ListKeyboardDelegate';
@@ -30,7 +30,6 @@ import {useDroppableCollectionState} from 'react-stately/useDroppableCollectionS
 import {useGrid} from '../../src/grid/useGrid';
 import {useGridCell} from '../../src/grid/useGridCell';
 import {useGridRow} from '../../src/grid/useGridRow';
-import {useGridState} from 'react-stately/private/grid/useGridState';
 import {useListData} from 'react-stately/useListData';
 import {useListState} from 'react-stately/useListState';
 import {useVisuallyHidden} from '../../src/visually-hidden/VisuallyHidden';

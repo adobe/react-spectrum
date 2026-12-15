@@ -11,7 +11,7 @@
  */
 
 import {AriaLabelingProps, DOMAttributes, DOMProps} from '@react-types/shared';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {filterDOMProps} from '../utils/filterDOMProps';
 import {mergeProps} from '../utils/mergeProps';
 import {ReactNode} from 'react';

@@ -15,10 +15,13 @@ import {AriaTreeItemOptions, useTreeItem} from 'react-aria/useTree';
 import {AriaTreeProps, useTree} from 'react-aria/useTree';
 import {
   BaseCollection,
+  CollectionBuilder,
   CollectionNode,
+  createBranchComponent,
+  createLeafComponent,
   LoaderNode,
   SectionNode
-} from 'react-aria/private/collections/BaseCollection';
+} from 'react-aria/CollectionBuilder';
 import {ButtonContext} from './Button';
 import {CheckboxContext, CheckboxFieldContext} from './Checkbox';
 import {
@@ -36,11 +39,6 @@ import {
   useRenderProps
 } from './utils';
 import {Collection} from 'react-aria/Collection';
-import {
-  CollectionBuilder,
-  createBranchComponent,
-  createLeafComponent
-} from 'react-aria/CollectionBuilder';
 import {
   CollectionProps,
   CollectionRendererContext,

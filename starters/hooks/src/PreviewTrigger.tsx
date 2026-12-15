@@ -4,7 +4,7 @@ import {usePreviewTrigger, type AriaPreviewTriggerProps} from 'react-aria/usePre
 import {useTooltipTriggerState} from 'react-stately/useTooltipTriggerState';
 import type {OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import type {FocusableElement} from '@react-types/shared';
-import {FocusableProvider} from 'react-aria/private/interactions/useFocusable';
+import {FocusableProvider} from 'react-aria/useFocusable';
 import {Provider} from 'react-aria-components/slots';
 import {OverlayTriggerStateContext} from 'react-aria-components/Dialog';
 import {Popover, PopoverContext, type PopoverProps} from 'react-aria-components/Popover';

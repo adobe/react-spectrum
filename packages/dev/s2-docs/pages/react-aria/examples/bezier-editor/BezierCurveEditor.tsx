@@ -2,8 +2,8 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Group, Input, Label, NumberField} from 'react-aria-components/NumberField';
 import type {Key} from 'react-aria-components/ToggleButtonGroup';
 import {ToggleButtonGroup} from 'vanilla-starter/ToggleButtonGroup';
@@ -509,7 +509,10 @@ export function BezierCurveEditor({
             <code className="bezier-code" aria-label="CSS timing function">
               {cssValue}
             </code>
-            <Button variant="secondary" aria-label={copied ? 'Copied' : 'Copy'} onPress={handleCopy}>
+            <Button
+              variant="secondary"
+              aria-label={copied ? 'Copied' : 'Copy'}
+              onPress={handleCopy}>
               {copied ? (
                 <Check size={14} aria-hidden="true" />
               ) : (

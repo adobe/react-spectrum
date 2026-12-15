@@ -11,15 +11,14 @@ import {
   toCalendarDate,
   toCalendarDateTime
 } from '@internationalized/date';
-import {useGrid} from 'react-aria/private/grid/useGrid';
-import {GridState, useGridState} from 'react-stately/private/grid/useGridState';
-import {GridCollection, type GridRow} from 'react-stately/private/grid/GridCollection';
+import {useGrid} from 'react-aria/useGrid';
+import {GridState, useGridState, GridCollection, type GridRow} from 'react-stately/useGridState';
 import {useDateFormatter} from 'react-aria/useDateFormatter';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {mergeProps} from 'react-aria/mergeProps';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from 'vanilla-starter/Button';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {WeekCalendarKeyboardDelegate} from './WeekCalendarKeyboardDelegate';

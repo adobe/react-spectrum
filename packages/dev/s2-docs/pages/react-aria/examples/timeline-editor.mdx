@@ -29,7 +29,7 @@ export const description = 'A multi-track video and audio timeline with draggabl
 "use client";
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useKeyboard} from 'react-aria/useKeyboard';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from 'vanilla-starter/Button';
 import {Pause, Play, RotateCcw, Trash2, ZoomIn, ZoomOut} from 'lucide-react';
 import {

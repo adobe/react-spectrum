@@ -10,9 +10,8 @@
  * governing permissions and limitations under the License.
  */
 
-export {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
+export {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
 
-export {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 export type {MultipleSelectionStateProps} from 'react-stately/useMultipleSelectionState';
 export type {
   FocusState,

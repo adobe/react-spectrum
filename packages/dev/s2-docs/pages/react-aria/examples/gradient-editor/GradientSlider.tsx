@@ -1,14 +1,18 @@
 'use client';
-import { focusWithoutScrolling, clamp } from '@react-aria/utils';
-import React, { useRef, useEffect } from 'react';
-import { useKeyboard, mergeProps } from 'react-aria';
-import { type Color, useLocale, Slider, SliderTrack, SliderThumb, ColorPicker } from 'react-aria-components';
-import { announce } from 'react-aria/private/live-announcer/LiveAnnouncer';
-import { ColorArea } from 'vanilla-starter/ColorArea';
-import { ColorField } from 'vanilla-starter/ColorField';
-import { ColorSlider } from 'vanilla-starter/ColorSlider';
-import { Popover } from 'vanilla-starter/Popover';
-import { GradientStop, MIN_STOPS, formatStopColor, sortStops } from './GradientEditor';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {clamp} from 'react-stately/clamp';
+import {ColorArea} from 'vanilla-starter/ColorArea';
+import {ColorField} from 'vanilla-starter/ColorField';
+import {ColorPicker} from 'react-aria-components/ColorPicker';
+import {ColorSlider} from 'vanilla-starter/ColorSlider';
+import {type Color} from 'react-stately/Color';
+import {GradientStop, MIN_STOPS, formatStopColor, sortStops} from './GradientEditor';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Popover} from 'vanilla-starter/Popover';
+import React, {useEffect, useRef} from 'react';
+import {Slider, SliderThumb, SliderTrack} from 'react-aria-components/Slider';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {useLocale} from 'react-aria/I18nProvider';
 
 const DRAG_THRESHOLD = 4;
 const TRACK_INSET = 16;
@@ -21,7 +25,7 @@ export interface GradientSliderProps {
   /** ID of the stop whose color picker popover is open, or null. */
   openStopId: string | null;
   /** Optional focus request used after adding or deleting stops. */
-  focusStopRequest?: { id: string; seq: number; } | null;
+  focusStopRequest?: {id: string; seq: number} | null;
   /** Accessible label for the slider group. */
   'aria-label'?: string;
   /** Called when a stop is selected. */
@@ -39,9 +43,19 @@ export interface GradientSliderProps {
 }
 
 export function GradientSlider({
-  stops, selectedStopId, openStopId, focusStopRequest, 'aria-label': ariaLabel = 'Gradient color stops', onSelectStop, onPositionsChange, onColorChange, onOpenStopChange, onAddStop, onRemoveStop
+  stops,
+  selectedStopId,
+  openStopId,
+  focusStopRequest,
+  'aria-label': ariaLabel = 'Gradient color stops',
+  onSelectStop,
+  onPositionsChange,
+  onColorChange,
+  onOpenStopChange,
+  onAddStop,
+  onRemoveStop
 }: GradientSliderProps) {
-  let { direction } = useLocale();
+  let {direction} = useLocale();
   let trackRef = useRef<HTMLDivElement>(null);
   let inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
 
@@ -51,7 +65,7 @@ export function GradientSlider({
     }
     let input = inputRefs.current.get(focusStopRequest.id);
     if (input) {
-      focusWithoutScrolling(input);
+      input.focus({preventScroll: true});
     }
   }, [focusStopRequest]);
 
@@ -81,17 +95,17 @@ export function GradientSlider({
       minValue={0}
       maxValue={100}
       step={1}
-      formatOptions={{ style: 'unit', unit: 'percent' }}
+      formatOptions={{style: 'unit', unit: 'percent'}}
       value={stops.map(s => s.position)}
       onChange={onPositionsChange}>
       <div className="gradient-bar" onDoubleClick={handleBarDoubleClick}>
-        <div className="gradient-bar-fill" style={{ background: barGradient }} aria-hidden="true" />
+        <div className="gradient-bar-fill" style={{background: barGradient}} aria-hidden="true" />
         <SliderTrack
           ref={trackRef}
           className="gradient-track"
           // Strip track pointer/mouse/touch down handlers so pressing the bar does not
           // snap the nearest stop; stops are dragged directly and double-clicking adds a stop.
-          render={({ onMouseDown, onPointerDown, onTouchStart, ...domProps }) => (
+          render={({onMouseDown, onPointerDown, onTouchStart, ...domProps}) => (
             <div {...domProps} />
           )}>
           {stops.map((stop, index) => (
@@ -113,7 +127,8 @@ export function GradientSlider({
               onSelect={() => onSelectStop(stop.id)}
               onColorChange={color => onColorChange(stop.id, color)}
               onOpenChange={open => onOpenStopChange(open ? stop.id : null)}
-              onRemove={() => onRemoveStop(stop.id)} />
+              onRemove={() => onRemoveStop(stop.id)}
+            />
           ))}
         </SliderTrack>
       </div>
@@ -134,12 +149,22 @@ interface GradientStopThumbProps {
   onRemove: () => void;
 }
 function GradientStopThumb({
-  stop, index, totalStops, isSelected, isOpen, canRemove, registerInput, onSelect, onColorChange, onOpenChange, onRemove
+  stop,
+  index,
+  totalStops,
+  isSelected,
+  isOpen,
+  canRemove,
+  registerInput,
+  onSelect,
+  onColorChange,
+  onOpenChange,
+  onRemove
 }: GradientStopThumbProps) {
-  let { locale } = useLocale();
+  let {locale} = useLocale();
   let thumbRef = useRef<HTMLDivElement>(null);
   let inputRef = useRef<HTMLInputElement>(null);
-  let pointerStartRef = useRef<{ x: number; y: number; position: number; } | null>(null);
+  let pointerStartRef = useRef<{x: number; y: number; position: number} | null>(null);
   let didDragRef = useRef(false);
   let wasOpenRef = useRef(false);
 
@@ -148,7 +173,7 @@ function GradientStopThumb({
     return () => registerInput(null);
   }, [registerInput]);
 
-  let { keyboardProps: actionKeyboardProps } = useKeyboard({
+  let {keyboardProps: actionKeyboardProps} = useKeyboard({
     shortcuts: {
       Enter: () => onOpenChange(!isOpen),
       Space: () => onOpenChange(!isOpen),
@@ -185,11 +210,13 @@ function GradientStopThumb({
           <div
             {...mergeProps(domProps, actionKeyboardProps, {
               onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-                if (e.pointerType === 'mouse' &&
-                  (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey)) {
+                if (
+                  e.pointerType === 'mouse' &&
+                  (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey)
+                ) {
                   return;
                 }
-                pointerStartRef.current = { x: e.clientX, y: e.clientY, position: stop.position };
+                pointerStartRef.current = {x: e.clientX, y: e.clientY, position: stop.position};
                 didDragRef.current = false;
                 wasOpenRef.current = isOpen;
                 onSelect();
@@ -213,7 +240,8 @@ function GradientStopThumb({
                 e.stopPropagation();
                 let start = pointerStartRef.current;
                 pointerStartRef.current = null;
-                let moved = didDragRef.current ||
+                let moved =
+                  didDragRef.current ||
                   (start != null &&
                     (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= DRAG_THRESHOLD ||
                       start.position !== stop.position));
@@ -233,10 +261,11 @@ function GradientStopThumb({
               }
             })}
             data-selected={isSelected || undefined}
-            data-open={isOpen || undefined} />
+            data-open={isOpen || undefined}
+          />
         )}>
         <span className="gradient-stop-swatch" aria-hidden="true">
-          <span className="gradient-stop-color" style={{ background: colorCss }} />
+          <span className="gradient-stop-color" style={{background: colorCss}} />
         </span>
       </SliderThumb>
 
