@@ -592,6 +592,34 @@ describe('TagGroup', () => {
     expect(getByRole('tooltip')).toHaveTextContent('Test');
   });
 
+  it('preserves the tag description when a tooltip opens', async function () {
+    let {getByRole} = render(
+      <TagGroup>
+        <Label>Test</Label>
+        <TagList>
+          <TooltipTrigger>
+            <RemovableTag id="kangaroo" aria-describedby="tag-help">
+              Kangaroo
+            </RemovableTag>
+            <Tooltip>Test</Tooltip>
+          </TooltipTrigger>
+        </TagList>
+        <span id="tag-help">Tag help</span>
+      </TagGroup>
+    );
+
+    let tag = getByRole('row');
+    expect(tag).toHaveAttribute('aria-describedby', 'tag-help');
+
+    await user.tab();
+    expect(tag).toHaveFocus();
+    act(() => jest.runAllTimers());
+    let tooltip = getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Test');
+    expect(tooltip.id).toBeTruthy();
+    expect(tag).toHaveAttribute('aria-describedby', `tag-help ${tooltip.id}`);
+  });
+
   describe('supports links', function () {
     describe.each(['mouse', 'keyboard'])('%s', type => {
       let trigger = async item => {
