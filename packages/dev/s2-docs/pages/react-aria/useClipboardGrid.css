@@ -1,31 +1,46 @@
-.grid {
-  display: block;
-  width: auto;
-  height: auto;
-  min-height: 80px;
+.droppable.grid {
+  width: 340px;
+  max-width: 100%;
+  height: 140px;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: var(--font-size-sm);
+}
+
+.droppable.grid:not(:has(ul)) {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 .grid ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, 100px);
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   list-style: none;
   margin: 0;
   padding: 0;
-  gap: 20px;
+  gap: var(--spacing-2) var(--spacing-3);
 }
 
 .grid li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-sm);
+  background: var(--gray-100);
 }
 
 .grid li svg {
   flex: 0 0 auto;
+  width: var(--spacing-4);
+  height: var(--spacing-4);
 }
 
 .grid li span {
   flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

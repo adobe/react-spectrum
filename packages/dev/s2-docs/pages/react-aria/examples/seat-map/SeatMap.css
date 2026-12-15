@@ -67,12 +67,20 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
-  min-height: 36px;
+  min-height: 40px;
   padding: var(--spacing-2) var(--spacing-5);
   border-bottom: 1px solid var(--border-color);
   background: var(--field-background);
   font-size: var(--font-size-sm);
   color: var(--text-color);
+  box-sizing: border-box;
+
+  &[data-confirmed] {
+    border-bottom-color: var(--success-border);
+    background: var(--success-bg);
+    color: var(--success-text);
+    font-weight: 500;
+  }
 }
 
 .seat-map-inspector-hint {
@@ -448,6 +456,7 @@
   gap: 6px;
   flex: 1;
   min-width: 200px;
+  min-height: 28px;
 }
 
 .seat-map-empty {

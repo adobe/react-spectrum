@@ -46,8 +46,7 @@ import {useGridSelectionCheckbox} from 'react-aria/private/grid/useGridSelection
 import {GridKeyboardDelegate} from 'react-aria/private/grid/GridKeyboardDelegate';
 import {useGridState, type GridState} from 'react-stately/private/grid/useGridState';
 import {GridCollection, type GridNode} from 'react-stately/private/grid/GridCollection';
-import {useCheckbox} from 'react-aria/useCheckbox';
-import {useToggleState} from 'react-stately/useToggleState';
+import {Checkbox} from 'vanilla-starter/Checkbox';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useFocusRing} from 'react-aria/useFocusRing';
@@ -262,9 +261,7 @@ function RowCheckbox({
 }) {
   let inputRef = useRef<HTMLInputElement>(null);
   let {checkboxProps} = useGridSelectionCheckbox({key: rowKey}, state);
-  let toggleState = useToggleState(checkboxProps);
-  let {inputProps} = useCheckbox(checkboxProps, toggleState, inputRef);
-  return <input {...inputProps} ref={inputRef} />;
+  return <Checkbox {...checkboxProps} inputRef={inputRef} />
 }
 
 <ScheduleGrid />

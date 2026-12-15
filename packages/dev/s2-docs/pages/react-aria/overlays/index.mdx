@@ -41,6 +41,8 @@ import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
 import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
 import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 import {Check, Layers, Pencil, X} from 'lucide-react';
 
 type OverlayMode = 'popover' | 'modal';
@@ -151,38 +153,41 @@ function QuickEditOverlay({
             </span>
           </div>
 
-          <label className="demo-field">
-            <span>Title</span>
-            <input
-              className="demo-input"
-              value={draftTitle}
-              onChange={e => setDraftTitle(e.target.value)}
-            />
-          </label>
+          <TextField
+            label="Title"
+            value={draftTitle}
+            onChange={setDraftTitle}
+          />
 
           <div className="demo-field">
             <span>Priority</span>
-            <div className="demo-row">
+            <SegmentedControl
+              aria-label="Priority"
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={[draftPriority]}
+              onSelectionChange={keys => {
+                let next = [...keys][0] as Priority | undefined;
+                if (next) {
+                  setDraftPriority(next);
+                }
+              }}>
               {(['Low', 'Medium', 'High'] as Priority[]).map(level => (
-                <Button
-                  key={level}
-                  type="button"
-                  variant={draftPriority === level ? 'primary' : 'secondary'}
-                  onPress={() => setDraftPriority(level)}>
+                <SegmentedControlItem key={level} id={level}>
                   {level}
-                </Button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
 
           <div className="demo-row">
             <Button type="button" variant="secondary" onPress={state.close}>
               <X size={14} />
-              Cancel
+              <span>Cancel</span>
             </Button>
             <Button type="submit" variant="primary">
               <Check size={14} />
-              Save
+              <span>Save</span>
             </Button>
           </div>
           <DismissButton onDismiss={state.close} />
@@ -258,24 +263,21 @@ function Example() {
         }
       `}</style>
 
-      <div className="demo-row">
-        <Button
-          variant={mode === 'popover' ? 'primary' : 'secondary'}
-          onPress={() => {
+      <SegmentedControl
+        aria-label="Overlay mode"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[mode]}
+        onSelectionChange={keys => {
+          let next = [...keys][0] as OverlayMode | undefined;
+          if (next) {
             state.close();
-            setMode('popover');
-          }}>
-          Non-modal popover
-        </Button>
-        <Button
-          variant={mode === 'modal' ? 'primary' : 'secondary'}
-          onPress={() => {
-            state.close();
-            setMode('modal');
-          }}>
-          Modal dialog
-        </Button>
-      </div>
+            setMode(next);
+          }
+        }}>
+        <SegmentedControlItem id="popover">Non-modal popover</SegmentedControlItem>
+        <SegmentedControlItem id="modal">Modal dialog</SegmentedControlItem>
+      </SegmentedControl>
 
       <div className="demo-card">
         <div className="demo-between">
@@ -288,7 +290,7 @@ function Example() {
           <div ref={triggerRef}>
             <Button {...triggerProps}>
               <Pencil size={14} />
-              Quick edit
+              <span>Quick edit</span>
             </Button>
           </div>
         </div>
@@ -544,7 +546,7 @@ function SettingsPanel({
             <div ref={resetTriggerRef}>
               <Button variant="secondary" onPress={confirmState.toggle}>
                 <RotateCcw size={14} />
-                Reset defaults…
+                <span>Reset defaults…</span>
               </Button>
             </div>
           </div>
@@ -580,7 +582,7 @@ function Example() {
       <div ref={triggerRef}>
         <Button {...triggerProps}>
           <SlidersHorizontal size={14} />
-          Workspace settings
+          <span>Workspace settings</span>
         </Button>
       </div>
       <span className="demo-badge">Stack: {stackLabel}</span>
@@ -786,7 +788,7 @@ function Example() {
       <div ref={triggerRef}>
         <Button {...triggerProps}>
           <Bell size={14} />
-          {state.isOpen ? 'Hide status' : 'Show status'}
+          <span>{state.isOpen ? 'Hide status' : 'Show status'}</span>
         </Button>
       </div>
       <span className="demo-badge">

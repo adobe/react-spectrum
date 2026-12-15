@@ -122,7 +122,7 @@ function CountryTypeSelect() {
         aria-activedescendant={focusedKey ? `country-${focusedKey}` : undefined}
         className="demo-list"
         data-scrollable
-        style={isFocusVisible ? {outline: '2px solid var(--focus-ring-color)', outlineOffset: 2} : undefined}>
+        data-focus-visible={isFocusVisible || undefined}>
         {[...collection].map(item => {
           let isFocused = focusedKey === item.key;
           return (

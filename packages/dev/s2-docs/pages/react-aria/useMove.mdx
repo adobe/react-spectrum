@@ -78,43 +78,41 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-card">
+      <div
+        className="inset"
+        style={{
+          width: AREA_WIDTH,
+          height: AREA_HEIGHT,
+          position: 'relative',
+          borderRadius: 'var(--radius-sm)',
+          touchAction: 'none',
+          margin: '0 auto'
+        }}>
         <div
+          {...mergeProps(moveProps, focusProps)}
+          tabIndex={0}
+          aria-label="Draggable puck"
+          className="demo-button"
+          data-variant={isDragging ? 'primary' : undefined}
+          data-focus-visible={isFocusVisible || undefined}
           style={{
-            width: AREA_WIDTH,
-            height: AREA_HEIGHT,
-            position: 'relative',
-            borderRadius: 'var(--radius-sm)',
-            border: '1px solid var(--border-color)',
-            background: 'var(--gray-50)',
-            touchAction: 'none'
+            position: 'absolute',
+            left: clampedX,
+            top: clampedY,
+            width: PUCK_SIZE,
+            height: PUCK_SIZE,
+            padding: 0,
+            borderRadius: '999px',
+            cursor: isDragging ? 'grabbing' : 'grab'
           }}>
-          <div
-            {...mergeProps(moveProps, focusProps)}
-            tabIndex={0}
-            aria-label="Draggable puck"
-            className="demo-button"
-            data-variant={isDragging ? 'primary' : undefined}
-            data-focus-visible={isFocusVisible || undefined}
-            style={{
-              position: 'absolute',
-              left: clampedX,
-              top: clampedY,
-              width: PUCK_SIZE,
-              height: PUCK_SIZE,
-              padding: 0,
-              borderRadius: '999px',
-              cursor: isDragging ? 'grabbing' : 'grab'
-            }}>
-            <Move size={15} />
-          </div>
+          <Move size={15} />
         </div>
-        <div className="demo-status demo-between">
-          <span>{isDragging ? 'Moving puck' : 'Drag or use arrow keys'}</span>
-          <span className="demo-badge" data-mono data-active={isDragging || undefined}>
-            x: {clampedX}, y: {clampedY}
-          </span>
-        </div>
+      </div>
+      <div className="demo-status demo-between">
+        <span>{isDragging ? 'Moving puck' : 'Drag or use arrow keys'}</span>
+        <span className="demo-badge" data-active={isDragging || undefined}>
+          x: {clampedX}, y: {clampedY}
+        </span>
       </div>
       <ul className="demo-log" aria-label="Move events">
         {events.length === 0 ? (

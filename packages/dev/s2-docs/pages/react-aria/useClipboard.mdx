@@ -31,6 +31,7 @@ import React from 'react';
 import {useClipboard, type TextDropItem} from 'react-aria/useClipboard';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
+import {Button} from 'vanilla-starter/Button';
 import {Copy, ClipboardPaste} from 'lucide-react';
 
 function Example() {
@@ -89,18 +90,15 @@ function Example() {
         </div>
         <div className="demo-between">
           <span>{sourceText || <span className="demo-muted">Cut — paste below or reset</span>}</span>
-          {!sourceText && (
-            <button
-              type="button"
-              className="demo-button"
-              data-compact
-              onClick={() => {
-                setSourceText('Hello world');
-                setStatus('Restored source text.');
-              }}>
-              Reset
-            </button>
-          )}
+          <Button
+            variant="secondary"
+            isDisabled={Boolean(sourceText)}
+            onPress={() => {
+              setSourceText('Hello world');
+              setStatus('Restored source text.');
+            }}>
+            Reset
+          </Button>
         </div>
       </div>
 
@@ -255,11 +253,11 @@ function Example() {
         <div className="demo-between">
           <span className="demo-title">Paste target</span>
           <span className="demo-row">
-            {formatUsed && <span className="demo-badge" data-mono data-active>{formatUsed}</span>}
+            {formatUsed && <span className="demo-badge" data-active>{formatUsed}</span>}
             <kbd className="demo-kbd">⌘V</kbd>
           </span>
         </div>
-        <div>
+        <div style={{minHeight: 42}}>
           {pasted ? (
             pasted.map((item, i) => (
               <div key={i}>
@@ -330,14 +328,16 @@ function Example() {
           <span className="demo-title">{image ? image.name : 'Image paste target'}</span>
           <kbd className="demo-kbd">⌘V</kbd>
         </div>
-        {image ? (
-          <img
-            src={image.url}
-            alt="Pasted image"
-            style={{maxWidth: '100%', maxHeight: 160, objectFit: 'contain'}} />
-        ) : (
-          <span className="demo-muted">Copy a PNG or JPEG image and paste here</span>
-        )}
+        <div style={{height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+          {image ? (
+            <img
+              src={image.url}
+              alt="Pasted image"
+              style={{maxWidth: '100%', maxHeight: '100%', objectFit: 'contain'}} />
+          ) : (
+            <span className="demo-muted">Copy a PNG or JPEG image and paste here</span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -393,9 +393,9 @@ function Example() {
           <span className="demo-title">{dirName ?? 'Directory paste target'}</span>
           <kbd className="demo-kbd">⌘V</kbd>
         </div>
-        {entries.length > 0 ? (
-          <ul className="demo-list" data-scrollable>
-            {entries.map(entry => (
+        <ul className="demo-list" data-scrollable>
+          {entries.length > 0 ? (
+            entries.map(entry => (
               <li key={entry.name} className="demo-item">
                 <span className="demo-row">
                   {entry.kind === 'directory' ? <Folder size={15} /> : <File size={15} />}
@@ -403,11 +403,13 @@ function Example() {
                 </span>
                 <span className="demo-item-meta">{entry.kind}</span>
               </li>
-            ))}
-          </ul>
-        ) : (
-          <span className="demo-muted">Copy a folder from your file manager and paste here</span>
-        )}
+            ))
+          ) : (
+            <li className="demo-item" data-locked>
+              Copy a folder from your file manager and paste here
+            </li>
+          )}
+        </ul>
       </div>
     </div>
   );

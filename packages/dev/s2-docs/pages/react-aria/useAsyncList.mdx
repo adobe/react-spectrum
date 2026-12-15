@@ -26,6 +26,8 @@ export const tags = ['useAsyncList', 'async', 'fetch', 'pagination', 'loadMore',
 "use client";
 import React from 'react';
 import {useAsyncList} from 'react-stately/useAsyncList';
+import {Button} from 'vanilla-starter/Button';
+import {SearchField} from 'vanilla-starter/SearchField';
 
 interface PackageItem {
   id: string;
@@ -100,41 +102,36 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <input
-        type="search"
+      <SearchField
         aria-label="Search components"
         placeholder="Search by name or category…"
-        className="demo-input"
         value={list.filterText}
-        onChange={e => list.setFilterText(e.target.value)}
+        onChange={list.setFilterText}
       />
       <div className="demo-row">
-        <button
-          type="button"
-          className="demo-button"
-          onClick={() =>
+        <Button
+          variant="secondary"
+          onPress={() =>
             list.sort({
               column: 'name',
               direction: direction === 'ascending' ? 'descending' : 'ascending'
             })
           }>
           Sort: {direction === 'ascending' ? 'A → Z' : 'Z → A'}
-        </button>
-        <button
-          type="button"
-          className="demo-button"
-          disabled={!hasMore || list.isLoading}
-          onClick={() => list.loadMore()}>
+        </Button>
+        <Button
+          variant="secondary"
+          isDisabled={!hasMore || list.isLoading}
+          onPress={() => list.loadMore()}>
           {list.loadingState === 'loadingMore' ? 'Loading more…' : 'Load more'}
-        </button>
-        <button
-          type="button"
-          className="demo-button"
-          onClick={() => list.reload()}>
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => list.reload()}>
           Reload
-        </button>
+        </Button>
       </div>
-      <ul className="demo-list" aria-label="Components">
+      <ul className="demo-list" data-scrollable aria-label="Components">
         {list.items.length === 0 ? (
           <li className="demo-item" data-locked>
             {list.isLoading ? 'Loading…' : 'No matching items.'}
@@ -150,7 +147,7 @@ function Example() {
       </ul>
       <div className="demo-status demo-between">
         <span>Showing <strong>{list.items.length}</strong> of {total}</span>
-        <span className="demo-badge" data-mono data-active={list.isLoading || undefined}>
+        <span className="demo-badge" data-active={list.isLoading || undefined}>
           {list.loadingState}
         </span>
       </div>

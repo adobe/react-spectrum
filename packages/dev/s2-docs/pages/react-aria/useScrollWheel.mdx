@@ -86,7 +86,7 @@ function Example() {
     <div className="demo-stack">
       <div className="demo-between">
         <span className="demo-title">Clip scrubber</span>
-        <span className="demo-badge" data-mono>
+        <span className="demo-badge">
           {formatTime(time)} / {formatTime(DURATION)}
         </span>
       </div>
@@ -104,6 +104,7 @@ function Example() {
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         className="demo-scrubber"
+        style={{cursor: 'default'}}
         data-dragging={isFocused || undefined}
         data-focus-visible={isFocusVisible || undefined}>
         <div
@@ -120,7 +121,7 @@ function Example() {
 
       <div className="demo-status demo-between">
         <span>{isFocused ? 'Scroll wheel or use ← / → to scrub' : 'Click or focus the timeline to enable wheel scrubbing'}</span>
-        <span className="demo-badge" data-mono>
+        <span className="demo-badge">
           Δx {lastDelta.deltaX}, Δy {lastDelta.deltaY}
         </span>
       </div>

@@ -55,7 +55,7 @@ function ListBox<T extends object>(props: AriaListBoxProps<T>) {
   /*- end focus -*/
 
   return (
-    <ul {...listBoxProps} ref={ref} className="demo-list">
+    <ul {...listBoxProps} ref={ref} className="demo-list" style={{minWidth: 180}}>
       {[...state.collection].map(item => (
         <Option key={item.key} item={item} state={state} dragState={dragState} />
       ))}

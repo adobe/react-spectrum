@@ -42,6 +42,7 @@ import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 import type {Node, SelectionBehavior} from '@react-types/shared';
 
 interface ExportPreset {
@@ -138,17 +139,20 @@ function PresetStrip() {
         <span className="demo-title">Export presets</span>
         <div className="demo-row">
           <span className="demo-muted">Behavior:</span>
-          {(['toggle', 'replace'] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              className="demo-button"
-              data-compact
-              data-active={selectionBehavior === mode || undefined}
-              onClick={() => setSelectionBehavior(mode)}>
-              {mode}
-            </button>
-          ))}
+          <SegmentedControl
+            aria-label="Selection behavior"
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[selectionBehavior]}
+            onSelectionChange={keys => {
+              let next = [...keys][0] as SelectionBehavior | undefined;
+              if (next) {
+                setSelectionBehavior(next);
+              }
+            }}>
+            <SegmentedControlItem id="toggle">toggle</SegmentedControlItem>
+            <SegmentedControlItem id="replace">replace</SegmentedControlItem>
+          </SegmentedControl>
         </div>
       </div>
 
@@ -168,8 +172,8 @@ function PresetStrip() {
       <div className="demo-status">
         <span><strong>isFocused:</strong> <code>{String(manager.isFocused)}</code></span>
         <span><strong>focusedKey:</strong> <code>{manager.focusedKey ?? 'null'}</code></span>
-        <span><strong>selectedKeys:</strong> <code>{selectedDisplay}</code></span>
         <span><strong>selectionBehavior:</strong> <code>{manager.selectionBehavior}</code></span>
+        <span style={{flexBasis: '100%'}}><strong>selectedKeys:</strong> <code>{selectedDisplay}</code></span>
       </div>
     </div>
   );
@@ -363,6 +367,8 @@ import {useSelectableList} from 'react-aria/private/selection/useSelectableList'
 import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
+import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
 import type {Node} from '@react-types/shared';
 import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 
@@ -417,27 +423,22 @@ function RolePermissions() {
       <div className="demo-between">
         <span className="demo-title">Team permissions</span>
         <div className="demo-row">
-          <label className="demo-label">
-            <input
-              type="checkbox"
-              checked={disallowEmpty}
-              onChange={e => {
-                let next = e.target.checked;
-                setDisallowEmpty(next);
-                if (next && manager.isEmpty) {
-                  manager.replaceSelection('read');
-                }
-              }}
-            />
+          <Checkbox
+            isSelected={disallowEmpty}
+            onChange={next => {
+              setDisallowEmpty(next);
+              if (next && manager.isEmpty) {
+                manager.replaceSelection('read');
+              }
+            }}>
             Keep one selected
-          </label>
-          <button
-            type="button"
-            className="demo-button"
-            data-compact
-            onClick={() => manager.toggleSelectAll()}>
+          </Checkbox>
+          <Button
+            variant="secondary"
+            style={{minWidth: 88}}
+            onPress={() => manager.toggleSelectAll()}>
             {manager.isSelectAll ? 'Clear' : 'Select all'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -523,6 +524,7 @@ import {useSelectableList} from 'react-aria/private/selection/useSelectableList'
 import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
+import {Button} from 'vanilla-starter/Button';
 import type {Node} from '@react-types/shared';
 import type {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 
@@ -582,24 +584,18 @@ function DeletableFileList() {
       <div className="demo-between">
         <span className="demo-title">Project files ({files.length})</span>
         <div className="demo-row">
-          <button
-            type="button"
-            className="demo-button"
-            data-compact
-            disabled={focusedKey == null}
-            onMouseDown={e => e.preventDefault()}
-            onClick={removeFocused}>
+          <Button
+            variant="secondary"
+            isDisabled={focusedKey == null}
+            onPress={removeFocused}>
             Delete
-          </button>
-          {files.length < INITIAL_FILES.length && (
-            <button
-              type="button"
-              className="demo-button"
-              data-compact
-              onClick={() => setFiles(INITIAL_FILES)}>
-              Restore
-            </button>
-          )}
+          </Button>
+          <Button
+            variant="secondary"
+            isDisabled={files.length === INITIAL_FILES.length}
+            onPress={() => setFiles(INITIAL_FILES)}>
+            Restore
+          </Button>
         </div>
       </div>
 
@@ -609,7 +605,8 @@ function DeletableFileList() {
         role="listbox"
         aria-label="Project files"
         className="demo-list"
-        style={isListFocusVisible ? {outline: '2px solid var(--focus-ring-color)', outlineOffset: 2} : undefined}>
+        data-scrollable
+        data-focus-visible={isListFocusVisible || undefined}>
         {files.length > 0 ? (
           [...state.collection].map(item => (
             <FileRow key={item.key} item={item} manager={state.selectionManager} />

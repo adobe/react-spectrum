@@ -30,6 +30,8 @@ import {useOverlayPosition, type Placement} from 'react-aria/useOverlayPosition'
 import {useOverlay} from 'react-aria/useOverlay';
 import {Overlay} from 'react-aria/Overlay';
 import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 import {Info, Sparkles} from 'lucide-react';
 
 const PLACEMENTS: Placement[] = ['top', 'bottom', 'left', 'right'];
@@ -71,28 +73,30 @@ function Example() {
   return (
     <div className="demo-stack" data-centered>
       <div className="demo-row">
-        {PLACEMENTS.map(p => (
-          <Button
-            key={p}
-            variant={preferredPlacement === p ? 'primary' : 'secondary'}
-            onPress={() => setPreferredPlacement(p)}>
-            {p}
-          </Button>
-        ))}
-        <label className="demo-label">
-          <input
-            type="checkbox"
-            checked={shouldFlip}
-            onChange={e => setShouldFlip(e.target.checked)}
-          />
+        <SegmentedControl
+          aria-label="Preferred placement"
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={[preferredPlacement]}
+          onSelectionChange={keys => {
+            let next = [...keys][0] as Placement | undefined;
+            if (next) {
+              setPreferredPlacement(next);
+            }
+          }}>
+          {PLACEMENTS.map(p => (
+            <SegmentedControlItem key={p} id={p}>{p}</SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <Checkbox isSelected={shouldFlip} onChange={setShouldFlip}>
           Flip on collision
-        </label>
+        </Checkbox>
       </div>
 
       <div ref={targetRef}>
-        <Button onPress={() => setOpen(open => !open)}>
+        <Button style={{minWidth: 148}} onPress={() => setOpen(open => !open)}>
           <Info size={16} />
-          {isOpen ? 'Hide info card' : 'Show info card'}
+          <span>{isOpen ? 'Hide info card' : 'Show info card'}</span>
         </Button>
       </div>
 

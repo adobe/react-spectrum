@@ -48,6 +48,7 @@ import {useFilter} from 'react-aria/useFilter';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useObjectRef} from 'react-aria/useObjectRef';
 import {mergeProps} from 'react-aria/mergeProps';
+import {SearchField} from 'vanilla-starter/SearchField';
 import type {Key, Node} from '@react-types/shared';
 
 const PaletteContext = createContext<ListState<any> | null>(null);
@@ -165,24 +166,16 @@ function ActionPaletteInner({
     selectionManager: state.selectionManager
   });
 
-  let {isFocusVisible: isInputFocusVisible, focusProps: inputFocusProps} = useFocusRing({
-    isTextInput: true
-  });
-
   let selectedKey = [...state.selectionManager.selectedKeys][0];
   let selectedItem = selectedKey != null ? collection.getItem(selectedKey) : null;
 
   return (
     <div className="demo-stack">
-      <input
-        {...inputFocusProps}
-        type="search"
+      <SearchField
         aria-label="Filter actions"
         placeholder="Filter actions and files..."
         value={query}
-        onChange={e => setQuery(e.target.value)}
-        className="demo-input"
-        data-focus-visible={isInputFocusVisible || undefined}
+        onChange={setQuery}
       />
       <PaletteContext.Provider value={state}>
         <ul
@@ -190,7 +183,8 @@ function ActionPaletteInner({
           ref={listRef}
           role="listbox"
           aria-label={ariaLabel}
-          className="demo-list">
+          className="demo-list"
+          data-scrollable>
           {state.collection.size > 0 ? (
             [...state.collection].map(node => (
               <React.Fragment key={node.key}>{node.render?.(node)}</React.Fragment>

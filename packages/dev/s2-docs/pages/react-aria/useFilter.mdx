@@ -27,6 +27,7 @@ export const tags = ['useFilter', 'filter', 'search', 'i18n', 'locale', 'diacrit
 "use client";
 import React from 'react';
 import {useFilter} from 'react-aria/useFilter';
+import {SearchField} from 'vanilla-starter/SearchField';
 
 const COMPOSERS = [
   'Wolfgang Amadeus Mozart',
@@ -55,17 +56,12 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-field">
-        <label className="demo-label" htmlFor="composer-filter">Filter composers</label>
-        <input
-          id="composer-filter"
-          type="search"
-          className="demo-input"
-          placeholder='Try "dvorak" or "bartok"...'
-          value={value}
-          onChange={e => setValue(e.target.value)}
-        />
-      </div>
+      <SearchField
+        label="Filter composers"
+        placeholder='Try "dvorak" or "bartok"...'
+        value={value}
+        onChange={setValue}
+      />
       <ul className="demo-list" data-scrollable>
         {matched.length > 0 ? (
           matched.map(composer => (

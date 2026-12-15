@@ -33,6 +33,7 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import {TooltipTrigger} from 'react-aria-components/Tooltip';
 import {Tooltip} from 'vanilla-starter/Tooltip';
+import {Checkbox} from 'vanilla-starter/Checkbox';
 import {Settings2} from 'lucide-react';
 
 interface FocusableChipProps extends FocusableOptions {
@@ -77,14 +78,12 @@ function Example() {
           <Tooltip>Receives trigger props automatically via FocusableProvider</Tooltip>
         </TooltipTrigger>
       </div>
-      <div className="demo-status">
-        <label className="demo-label">
-          <input
-            type="checkbox"
-            checked={excludeFromTabOrder}
-            onChange={e => setExcludeFromTabOrder(e.target.checked)} />
-          excludeFromTabOrder
-        </label>
+      <div className="demo-status demo-between">
+        <Checkbox
+          isSelected={excludeFromTabOrder}
+          onChange={setExcludeFromTabOrder}>
+          <code>excludeFromTabOrder</code>
+        </Checkbox>
         <span className="demo-muted">{status}</span>
       </div>
     </div>

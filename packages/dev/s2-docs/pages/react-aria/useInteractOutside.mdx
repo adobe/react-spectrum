@@ -28,6 +28,7 @@ export const tags = ['click outside', 'dismiss', 'outside click', 'overlay', 'po
 import React from 'react';
 import {useInteractOutside} from 'react-aria/useInteractOutside';
 import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
 import {Edit, Check} from 'lucide-react';
 
 function Example() {
@@ -64,7 +65,8 @@ function Example() {
                 setNote(draft.trim() || note);
                 setEditing(false);
               }}>
-              <Check size={14} /> Done
+              <Check size={14} />
+              <span>Done</span>
             </Button>
           ) : (
             <Button
@@ -73,19 +75,19 @@ function Example() {
                 setDraft(note);
                 setEditing(true);
               }}>
-              <Edit size={14} /> Edit
+              <Edit size={14} />
+              <span>Edit</span>
             </Button>
           )}
         </div>
         {isEditing ? (
-          <input
+          <TextField
             aria-label="Project note"
             autoFocus
             value={draft}
-            onChange={e => setDraft(e.target.value)}
-            className="demo-input" />
+            onChange={setDraft} />
         ) : (
-          <div>{note}</div>
+          <div style={{minHeight: 32, display: 'flex', alignItems: 'center'}}>{note}</div>
         )}
       </div>
       <div className="demo-status">

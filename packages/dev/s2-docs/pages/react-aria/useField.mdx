@@ -54,12 +54,14 @@ function ContactPicker(props: ContactPickerProps) {
         <option value="sms">SMS</option>
         <option value="pigeon">Carrier pigeon</option>
       </select>
-      {props.description && !props.isInvalid && (
-        <div {...descriptionProps} className="demo-muted">{props.description}</div>
-      )}
-      {props.isInvalid && props.errorMessage && (
-        <div {...errorMessageProps} className="demo-error">{props.errorMessage}</div>
-      )}
+      <div className="demo-feedback">
+        {props.description && !props.isInvalid && (
+          <div {...descriptionProps} className="demo-muted">{props.description}</div>
+        )}
+        {props.isInvalid && props.errorMessage && (
+          <div {...errorMessageProps} className="demo-error">{props.errorMessage}</div>
+        )}
+      </div>
     </div>
   );
 }

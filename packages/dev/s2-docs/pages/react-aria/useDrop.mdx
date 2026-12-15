@@ -326,7 +326,8 @@ function DropTarget() {
       ref={ref}
       aria-label="Drop events"
       className="demo-card"
-      data-active={isDropTarget || undefined}>
+      data-active={isDropTarget || undefined}
+      style={{flex: 1}}>
       <span className="demo-title">{isDropTarget ? 'Release to drop' : 'Drop here to log events'}</span>
       <ul className="demo-log">
         {events.length === 0 ? (

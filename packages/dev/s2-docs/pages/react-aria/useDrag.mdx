@@ -174,6 +174,7 @@ A <TypeLink links={sharedDocs.links} type={sharedDocs.links[sharedDocs.exports.D
 "use client";
 import React from 'react';
 import {useDrag} from 'react-aria/useDrag';
+import {Button} from 'vanilla-starter/Button';
 import {DropTarget} from './DropTarget';
 
 function Draggable() {
@@ -195,9 +196,9 @@ function Draggable() {
 
   if (moved) {
     return (
-      <button type="button" className="demo-button" data-compact onClick={() => setMoved(false)}>
+      <Button variant="secondary" onPress={() => setMoved(false)}>
         Reset
-      </button>
+      </Button>
     );
   }
 
@@ -266,6 +267,7 @@ When a draggable element has conflicting interactions (such as <Keyboard>Enter</
 import React from 'react';
 import {useDrag} from 'react-aria/useDrag';
 import {useButton} from 'react-aria/useButton';
+import {Button} from 'vanilla-starter/Button';
 import {DropTarget} from './DropTarget';
 
 function Draggable() {
@@ -288,12 +290,12 @@ function Draggable() {
     <div {...dragProps} className={`draggable ${isDragging ? 'dragging' : ''}`}>
       <span className="demo-row">
         {/*- begin highlight -*/}
-        <span {...buttonProps} aria-label="Drag" ref={ref} className="demo-button" data-compact>≡</span>
+        <span {...buttonProps} aria-label="Drag" ref={ref}>≡</span>
         {/*- end highlight -*/}
         <span>Some text</span>
-        <button type="button" className="demo-button" data-compact onClick={() => alert('Action triggered')}>
+        <Button onPress={() => alert('Action triggered')}>
           Action
-        </button>
+        </Button>
       </span>
     </div>
   );

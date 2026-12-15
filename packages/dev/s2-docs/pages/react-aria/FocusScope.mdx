@@ -26,55 +26,45 @@ export const tags = ['focus', 'focus scope', 'focus trap', 'focus manager', 'con
 "use client";
 import React from 'react';
 import {FocusScope} from 'react-aria/FocusScope';
+import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
 
 function Example() {
   let [isOpen, setOpen] = React.useState(false);
 
   return (
-    <div className="demo-stack">
-      <div className="demo-row">
-        <button
-          type="button"
-          className="demo-button"
-          data-variant="primary"
-          onClick={() => setOpen(true)}>
-          Rename project
-        </button>
-      </div>
+    <div className="demo-stack" data-centered>
+      <Button onPress={() => setOpen(true)}>
+        Rename project
+      </Button>
       {isOpen && (
-        /*- begin focus -*/
-        <FocusScope contain restoreFocus autoFocus>
-          <div role="dialog" aria-label="Rename project" className="demo-card" data-active>
-            <div className="demo-between">
-              <span className="demo-title">Rename project</span>
-              <span className="demo-badge" data-active>Focus contained</span>
+        <div className="demo-backdrop">
+          {/*- begin focus -*/}
+          <FocusScope contain restoreFocus autoFocus>
+            <div
+              role="dialog"
+              aria-label="Rename project"
+              className="demo-card"
+              data-active
+              style={{width: '100%', maxWidth: 360}}>
+              <div className="demo-between">
+                <span className="demo-title">Rename project</span>
+                <span className="demo-badge" data-active>Focus contained</span>
+              </div>
+              <TextField label="Project name" defaultValue="Design system" />
+              <TextField label="Slug" defaultValue="design-system" />
+              <div className="demo-row">
+                <Button onPress={() => setOpen(false)}>
+                  Save
+                </Button>
+                <Button variant="secondary" onPress={() => setOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
             </div>
-            <label className="demo-field">
-              <span>Project name</span>
-              <input className="demo-input" defaultValue="Design system" />
-            </label>
-            <label className="demo-field">
-              <span>Slug</span>
-              <input className="demo-input" defaultValue="design-system" />
-            </label>
-            <div className="demo-row">
-              <button
-                type="button"
-                className="demo-button"
-                data-variant="primary"
-                onClick={() => setOpen(false)}>
-                Save
-              </button>
-              <button
-                type="button"
-                className="demo-button"
-                onClick={() => setOpen(false)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </FocusScope>
-        /*- end focus -*/
+          </FocusScope>
+          {/*- end focus -*/}
+        </div>
       )}
     </div>
   );
@@ -124,6 +114,7 @@ Call `useFocusManager` from any descendant inside a `FocusScope` to move focus p
 "use client";
 import React from 'react';
 import {FocusScope, useFocusManager} from 'react-aria/FocusScope';
+import {Button} from 'vanilla-starter/Button';
 
 function Toolbar({children}: {children: React.ReactNode}) {
   return (
@@ -151,9 +142,9 @@ function ToolbarButton({children}: {children: React.ReactNode}) {
   /*- end focus -*/
 
   return (
-    <button type="button" className="demo-button" onKeyDown={onKeyDown}>
+    <Button variant="secondary" onKeyDown={onKeyDown}>
       {children}
-    </button>
+    </Button>
   );
 }
 

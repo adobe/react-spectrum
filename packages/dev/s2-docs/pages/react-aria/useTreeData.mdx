@@ -27,6 +27,10 @@ export const tags = ['useTreeData', 'tree', 'hierarchy', 'immutable', 'selection
 import React from 'react';
 import {useTreeData} from 'react-stately/useTreeData';
 import type {TreeData} from 'react-stately/useTreeData';
+import {Collection} from 'react-aria-components/Collection';
+import {Tree, TreeItem} from 'vanilla-starter/Tree';
+import {Button} from 'vanilla-starter/Button';
+import type {Key} from '@react-types/shared';
 
 interface FileNode {
   id: string;
@@ -57,58 +61,8 @@ const INITIAL_TREE: FileNode[] = [
 
 const NEW_FILES = ['utils.ts', 'tokens.css', 'Button.tsx', 'changelog.md'];
 
-type Key = string | number;
-
-function TreeRows({
-  nodes,
-  depth,
-  selectedKeys,
-  onToggle
-}: {
-  nodes: TreeData<FileNode>['items'],
-  depth: number,
-  selectedKeys: Set<Key>,
-  onToggle: (key: Key) => void
-}) {
-  return (
-    <>
-      {nodes.map(node => {
-        let isSelected = selectedKeys.has(node.key);
-        let isFolder = node.value.kind === 'folder';
-        return (
-          <React.Fragment key={String(node.key)}>
-            <li>
-              <button
-                type="button"
-                className="demo-tree-row demo-between"
-                style={{width: '100%', paddingInlineStart: 10 + depth * 18, border: 'none', background: isSelected ? undefined : 'transparent'}}
-                aria-pressed={isSelected}
-                data-selected={isSelected || undefined}
-                onClick={() => onToggle(node.key)}>
-                <span className="demo-row">
-                  <span className="demo-check" data-selected={isSelected || undefined} aria-hidden="true">
-                    {isSelected ? '✓' : ''}
-                  </span>
-                  <span>{isFolder ? `${node.value.name}/` : node.value.name}</span>
-                </span>
-                <span className="demo-item-meta">
-                  {isFolder ? `${node.children?.length ?? 0} items` : 'file'}
-                </span>
-              </button>
-            </li>
-            {node.children && node.children.length > 0 && (
-              <TreeRows
-                nodes={node.children}
-                depth={depth + 1}
-                selectedKeys={selectedKeys}
-                onToggle={onToggle}
-              />
-            )}
-          </React.Fragment>
-        );
-      })}
-    </>
-  );
+function getAllKeys(nodes: TreeData<FileNode>['items']): Key[] {
+  return nodes.flatMap(node => [node.key, ...(node.children ? getAllKeys(node.children) : [])]);
 }
 
 function Example() {
@@ -122,16 +76,6 @@ function Example() {
     getChildren: item => item.children ?? []
   });
   /*- end focus -*/
-
-  let toggleSelection = (key: Key) => {
-    let next = new Set(tree.selectedKeys);
-    if (next.has(key)) {
-      next.delete(key);
-    } else {
-      next.add(key);
-    }
-    tree.setSelectedKeys(next);
-  };
 
   let singleSelectedKey = tree.selectedKeys.size === 1 ? [...tree.selectedKeys][0] : null;
   let singleSelectedNode = singleSelectedKey != null ? tree.getItem(singleSelectedKey) : undefined;
@@ -183,37 +127,45 @@ function Example() {
   return (
     <div className="demo-stack">
       <div className="demo-row">
-        <button type="button" className="demo-button" data-variant="primary" onClick={handleAddChild}>
+        <Button onPress={handleAddChild}>
           {targetParentKey != null ? `Add to ${tree.getItem(targetParentKey)?.value.name}/` : 'Add to root'}
-        </button>
-        <button type="button" className="demo-button" disabled={!canMove} onClick={handleMove}>
+        </Button>
+        <Button variant="secondary" isDisabled={!canMove} onPress={handleMove}>
           {otherFolder ? `Move to ${otherFolder.value.name}/` : 'Move item'}
-        </button>
-        <button
-          type="button"
-          className="demo-button"
-          disabled={tree.selectedKeys.size === 0}
-          onClick={() => tree.removeSelectedItems()}>
+        </Button>
+        <Button
+          variant="secondary"
+          isDisabled={tree.selectedKeys.size === 0}
+          onPress={() => tree.removeSelectedItems()}>
           Remove selected
-        </button>
+        </Button>
       </div>
-      <ul className="demo-list" aria-label="Project files">
-        {tree.items.length === 0 ? (
-          <li className="demo-item" data-locked>Tree is empty.</li>
-        ) : (
-          <TreeRows
-            nodes={tree.items}
-            depth={0}
-            selectedKeys={tree.selectedKeys}
-            onToggle={toggleSelection}
-          />
-        )}
-      </ul>
+      <Tree
+        aria-label="Project files"
+        selectionMode="multiple"
+        defaultExpandedKeys={['src', 'docs']}
+        items={tree.items}
+        selectedKeys={tree.selectedKeys}
+        onSelectionChange={keys => {
+          tree.setSelectedKeys(keys === 'all' ? new Set(getAllKeys(tree.items)) : keys);
+        }}
+        renderEmptyState={() => 'Tree is empty.'}
+        style={{width: '100%', height: 220}}>
+        {function renderItem(node) {
+          return (
+            <TreeItem id={node.key} title={node.value.name}>
+              <Collection items={node.children}>
+                {renderItem}
+              </Collection>
+            </TreeItem>
+          );
+        }}
+      </Tree>
       <div className="demo-status demo-between">
         <span>
           Selected: <strong>{selectedNames.length > 0 ? selectedNames.join(', ') : 'None'}</strong>
         </span>
-        <span className="demo-badge" data-mono>{tree.items.length} root</span>
+        <span className="demo-badge">{tree.items.length} root</span>
       </div>
     </div>
   );

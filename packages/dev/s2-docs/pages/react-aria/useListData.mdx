@@ -26,6 +26,9 @@ export const tags = ['useListData', 'list', 'immutable', 'selection', 'filter', 
 "use client";
 import React from 'react';
 import {useListData} from 'react-stately/useListData';
+import {Button} from 'vanilla-starter/Button';
+import {ListBox, ListBoxItem, Text} from 'vanilla-starter/ListBox';
+import {SearchField} from 'vanilla-starter/SearchField';
 
 interface Animal {
   id: string;
@@ -65,14 +68,6 @@ function Example() {
     ? new Set(list.items.map(item => item.id))
     : list.selectedKeys;
 
-  let toggleSelection = (id: string) => {
-    if (selected.has(id)) {
-      list.removeKeysFromSelection([id]);
-    } else {
-      list.addKeysToSelection([id]);
-    }
-  };
-
   let handleAppend = () => {
     let idx = nextIndex.current++;
     let preset = EXTRA_ANIMALS[idx % EXTRA_ANIMALS.length];
@@ -96,66 +91,49 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <input
-        type="search"
+      <SearchField
         aria-label="Filter animals"
         placeholder="Filter by name or habitat…"
-        className="demo-input"
         value={list.filterText}
-        onChange={e => list.setFilterText(e.target.value)}
+        onChange={list.setFilterText}
       />
       <div className="demo-row">
-        <button type="button" className="demo-button" data-variant="primary" onClick={handleAppend}>
+        <Button onPress={handleAppend}>
           Append item
-        </button>
-        <button
-          type="button"
-          className="demo-button"
-          disabled={selected.size === 0 || list.items.length === 0}
-          onClick={handleMoveToTop}>
+        </Button>
+        <Button
+          variant="secondary"
+          isDisabled={selected.size === 0 || list.items.length === 0}
+          onPress={handleMoveToTop}>
           Move to top
-        </button>
-        <button
-          type="button"
-          className="demo-button"
-          disabled={selected.size === 0}
-          onClick={() => list.removeSelectedItems()}>
+        </Button>
+        <Button
+          variant="secondary"
+          isDisabled={selected.size === 0}
+          onPress={() => list.removeSelectedItems()}>
           Remove selected
-        </button>
+        </Button>
       </div>
-      <ul className="demo-list" aria-label="Animals">
-        {list.items.length === 0 ? (
-          <li className="demo-item" data-locked>No matching items.</li>
-        ) : (
-          list.items.map(item => {
-            let isSelected = selected.has(item.id);
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="demo-item"
-                  style={{width: '100%'}}
-                  aria-pressed={isSelected}
-                  data-selected={isSelected || undefined}
-                  onClick={() => toggleSelection(item.id)}>
-                  <span className="demo-row">
-                    <span className="demo-check" data-selected={isSelected || undefined} aria-hidden="true">
-                      {isSelected ? '✓' : ''}
-                    </span>
-                    <span>{item.name}</span>
-                  </span>
-                  <span className="demo-item-meta">{item.habitat}</span>
-                </button>
-              </li>
-            );
-          })
+      <ListBox
+        aria-label="Animals"
+        selectionMode="multiple"
+        items={list.items}
+        selectedKeys={list.selectedKeys}
+        onSelectionChange={list.setSelectedKeys}
+        renderEmptyState={() => 'No matching items.'}
+        style={{width: '100%', height: 220}}>
+        {item => (
+          <ListBoxItem id={item.id} textValue={item.name}>
+            <Text slot="label">{item.name}</Text>
+            <Text slot="description">{item.habitat}</Text>
+          </ListBoxItem>
         )}
-      </ul>
+      </ListBox>
       <div className="demo-status demo-between">
         <span>
           Selected: <strong>{selectedNames.length > 0 ? selectedNames.join(', ') : 'None'}</strong>
         </span>
-        <span className="demo-badge" data-mono>{list.items.length} shown</span>
+        <span className="demo-badge">{list.items.length} shown</span>
       </div>
     </div>
   );

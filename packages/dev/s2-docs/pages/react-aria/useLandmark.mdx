@@ -30,20 +30,8 @@ import React, {useRef} from 'react';
 import {useLandmark} from 'react-aria/useLandmark';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
-
-function DemoLink({children}: {children: React.ReactNode}) {
-  let {focusProps, isFocusVisible} = useFocusRing();
-  return (
-    <a
-      {...focusProps}
-      href="#landmark-demo"
-      onClick={e => e.preventDefault()}
-      className="demo-link"
-      data-focus-visible={isFocusVisible || undefined}>
-      {children}
-    </a>
-  );
-}
+import {Link} from 'vanilla-starter/Link';
+import {SearchField} from 'vanilla-starter/SearchField';
 
 function Navigation() {
   let ref = useRef<HTMLElement>(null);
@@ -60,12 +48,12 @@ function Navigation() {
       data-active={isFocusVisible || undefined}>
       <div className="demo-between">
         <span className="demo-title">Navigation</span>
-        <span className="demo-badge" data-mono data-active={isFocusVisible || undefined}>navigation</span>
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>navigation</span>
       </div>
       <div className="demo-row">
-        <DemoLink>Overview</DemoLink>
-        <DemoLink>Guides</DemoLink>
-        <DemoLink>API reference</DemoLink>
+        <Link onPress={() => {}}>Overview</Link>
+        <Link onPress={() => {}}>Guides</Link>
+        <Link onPress={() => {}}>API reference</Link>
       </div>
     </nav>
   );
@@ -85,13 +73,9 @@ function Search() {
       data-active={isFocusVisible || undefined}>
       <div className="demo-between">
         <span className="demo-title">Search</span>
-        <span className="demo-badge" data-mono data-active={isFocusVisible || undefined}>search</span>
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>search</span>
       </div>
-      <input
-        type="search"
-        aria-label="Search components"
-        placeholder="Search components…"
-        className="demo-input" />
+      <SearchField aria-label="Search components" placeholder="Search components…" />
     </form>
   );
 }
@@ -109,7 +93,7 @@ function Region() {
       data-active={isFocusVisible || undefined}>
       <div className="demo-between">
         <span className="demo-title">Status</span>
-        <span className="demo-badge" data-mono data-active={isFocusVisible || undefined}>region</span>
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>region</span>
       </div>
       <span className="demo-muted">
         A region with no focusable children still receives focus directly on F6.

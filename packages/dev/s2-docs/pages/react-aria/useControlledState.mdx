@@ -10,6 +10,7 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import 'vanilla-starter/theme.css';
+import 'vanilla-starter/utilities.css';
 import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:react-stately/useControlledState';
@@ -26,6 +27,8 @@ export const tags = ['useControlledState', 'controlled', 'uncontrolled', 'state'
 "use client";
 import React from 'react';
 import {useControlledState} from 'react-stately/useControlledState';
+import {Button} from 'vanilla-starter/Button';
+import {Minus, Plus} from 'lucide-react';
 
 interface StepperProps {
   label: string;
@@ -46,23 +49,23 @@ function Stepper({label, value, defaultValue = 0, onChange, min = 0, max = 10}: 
       <span className="demo-title">{label}</span>
       <div className="demo-row">
         <div className="demo-stepper">
-          <button
-            type="button"
+          <Button
             className="demo-stepper-btn"
-            disabled={count <= min}
-            onClick={() => setCount(c => Math.max(min, c - 1))}
+            variant="secondary"
+            isDisabled={count <= min}
+            onPress={() => setCount(c => Math.max(min, c - 1))}
             aria-label={`Decrease ${label}`}>
-            −
-          </button>
-          <span className="demo-stepper-value">{count}</span>
-          <button
-            type="button"
+            <Minus size={16} />
+          </Button>
+          <span className="demo-stepper-value inset">{count}</span>
+          <Button
             className="demo-stepper-btn"
-            disabled={count >= max}
-            onClick={() => setCount(c => Math.min(max, c + 1))}
+            variant="secondary"
+            isDisabled={count >= max}
+            onPress={() => setCount(c => Math.min(max, c + 1))}
             aria-label={`Increase ${label}`}>
-            +
-          </button>
+            <Plus size={16} />
+          </Button>
         </div>
       </div>
     </div>
@@ -80,13 +83,9 @@ function Example() {
       </div>
       <div className="demo-status demo-between">
         <span>Parent state: <strong>{guests}</strong></span>
-        <button
-          type="button"
-          className="demo-button"
-          data-compact
-          onClick={() => setGuests(1)}>
+        <Button variant="secondary" onPress={() => setGuests(1)}>
           Reset to 1
-        </button>
+        </Button>
       </div>
     </div>
   );

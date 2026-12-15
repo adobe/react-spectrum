@@ -93,11 +93,13 @@ function ValidatedUsername({
         placeholder="e.g. jane-doe"
         className="demo-input"
       />
-      {isInvalid && (
-        <div id="username-error" className="demo-error">
-          {validationErrors.join(' ')}
-        </div>
-      )}
+      <div className="demo-feedback">
+        {isInvalid && (
+          <div id="username-error" className="demo-error">
+            {validationErrors.join(' ')}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -119,11 +121,13 @@ function Example() {
         <Button type="submit">Submit</Button>
         <Button type="reset" variant="secondary">Reset</Button>
       </div>
-      {submitted && (
-        <div className="demo-status">
-          Submitted username: <strong>{submitted}</strong>
-        </div>
-      )}
+      <div className="demo-status">
+        {submitted ? (
+          <span>Submitted username: <strong>{submitted}</strong></span>
+        ) : (
+          <span className="demo-muted">Submit a valid username to see form state.</span>
+        )}
+      </div>
     </form>
   );
 }

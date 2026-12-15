@@ -27,6 +27,7 @@ export const tags = ['useListFormatter', 'Intl.ListFormat', 'list', 'conjunction
 import React from 'react';
 import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useListFormatter} from 'react-aria/useListFormatter';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 
 const LOCALES = [
   {code: 'en-US', items: ['Apples', 'Oranges', 'Bananas']},
@@ -59,7 +60,7 @@ function FormattedList({
     <div className="demo-card" lang={locale} dir={direction}>
       <div className="demo-between">
         <span className="demo-title">Formatted list</span>
-        <span className="demo-badge" data-mono>{locale}</span>
+        <span className="demo-badge">{locale}</span>
       </div>
       <div className="demo-status">
         {formatter.format(items)}
@@ -75,48 +76,52 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-row" role="group" aria-label="Select locale">
+      <SegmentedControl
+        aria-label="Select locale"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[selected.code]}
+        onSelectionChange={keys => {
+          let code = [...keys][0];
+          let next = LOCALES.find(item => item.code === code);
+          if (next) {
+            setSelected(next);
+          }
+        }}>
         {LOCALES.map(item => (
-          <button
-            key={item.code}
-            type="button"
-            className="demo-button"
-            data-compact
-            data-selected={selected.code === item.code || undefined}
-            aria-pressed={selected.code === item.code}
-            onClick={() => setSelected(item)}>
-            {item.code}
-          </button>
+          <SegmentedControlItem key={item.code} id={item.code}>{item.code}</SegmentedControlItem>
         ))}
-      </div>
-      <div className="demo-row" role="group" aria-label="Select list type">
+      </SegmentedControl>
+      <SegmentedControl
+        aria-label="Select list type"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[type]}
+        onSelectionChange={keys => {
+          let next = [...keys][0] as ListType | undefined;
+          if (next) {
+            setType(next);
+          }
+        }}>
         {TYPES.map(t => (
-          <button
-            key={t}
-            type="button"
-            className="demo-button"
-            data-compact
-            data-selected={type === t || undefined}
-            aria-pressed={type === t}
-            onClick={() => setType(t)}>
-            {t}
-          </button>
+          <SegmentedControlItem key={t} id={t}>{t}</SegmentedControlItem>
         ))}
-      </div>
-      <div className="demo-row" role="group" aria-label="Select list style">
+      </SegmentedControl>
+      <SegmentedControl
+        aria-label="Select list style"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[style]}
+        onSelectionChange={keys => {
+          let next = [...keys][0] as ListStyle | undefined;
+          if (next) {
+            setStyle(next);
+          }
+        }}>
         {STYLES.map(s => (
-          <button
-            key={s}
-            type="button"
-            className="demo-button"
-            data-compact
-            data-selected={style === s || undefined}
-            aria-pressed={style === s}
-            onClick={() => setStyle(s)}>
-            {s}
-          </button>
+          <SegmentedControlItem key={s} id={s}>{s}</SegmentedControlItem>
         ))}
-      </div>
+      </SegmentedControl>
       <I18nProvider locale={selected.code}>
         <FormattedList items={selected.items} type={type} style={style} />
       </I18nProvider>

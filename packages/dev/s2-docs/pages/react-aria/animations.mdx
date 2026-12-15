@@ -90,17 +90,19 @@ function Example() {
         }
       `}</style>
       <div className="demo-row">
-        <Button onPress={() => setIsOpen(o => !o)}>
+        <Button style={{minWidth: 116}} onPress={() => setIsOpen(o => !o)}>
           {isOpen ? 'Hide banner' : 'Show banner'}
         </Button>
       </div>
-      {(isOpen || isExiting) && (
-        <AnimatedBanner
-          bannerRef={bannerRef}
-          isExiting={isExiting}
-          onDismiss={() => setIsOpen(false)}
-        />
-      )}
+      <div style={{minHeight: 72}}>
+        {(isOpen || isExiting) && (
+          <AnimatedBanner
+            bannerRef={bannerRef}
+            isExiting={isExiting}
+            onDismiss={() => setIsOpen(false)}
+          />
+        )}
+      </div>
     </div>
   );
 }

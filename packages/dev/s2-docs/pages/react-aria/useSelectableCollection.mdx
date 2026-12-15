@@ -231,10 +231,19 @@ Keys listed in `disabledKeys` cannot be selected—including during range extens
 
 ```tsx render
 "use client";
-import React, {useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
 import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 import {ListCollection} from 'react-stately/private/list/ListCollection';
+import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
+import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {useCollator} from 'react-aria/useCollator';
+import {useLocale} from 'react-aria/I18nProvider';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
 import type {Node} from '@react-types/shared';
 
 interface Member {
@@ -251,6 +260,7 @@ const MEMBERS: Member[] = [
 ];
 
 function TeamMembers() {
+  let ref = useRef<HTMLDivElement>(null);
   let [disallowEmpty, setDisallowEmpty] = useState(true);
 
   let collection = useMemo(
@@ -273,6 +283,7 @@ function TeamMembers() {
     []
   );
 
+  /*- begin focus -*/
   let selectionState = useMultipleSelectionState({
     selectionMode: 'multiple',
     defaultSelectedKeys: ['sam'],
@@ -286,6 +297,28 @@ function TeamMembers() {
     [collection, selectionState]
   );
 
+  let {direction} = useLocale();
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection,
+        disabledKeys: manager.disabledKeys,
+        disabledBehavior: manager.disabledBehavior,
+        ref,
+        direction,
+        collator
+      }),
+    [collection, manager.disabledKeys, manager.disabledBehavior, direction, collator]
+  );
+
+  let {collectionProps} = useSelectableCollection({
+    ref,
+    selectionManager: manager,
+    keyboardDelegate
+  });
+  /*- end focus -*/
+
   let selectedNames = [...manager.selectedKeys]
     .map(key => collection.getItem(key)?.value?.name)
     .filter(Boolean);
@@ -295,85 +328,82 @@ function TeamMembers() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-row">
-        <button
-          type="button"
-          className="demo-button"
-          data-compact
-          disabled={manager.isSelectAll}
-          onClick={() => manager.selectAll()}>
-          Select all
-        </button>
-        <button
-          type="button"
-          className="demo-button"
-          data-compact
-          disabled={manager.isEmpty}
-          onClick={() => manager.clearSelection()}>
-          Clear
-        </button>
-        <label className="demo-label" style={{marginLeft: 'auto'}}>
-          <input
-            type="checkbox"
-            checked={disallowEmpty}
-            onChange={e => setDisallowEmpty(e.target.checked)} />
+      <div className="demo-between">
+        <div className="demo-row">
+          <Button
+            variant="secondary"
+            isDisabled={manager.isSelectAll}
+            onPress={() => manager.selectAll()}>
+            Select all
+          </Button>
+          <Button
+            variant="secondary"
+            isDisabled={manager.isEmpty}
+            onPress={() => manager.clearSelection()}>
+            Clear
+          </Button>
+        </div>
+        <Checkbox
+          isSelected={disallowEmpty}
+          onChange={setDisallowEmpty}>
           <code>disallowEmptySelection</code>
-        </label>
+        </Checkbox>
       </div>
 
       <div
-        role="group"
+        {...collectionProps}
+        ref={ref}
+        role="listbox"
         aria-label="Team members"
-        className="demo-list"
-        onFocus={() => manager.setFocused(true)}
-        onBlur={e => {
-          if (!e.currentTarget.contains(e.relatedTarget)) {
-            manager.setFocused(false);
-          }
-        }}>
-        {[...collection].map(item => {
-          let member = item.value!;
-          let isSelected = manager.isSelected(item.key);
-          let canSelect = manager.canSelectItem(item.key);
-          let isRowFocused = manager.isFocused && manager.focusedKey === item.key;
-
-          return (
-            <button
-              key={item.key}
-              type="button"
-              disabled={manager.isDisabled(item.key)}
-              aria-pressed={canSelect ? isSelected : undefined}
-              className="demo-item"
-              data-soft-selected={isSelected || undefined}
-              data-locked={!canSelect || undefined}
-              data-focus-visible={isRowFocused || undefined}
-              onFocus={() => manager.setFocusedKey(item.key)}
-              onClick={() => {
-                manager.setFocusedKey(item.key);
-                manager.select(item.key);
-              }}>
-              <span className="demo-row">
-                <span
-                  aria-hidden="true"
-                  className="demo-check"
-                  data-selected={isSelected || undefined}
-                  data-disabled={!canSelect || undefined}>
-                  {isSelected ? '✓' : canSelect ? '' : '–'}
-                </span>
-                <span style={isSelected ? {fontWeight: 600} : undefined}>{member.name}</span>
-              </span>
-              <span className="demo-item-meta">
-                {canSelect ? member.role : `${member.role} · locked`}
-              </span>
-            </button>
-          );
-        })}
+        aria-multiselectable="true"
+        className="demo-list">
+        {[...collection].map(item => (
+          <MemberRow key={item.key} item={item} manager={manager} />
+        ))}
       </div>
 
       <div className="demo-status">
-        <span><strong>Selected:</strong> {selectedNames.join(', ') || 'None'}</span>
+        <span style={{flexBasis: '100%'}}><strong>Selected:</strong> {selectedNames.join(', ') || 'None'}</span>
         <span><strong>Focused:</strong> {focusedName || 'None'}</span>
       </div>
+    </div>
+  );
+}
+
+function MemberRow({item, manager}: {item: Node<Member>, manager: SelectionManager}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected, allowsSelection} = useSelectableItem({
+    selectionManager: manager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let member = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={!allowsSelection || undefined}
+      className="demo-item"
+      data-soft-selected={isSelected || undefined}
+      data-locked={!allowsSelection || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span className="demo-row">
+        <span
+          aria-hidden="true"
+          className="demo-check"
+          data-selected={isSelected || undefined}
+          data-disabled={!allowsSelection || undefined}>
+          {isSelected ? '✓' : allowsSelection ? '' : '–'}
+        </span>
+        <span>{member.name}</span>
+      </span>
+      <span className="demo-item-meta">
+        {allowsSelection ? member.role : `${member.role} · locked`}
+      </span>
     </div>
   );
 }

@@ -160,7 +160,7 @@ export default function ConcertHallSeatMap() {
         </div>
       </div>
 
-      <div className="seat-map-inspector">
+      <div className="seat-map-inspector" data-confirmed={(confirmation && !inspectedSeat) || undefined}>
         {inspectedSeat ? (
           <>
             <span className="seat-map-inspector-seat">{inspectedSeat.id}</span>
@@ -177,6 +177,11 @@ export default function ConcertHallSeatMap() {
               data-reserved={inspectedReserved || undefined}>
               {inspectedReserved ? 'Reserved' : currency.format(inspectedSeat.price)}
             </span>
+          </>
+        ) : confirmation ? (
+          <>
+            <Check size={15} aria-hidden="true" />
+            <span>{confirmation}</span>
           </>
         ) : (
           <span className="seat-map-inspector-hint">
@@ -265,13 +270,6 @@ export default function ConcertHallSeatMap() {
           </Button>
         </div>
       </div>
-
-      {confirmation && (
-        <div className="seat-map-confirmation">
-          <Check size={16} aria-hidden="true" />
-          <span>{confirmation}</span>
-        </div>
-      )}
     </div>
   );
 }

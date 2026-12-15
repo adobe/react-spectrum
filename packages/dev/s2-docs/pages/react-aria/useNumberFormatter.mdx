@@ -29,6 +29,7 @@ export const tags = ['useNumberFormatter', 'NumberFormatter', 'Intl.NumberFormat
 import React from 'react';
 import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useNumberFormatter} from 'react-aria/useNumberFormatter';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 
 const LOCALES = [
   {code: 'en-US', currency: 'USD'},
@@ -49,7 +50,7 @@ function NumberPreview({currency}: {currency: string}) {
     <div className="demo-card" lang={locale} dir={direction}>
       <div className="demo-between">
         <span className="demo-title">Formatted values</span>
-        <span className="demo-badge" data-mono>{locale}</span>
+        <span className="demo-badge">{locale}</span>
       </div>
       <div className="demo-status">
         <span><strong>Currency:</strong> {currencyFormatter.format(12540.75)}</span>
@@ -69,20 +70,22 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-row" role="group" aria-label="Select locale">
+      <SegmentedControl
+        aria-label="Select locale"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[selected.code]}
+        onSelectionChange={keys => {
+          let code = [...keys][0];
+          let next = LOCALES.find(item => item.code === code);
+          if (next) {
+            setSelected(next);
+          }
+        }}>
         {LOCALES.map(item => (
-          <button
-            key={item.code}
-            type="button"
-            className="demo-button"
-            data-compact
-            data-selected={selected.code === item.code || undefined}
-            aria-pressed={selected.code === item.code}
-            onClick={() => setSelected(item)}>
-            {item.code}
-          </button>
+          <SegmentedControlItem key={item.code} id={item.code}>{item.code}</SegmentedControlItem>
         ))}
-      </div>
+      </SegmentedControl>
       <I18nProvider locale={selected.code}>
         <NumberPreview currency={selected.currency} />
       </I18nProvider>

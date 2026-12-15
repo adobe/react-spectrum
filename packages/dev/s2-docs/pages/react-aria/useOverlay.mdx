@@ -36,6 +36,7 @@ import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
 import {FocusScope} from 'react-aria/FocusScope';
 import {useOverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
 import {Bell, ChevronRight, SlidersHorizontal, X} from 'lucide-react';
 
 const ACTIVITY = [
@@ -77,18 +78,9 @@ function NestedFilterDrawer({isOpen, onClose}: {isOpen: boolean; onClose: () => 
             <div className="demo-muted">
               Press Escape or click outside to close only this top-most drawer while keeping the inspector open.
             </div>
-            <label className="demo-label">
-              <input type="checkbox" defaultChecked />
-              <span>Deployments</span>
-            </label>
-            <label className="demo-label">
-              <input type="checkbox" defaultChecked />
-              <span>Pull request mentions</span>
-            </label>
-            <label className="demo-label">
-              <input type="checkbox" />
-              <span>Token sync logs</span>
-            </label>
+            <Checkbox defaultSelected>Deployments</Checkbox>
+            <Checkbox defaultSelected>Pull request mentions</Checkbox>
+            <Checkbox>Token sync logs</Checkbox>
             <div className="demo-row">
               <Button variant="primary" onPress={onClose}>Done</Button>
             </div>
@@ -124,7 +116,7 @@ function Example() {
     <>
       <Button {...triggerProps}>
         <Bell size={16} />
-        Activity inspector
+        <span>Activity inspector</span>
       </Button>
       {state.isOpen && (
         <Overlay>
@@ -164,7 +156,7 @@ function Example() {
                 <div className="demo-between">
                   <Button variant="secondary" onPress={nestedState.open}>
                     <SlidersHorizontal size={14} />
-                    Filter rules
+                    <span>Filter rules</span>
                     <ChevronRight size={14} />
                   </Button>
                   <Button variant="primary" onPress={state.close}>Close</Button>

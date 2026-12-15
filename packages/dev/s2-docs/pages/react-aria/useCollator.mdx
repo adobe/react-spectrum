@@ -27,6 +27,8 @@ export const tags = ['useCollator', 'collator', 'Intl.Collator', 'sort', 'compar
 import React from 'react';
 import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useCollator} from 'react-aria/useCollator';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 
 const ITEMS = [
   'Item 10',
@@ -73,29 +75,23 @@ function Example() {
   return (
     <div className="demo-stack">
       <div className="demo-between">
-        <div className="demo-row" role="group" aria-label="Select locale">
-          {(['en-US', 'sv-SE'] as const).map(code => (
-            <button
-              key={code}
-              type="button"
-              className="demo-button"
-              data-compact
-              data-selected={locale === code || undefined}
-              aria-pressed={locale === code}
-              onClick={() => setLocale(code)}>
-              {code === 'en-US' ? 'English (en-US)' : 'Swedish (sv-SE)'}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="demo-button"
-          data-compact
-          data-selected={numeric || undefined}
-          aria-pressed={numeric}
-          onClick={() => setNumeric(v => !v)}>
-          numeric: {numeric ? 'true' : 'false'}
-        </button>
+        <SegmentedControl
+          aria-label="Select locale"
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={[locale]}
+          onSelectionChange={keys => {
+            let next = [...keys][0] as 'en-US' | 'sv-SE' | undefined;
+            if (next) {
+              setLocale(next);
+            }
+          }}>
+          <SegmentedControlItem id="en-US">English (en-US)</SegmentedControlItem>
+          <SegmentedControlItem id="sv-SE">Swedish (sv-SE)</SegmentedControlItem>
+        </SegmentedControl>
+        <Checkbox isSelected={numeric} onChange={setNumeric}>
+          <code>numeric</code>
+        </Checkbox>
       </div>
       <I18nProvider locale={locale}>
         <SortedList numeric={numeric} />

@@ -28,6 +28,7 @@ export const tags = ['useDateFormatter', 'DateFormatter', 'Intl.DateTimeFormat',
 import React from 'react';
 import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useDateFormatter} from 'react-aria/useDateFormatter';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 
 const LOCALES = ['en-US', 'fr-FR', 'ja-JP', 'ar-AE'] as const;
 const DATE_STYLES = ['full', 'medium', 'short'] as const;
@@ -48,7 +49,7 @@ function DatePreview({dateStyle}: {dateStyle: DateStyle}) {
     <div className="demo-card" lang={locale} dir={direction}>
       <div className="demo-between">
         <span className="demo-title">Formatted output</span>
-        <span className="demo-badge" data-mono>{locale}</span>
+        <span className="demo-badge">{locale}</span>
       </div>
       <div className="demo-status">
         <span><strong>format():</strong> {dateTimeFormatter.format(START)}</span>
@@ -66,34 +67,36 @@ function Example() {
 
   return (
     <div className="demo-stack">
-      <div className="demo-row" role="group" aria-label="Select locale">
+      <SegmentedControl
+        aria-label="Select locale"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[locale]}
+        onSelectionChange={keys => {
+          let next = [...keys][0] as (typeof LOCALES)[number] | undefined;
+          if (next) {
+            setLocale(next);
+          }
+        }}>
         {LOCALES.map(code => (
-          <button
-            key={code}
-            type="button"
-            className="demo-button"
-            data-compact
-            data-selected={locale === code || undefined}
-            aria-pressed={locale === code}
-            onClick={() => setLocale(code)}>
-            {code}
-          </button>
+          <SegmentedControlItem key={code} id={code}>{code}</SegmentedControlItem>
         ))}
-      </div>
-      <div className="demo-row" role="group" aria-label="Select date style">
+      </SegmentedControl>
+      <SegmentedControl
+        aria-label="Select date style"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[dateStyle]}
+        onSelectionChange={keys => {
+          let next = [...keys][0] as DateStyle | undefined;
+          if (next) {
+            setDateStyle(next);
+          }
+        }}>
         {DATE_STYLES.map(style => (
-          <button
-            key={style}
-            type="button"
-            className="demo-button"
-            data-compact
-            data-selected={dateStyle === style || undefined}
-            aria-pressed={dateStyle === style}
-            onClick={() => setDateStyle(style)}>
-            dateStyle: {style}
-          </button>
+          <SegmentedControlItem key={style} id={style}>dateStyle: {style}</SegmentedControlItem>
         ))}
-      </div>
+      </SegmentedControl>
       <I18nProvider locale={locale}>
         <DatePreview dateStyle={dateStyle} />
       </I18nProvider>

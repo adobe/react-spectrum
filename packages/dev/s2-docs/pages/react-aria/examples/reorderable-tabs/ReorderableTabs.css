@@ -363,8 +363,9 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.65;
-  min-height: 224px;
-  overflow-x: auto;
+  height: 240px;
+  overflow: auto;
+  box-sizing: border-box;
   background: var(--field-background);
 }
 

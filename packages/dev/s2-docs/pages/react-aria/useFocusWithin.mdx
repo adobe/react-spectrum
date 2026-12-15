@@ -27,6 +27,7 @@ export const tags = ['focus', 'focus-within', 'blur', 'subtree', 'composite', 'i
 "use client";
 import React from 'react';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
+import {TextField} from 'vanilla-starter/TextField';
 
 function Example() {
   let [isFocusWithin, setFocusWithin] = React.useState(false);
@@ -53,18 +54,12 @@ function Example() {
             {isFocusWithin ? 'Focus within' : 'Idle'}
           </span>
         </div>
-        <label className="demo-field">
-          <span>First name</span>
-          <input className="demo-input" placeholder="Ada" />
-        </label>
-        <label className="demo-field">
-          <span>Last name</span>
-          <input className="demo-input" placeholder="Lovelace" />
-        </label>
+        <TextField label="First name" placeholder="Ada" />
+        <TextField label="Last name" placeholder="Lovelace" />
       </div>
       <div className="demo-status">
         {isFocusWithin
-          ? 'Focus is inside the group. Move between fields without firing blur.'
+          ? 'Focus is inside the group — moving between fields stays active.'
           : 'Focus either field to activate the group.'}
       </div>
       <ul className="demo-log" aria-label="Focus within event log">

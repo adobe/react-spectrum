@@ -27,55 +27,51 @@ export const tags = ['VisuallyHidden', 'useVisuallyHidden', 'screen reader', 'sk
 "use client";
 import React from 'react';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
+import {Button} from 'vanilla-starter/Button';
+import {Link} from 'vanilla-starter/Link';
 import {Pencil, Share, Trash} from 'lucide-react';
 
 function Example() {
   let mainRef = React.useRef<HTMLDivElement>(null);
-  let [status, setStatus] = React.useState('Tab into the card to reveal the skip link, or press an icon button.');
+  let [status, setStatus] = React.useState('Tab to reveal the skip link, or press an icon button.');
 
   return (
     <div className="demo-stack">
       <div className="demo-card" style={{position: 'relative'}}>
         {/*- begin focus -*/}
         <VisuallyHidden isFocusable>
-          <a
-            href="#demo-main-content"
-            className="demo-link"
-            onClick={e => {
-              e.preventDefault();
+          <Link
+            onPress={() => {
               mainRef.current?.focus();
               setStatus('Skipped to main content.');
             }}>
             Skip to content
-          </a>
+          </Link>
         </VisuallyHidden>
         {/*- end focus -*/}
         <div className="demo-between">
           <span className="demo-title">Document actions</span>
           <div className="demo-row">
-            <button
-              type="button"
-              className="demo-button"
-              onClick={() => setStatus('Triggered "Edit document".')}>
+            <Button
+              variant="secondary"
+              onPress={() => setStatus('Triggered "Edit document".')}>
               <Pencil size={15} aria-hidden="true" />
               {/*- begin focus -*/}
               <VisuallyHidden>Edit document</VisuallyHidden>
               {/*- end focus -*/}
-            </button>
-            <button
-              type="button"
-              className="demo-button"
-              onClick={() => setStatus('Triggered "Share document".')}>
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => setStatus('Triggered "Share document".')}>
               <Share size={15} aria-hidden="true" />
               <VisuallyHidden>Share document</VisuallyHidden>
-            </button>
-            <button
-              type="button"
-              className="demo-button"
-              onClick={() => setStatus('Triggered "Delete document".')}>
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => setStatus('Triggered "Delete document".')}>
               <Trash size={15} aria-hidden="true" />
               <VisuallyHidden>Delete document</VisuallyHidden>
-            </button>
+            </Button>
           </div>
         </div>
         <div ref={mainRef} tabIndex={-1} className="demo-status">

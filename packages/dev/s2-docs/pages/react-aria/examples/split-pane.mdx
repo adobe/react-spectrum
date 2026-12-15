@@ -262,14 +262,14 @@ export default function SplitPaneWorkbench() {
           <ToggleButton
             className="split-icon-button"
             aria-label={sidebarPx > 0 ? 'Collapse file explorer' : 'Expand file explorer'}
-            isPressed={sidebarPx > 0}
+            isSelected={sidebarPx > 0}
             onChange={toggleSidebar}>
             <PanelLeft size={14} />
           </ToggleButton>
           <ToggleButton
             className="split-icon-button"
             aria-label={inspectorPx > 0 ? 'Collapse inspector' : 'Expand inspector'}
-            isPressed={inspectorPx > 0}
+            isSelected={inspectorPx > 0}
             onChange={toggleInspector}>
             <PanelRight size={14} />
           </ToggleButton>

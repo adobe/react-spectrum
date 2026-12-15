@@ -142,10 +142,10 @@ function ScrubbableGain({
   );
 
   let statePills: Array<[string, string, boolean]> = [
-    ['isHovered', String(isHovered), isHovered],
-    ['isFocusVisible', String(isFocusVisible), isFocusVisible],
-    ['isDragging', String(isDragging), isDragging],
-    ['value', formatDb(gain), gain !== 0]
+    ['isHovered', isHovered, isHovered],
+    ['isFocusVisible', isFocusVisible, isFocusVisible],
+    ['isDragging', isDragging, isDragging],
+    ['value', formatDb(gain), false]
   ];
 
   return (
@@ -169,9 +169,8 @@ function ScrubbableGain({
           <span
             key={name}
             className="demo-badge"
-            data-mono
             data-active={active || undefined}>
-            {name}: {stateValue}
+            {name}{typeof stateValue === 'boolean' ? null : ': ' + stateValue}
           </span>
         ))}
       </div>
@@ -361,9 +360,8 @@ function Example() {
           <span
             key={name}
             className="demo-badge"
-            data-mono
             data-active={active || undefined}>
-            {name}: {String(active)}
+            {name}
           </span>
         ))}
       </div>

@@ -28,6 +28,8 @@ export const tags = ['focus', 'focus-visible', 'modality', 'keyboard', 'pointer'
 "use client";
 import React from 'react';
 import {useFocusVisible} from 'react-aria/useFocusVisible';
+import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
 
 function Example() {
   /*- begin focus -*/
@@ -41,13 +43,10 @@ function Example() {
     <div className="demo-stack">
       <div className="demo-card">
         <div className="demo-row">
-          <button type="button" className="demo-button">Action</button>
-          <button type="button" className="demo-button">Secondary</button>
+          <Button>Action</Button>
+          <Button variant="secondary">Secondary</Button>
         </div>
-        <label className="demo-field">
-          <span>Search query</span>
-          <input className="demo-input" placeholder="Click and type, then press Tab" />
-        </label>
+        <TextField label="Search query" placeholder="Click and type, then press Tab" />
       </div>
       <div className="demo-status">
         <span className="demo-badge" data-active={isFocusVisible || undefined}>

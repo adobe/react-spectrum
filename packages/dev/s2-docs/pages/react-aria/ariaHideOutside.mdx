@@ -34,6 +34,7 @@ export const tags = ['aria-hidden', 'inert', 'screen reader', 'a11y', 'accessibi
 import React, {useEffect, useRef, useState} from 'react';
 import {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
 import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
 import {Eye, EyeOff, ShieldCheck} from 'lucide-react';
 
 interface NodeStatus {
@@ -124,7 +125,7 @@ function Example() {
             <div className="demo-title">{name}</div>
             <div className="demo-muted">{subtitle}</div>
           </div>
-          <code className="demo-badge" data-mono data-active={!isHidden || undefined}>
+          <code className="demo-badge" data-active={!isHidden || undefined}>
             {badge}
           </code>
         </div>
@@ -135,18 +136,13 @@ function Example() {
   return (
     <div className="demo-stack" data-wide>
       <div className="demo-between">
-        <Button onPress={() => setActive(active => !active)}>
+        <Button style={{minWidth: 190}} onPress={() => setActive(active => !active)}>
           {isActive ? <Eye size={16} /> : <EyeOff size={16} />}
-          {isActive ? 'Restore outside DOM' : 'Isolate spotlight panel'}
+          <span>{isActive ? 'Restore outside DOM' : 'Isolate spotlight panel'}</span>
         </Button>
-        <label className="demo-label">
-          <input
-            type="checkbox"
-            checked={shouldUseInert}
-            onChange={e => setShouldUseInert(e.target.checked)}
-          />
+        <Checkbox isSelected={shouldUseInert} onChange={setShouldUseInert}>
           Use <code>shouldUseInert</code>
-        </label>
+        </Checkbox>
       </div>
 
       <div ref={containerRef} className="demo-card">

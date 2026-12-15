@@ -15,6 +15,7 @@ import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 import docs from 'docs:react-aria/private/spinbutton/useSpinButton';
 import 'vanilla-starter/theme.css';
+import 'vanilla-starter/utilities.css';
 import './behaviors.css';
 
 export const section = 'Interactions';
@@ -82,7 +83,8 @@ function Example() {
           <button
             {...decProps}
             ref={decRef}
-            className="demo-stepper-btn"
+            className="demo-stepper-btn button-base"
+            data-variant="secondary"
             data-pressed={isDecPressed || undefined}>
             <Minus size={16} />
           </button>
@@ -90,14 +92,15 @@ function Example() {
             {...mergeProps(spinButtonProps, focusProps)}
             tabIndex={0}
             aria-label="Target temperature"
-            className="demo-stepper-value"
+            className="demo-stepper-value inset"
             data-focus-visible={isFocusVisible || undefined}>
             {textValue}
           </div>
           <button
             {...incProps}
             ref={incRef}
-            className="demo-stepper-btn"
+            className="demo-stepper-btn button-base"
+            data-variant="secondary"
             data-pressed={isIncPressed || undefined}>
             <Plus size={16} />
           </button>
