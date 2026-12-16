@@ -104,7 +104,6 @@ export function DialogTrigger(props: DialogTriggerProps): JSX.Element | null {
   }
 
   // If the modal is open on mount there is nowhere else to restore focus to, so fall back to the trigger.
-  // oxlint-disable-next-line react/react-compiler
   let restoreFocus: ModalOverlayProps['restoreFocus'] = ({defaultTarget}) =>
     defaultTarget ?? buttonRef.current;
 
