@@ -1,16 +1,19 @@
 'use client';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {mergeProps} from 'react-aria/mergeProps';
+import {use2DSlider} from 'react-aria/use2DSlider';
+import {useFocusRing} from 'react-aria/useFocusRing';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {VisuallyHidden} from 'react-aria/VisuallyHidden';
 import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {announce} from 'react-aria/LiveAnnouncer';
+import {use2DSliderState} from 'react-stately/use2DSliderState';
 import {Group, Input, Label, NumberField} from 'react-aria-components/NumberField';
 import type {Key} from 'react-aria-components/ToggleButtonGroup';
 import {ToggleButtonGroup} from 'vanilla-starter/ToggleButtonGroup';
 import {ToggleButton} from 'vanilla-starter/ToggleButton';
 import {Button} from 'vanilla-starter/Button';
 import {Check, Copy, Play, Spline} from 'lucide-react';
-import {use2DSlider} from './use2DSlider';
 import './BezierCurveEditor.css';
 
 export interface CubicBezier {
@@ -86,6 +89,7 @@ export function BezierCurveEditor({
   let curve = value ? clampCurve(value) : internalCurve;
 
   let canvasRef = useRef<HTMLDivElement>(null);
+  let plotRef = useRef<HTMLDivElement>(null);
   let curveRef = useRef<CubicBezier>(curve);
   curveRef.current = curve;
 
@@ -408,30 +412,34 @@ export function BezierCurveEditor({
                 )}
               </svg>
 
-              <ControlPointHandle
-                point="p1"
-                label="Control point 1"
-                x={curve.x1}
-                y={curve.y1}
-                left={p1.x}
-                top={p1.y}
-                plotWidth={plotWidth}
-                plotHeight={plotHeight}
-                onDragStart={stopPlayback}
-                onChange={(x1, y1) => updateCurve(prev => ({...prev, x1, y1}))}
-              />
-              <ControlPointHandle
-                point="p2"
-                label="Control point 2"
-                x={curve.x2}
-                y={curve.y2}
-                left={p2.x}
-                top={p2.y}
-                plotWidth={plotWidth}
-                plotHeight={plotHeight}
-                onDragStart={stopPlayback}
-                onChange={(x2, y2) => updateCurve(prev => ({...prev, x2, y2}))}
-              />
+              <div
+                ref={plotRef}
+                style={{
+                  position: 'absolute',
+                  left: PAD_X,
+                  top: PAD_Y,
+                  width: plotWidth,
+                  height: plotHeight
+                }}>
+                <ControlPointHandle
+                  point="p1"
+                  label="Control point 1"
+                  x={curve.x1}
+                  y={curve.y1}
+                  plotRef={plotRef}
+                  onDragStart={stopPlayback}
+                  onChange={(x1, y1) => updateCurve(prev => ({...prev, x1, y1}))}
+                />
+                <ControlPointHandle
+                  point="p2"
+                  label="Control point 2"
+                  x={curve.x2}
+                  y={curve.y2}
+                  plotRef={plotRef}
+                  onDragStart={stopPlayback}
+                  onChange={(x2, y2) => updateCurve(prev => ({...prev, x2, y2}))}
+                />
+              </div>
             </>
           )}
         </div>
@@ -531,10 +539,7 @@ interface ControlPointHandleProps {
   label: string;
   x: number;
   y: number;
-  left: number;
-  top: number;
-  plotWidth: number;
-  plotHeight: number;
+  plotRef: React.RefObject<HTMLDivElement | null>;
   onDragStart: () => void;
   onChange: (x: number, y: number) => void;
 }
@@ -544,79 +549,58 @@ function ControlPointHandle({
   label,
   x,
   y,
-  left,
-  top,
-  plotWidth,
-  plotHeight,
+  plotRef,
   onDragStart,
   onChange
 }: ControlPointHandleProps) {
-  let dragRef = useRef<{startX: number; startY: number; dx: number; dy: number} | null>(null);
+  let xInputRef = useRef<HTMLInputElement>(null);
+  let yInputRef = useRef<HTMLInputElement>(null);
   let axisSuffix = point === 'p1' ? '1' : '2';
 
-  let {thumbProps, xInputProps, yInputProps, isDragging, isFocusVisible} = use2DSlider({
-    xLabel: `${label}, X (time)`,
-    yLabel: `${label}, Y (progress)`,
-    xValue: x,
-    minX: MIN_X,
-    maxX: MAX_X,
-    yValue: y,
-    minY: MIN_Y,
-    maxY: MAX_Y,
+  let state = use2DSliderState({
+    value: {x, y},
+    minValue: {x: MIN_X, y: MIN_Y},
+    maxValue: {x: MAX_X, y: MAX_Y},
     step: STEP,
-    pageStep: PAGE_STEP,
-    invertY: true,
-    getValueText(axis, changed) {
-      if (changed) {
-        return axis === 'x'
-          ? `X${axisSuffix}: ${formatCoord(x)}`
-          : `Y${axisSuffix}: ${formatCoord(y)}`;
-      }
-      return `X${axisSuffix}: ${formatCoord(x)}, Y${axisSuffix}: ${formatCoord(y)}`;
-    },
-    onDragStart() {
-      dragRef.current = {startX: x, startY: y, dx: 0, dy: 0};
-      onDragStart();
-    },
-    onDragMove(deltaX, deltaY) {
-      if (!dragRef.current) return;
-      dragRef.current.dx += deltaX;
-      dragRef.current.dy += deltaY;
-      let {startX, startY, dx, dy} = dragRef.current;
-      let nextX = clampCoord(startX + dx / plotWidth, MIN_X, MAX_X);
-      let nextY = clampCoord(startY + (dy / plotHeight) * Y_SPAN, MIN_Y, MAX_Y);
+    pageSize: PAGE_STEP,
+    yDirection: 'up',
+    onChangeStart: onDragStart,
+    onChange({x: nextX, y: nextY}) {
       onChange(nextX, nextY);
-    },
-    onDragEnd() {
-      dragRef.current = null;
-    },
-    onStep(deltaX, deltaY) {
-      let nextX = clampCoord(x + deltaX, MIN_X, MAX_X);
-      let nextY = clampCoord(y + deltaY, MIN_Y, MAX_Y);
-      onChange(nextX, nextY);
-    },
-    onChangeX(nextX) {
-      onChange(clampCoord(nextX, MIN_X, MAX_X), y);
-    },
-    onChangeY(nextY) {
-      onChange(x, clampCoord(nextY, MIN_Y, MAX_Y));
     }
   });
 
+  let {thumbProps, xInputProps, yInputProps} = use2DSlider(
+    {
+      xAriaLabel: `${label}, X (time)`,
+      yAriaLabel: `${label}, Y (progress)`,
+      xDirection: 'ltr',
+      xInputRef,
+      yInputRef,
+      trackRef: plotRef,
+      getAriaValueText(axis, val, isAfterInput) {
+        if (isAfterInput) {
+          return axis === 'x'
+            ? `X${axisSuffix}: ${formatCoord(val.x)}`
+            : `Y${axisSuffix}: ${formatCoord(val.y)}`;
+        }
+        return `X${axisSuffix}: ${formatCoord(val.x)}, Y${axisSuffix}: ${formatCoord(val.y)}`;
+      }
+    },
+    state
+  );
+
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
   return (
     <div
-      {...thumbProps}
+      {...mergeProps(thumbProps, focusProps)}
       className="bezier-handle"
       data-point={point}
-      data-dragging={isDragging || undefined}
-      data-focus-visible={isFocusVisible || undefined}
-      style={{
-        ...thumbProps.style,
-        left,
-        top
-      }}>
-      <input {...xInputProps} />
-      <input {...yInputProps} />
+      data-dragging={state.isDragging || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <input {...xInputProps} ref={xInputRef} />
+      <input {...yInputProps} ref={yInputRef} />
     </div>
   );
 }

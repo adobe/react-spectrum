@@ -6,14 +6,14 @@ import {ComponentList} from '../../../src/ComponentCard';
 export const hideNav = true;
 export const isSubpage = true;
 export const section = 'Examples';
-export const keywords = ['react-aria', 'example', 'image cropper', 'crop', 'useMove', 'useKeyboard', 'NumberField', 'useResizeObserver', 'useFocusRing', 'VisuallyHidden', 'LiveAnnouncer'];
+export const keywords = ['react-aria', 'example', 'image cropper', 'crop', 'use2DSlider', 'useMove', 'useKeyboard', 'NumberField', 'useResizeObserver', 'useFocusRing', 'VisuallyHidden', 'LiveAnnouncer'];
 export const description = 'An accessible image cropper with draggable selection, 2D slider corner handles, aspect ratio presets, and numeric coordinate fields.';
 
 # Image Cropper
 
 <PageDescription>An accessible image cropper with a draggable crop region, 2D slider corner handles and 1D edge handles for desktop and mobile screen readers, aspect ratio presets, responsive bounds tracking, and locale-aware numeric coordinate fields.</PageDescription>
 
-```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/image-cropper/ImageCropper.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/image-cropper/use2DSlider.ts', 'packages/dev/s2-docs/pages/react-aria/examples/image-cropper/ImageCropper.css']} type="vanilla" expanded
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/image-cropper/ImageCropper.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/image-cropper/ImageCropper.css']} type="vanilla" expanded
 "use client";
 import {ImageCropper} from './image-cropper/ImageCropper';
 
@@ -27,6 +27,7 @@ import {ImageCropper} from './image-cropper/ImageCropper';
 <ComponentList
   pages={props.pages}
   components={[
+    'react-aria/Slider/use2DSlider',
     'react-aria/useMove',
     'react-aria/useKeyboard',
     'react-aria/NumberField',

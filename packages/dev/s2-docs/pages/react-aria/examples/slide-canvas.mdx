@@ -13,6 +13,7 @@ export const keywords = [
   'slide canvas',
   'presentation',
   'canvas',
+  'use2DSlider',
   'useMove',
   'useKeyboard',
   'useResizeObserver',
@@ -35,7 +36,7 @@ export const description = 'A slide canvas with movable and resizable text and s
 
 <PageDescription>An accessible slide editor with movable and resizable text and shape objects, alignment snap guides, inline text editing, and a properties inspector.</PageDescription>
 
-```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideCanvas.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideObjectItem.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/PropertiesPanel.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/use2DSlider.ts', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/geometry.ts', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideCanvas.css']} type="vanilla" expanded
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideCanvas.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideObjectItem.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/PropertiesPanel.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/geometry.ts', 'packages/dev/s2-docs/pages/react-aria/examples/slide-canvas/SlideCanvas.css']} type="vanilla" expanded
 "use client";
 import {SlideCanvas} from './slide-canvas/SlideCanvas';
 
@@ -118,6 +119,7 @@ const INITIAL_OBJECTS: SlideObject[] = [
 <ComponentList
   pages={props.pages}
   components={[
+    'react-aria/Slider/use2DSlider',
     'react-aria/useMove',
     'react-aria/useKeyboard',
     'react-aria/useResizeObserver',

@@ -1,5 +1,6 @@
 'use client';
 import React, {useRef, useState} from 'react';
+import {use2DSlider} from 'react-aria/use2DSlider';
 import {useMove} from 'react-aria/useMove';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useKeyboard} from 'react-aria/useKeyboard';
@@ -7,13 +8,13 @@ import {VisuallyHidden, useVisuallyHidden} from 'react-aria/VisuallyHidden';
 import {mergeProps} from 'react-aria/mergeProps';
 import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {announce} from 'react-aria/LiveAnnouncer';
+import {use2DSliderState} from 'react-stately/use2DSliderState';
 import {Group, Input, Label, NumberField} from 'react-aria-components/NumberField';
 import type {Key} from 'react-aria-components/ToggleButtonGroup';
 import {ToggleButtonGroup} from 'vanilla-starter/ToggleButtonGroup';
 import {ToggleButton} from 'vanilla-starter/ToggleButton';
 import {Button} from 'vanilla-starter/Button';
 import {Crop, RotateCcw} from 'lucide-react';
-import {use2DSlider} from './use2DSlider';
 import './ImageCropper.css';
 
 export interface CropRect {
@@ -70,9 +71,10 @@ const HANDLES: {id: HandleId; name: string}[] = [
 
 export function ImageCropper({src, alt, defaultAspectRatio = 'free'}: ImageCropperProps) {
   let stageRef = useRef<HTMLDivElement>(null);
+  let regionXInputRef = useRef<HTMLInputElement>(null);
+  let regionYInputRef = useRef<HTMLInputElement>(null);
   let prevBoundsRef = useRef<Size>({width: 0, height: 0});
   let ratioRef = useRef<number | null>(null);
-  let moveDragRef = useRef<{start: CropRect; dx: number; dy: number} | null>(null);
 
   let [bounds, setBounds] = useState<Size>({width: 0, height: 0});
   let [crop, setCrop] = useState<CropRect>({x: 0, y: 0, width: 0, height: 0});
@@ -182,54 +184,47 @@ export function ImageCropper({src, alt, defaultAspectRatio = 'free'}: ImageCropp
     });
   };
 
+  let regionState = use2DSliderState({
+    value: {x: rx, y: ry},
+    minValue: 0,
+    maxValue: {x: maxX, y: maxY},
+    step: 1,
+    pageSize: 10,
+    yDirection: 'down',
+    onChange({x, y}) {
+      setCrop(rect => ({
+        ...rect,
+        x: clamp(x, 0, bounds.width - rect.width),
+        y: clamp(y, 0, bounds.height - rect.height)
+      }));
+    }
+  });
+
   let {
     thumbProps: regionThumbProps,
     xInputProps: regionXInputProps,
-    yInputProps: regionYInputProps,
-    isDragging: isMoving,
-    isFocusVisible: isRegionFocusVisible
-  } = use2DSlider({
-    xLabel: 'Crop region, horizontal',
-    yLabel: 'Crop region, vertical',
-    xValue: rx,
-    minX: 0,
-    maxX,
-    yValue: ry,
-    minY: 0,
-    maxY,
-    getValueText(axis, changed) {
-      if (changed) {
-        return axis === 'x' ? `X: ${rx} px` : `Y: ${ry} px`;
+    yInputProps: regionYInputProps
+  } = use2DSlider(
+    {
+      xAriaLabel: 'Crop region, horizontal',
+      yAriaLabel: 'Crop region, vertical',
+      xDirection: 'ltr',
+      xInputRef: regionXInputRef,
+      yInputRef: regionYInputRef,
+      getAriaValueText(axis, val, isAfterInput) {
+        if (isAfterInput) {
+          return axis === 'x' ? `X: ${val.x} px` : `Y: ${val.y} px`;
+        }
+        return `X: ${val.x} px, Y: ${val.y} px, ${rw} by ${rh} px`;
       }
-      return `X: ${rx} px, Y: ${ry} px, ${rw} by ${rh} px`;
     },
-    onDragStart() {
-      moveDragRef.current = {start: crop, dx: 0, dy: 0};
-    },
-    onDragMove(deltaX, deltaY) {
-      if (!moveDragRef.current) return;
-      moveDragRef.current.dx += deltaX;
-      moveDragRef.current.dy += deltaY;
-      let {start, dx, dy} = moveDragRef.current;
-      setCrop({
-        ...start,
-        x: clamp(start.x + dx, 0, bounds.width - start.width),
-        y: clamp(start.y + dy, 0, bounds.height - start.height)
-      });
-    },
-    onDragEnd() {
-      moveDragRef.current = null;
-    },
-    onStep(deltaX, deltaY) {
-      setCrop(rect => ({
-        ...rect,
-        x: clamp(rect.x + deltaX, 0, bounds.width - rect.width),
-        y: clamp(rect.y + deltaY, 0, bounds.height - rect.height)
-      }));
-    },
-    onChangeX: updateX,
-    onChangeY: updateY
+    regionState
+  );
+
+  let {focusProps: regionFocusProps, isFocusVisible: isRegionFocusVisible} = useFocusRing({
+    within: true
   });
+  let isMoving = regionState.isDragging;
 
   let handlePresetChange = (keys: Set<Key>) => {
     let nextId = [...keys][0] as AspectPresetId | undefined;
@@ -294,11 +289,11 @@ export function ImageCropper({src, alt, defaultAspectRatio = 'free'}: ImageCropp
               height: crop.height
             }}>
             <div
-              {...regionThumbProps}
+              {...mergeProps(regionThumbProps, regionFocusProps)}
               className="cropper-selection-surface"
               data-dragging={isMoving || undefined}>
-              <input {...regionXInputProps} />
-              <input {...regionYInputProps} />
+              <input {...regionXInputProps} ref={regionXInputRef} />
+              <input {...regionYInputProps} ref={regionYInputRef} />
             </div>
             <div className="cropper-grid" aria-hidden="true" />
             {HANDLES.map(({id, name}) =>
@@ -393,7 +388,8 @@ function CornerHandle({
   onActiveChange,
   onResize
 }: CornerHandleProps) {
-  let dragRef = useRef<{start: CropRect; dx: number; dy: number} | null>(null);
+  let xInputRef = useRef<HTMLInputElement>(null);
+  let yInputRef = useRef<HTMLInputElement>(null);
   let {xValue, minX, maxX, yValue, minY, maxY, rawX, rawY} = getCornerRange(
     crop,
     handle,
@@ -401,56 +397,52 @@ function CornerHandle({
     ratio
   );
 
-  let {thumbProps, xInputProps, yInputProps, isDragging, isFocusVisible} = use2DSlider({
-    xLabel: `${name}, horizontal`,
-    yLabel: `${name}, vertical`,
-    xValue,
-    minX,
-    maxX,
-    yValue,
-    minY,
-    maxY,
-    getValueText(axis, changed) {
-      if (changed && ratio == null) {
-        return axis === 'x' ? `X: ${xValue} px` : `Y: ${yValue} px`;
-      }
-      return `X: ${xValue} px, Y: ${yValue} px`;
-    },
-    onDragStart() {
-      dragRef.current = {start: crop, dx: 0, dy: 0};
+  let state = use2DSliderState({
+    value: {x: xValue, y: yValue},
+    minValue: {x: minX, y: minY},
+    maxValue: {x: maxX, y: maxY},
+    step: 1,
+    pageSize: 10,
+    yDirection: 'down',
+    onChangeStart() {
       onActiveChange(true);
     },
-    onDragMove(deltaX, deltaY) {
-      if (!dragRef.current) return;
-      dragRef.current.dx += deltaX;
-      dragRef.current.dy += deltaY;
-      let {start, dx, dy} = dragRef.current;
-      onResize(resizeRect(start, handle, dx, dy, bounds, ratio));
+    onChange({x, y}) {
+      onResize(resizeRect(crop, handle, x - rawX, y - rawY, bounds, ratio));
     },
-    onDragEnd() {
-      dragRef.current = null;
+    onChangeEnd() {
       onActiveChange(false);
-    },
-    onStep(deltaX, deltaY) {
-      onResize(resizeRect(crop, handle, deltaX, deltaY, bounds, ratio));
-    },
-    onChangeX(nextX) {
-      onResize(resizeRect(crop, handle, nextX - rawX, 0, bounds, ratio));
-    },
-    onChangeY(nextY) {
-      onResize(resizeRect(crop, handle, 0, nextY - rawY, bounds, ratio));
     }
   });
 
+  let {thumbProps, xInputProps, yInputProps} = use2DSlider(
+    {
+      xAriaLabel: `${name}, horizontal`,
+      yAriaLabel: `${name}, vertical`,
+      xDirection: 'ltr',
+      xInputRef,
+      yInputRef,
+      getAriaValueText(axis, val, isAfterInput) {
+        if (isAfterInput && ratio == null) {
+          return axis === 'x' ? `X: ${val.x} px` : `Y: ${val.y} px`;
+        }
+        return `X: ${val.x} px, Y: ${val.y} px`;
+      }
+    },
+    state
+  );
+
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
   return (
     <div
-      {...thumbProps}
+      {...mergeProps(thumbProps, focusProps)}
       className="cropper-handle"
       data-handle={handle}
-      data-active={isDragging || undefined}
+      data-active={state.isDragging || undefined}
       data-focus-visible={isFocusVisible || undefined}>
-      <input {...xInputProps} />
-      <input {...yInputProps} />
+      <input {...xInputProps} ref={xInputRef} />
+      <input {...yInputProps} ref={yInputRef} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {use2DSlider} from 'react-aria/use2DSlider';
 import {useMove} from 'react-aria/useMove';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
@@ -8,7 +9,7 @@ import {useVisuallyHidden} from 'react-aria/VisuallyHidden';
 import {mergeProps} from 'react-aria/mergeProps';
 import {announce} from 'react-aria/LiveAnnouncer';
 import {clamp} from 'react-stately/clamp';
-import {use2DSlider} from './use2DSlider';
+import {use2DSliderState} from 'react-stately/use2DSliderState';
 import {
   HANDLES,
   SLIDE_HEIGHT,
@@ -55,7 +56,8 @@ export function SlideObjectItem({
   onDuplicate,
   onGuidesChange
 }: SlideObjectItemProps) {
-  let dragRef = useRef<{start: Rect; dx: number; dy: number} | null>(null);
+  let surfaceXInputRef = useRef<HTMLInputElement>(null);
+  let surfaceYInputRef = useRef<HTMLInputElement>(null);
   let textareaRef = useRef<HTMLTextAreaElement>(null);
   let lastFocusSeqRef = useRef(0);
   let [activeHandle, setActiveHandle] = useState<HandleId | null>(null);
@@ -73,89 +75,68 @@ export function SlideObjectItem({
     onUpdateRect(object.id, next);
   };
 
+  let focusSurface = useCallback(() => {
+    surfaceXInputRef.current?.focus({preventScroll: true});
+  }, []);
+
+  let surfaceState = use2DSliderState({
+    value: {x: rx, y: ry},
+    minValue: 0,
+    maxValue: {x: maxX, y: maxY},
+    step: 1,
+    pageSize: 10,
+    yDirection: 'down',
+    onChangeStart() {
+      if (!isSelected) {
+        onSelect(object.id);
+      }
+    },
+    onChange({x, y}, details) {
+      if (!isSelected) {
+        onSelect(object.id);
+      }
+      if (details && details.pointerType !== 'keyboard' && details.pointerType !== 'virtual') {
+        let proposed: Rect = {x, y, width: object.width, height: object.height};
+        let snapped = snapPosition(proposed, otherObjects);
+        onGuidesChange(snapped.guides);
+        commitRect({...proposed, x: snapped.x, y: snapped.y});
+      } else {
+        commitRect({x, y, width: object.width, height: object.height});
+      }
+    },
+    onChangeEnd(_, details) {
+      if (details?.pointerType !== 'keyboard') {
+        onGuidesChange([]);
+      }
+    }
+  });
+
   let {
     thumbProps: surfaceThumbProps,
     xInputProps: surfaceXInputProps,
-    yInputProps: surfaceYInputProps,
-    focus: focusSurface,
-    isDragging: isMoving,
-    isFocusVisible: isSurfaceFocusVisible
-  } = use2DSlider({
-    xLabel: `${objectName}, horizontal position`,
-    yLabel: `${objectName}, vertical position`,
-    xValue: rx,
-    minX: 0,
-    maxX,
-    yValue: ry,
-    minY: 0,
-    maxY,
-    getValueText(axis, changed) {
-      if (changed) {
-        return axis === 'x' ? `X: ${rx}` : `Y: ${ry}`;
+    yInputProps: surfaceYInputProps
+  } = use2DSlider(
+    {
+      xAriaLabel: `${objectName}, horizontal position`,
+      yAriaLabel: `${objectName}, vertical position`,
+      xDirection: 'ltr',
+      scale,
+      xInputRef: surfaceXInputRef,
+      yInputRef: surfaceYInputRef,
+      getAriaValueText(axis, val, isAfterInput) {
+        if (isAfterInput) {
+          return axis === 'x' ? `X: ${val.x}` : `Y: ${val.y}`;
+        }
+        return `X: ${val.x}, Y: ${val.y}, ${rw} by ${rh}`;
       }
-      return `X: ${rx}, Y: ${ry}, ${rw} by ${rh}`;
     },
-    onDragStart() {
-      onSelect(object.id);
-      dragRef.current = {
-        start: {x: object.x, y: object.y, width: object.width, height: object.height},
-        dx: 0,
-        dy: 0
-      };
-    },
-    onDragMove(deltaX, deltaY) {
-      if (!dragRef.current) return;
-      let safeScale = scale > 0 ? scale : 1;
-      dragRef.current.dx += deltaX / safeScale;
-      dragRef.current.dy += deltaY / safeScale;
-      let {start, dx, dy} = dragRef.current;
-      let proposed: Rect = {
-        ...start,
-        x: clamp(start.x + dx, 0, SLIDE_WIDTH - start.width),
-        y: clamp(start.y + dy, 0, SLIDE_HEIGHT - start.height)
-      };
-      let snapped = snapPosition(proposed, otherObjects);
-      onGuidesChange(snapped.guides);
-      commitRect({...start, x: snapped.x, y: snapped.y});
-    },
-    onDragEnd() {
-      dragRef.current = null;
-      onGuidesChange([]);
-    },
-    onStep(deltaX, deltaY) {
-      if (!isSelected) {
-        onSelect(object.id);
-      }
-      commitRect({
-        x: clamp(object.x + deltaX, 0, SLIDE_WIDTH - object.width),
-        y: clamp(object.y + deltaY, 0, SLIDE_HEIGHT - object.height),
-        width: object.width,
-        height: object.height
-      });
-    },
-    onChangeX(nextX) {
-      if (!isSelected) {
-        onSelect(object.id);
-      }
-      commitRect({
-        x: clamp(nextX, 0, SLIDE_WIDTH - object.width),
-        y: object.y,
-        width: object.width,
-        height: object.height
-      });
-    },
-    onChangeY(nextY) {
-      if (!isSelected) {
-        onSelect(object.id);
-      }
-      commitRect({
-        x: object.x,
-        y: clamp(nextY, 0, SLIDE_HEIGHT - object.height),
-        width: object.width,
-        height: object.height
-      });
-    }
+    surfaceState
+  );
+
+  let {focusProps: surfaceFocusProps, isFocusVisible: isSurfaceFocusVisible} = useFocusRing({
+    within: true
   });
+  let isMoving = surfaceState.isDragging;
 
   useEffect(() => {
     if (focusRequestSeq > 0 && focusRequestSeq !== lastFocusSeqRef.current) {
@@ -224,14 +205,6 @@ export function SlideObjectItem({
 
   let surfaceProps = mergeProps(
     {
-      onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-        if (e.pointerType === 'mouse' && e.button !== 0) {
-          return;
-        }
-        if (!isSelected) {
-          onSelect(object.id);
-        }
-      },
       onDoubleClick() {
         if (object.type === 'text') {
           onSelect(object.id);
@@ -240,6 +213,7 @@ export function SlideObjectItem({
       }
     },
     surfaceThumbProps,
+    surfaceFocusProps,
     objectKeyboardProps,
     hoverProps
   );
@@ -344,10 +318,9 @@ export function SlideObjectItem({
         <div
           {...surfaceProps}
           className="slide-object-surface"
-          data-dragging={isMoving || undefined}
-          style={{touchAction: 'none'}}>
-          <input {...surfaceXInputProps} />
-          <input {...surfaceYInputProps} />
+          data-dragging={isMoving || undefined}>
+          <input {...surfaceXInputProps} ref={surfaceXInputRef} />
+          <input {...surfaceYInputProps} ref={surfaceYInputRef} />
         </div>
       )}
 
@@ -390,60 +363,57 @@ interface CornerHandleProps {
 }
 
 function CornerHandle({handle, name, rect, scale, onActiveChange, onResize}: CornerHandleProps) {
-  let dragRef = useRef<{start: Rect; dx: number; dy: number} | null>(null);
+  let xInputRef = useRef<HTMLInputElement>(null);
+  let yInputRef = useRef<HTMLInputElement>(null);
   let {xValue, minX, maxX, yValue, minY, maxY, rawX, rawY} = getCornerRange(rect, handle);
 
-  let {thumbProps, xInputProps, yInputProps, isDragging, isFocusVisible} = use2DSlider({
-    xLabel: `${name}, horizontal`,
-    yLabel: `${name}, vertical`,
-    xValue,
-    minX,
-    maxX,
-    yValue,
-    minY,
-    maxY,
-    getValueText(axis, changed) {
-      if (changed) {
-        return axis === 'x' ? `X: ${xValue}` : `Y: ${yValue}`;
-      }
-      return `X: ${xValue}, Y: ${yValue}, ${Math.round(rect.width)} by ${Math.round(rect.height)}`;
-    },
-    onDragStart() {
-      dragRef.current = {start: rect, dx: 0, dy: 0};
+  let state = use2DSliderState({
+    value: {x: xValue, y: yValue},
+    minValue: {x: minX, y: minY},
+    maxValue: {x: maxX, y: maxY},
+    step: 1,
+    pageSize: 10,
+    yDirection: 'down',
+    onChangeStart() {
       onActiveChange(true);
     },
-    onDragMove(deltaX, deltaY, shiftKey) {
-      if (!dragRef.current) return;
-      let safeScale = scale > 0 ? scale : 1;
-      dragRef.current.dx += deltaX / safeScale;
-      dragRef.current.dy += deltaY / safeScale;
-      let {start, dx, dy} = dragRef.current;
-      onResize(resizeRect(start, handle, dx, dy, shiftKey));
+    onChange({x, y}, details) {
+      onResize(resizeRect(rect, handle, x - rawX, y - rawY, details?.shiftKey));
     },
-    onDragEnd() {
-      dragRef.current = null;
+    onChangeEnd() {
       onActiveChange(false);
-    },
-    onStep(deltaX, deltaY) {
-      onResize(resizeRect(rect, handle, deltaX, deltaY));
-    },
-    onChangeX(nextX) {
-      onResize(resizeRect(rect, handle, nextX - rawX, 0));
-    },
-    onChangeY(nextY) {
-      onResize(resizeRect(rect, handle, 0, nextY - rawY));
     }
   });
 
+  let {thumbProps, xInputProps, yInputProps} = use2DSlider(
+    {
+      xAriaLabel: `${name}, horizontal`,
+      yAriaLabel: `${name}, vertical`,
+      xDirection: 'ltr',
+      scale,
+      xInputRef,
+      yInputRef,
+      getAriaValueText(axis, val, isAfterInput) {
+        if (isAfterInput) {
+          return axis === 'x' ? `X: ${val.x}` : `Y: ${val.y}`;
+        }
+        return `X: ${val.x}, Y: ${val.y}, ${Math.round(rect.width)} by ${Math.round(rect.height)}`;
+      }
+    },
+    state
+  );
+
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
   return (
     <div
-      {...thumbProps}
+      {...mergeProps(thumbProps, focusProps)}
       className="slide-handle"
       data-handle={handle}
-      data-active={isDragging || undefined}
+      data-active={state.isDragging || undefined}
       data-focus-visible={isFocusVisible || undefined}>
-      <input {...xInputProps} />
-      <input {...yInputProps} />
+      <input {...xInputProps} ref={xInputRef} />
+      <input {...yInputProps} ref={yInputRef} />
     </div>
   );
 }
