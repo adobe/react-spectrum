@@ -1827,6 +1827,130 @@ describe('ListBox', () => {
         options.filter(opt => opt.classList.contains('react-aria-DropIndicator'))
       ).toHaveLength(0);
     });
+
+    it('should support drag and drop with sections', async () => {
+      let onReorder = jest.fn();
+      let onMove = jest.fn();
+      let SectionedDraggableListBox = () => {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': key})),
+          onReorder,
+          onMove,
+          renderDropIndicator: target => <DropIndicator target={target} />
+        });
+
+        return (
+          <ListBox aria-label="Test" dragAndDropHooks={dragAndDropHooks}>
+            <ListBoxSection id="animals">
+              <Header>Animals</Header>
+              <ListBoxItem id="cat">Cat</ListBoxItem>
+              <ListBoxItem id="dog">Dog</ListBoxItem>
+            </ListBoxSection>
+            <ListBoxSection id="ice-cream">
+              <Header>Ice Cream</Header>
+              <ListBoxItem id="vanilla">Vanilla</ListBoxItem>
+              <ListBoxItem id="chocolate">Chocolate</ListBoxItem>
+            </ListBoxSection>
+          </ListBox>
+        );
+      };
+
+      let {getByRole, getAllByRole} = render(<SectionedDraggableListBox />);
+
+      let rects = {
+        cat: {x: 0, y: 20, top: 20, left: 0, bottom: 50, right: 100, width: 100, height: 30},
+        dog: {x: 0, y: 50, top: 50, left: 0, bottom: 80, right: 100, width: 100, height: 30},
+        vanilla: {x: 0, y: 100, top: 100, left: 0, bottom: 130, right: 100, width: 100, height: 30},
+        chocolate: {
+          x: 0,
+          y: 130,
+          top: 130,
+          left: 0,
+          bottom: 160,
+          right: 100,
+          width: 100,
+          height: 30
+        }
+      };
+
+      jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        if (this.getAttribute('role') === 'listbox') {
+          return {x: 0, y: 0, top: 0, left: 0, bottom: 200, right: 100, width: 100, height: 200};
+        }
+        return (
+          rects[this.getAttribute('data-key')] || {
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            bottom: 0,
+            right: 0,
+            width: 0,
+            height: 0
+          }
+        );
+      });
+
+      let listbox = getByRole('listbox');
+      let options = getAllByRole('option');
+      let dataTransfer = new DataTransfer();
+
+      // Reorder within the same section (drag dog before cat)
+      fireEvent(options[1], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 60}));
+      act(() => jest.runAllTimers());
+
+      fireEvent(listbox, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 22}));
+      fireEvent(listbox, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 22}));
+
+      expect(listbox).not.toHaveAttribute('data-drop-target', 'true');
+      let activeIndicator = listbox.querySelector('.react-aria-DropIndicator[data-drop-target]');
+      expect(activeIndicator).not.toBeNull();
+
+      await act(async () => {
+        fireEvent(listbox, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 22}));
+      });
+      act(() => jest.runAllTimers());
+
+      expect(onReorder).toHaveBeenCalledTimes(1);
+      expect(onReorder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keys: new Set(['dog']),
+          target: {
+            type: 'item',
+            key: 'cat',
+            dropPosition: 'before'
+          }
+        })
+      );
+
+      // Move across sections (drag cat before vanilla)
+      dataTransfer = new DataTransfer();
+      fireEvent(options[0], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 30}));
+      act(() => jest.runAllTimers());
+
+      fireEvent(listbox, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 102}));
+      fireEvent(listbox, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 102}));
+
+      expect(listbox).not.toHaveAttribute('data-drop-target', 'true');
+      activeIndicator = listbox.querySelector('.react-aria-DropIndicator[data-drop-target]');
+      expect(activeIndicator).not.toBeNull();
+
+      await act(async () => {
+        fireEvent(listbox, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 102}));
+      });
+      act(() => jest.runAllTimers());
+
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keys: new Set(['cat']),
+          target: {
+            type: 'item',
+            key: 'vanilla',
+            dropPosition: 'before'
+          }
+        })
+      );
+    });
   });
 
   describe('inside modals', () => {
