@@ -524,6 +524,8 @@ export const ResizableTableContainer = forwardRef(function ResizableTableContain
     setWidth(scrollRef.current?.clientWidth ?? 0);
   }, []);
 
+  // Virtualized tables report clientWidth during the virtualizer's synchronous layout.
+  // The observer is still needed for native tables; a later report of the same width is a no-op.
   let onScrollViewSizeChange = useCallback((size: {width: number}) => {
     if (Number.isFinite(size.width)) {
       setWidth(size.width);

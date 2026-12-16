@@ -295,6 +295,8 @@ export function useScrollView(
         // again, resulting in extra padding. We stop after a maximum of two layout passes to avoid
         // an infinite loop. This matches how browsers behavior with native CSS grid layout.
         let nextContentSize = lastContentSize.current;
+        // Only check for scrollbar changes when a changed content dimension is near the viewport
+        // boundary, allowing 20px for a scrollbar, or we don't yet have content measurements.
         let mayHaveToggledScrollbar =
           !prevContentSize ||
           !nextContentSize ||
@@ -302,6 +304,7 @@ export function useScrollView(
             Math.min(prevContentSize.width, nextContentSize.width) <= w + 20) ||
           (prevContentSize.height !== nextContentSize.height &&
             Math.min(prevContentSize.height, nextContentSize.height) <= h + 20);
+        // Skip both dimension checks in non-virtualized tests, not just the width check.
         if (
           !isTestEnv &&
           mayHaveToggledScrollbar &&
@@ -353,6 +356,9 @@ export function useScrollView(
       dom != null &&
       ((state.size.width === 0 && dom.clientWidth > 0) ||
         (state.size.height === 0 && dom.clientHeight > 0));
+    // Measure on mount or reveal, or when changed content could add/remove a scrollbar.
+    // If both old and new content sizes exceed the viewport plus a 20px scrollbar allowance,
+    // overflow remains, so skip the extra measurement. Container resizes are observed separately.
     let shouldUpdateSize =
       !isUpdatingSize.current &&
       (prevContentSize == null ||
