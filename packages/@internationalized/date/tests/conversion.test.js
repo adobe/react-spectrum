@@ -298,10 +298,20 @@ describe('CalendarDate conversion', function () {
         expect(date.calendar.getDaysInMonth(date)).toBe(29);
       });
 
+      it('starts the meiji era on 1868-10-23', function () {
+        let date = new CalendarDate(1868, 10, 23);
+        expect(toCalendar(date, new JapaneseCalendar())).toEqual(
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 23)
+        );
+
+        let meiji = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 23);
+        expect(toCalendar(meiji, new GregorianCalendar())).toEqual(new CalendarDate(1868, 10, 23));
+      });
+
       it('constrains dates outside supported eras', function () {
         let date = new CalendarDate(1700, 4, 30);
         expect(toCalendar(date, new JapaneseCalendar())).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 30)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 30)
         );
       });
     });

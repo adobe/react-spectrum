@@ -452,12 +452,20 @@ type StyleFunctionResultWithOverrides<S, R> = (
   props: Keys<R> extends never ? null : R,
   overrides?: StyleString<string> | null
 ) => StyleString<S>;
+// Validate untyped style() calls via the parameter type (`StyleParam`) with a `const` type parameter
+// instead of a self-referential `S extends ValidateStyle<S, ...>` constraint, which triggers a stack
+// overflow in `@parcel/transformer-ts-doc` (its packager only breaks cycles on interfaces/aliases).
 type StyleConstraint<
+  T extends ThemeProperties<Theme>,
+  C extends string,
+  R extends RenderProps<string>
+> = [R] extends [never] ? unknown : Style<T, C, R>;
+type StyleParam<
   S,
   T extends ThemeProperties<Theme>,
   C extends string,
   R extends RenderProps<string>
-> = [R] extends [never] ? ValidateStyle<S, T, C> : Style<T, C, R>;
+> = [R] extends [never] ? ValidateStyle<S, T, C> : S;
 type DefaultStyle<
   T extends ThemeProperties<Theme>,
   C extends string,
@@ -466,15 +474,15 @@ type DefaultStyle<
 export type StyleFunction<T extends ThemeProperties<Theme>, C extends string> = {
   <
     R extends RenderProps<string> = never,
-    S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
+    const S extends StyleConstraint<T, C, R> = DefaultStyle<T, C, R>
   >(
-    style: S
+    style: StyleParam<S, T, C, R>
   ): StyleFunctionResult<keyof S, InferProps<R, C | ArbitraryCondition, S>>;
   <
     R extends RenderProps<string> = never,
-    S extends StyleConstraint<S, T, C, R> = DefaultStyle<T, C, R>
+    const S extends StyleConstraint<T, C, R> = DefaultStyle<T, C, R>
   >(
-    style: S,
+    style: StyleParam<S, T, C, R>,
     allowedProperties: readonly (Extract<keyof T, string> | CustomProperty)[]
   ): StyleFunctionResultWithOverrides<keyof S, InferProps<R, C | ArbitraryCondition, S>>;
 };
