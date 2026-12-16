@@ -110,6 +110,13 @@ export type {SearchFieldProps, SearchFieldState} from '../src/searchfield/useSea
 export type {SelectProps, SelectState, SelectStateOptions} from '../src/select/useSelectState';
 export type {SliderState, SliderStateOptions, SliderProps} from '../src/slider/useSliderState';
 export type {
+  Slider2DChangeDetails,
+  Slider2DState,
+  Slider2DStateOptions,
+  Slider2DProps,
+  Slider2DValue
+} from '../src/slider/use2DSliderState';
+export type {
   MultipleSelectionManager,
   MultipleSelectionState,
   SingleSelectionState,
@@ -214,6 +221,7 @@ export {useRadioGroupState} from '../src/radio/useRadioGroupState';
 export {useSearchFieldState} from '../src/searchfield/useSearchFieldState';
 export {useSelectState} from '../src/select/useSelectState';
 export {useSliderState} from '../src/slider/useSliderState';
+export {use2DSliderState} from '../src/slider/use2DSliderState';
 export {useMultipleSelectionState} from '../src/selection/useMultipleSelectionState';
 export {useTableState, UNSTABLE_useFilteredTableState} from '../src/table/useTableState';
 export {TableHeader} from '../src/table/TableHeader';

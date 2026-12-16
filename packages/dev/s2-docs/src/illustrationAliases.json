@@ -66,6 +66,7 @@
   "useSelect": "Picker",
   "useSeparator": "Divider",
   "useSlider": "Slider",
+  "use2DSlider": "Move",
   "useSwitch": "Switch",
   "useTabList": "Tabs",
   "useTable": "Table",

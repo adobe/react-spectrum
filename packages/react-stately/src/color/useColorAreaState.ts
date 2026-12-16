@@ -10,12 +10,11 @@
  * governing permissions and limitations under the License.
  */
 
-import {clamp, snapValueToStep} from '../utils/number';
-
 import {Color, ColorChannel, ColorSpace} from './types';
 import {normalizeColor, parseColor} from './Color';
+import {use2DSliderState} from '../slider/use2DSliderState';
 import {useControlledState} from '../utils/useControlledState';
-import {useMemo, useRef, useState} from 'react';
+import {useMemo, useState} from 'react';
 import {ValueBase} from '@react-types/shared';
 
 export interface ColorAreaProps extends Omit<ValueBase<string | Color>, 'onChange'> {
@@ -108,7 +107,8 @@ const DEFAULT_COLOR = parseColor('#ffffff');
  * channels of an HSL, HSB or RGB color value against a two-dimensional gradient background.
  */
 export function useColorAreaState(props: ColorAreaProps): ColorAreaState {
-  let {value, defaultValue, colorSpace, xChannel, yChannel, onChange, onChangeEnd} = props;
+  let {value, defaultValue, colorSpace, xChannel, yChannel, isDisabled, onChange, onChangeEnd} =
+    props;
 
   if (!value && !defaultValue) {
     defaultValue = DEFAULT_COLOR;
@@ -131,11 +131,12 @@ export function useColorAreaState(props: ColorAreaProps): ColorAreaState {
     () => (colorSpace && colorValue ? colorValue.toFormat(colorSpace) : colorValue),
     [colorValue, colorSpace]
   );
-  let valueRef = useRef(color);
-  let setColor = (color: Color) => {
-    valueRef.current = color;
-    setColorState(color);
-  };
+  let defaultColorValue = (defaultValue as Color) ?? initialValue;
+  let defaultColor = useMemo(
+    () =>
+      colorSpace && defaultColorValue ? defaultColorValue.toFormat(colorSpace) : defaultColorValue,
+    [defaultColorValue, colorSpace]
+  );
 
   let channels = useMemo(
     () => color.getColorSpaceAxes({xChannel, yChannel}),
@@ -144,98 +145,60 @@ export function useColorAreaState(props: ColorAreaProps): ColorAreaState {
 
   let xChannelRange = color.getChannelRange(channels.xChannel);
   let yChannelRange = color.getChannelRange(channels.yChannel);
-  let {minValue: minValueX, maxValue: maxValueX, step: stepX, pageSize: pageSizeX} = xChannelRange;
-  let {minValue: minValueY, maxValue: maxValueY, step: stepY, pageSize: pageSizeY} = yChannelRange;
 
-  let [isDragging, setDragging] = useState(false);
-  let isDraggingRef = useRef(false);
-
-  let xValue = color.getChannelValue(channels.xChannel);
-  let yValue = color.getChannelValue(channels.yChannel);
-  let setXValue = (v: number) => {
-    if (v === xValue) {
-      return;
+  let sliderState = use2DSliderState({
+    value: {
+      x: color.getChannelValue(channels.xChannel),
+      y: color.getChannelValue(channels.yChannel)
+    },
+    defaultValue: {
+      x: defaultColor.getChannelValue(channels.xChannel),
+      y: defaultColor.getChannelValue(channels.yChannel)
+    },
+    minValue: {x: xChannelRange.minValue, y: yChannelRange.minValue},
+    maxValue: {x: xChannelRange.maxValue, y: yChannelRange.maxValue},
+    step: {x: xChannelRange.step, y: yChannelRange.step},
+    pageSize: {x: xChannelRange.pageSize, y: yChannelRange.pageSize},
+    yDirection: 'up',
+    isDisabled,
+    onChange(v) {
+      let newColor = color
+        .withChannelValue(channels.xChannel, v.x)
+        .withChannelValue(channels.yChannel, v.y);
+      setColorState(newColor);
+    },
+    onChangeEnd(v) {
+      if (onChangeEnd) {
+        onChangeEnd(
+          color.withChannelValue(channels.xChannel, v.x).withChannelValue(channels.yChannel, v.y)
+        );
+      }
     }
-    let newColor = color.withChannelValue(channels.xChannel, v);
-    setColor(newColor);
-  };
-  let setYValue = (v: number) => {
-    if (v === yValue) {
-      return;
-    }
-    let newColor = color.withChannelValue(channels.yChannel, v);
-    setColor(newColor);
-  };
+  });
 
   return {
     channels,
-    xChannelStep: stepX,
-    yChannelStep: stepY,
-    xChannelPageStep: pageSizeX,
-    yChannelPageStep: pageSizeY,
+    xChannelStep: sliderState.step.x,
+    yChannelStep: sliderState.step.y,
+    xChannelPageStep: sliderState.pageSize.x,
+    yChannelPageStep: sliderState.pageSize.y,
     value: color,
     defaultValue: value !== undefined ? initialValue : (defaultValue as Color),
     setValue(value) {
-      setColor(normalizeColor(value));
+      setColorState(normalizeColor(value));
     },
-    xValue,
-    setXValue,
-    yValue,
-    setYValue,
-    setColorFromPoint(x: number, y: number) {
-      let newXValue = minValueX + clamp(x, 0, 1) * (maxValueX - minValueX);
-      let newYValue = minValueY + (1 - clamp(y, 0, 1)) * (maxValueY - minValueY);
-      let newColor: Color | undefined;
-      if (newXValue !== xValue) {
-        // Round new value to multiple of step, clamp value between min and max
-        newXValue = snapValueToStep(newXValue, minValueX, maxValueX, stepX);
-        newColor = color.withChannelValue(channels.xChannel, newXValue);
-      }
-      if (newYValue !== yValue) {
-        // Round new value to multiple of step, clamp value between min and max
-        newYValue = snapValueToStep(newYValue, minValueY, maxValueY, stepY);
-        newColor = (newColor || color).withChannelValue(channels.yChannel, newYValue);
-      }
-      if (newColor) {
-        setColor(newColor);
-      }
-    },
-    getThumbPosition() {
-      let x = (xValue - minValueX) / (maxValueX - minValueX);
-      let y = 1 - (yValue - minValueY) / (maxValueY - minValueY);
-      return {x, y};
-    },
-    incrementX(stepSize = 1) {
-      setXValue(
-        xValue + stepSize > maxValueX
-          ? maxValueX
-          : snapValueToStep(xValue + stepSize, minValueX, maxValueX, stepX)
-      );
-    },
-    incrementY(stepSize = 1) {
-      setYValue(
-        yValue + stepSize > maxValueY
-          ? maxValueY
-          : snapValueToStep(yValue + stepSize, minValueY, maxValueY, stepY)
-      );
-    },
-    decrementX(stepSize = 1) {
-      setXValue(snapValueToStep(xValue - stepSize, minValueX, maxValueX, stepX));
-    },
-    decrementY(stepSize = 1) {
-      setYValue(snapValueToStep(yValue - stepSize, minValueY, maxValueY, stepY));
-    },
-    setDragging(isDragging) {
-      let wasDragging = isDraggingRef.current;
-      isDraggingRef.current = isDragging;
-
-      if (onChangeEnd && !isDragging && wasDragging) {
-        onChangeEnd(valueRef.current);
-      }
-
-      setDragging(isDragging);
-    },
-    isDragging,
+    xValue: sliderState.value.x,
+    setXValue: sliderState.setXValue,
+    yValue: sliderState.value.y,
+    setYValue: sliderState.setYValue,
+    setColorFromPoint: sliderState.setValueFromPercent,
+    getThumbPosition: sliderState.getThumbPosition,
+    incrementX: sliderState.incrementX,
+    incrementY: sliderState.incrementY,
+    decrementX: sliderState.decrementX,
+    decrementY: sliderState.decrementY,
+    setDragging: sliderState.setDragging,
+    isDragging: sliderState.isDragging,
     getDisplayColor() {
       return color.withChannelValue('alpha', 1);
     }

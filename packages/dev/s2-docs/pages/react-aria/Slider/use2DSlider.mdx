@@ -1,0 +1,187 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
+import docs from 'docs:react-aria/use2DSlider';
+import statelyDocs from 'docs:react-stately/use2DSliderState';
+
+export const section = 'Hooks';
+export const description = 'Provides the behavior and accessibility implementation for a 2D slider component.';
+export const isSubpage = true;
+export const tags = ['2d slider', 'slider', 'range', 'thumb', 'drag', 'xy', 'coordinates', 'hooks'];
+
+# use2DSlider
+
+<PageDescription>{docs.exports.use2DSlider.description}</PageDescription>
+
+```tsx render dir="react-aria/Slider" files={["packages/dev/s2-docs/pages/react-aria/Slider/use2DSlider.css"]}
+"use client";
+import React from 'react';
+import {use2DSlider} from 'react-aria/use2DSlider';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {use2DSliderState} from 'react-stately/use2DSliderState';
+import {Move} from 'lucide-react';
+import 'vanilla-starter/theme.css';
+import 'vanilla-starter/utilities.css';
+import './use2DSlider.css';
+
+function Example() {
+  let trackRef = React.useRef<HTMLDivElement>(null);
+  let xInputRef = React.useRef<HTMLInputElement>(null);
+  let yInputRef = React.useRef<HTMLInputElement>(null);
+
+  /*- begin focus -*/
+  let state = use2DSliderState({
+    defaultValue: {x: 50, y: 50},
+    minValue: 0,
+    maxValue: 100
+  });
+
+  let {trackProps, thumbProps, xInputProps, yInputProps} = use2DSlider(
+    {
+      'aria-label': 'Focal point',
+      xAriaLabel: 'Horizontal position',
+      yAriaLabel: 'Vertical position',
+      xInputRef,
+      yInputRef,
+      trackRef,
+      getAriaValueText(axis, value, isAfterInput) {
+        if (isAfterInput) {
+          return axis === 'x' ? `X: ${value.x}%` : `Y: ${value.y}%`;
+        }
+        return `X: ${value.x}%, Y: ${value.y}%`;
+      }
+    },
+    state
+  );
+  /*- end focus -*/
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
+  return (
+    <div className="slider2d-demo">
+      <div
+        {...trackProps}
+        ref={trackRef}
+        className="inset slider2d-track">
+        <div
+          {...mergeProps(thumbProps, focusProps)}
+          className="button-base slider2d-thumb"
+          data-variant={state.isDragging ? undefined : 'secondary'}
+          data-dragging={state.isDragging || undefined}
+          data-focus-visible={isFocusVisible || undefined}>
+          <input {...xInputProps} ref={xInputRef} />
+          <input {...yInputProps} ref={yInputRef} />
+          <Move size={15} />
+        </div>
+      </div>
+      <div className="slider2d-status">
+        <span>{state.isDragging ? 'Moving handle' : 'Click, drag, or use arrow keys'}</span>
+        <span className="slider2d-badge" data-active={state.isDragging || undefined}>
+          x: {state.value.x}%, y: {state.value.y}%
+        </span>
+      </div>
+    </div>
+  );
+}
+```
+
+*Click or drag anywhere on the pad, or press <Keyboard>Tab</Keyboard> to focus the handle and nudge with the arrow keys (hold <Keyboard>Shift</Keyboard> or press <Keyboard>PageUp</Keyboard>/<Keyboard>PageDown</Keyboard>/<Keyboard>Home</Keyboard>/<Keyboard>End</Keyboard> for larger steps).*
+
+## Behavior
+
+`use2DSlider` pairs pointer dragging via [useMove](../useMove) with two visually hidden native `<input type="range">` elements (horizontal and vertical) carrying a localized `aria-roledescription="2D slider"`. On desktop, only the active axis stays in the tab order while arrow keys seamlessly switch between axes. On iOS and Android, both inputs remain accessible so mobile screen readers can adjust each axis independently.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Click / Drag track', 'When trackRef is provided, moves the thumb to the pointer position and begins dragging.'],
+    ['Drag thumb', 'Updates X and Y continuously and fires onChangeStart, onChange, and onChangeEnd with pointerType and modifier keys.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, <>Steps X by <code>step.x</code> (hold <Keyboard>Shift</Keyboard> for <code>pageSize.x</code>; mirrors in RTL unless <code>xDirection="ltr"</code>).</>],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Steps Y by <code>step.y</code> according to <code>yDirection</code> (hold <Keyboard>Shift</Keyboard> for <code>pageSize.y</code>).</>],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, <>Steps Y by <code>pageSize.y</code> according to <code>yDirection</code>.</>],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, <>Steps X by <code>pageSize.x</code> (mirrors in RTL unless <code>xDirection="ltr"</code>).</>]
+  ]}
+/>
+
+## DOM structure
+
+### With a track container
+
+Pass `trackRef` when the slider moves across a bounded 2D area (such as a focal point picker, XY pad, or [useColorArea](../ColorArea/useColorArea)). Preserve `trackProps.style` and `thumbProps.style` when adding inline styles so percentage positioning and `touchAction: 'none'` stay intact.
+
+```tsx
+<div {...trackProps} ref={trackRef}>
+  <div {...thumbProps}>
+    <input {...xInputProps} ref={xInputRef} />
+    <input {...yInputProps} ref={yInputRef} />
+  </div>
+</div>
+```
+
+### Direct-pixel dragging without a track
+
+Omit `trackRef` for canvas handles, crop regions, or draggable objects whose coordinates are in pixel or world units. Pointer deltas map directly to value units (divided by `scale` for zoomed canvases), and `yDirection="down"` aligns increasing Y with downward screen coordinates. Both `<input>` elements already include [VisuallyHidden](../VisuallyHidden) styles via `xInputProps` and `yInputProps`.
+
+```tsx
+let state = use2DSliderState({
+  value: {x, y},
+  minValue: 0,
+  maxValue: {x: maxX, y: maxY},
+  yDirection: 'down',
+  onChange(value, details) {
+    // Use details?.pointerType or details?.shiftKey for snapping or aspect-ratio locking.
+  }
+});
+
+let {thumbProps, xInputProps, yInputProps} = use2DSlider(
+  {
+    xAriaLabel: 'Horizontal position',
+    yAriaLabel: 'Vertical position',
+    xDirection: 'ltr',
+    scale,
+    xInputRef,
+    yInputRef
+  },
+  state
+);
+```
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.use2DSliderState, links: statelyDocs.links},
+    {function: docs.exports.use2DSlider, links: docs.links},
+  ]}
+/>
+
+### Slider2DState
+
+<InterfaceType {...statelyDocs.exports.Slider2DState} links={statelyDocs.links} />
+
+### Slider2DValue
+
+<InterfaceType {...statelyDocs.exports.Slider2DValue} links={statelyDocs.links} />
+
+### Slider2DChangeDetails
+
+<InterfaceType {...statelyDocs.exports.Slider2DChangeDetails} links={statelyDocs.links} />
+
+### AriaSlider2DOptions
+
+<InterfaceType {...docs.exports.AriaSlider2DOptions} links={docs.links} />
+
+### Slider2DAria
+
+<InterfaceType {...docs.exports.Slider2DAria} links={docs.links} />
