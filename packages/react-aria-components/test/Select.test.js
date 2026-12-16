@@ -943,6 +943,63 @@ describe('Select', () => {
     await selectTester.close();
   });
 
+  describe('range selection in multiple selection mode', () => {
+    let RangeSelect = props => (
+      <Select data-testid="select" selectionMode="multiple" {...props}>
+        <Label>Favorite Animal</Label>
+        <Button>
+          <SelectValue />
+        </Button>
+        <Popover>
+          <ListBox>
+            <ListBoxItem id="cat">Cat</ListBoxItem>
+            <ListBoxItem id="dog">Dog</ListBoxItem>
+            <ListBoxItem id="kangaroo">Kangaroo</ListBoxItem>
+            <ListBoxItem id="panda">Panda</ListBoxItem>
+          </ListBox>
+        </Popover>
+      </Select>
+    );
+
+    it('should select a range with shift+click', async () => {
+      let onChange = jest.fn();
+      let {getByTestId} = render(<RangeSelect onChange={onChange} />);
+      let selectTester = testUtilUser.createTester('Select', {root: getByTestId('select')});
+      await selectTester.open();
+      let options = selectTester.getOptions();
+
+      await user.click(options[0]);
+      await user.keyboard('{Shift>}');
+      await user.click(options[3]);
+      await user.keyboard('{/Shift}');
+
+      for (let option of options) {
+        expect(option).toHaveAttribute('aria-selected', 'true');
+      }
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.arrayContaining(['cat', 'dog', 'kangaroo', 'panda'])
+      );
+      expect(onChange.mock.lastCall[0]).toHaveLength(4);
+    });
+
+    it('should extend the selection with shift+ArrowDown', async () => {
+      let onChange = jest.fn();
+      let {getByTestId} = render(<RangeSelect onChange={onChange} />);
+      let selectTester = testUtilUser.createTester('Select', {root: getByTestId('select')});
+      await selectTester.open();
+      let options = selectTester.getOptions();
+
+      await user.click(options[0]);
+      await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+
+      expect(options[0]).toHaveAttribute('aria-selected', 'true');
+      expect(options[1]).toHaveAttribute('aria-selected', 'true');
+      expect(options[2]).toHaveAttribute('aria-selected', 'true');
+      expect(options[3]).toHaveAttribute('aria-selected', 'false');
+      expect(onChange.mock.lastCall[0]).toHaveLength(3);
+    });
+  });
+
   it('should support multiple selection form integration with many items', async () => {
     let items = [];
     for (let i = 0; i < 320; i++) {
