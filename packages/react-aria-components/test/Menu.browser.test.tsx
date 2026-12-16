@@ -14,7 +14,8 @@ import {Button} from '../src/Button';
 import {commands, userEvent} from 'vitest/browser';
 import {createRoot} from 'react-dom/client';
 import {enableShadowDOM} from 'react-stately/private/flags/flags';
-import {expect, it} from 'vitest';
+import {expect, it, vi} from 'vitest';
+import {I18nProvider} from 'react-aria/I18nProvider';
 import {Menu, MenuItem, MenuTrigger, SubmenuTrigger} from '../src/Menu';
 import {Popover} from '../src/Popover';
 import React from 'react';
@@ -26,7 +27,7 @@ declare module 'vitest/browser' {
     mouseMoveBetween: (
       from: string,
       to: string,
-      options?: {steps?: number; fromX?: number; toX?: number}
+      options?: {steps?: number; fromX?: number; toX?: number; fromY?: number; toY?: number}
     ) => Promise<void>;
   }
 }
@@ -36,7 +37,7 @@ let options = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 let popoverStyle = {width: 240, padding: 4, boxSizing: 'border-box', background: 'white'} as const;
 let itemStyle = {height: 36, boxSizing: 'border-box'} as const;
 
-function FilterMenu() {
+function FilterMenu({onClientHover}: {onClientHover?: () => void}) {
   return (
     <MenuTrigger>
       <Button>Filter</Button>
@@ -44,7 +45,11 @@ function FilterMenu() {
         <Menu>
           {filters.map(filter => (
             <SubmenuTrigger key={filter}>
-              <MenuItem data-testid={filter} textValue={filter} style={itemStyle}>
+              <MenuItem
+                onHoverStart={filter === 'Client' ? onClientHover : undefined}
+                data-testid={filter}
+                textValue={filter}
+                style={itemStyle}>
                 {filter}
               </MenuItem>
               <Popover offset={0} style={popoverStyle}>
@@ -71,17 +76,24 @@ function FilterMenu() {
 let byId = (id: string) => `[data-testid="${id}"]`;
 let query = (id: string, root: ParentNode = document) => root.querySelector(byId(id));
 
-async function openStatusSubmenu(root?: ShadowRoot) {
-  let container = root ?? (await render(<FilterMenu />)).container;
+async function openStatusSubmenu({
+  root,
+  menu = <FilterMenu />,
+  left = false
+}: {root?: ShadowRoot; menu?: React.ReactElement; left?: boolean} = {}) {
+  let container = root ?? (await render(menu)).container;
   await expect.poll(() => container.querySelector('button')).not.toBeNull();
   await userEvent.click(container.querySelector('button')!);
   await expect.poll(() => query('Status', root)).not.toBeNull();
   await commands.mouseMoveBetween(byId('Status'), byId('Status'), {fromX: 0.29, toX: 0.3});
   // Wait for the submenu to be in place, beside the menu.
-  let menuRight = query('Status', root)!.getBoundingClientRect().right;
+  let rect = query('Status', root)!.getBoundingClientRect();
   await expect
-    .poll(() => query('Status-10', root)?.getBoundingClientRect().left)
-    .toBeGreaterThanOrEqual(menuRight);
+    .poll(() => {
+      let option = query('Status-10', root)?.getBoundingClientRect();
+      return option && (left ? option.right <= rect.left : option.left >= rect.right);
+    })
+    .toBe(true);
 }
 
 // More steps means a slower pointer. The pointer crosses the items between both.
@@ -114,6 +126,59 @@ it('hovers the item where the pointer stops on its way to the submenu', async ()
   await expect.poll(() => query('Status-10')).toBeNull();
 });
 
+it('starts hover once when the pointer turns away within the same item', async () => {
+  let onHover = vi.fn();
+  await openStatusSubmenu({menu: <FilterMenu onClientHover={onHover} />});
+  await commands.mouseMoveBetween(byId('Status'), byId('Client'), {fromX: 0.3, toX: 0.6});
+  expect(onHover).not.toHaveBeenCalled();
+  await commands.mouseMoveBetween(byId('Client'), byId('Client'), {fromX: 0.6, toX: 0.4});
+  expect(onHover).toHaveBeenCalledTimes(1);
+  expect(query('Client')!.hasAttribute('data-hovered')).toBe(true);
+});
+
+it('switches immediately when the submenu opens just before crossing a row boundary', async () => {
+  await render(<FilterMenu />);
+  await userEvent.click(document.querySelector('button')!);
+  await expect.poll(() => query('Status')).not.toBeNull();
+  await commands.mouseMoveBetween(byId('Status'), byId('Status'), {toY: 0.95});
+  await expect.poll(() => query('Status-10')).not.toBeNull();
+  await commands.mouseMoveBetween(byId('Status'), byId('Client'), {fromY: 0.95, toY: 0.05});
+  expect(query('Client')!.hasAttribute('data-hovered')).toBe(true);
+});
+
+it('delivers native pointer events but skips hover callbacks for items crossed diagonally', async () => {
+  let onHover = vi.fn();
+  await openStatusSubmenu({menu: <FilterMenu onClientHover={onHover} />});
+  let onOut = vi.fn();
+  let onOver = vi.fn();
+  query('Status')!.addEventListener('pointerout', onOut);
+  query('Client')!.addEventListener('pointerover', onOver);
+  await commands.mouseMoveBetween(byId('Status'), byId('Status-10'), {steps: 12, fromX: 0.3});
+  expect(onOut).toHaveBeenCalledTimes(1);
+  expect(onOver).toHaveBeenCalledTimes(1);
+  expect(onHover).not.toHaveBeenCalled();
+  expect(query('Status-10')!.hasAttribute('data-hovered')).toBe(true);
+});
+
+it.each(['en-US', 'ar'])('reaches a left-opening submenu in %s', async locale => {
+  await openStatusSubmenu({
+    left: true,
+    menu: (
+      <I18nProvider locale={locale}>
+        <div style={{display: 'flex', justifyContent: 'flex-end', direction: 'ltr'}}>
+          <FilterMenu />
+        </div>
+      </I18nProvider>
+    )
+  });
+  await commands.mouseMoveBetween(byId('Status'), byId('Status-10'), {
+    steps: 12,
+    fromX: 0.7,
+    toX: 0.75
+  });
+  await expect.poll(() => query('Status-10')?.hasAttribute('data-hovered')).toBe(true);
+});
+
 it('keeps a submenu open while the pointer moves diagonally to it in a shadow root', async () => {
   enableShadowDOM();
   let host = document.body.appendChild(document.createElement('div'));
@@ -126,7 +191,7 @@ it('keeps a submenu open while the pointer moves diagonally to it in a shadow ro
     </UNSAFE_PortalProvider>
   );
   try {
-    await openStatusSubmenu(shadowRoot);
+    await openStatusSubmenu({root: shadowRoot});
     await commands.mouseMoveBetween(byId('Status'), byId('Status-10'), {
       steps: 12,
       fromX: 0.3,

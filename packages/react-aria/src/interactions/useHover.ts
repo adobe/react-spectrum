@@ -32,6 +32,15 @@ export interface HoverResult {
   isHovered: boolean;
 }
 
+// React derives pointerenter from pointerout. A submenu can defer the hover without
+// preventing the underlying pointer events from reaching the application.
+export interface DeferredHover {
+  target: Element;
+  start: () => void;
+}
+
+export const deferredHovers = new WeakMap<Event, DeferredHover[]>();
+
 // iOS fires onPointerEnter twice: once with pointerType="touch" and again with pointerType="mouse".
 // We want to ignore these emulated events so they do not trigger hover behavior.
 // See https://bugs.webkit.org/show_bug.cgi?id=214609.
@@ -109,19 +118,18 @@ export function useHover(props: HoverProps): HoverResult {
   let {addGlobalListener, removeAllGlobalListeners} = useGlobalListeners();
 
   let {hoverProps, triggerHoverEnd} = useMemo(() => {
-    let triggerHoverStart = (event, pointerType) => {
+    let triggerHoverStart = (target, eventTarget, pointerType) => {
       if (
         isDisabled ||
         pointerType === 'touch' ||
         state.isHovered ||
-        !nodeContains(event.currentTarget, getEventTarget(event) as Element)
+        !nodeContains(target, eventTarget)
       ) {
         return;
       }
 
       state.pointerType = pointerType;
       state.isHovered = true;
-      let target = event.currentTarget;
       state.target = target;
 
       // When an element that is hovered over is removed, no pointerleave event is fired by the browser,
@@ -129,7 +137,7 @@ export function useHover(props: HoverProps): HoverResult {
       // However, a pointerover event will be fired on the new target the mouse is over.
       // In Chrome this happens immediately. In Safari and Firefox, it happens upon moving the mouse one pixel.
       addGlobalListener(
-        getOwnerDocument(getEventTarget(event) as Element),
+        getOwnerDocument(target),
         'pointerover',
         e => {
           if (
@@ -193,7 +201,14 @@ export function useHover(props: HoverProps): HoverResult {
           return;
         }
 
-        triggerHoverStart(e, e.pointerType);
+        let pending = e.pointerType === 'mouse' && deferredHovers.get(e.nativeEvent);
+        let target = e.currentTarget;
+        let eventTarget = getEventTarget(e);
+        if (pending) {
+          pending.push({target, start: () => triggerHoverStart(target, eventTarget, 'mouse')});
+        } else {
+          triggerHoverStart(target, eventTarget, e.pointerType);
+        }
       };
 
       hoverProps.onPointerLeave = e => {
@@ -208,7 +223,7 @@ export function useHover(props: HoverProps): HoverResult {
 
       hoverProps.onMouseEnter = e => {
         if (!state.ignoreEmulatedMouseEvents && !globalIgnoreEmulatedMouseEvents) {
-          triggerHoverStart(e, 'mouse');
+          triggerHoverStart(e.currentTarget, getEventTarget(e), 'mouse');
         }
 
         state.ignoreEmulatedMouseEvents = false;
