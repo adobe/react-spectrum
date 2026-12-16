@@ -214,6 +214,31 @@ describe('CalendarDate conversion', function () {
       }
     });
 
+    it('round trips every day of persian years 1400 to 3000', function () {
+      let calendar = new PersianCalendar();
+      let mismatch = null;
+      let prevJd = null;
+      for (let year = 1400; year <= 3000 && !mismatch; year++) {
+        for (let month = 1; month <= 12 && !mismatch; month++) {
+          let daysInMonth = calendar.getDaysInMonth(new CalendarDate(calendar, year, month, 1));
+          for (let day = 1; day <= daysInMonth; day++) {
+            let jd = calendar.toJulianDay(new CalendarDate(calendar, year, month, day));
+            let date = calendar.fromJulianDay(jd);
+            if (prevJd !== null && jd !== prevJd + 1) {
+              mismatch = `${year}-${month}-${day} is not the day after the previous date`;
+              break;
+            }
+            if (date.year !== year || date.month !== month || date.day !== day) {
+              mismatch = `${year}-${month}-${day} became ${date.year}-${date.month}-${date.day}`;
+              break;
+            }
+            prevJd = jd;
+          }
+        }
+      }
+      expect(mismatch).toBeNull();
+    });
+
     it('returns February 29 in BC leap years', function () {
       let calendar = new GregorianCalendar();
       let jd = calendar.toJulianDay(new CalendarDate('BC', 1, 2, 28)) + 1;
@@ -536,6 +561,76 @@ describe('CalendarDate conversion', function () {
       it('persian to gregorian in leap years', function () {
         let date = new CalendarDate(new PersianCalendar(), 1403, 12, 30);
         expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2025, 3, 20));
+      });
+
+      it('gregorian to persian when the 33-year rule picks the wrong leap year', function () {
+        // 1502 is not a leap year, so 2124-03-20 is the first day of 1503. See #11048.
+        let date = new CalendarDate(2124, 3, 19);
+        expect(toCalendar(date, new PersianCalendar())).toEqual(
+          new CalendarDate(new PersianCalendar(), 1502, 12, 29)
+        );
+
+        date = new CalendarDate(2124, 3, 20);
+        expect(toCalendar(date, new PersianCalendar())).toEqual(
+          new CalendarDate(new PersianCalendar(), 1503, 1, 1)
+        );
+
+        date = new CalendarDate(2124, 3, 21);
+        expect(toCalendar(date, new PersianCalendar())).toEqual(
+          new CalendarDate(new PersianCalendar(), 1503, 1, 2)
+        );
+      });
+
+      it('persian to gregorian when the 33-year rule picks the wrong leap year', function () {
+        let date = new CalendarDate(new PersianCalendar(), 1502, 12, 29);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2124, 3, 19));
+
+        date = new CalendarDate(new PersianCalendar(), 1503, 1, 1);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2124, 3, 20));
+
+        date = new CalendarDate(new PersianCalendar(), 1503, 1, 2);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2124, 3, 21));
+
+        date = new CalendarDate(new PersianCalendar(), 1503, 12, 30);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2125, 3, 20));
+      });
+
+      it('gives Esfand 29 days in 1502 and 30 days in 1503', function () {
+        let calendar = new PersianCalendar();
+        expect(calendar.getDaysInMonth(new CalendarDate(calendar, 1502, 12, 1))).toBe(29);
+        expect(calendar.getDaysInMonth(new CalendarDate(calendar, 1503, 12, 1))).toBe(30);
+      });
+
+      // ICU 77 added the same leap year corrections, so older versions disagree from 2124 on.
+      let itWithIcu77 = parseInt(process.versions.icu, 10) >= 77 ? it : it.skip;
+      itWithIcu77('matches Intl.DateTimeFormat (ICU 77+) every day from 2000 to 3700', function () {
+        let formatter = new Intl.DateTimeFormat('en-u-ca-persian', {
+          timeZone: 'UTC',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric'
+        });
+        let gregorian = new GregorianCalendar();
+        let persian = new PersianCalendar();
+        let start = gregorian.toJulianDay(new CalendarDate(2000, 1, 1));
+        let end = gregorian.toJulianDay(new CalendarDate(3700, 12, 31));
+        let startTime = Date.UTC(2000, 0, 1);
+        let mismatch = null;
+        for (let jd = start; jd <= end; jd++) {
+          let parts = {};
+          for (let part of formatter.formatToParts(startTime + (jd - start) * 86400000)) {
+            parts[part.type] = part.value;
+          }
+          let expected = `${parts.year}-${parts.month}-${parts.day}`;
+          let date = persian.fromJulianDay(jd);
+          let actual = `${date.year}-${date.month}-${date.day}`;
+          if (actual !== expected) {
+            let gregorianDate = gregorian.fromJulianDay(jd).toString();
+            mismatch = `${gregorianDate}: expected ${expected}, got ${actual}`;
+            break;
+          }
+        }
+        expect(mismatch).toBeNull();
       });
     });
 
