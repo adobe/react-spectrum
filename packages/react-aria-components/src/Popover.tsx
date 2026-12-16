@@ -239,6 +239,7 @@ interface PopoverInnerProps extends AriaPopoverProps, RenderProps<PopoverRenderP
   dir?: 'ltr' | 'rtl';
   clearContexts?: Context<any>[];
   id?: string;
+  restoreFocus?: PopoverProps['restoreFocus'];
 }
 
 function PopoverInner({
@@ -356,6 +357,13 @@ function PopoverInner({
   // Since our trigger may open the OSK, we defer the reveal, as a courtesy, to avoid layout shift.
   useLayoutEffect(() => runAfterKeyboard(() => setIsOpen(true)), []);
 
+  // Fall back to the trigger when there is nothing else to restore focus to,
+  // e.g. when the popover was open on mount.
+  let restoreFocus: PopoverProps['restoreFocus'] =
+    // oxlint-disable-next-line react/react-compiler
+    props.restoreFocus ??
+    (({defaultTarget}) => defaultTarget ?? (props.triggerRef.current as FocusableElement | null));
+
   // oxlint-disable react/react-compiler
   let overlay = (
     <dom.div
@@ -390,6 +398,7 @@ function PopoverInner({
     return (
       <Overlay
         {...props}
+        restoreFocus={restoreFocus}
         shouldContainFocus={isDialog && props.trigger !== 'PreviewTrigger'}
         isExiting={isExiting}
         portalContainer={UNSTABLE_portalContainer}>
@@ -412,6 +421,7 @@ function PopoverInner({
   return (
     <Overlay
       {...props}
+      restoreFocus={restoreFocus}
       shouldContainFocus={isDialog && props.trigger !== 'PreviewTrigger'}
       isExiting={isExiting}
       portalContainer={UNSTABLE_portalContainer ?? groupCtx?.current ?? undefined}>
