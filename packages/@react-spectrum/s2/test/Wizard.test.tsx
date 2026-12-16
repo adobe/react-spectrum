@@ -1,0 +1,259 @@
+/*
+ * Copyright 2026 Adobe. All rights reserved.
+ * This file is licensed to you under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License. You may obtain a copy
+ * of the License at http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+ * OF ANY KIND, either express or implied. See the License for the specific language
+ * governing permissions and limitations under the License.
+ */
+
+import {act, pointerMap, render, within} from '@react-spectrum/test-utils-internal';
+import {Button} from '../src/Button';
+import React from 'react';
+import type {ReactNode} from 'react';
+import userEvent from '@testing-library/user-event';
+import {Wizard, WizardPanel, WizardPanels, WizardStep, WizardStepList} from '../src/Wizard';
+import type {WizardProps} from '../src/Wizard';
+
+const steps = [
+  {id: 'domain', label: 'Domain'},
+  {id: 'dns', label: 'DNS'},
+  {id: 'advanced', label: 'Advanced'},
+  {id: 'review', label: 'Review'}
+];
+const keys = steps.map(step => step.id);
+
+function WizardExample({
+  stepProps,
+  children,
+  ...props
+}: WizardProps & {stepProps?: (step: {id: string; label: string}) => any; children?: ReactNode}) {
+  return (
+    <Wizard {...props}>
+      <WizardStepList aria-label="Setup">
+        {steps.map(step => (
+          <WizardStep key={step.id} id={step.id} {...stepProps?.(step)}>
+            {step.label}
+          </WizardStep>
+        ))}
+      </WizardStepList>
+      <WizardPanels>
+        {steps.map(step => (
+          <WizardPanel key={step.id} id={step.id}>
+            {step.label} panel
+          </WizardPanel>
+        ))}
+      </WizardPanels>
+      {children}
+    </Wizard>
+  );
+}
+
+function getSelectedStep(tree, stepKeys = keys) {
+  let tabs = tree.getAllByRole('tab');
+  return stepKeys[tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true')];
+}
+
+function WizardButtons() {
+  return (
+    <div>
+      <Button slot="previous">Back</Button>
+      <Button slot="next">Next</Button>
+    </div>
+  );
+}
+
+describe('Wizard', () => {
+  let user;
+
+  beforeAll(() => {
+    jest.useFakeTimers();
+    user = userEvent.setup({delay: null, pointerMap});
+    Element.prototype.getAnimations = jest.fn().mockImplementation(() => []);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    act(() => jest.runAllTimers());
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('should render a step list and the panel of the selected step', () => {
+    let tree = render(<WizardExample />);
+    let stepList = tree.getByRole('tablist');
+    expect(stepList).toHaveAttribute('aria-label', 'Setup');
+
+    let tabs = within(stepList).getAllByRole('tab');
+    expect(tabs).toHaveLength(4);
+    expect(getSelectedStep(tree)).toBe('domain');
+
+    let panel = tree.getByRole('tabpanel');
+    expect(panel).toHaveTextContent('Domain panel');
+    expect(tabs[0]).toHaveAttribute('aria-controls', panel.id);
+  });
+
+  it('should render with default classes', () => {
+    let tree = render(<WizardExample />);
+    let stepList = tree.getByRole('tablist');
+    expect(stepList.parentElement).toHaveClass('react-aria-Wizard');
+    expect(stepList).toHaveClass('react-aria-WizardStepList');
+    for (let step of within(stepList).getAllByRole('tab')) {
+      expect(step).toHaveClass('react-aria-WizardStep');
+    }
+
+    let panel = tree.getByRole('tabpanel');
+    expect(panel.parentElement).toHaveClass('react-aria-WizardPanels');
+    expect(panel).toHaveClass('react-aria-WizardPanel');
+  });
+
+  it('should support uncontrolled selection', async () => {
+    let onSelectionChange = jest.fn();
+    let tree = render(
+      <WizardExample defaultSelectedKey="dns" onSelectionChange={onSelectionChange} />
+    );
+    expect(getSelectedStep(tree)).toBe('dns');
+    expect(tree.getByRole('tabpanel')).toHaveTextContent('DNS panel');
+
+    await user.click(tree.getAllByRole('tab')[0]);
+    expect(onSelectionChange).toHaveBeenCalledTimes(1);
+    expect(onSelectionChange).toHaveBeenLastCalledWith('domain');
+    expect(getSelectedStep(tree)).toBe('domain');
+    expect(tree.getByRole('tabpanel')).toHaveTextContent('Domain panel');
+  });
+
+  it('should support controlled selection', async () => {
+    let onSelectionChange = jest.fn();
+    let tree = render(<WizardExample selectedKey="dns" onSelectionChange={onSelectionChange} />);
+
+    await user.click(tree.getAllByRole('tab')[0]);
+    expect(onSelectionChange).toHaveBeenCalledTimes(1);
+    expect(onSelectionChange).toHaveBeenLastCalledWith('domain');
+    expect(getSelectedStep(tree)).toBe('dns');
+  });
+
+  it('should identify only the selected step as the current step for assistive technology', async () => {
+    let tree = render(<WizardExample completedKeys={['domain', 'dns']} />);
+    let tabs = tree.getAllByRole('tab');
+    expect(tabs[0]).toHaveAttribute('aria-current', 'step');
+    for (let tab of tabs.slice(1)) {
+      expect(tab).not.toHaveAttribute('aria-current');
+    }
+
+    await user.click(tabs[2]);
+    expect(tabs[2]).toHaveAttribute('aria-current', 'step');
+    for (let tab of [tabs[0], tabs[1], tabs[3]]) {
+      expect(tab).not.toHaveAttribute('aria-current');
+    }
+  });
+
+  it('should base completion on the selected step by default, so going back marks later steps as not completed', async () => {
+    let tree = render(<WizardExample defaultSelectedKey="advanced" />);
+    let tabs = tree.getAllByRole('tab');
+
+    expect(tabs.map(tab => tab.textContent)).toEqual([
+      'Completed Domain',
+      'Completed DNS',
+      'Advanced',
+      'Not completed Review'
+    ]);
+    expect(tabs[0]).toHaveAttribute('data-completed');
+    expect(tabs[1]).toHaveAttribute('data-completed');
+    expect(tabs[2]).toHaveAttribute('data-current');
+    expect(tabs[2]).not.toHaveAttribute('data-completed');
+    expect(tabs[3]).not.toHaveAttribute('data-completed');
+    expect(tabs[3]).not.toHaveAttribute('data-current');
+
+    await user.click(tabs[0]);
+    expect(tabs.map(tab => tab.textContent)).toEqual([
+      'Domain',
+      'Not completed DNS',
+      'Not completed Advanced',
+      'Not completed Review'
+    ]);
+    expect(tabs[0]).toHaveAttribute('data-current');
+    expect(tabs[0]).not.toHaveAttribute('data-completed');
+  });
+
+  it('should provide the step state as render props', () => {
+    let tree = render(
+      <Wizard defaultSelectedKey="advanced">
+        <WizardStepList aria-label="Setup">
+          {steps.map(step => (
+            <WizardStep
+              key={step.id}
+              id={step.id}
+              className={({isCurrent, isCompleted, isDisabled}) =>
+                isCurrent
+                  ? 'current'
+                  : isCompleted
+                    ? 'completed'
+                    : isDisabled
+                      ? 'locked'
+                      : 'upcoming'
+              }>
+              {({stepNumber}) => `${stepNumber}. ${step.label}`}
+            </WizardStep>
+          ))}
+        </WizardStepList>
+      </Wizard>
+    );
+
+    let tabs = tree.getAllByRole('tab');
+    expect(tabs.map(tab => tab.className)).toEqual(['completed', 'completed', 'current', 'locked']);
+    expect(tabs.map(tab => tab.textContent)).toEqual([
+      'Completed 1. Domain',
+      'Completed 2. DNS',
+      '3. Advanced',
+      'Not completed 4. Review'
+    ]);
+  });
+
+  it('should support refs', () => {
+    let wizardRef = React.createRef<HTMLDivElement>();
+    let stepListRef = React.createRef<HTMLDivElement>();
+    let stepRef = React.createRef<HTMLDivElement>();
+    let panelsRef = React.createRef<HTMLDivElement>();
+    let panelRef = React.createRef<HTMLDivElement>();
+    let tree = render(
+      <Wizard ref={wizardRef}>
+        <WizardStepList ref={stepListRef} aria-label="Setup">
+          <WizardStep id="domain" ref={stepRef}>
+            Domain
+          </WizardStep>
+        </WizardStepList>
+        <WizardPanels ref={panelsRef}>
+          <WizardPanel id="domain" ref={panelRef}>
+            Domain panel
+          </WizardPanel>
+        </WizardPanels>
+      </Wizard>
+    );
+
+    expect(stepListRef.current).toBe(tree.getByRole('tablist'));
+    expect(wizardRef.current).toBe(tree.getByRole('tablist').parentElement);
+    expect(stepRef.current).toBe(tree.getByRole('tab'));
+    expect(panelRef.current).toBe(tree.getByRole('tabpanel'));
+    expect(panelsRef.current).toBe(tree.getByRole('tabpanel').parentElement);
+  });
+
+  it('should skip disabled steps with the previous and next buttons', async () => {
+    let tree = render(
+      <WizardExample disabledKeys={['dns']}>
+        <WizardButtons />
+      </WizardExample>
+    );
+
+    await user.click(tree.getByRole('button', {name: 'Next'}));
+    expect(getSelectedStep(tree)).toBe('advanced');
+    expect(tree.getByRole('tabpanel')).toHaveTextContent('Advanced panel');
+
+    await user.click(tree.getByRole('button', {name: 'Back'}));
+    expect(getSelectedStep(tree)).toBe('domain');
+  });
+});

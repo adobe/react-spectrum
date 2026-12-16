@@ -1,0 +1,120 @@
+import {Layout} from '../../src/Layout';
+export default Layout;
+
+import docs from 'docs:@react-spectrum/s2';
+import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+
+export const tags = ['wizard', 'stepper', 'steps', 'progress', 'steplist'];
+export const description = 'Displays the steps of a multi-step process, and which of them the user has completed.';
+
+# ProgressList
+
+<PageDescription>{docs.exports.ProgressList.description}</PageDescription>
+
+```tsx render docs={docs.exports.ProgressList} links={docs.links} props={[]} type="s2"
+"use client";
+import {ProgressList, ProgressListItem} from '@react-spectrum/s2/ProgressList';
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+
+<ProgressList
+  /* PROPS */
+  styles={style({maxWidth: 320})}
+  aria-label="Checkout"
+  selectedKey="payment">
+  <ProgressListItem id="cart">Cart</ProgressListItem>
+  <ProgressListItem id="shipping">Shipping</ProgressListItem>
+  <ProgressListItem id="payment">Payment</ProgressListItem>
+  <ProgressListItem id="review">Review</ProgressListItem>
+</ProgressList>
+```
+
+<InlineAlert variant="notice">
+  <Heading>ProgressList vs. Wizard</Heading>
+  <Content>Use a `ProgressList` to show the user's progress through steps. Use a [Wizard](Wizard) if any of the steps need to be interactive.</Content>
+</InlineAlert>
+
+## Content
+
+`ProgressList` follows the [Collection Components API](collections?component=ProgressList), accepting both static and dynamic collections. This example shows a dynamic collection, passing a list of objects to the `items` prop, and a function to render the children.
+
+```tsx render
+"use client";
+import {ProgressList, ProgressListItem} from '@react-spectrum/s2/ProgressList';
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+
+let steps = [
+  {id: 'account', label: 'Account'},
+  {id: 'profile', label: 'Profile'},
+  {id: 'settings', label: 'Settings'},
+  {id: 'confirm', label: 'Confirm'}
+];
+
+<ProgressList
+  /* PROPS */
+  styles={style({maxWidth: 320})}
+  aria-label="Sign up"
+  items={steps}
+  selectedKey="profile">
+  {step => <ProgressListItem>{step.label}</ProgressListItem>}
+</ProgressList>
+```
+
+<InlineAlert variant="notice">
+  <Heading>Accessibility</Heading>
+  <Content>Provide an `aria-label` or `aria-labelledby` that describes the process, such as "Checkout". Each step announces whether it is completed, current, or not completed, and the current step is marked with `aria-current="step"`.</Content>
+</InlineAlert>
+
+## Current step
+
+Use the `selectedKey` prop to set the current step. The current step is marked with `aria-current="step"`, and the steps before it are marked as completed. Use the `data-current` and `data-completed` attributes to style them.
+
+```tsx render
+"use client";
+import type {Key} from '@react-spectrum/s2/ProgressList';
+import {ProgressList, ProgressListItem} from '@react-spectrum/s2/ProgressList';
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import {useState} from 'react';
+
+let steps = [
+  {id: 'cart', label: 'Cart'},
+  {id: 'shipping', label: 'Shipping'},
+  {id: 'payment', label: 'Payment'},
+  {id: 'review', label: 'Review'}
+];
+
+function Example() {
+  let [index, setIndex] = useState(1);
+
+  return (
+    <ProgressList
+      aria-label="Checkout"
+      items={steps}
+      selectedKey={steps[index].id}
+      styles={style({maxWidth: 320})}>
+      {step => <ProgressListItem>{step.label}</ProgressListItem>}
+    </ProgressList>
+  );
+}
+```
+
+## API
+
+```tsx links={{ProgressList: '#progresslist', ProgressListItem: '#progresslistitem', ProgressListItemContent: '#progresslistitemcontent'}}
+<ProgressList>
+  <ProgressListItem>
+    <ProgressListItemContent />
+  </ProgressListItem>
+</ProgressList>
+```
+
+### ProgressList
+
+<PropTable component={docs.exports.ProgressList} links={docs.links} showDescription />
+
+### ProgressListItem
+
+<PropTable component={docs.exports.ProgressListItem} links={docs.links} showDescription />
+
+### ProgressListItemContent
+
+<PropTable component={docs.exports.ProgressListItemContent} links={docs.links} showDescription />

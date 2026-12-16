@@ -109,6 +109,12 @@ export {Picker, PickerItem, PickerSection, PickerContext} from '../src/Picker';
 export {Popover} from '../src/Popover';
 export {ProgressBar, ProgressBarContext} from '../src/ProgressBar';
 export {ProgressCircle, ProgressCircleContext} from '../src/ProgressCircle';
+export {
+  ProgressList,
+  ProgressListContext,
+  ProgressListItem,
+  ProgressListItemContent
+} from '../src/ProgressList';
 export {Provider, ColorSchemeContext} from '../src/Provider';
 export {RadioGroup, RadioGroupContext, Radio} from '../src/RadioGroup';
 export {RangeCalendar, RangeCalendarContext} from '../src/RangeCalendar';
@@ -155,6 +161,15 @@ export {ToggleButton, ToggleButtonContext} from '../src/ToggleButton';
 export {ToggleButtonGroup, ToggleButtonGroupContext} from '../src/ToggleButtonGroup';
 export {Tooltip, TooltipTrigger} from '../src/Tooltip';
 export {TreeView, TreeViewItem, TreeViewItemContent, TreeViewLoadMoreItem} from '../src/TreeView';
+export {
+  Wizard,
+  WizardStepList,
+  WizardStep,
+  WizardPanels,
+  WizardPanel,
+  WizardContext,
+  WizardStateContext
+} from '../src/Wizard';
 
 export {pressScale} from '../src/pressScale';
 
@@ -261,6 +276,12 @@ export type {PickerProps, PickerItemProps, PickerSectionProps} from '../src/Pick
 export type {PopoverProps} from '../src/Popover';
 export type {ProgressBarProps} from '../src/ProgressBar';
 export type {ProgressCircleProps} from '../src/ProgressCircle';
+export type {
+  ProgressListProps,
+  ProgressListItemProps,
+  ProgressListItemRenderProps,
+  ProgressListItemContentProps
+} from '../src/ProgressList';
 export type {ProviderProps} from '../src/Provider';
 export type {RadioGroupProps, RadioProps} from '../src/RadioGroup';
 export type {SearchFieldProps} from '../src/SearchField';
@@ -306,6 +327,18 @@ export type {
   TreeViewItemContentProps,
   TreeViewLoadMoreItemProps
 } from '../src/TreeView';
+export type {
+  WizardProps,
+  WizardRenderProps,
+  WizardStepListProps,
+  WizardStepListRenderProps,
+  WizardStepProps,
+  WizardStepRenderProps,
+  WizardPanelsProps,
+  WizardPanelProps,
+  WizardPanelRenderProps,
+  WizardState
+} from '../src/Wizard';
 export type {AutocompleteProps} from 'react-aria-components/Autocomplete';
 export type {DateValue, DateRange} from 'react-aria-components/RangeCalendar';
 export type {TimeValue} from 'react-aria-components/TimeField';
