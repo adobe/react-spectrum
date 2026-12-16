@@ -17,7 +17,6 @@ import {render} from '@react-spectrum/test-utils-internal';
 
 describe('Calendar', () => {
   it('should not expose the month header as a banner landmark', () => {
-    // https://github.com/adobe/react-spectrum/issues/11100
     let {container, queryByRole, getAllByRole} = render(<Calendar aria-label="Birthday" />);
 
     expect(queryByRole('banner')).toBeNull();
@@ -32,7 +31,6 @@ describe('Calendar', () => {
   });
 
   it('should not expose the month header as a banner landmark in RangeCalendar', () => {
-    // https://github.com/adobe/react-spectrum/issues/11100
     let {container, queryByRole, getAllByRole} = render(<RangeCalendar aria-label="Reservation" />);
 
     expect(queryByRole('banner')).toBeNull();
