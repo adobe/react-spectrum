@@ -113,7 +113,9 @@ export function useRadioGroup(props: AriaRadioGroupProps, state: RadioGroupState
     if (nextElem) {
       // Call focus on nextElem so that keyboard navigation scrolls the radio into view
       nextElem.focus();
-      state.setSelectedValue(nextElem.value);
+      // Select the radio with a click, like native radio groups do, so that change
+      // events reach the radio's onChange and any ancestor listeners such as <form onChange>.
+      nextElem.click();
       return true;
     }
     return false;

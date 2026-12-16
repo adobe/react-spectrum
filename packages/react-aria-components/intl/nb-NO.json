@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Fargekart",
   "dropzoneLabel": "Droppsone",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Fullført",
+  "progressListItemCurrent": "Nåværende",
+  "progressListItemNotCompleted": "Ikke fullført",
+  "progressListItemRoleDescription": "trinn",
   "selectPlaceholder": "Velg et element",
   "tableResizer": "Størrelsesendrer"
 }

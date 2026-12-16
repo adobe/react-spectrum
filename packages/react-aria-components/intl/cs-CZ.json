@@ -1,10 +1,10 @@
 {
   "colorSwatchPicker": "Vzorky barev",
   "dropzoneLabel": "Místo pro přetažení",
-  "progressListItemCompleted": "Completed",
-  "progressListItemCurrent": "Current",
-  "progressListItemNotCompleted": "Not completed",
-  "progressListItemRoleDescription": "step",
+  "progressListItemCompleted": "Dokončeno",
+  "progressListItemCurrent": "Aktuální",
+  "progressListItemNotCompleted": "Nedokončeno",
+  "progressListItemRoleDescription": "krok",
   "selectPlaceholder": "Vyberte položku",
   "tableResizer": "Změna velikosti"
 }
