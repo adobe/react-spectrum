@@ -11,7 +11,8 @@
  */
 
 import {ActionButton} from './ActionButton';
-import {AriaLabelingProps, DOMRef} from '@react-types/shared';
+import {AriaLabelingProps, DOMRef, FocusableRef, GlobalDOMAttributes} from '@react-types/shared';
+import {ButtonProps} from 'react-aria-components/Button';
 import {createIcon, IconProps} from './Icon';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {
@@ -60,7 +61,7 @@ export interface SideNavPanelProps extends AriaLabelingProps, UnsafeStyles {
   styles?: StylesPropWithHeight;
 }
 
-interface SideNavPanelContextValue {
+export interface SideNavPanelContextValue {
   /**
    * Whether the side panel's contents are collapsed. This trails the panel itself while it is
    * expanding, since its contents are only brought back once it has finished widening.
@@ -200,7 +201,24 @@ export const SideNavPanel = /*#__PURE__*/ forwardRef(function SideNavPanel(
   );
 });
 
-export const SideNavPanelExpandButton = forwardRef((_props, _ref) => {
+export interface SideNavPanelExpandButtonProps extends Omit<
+  ButtonProps,
+  | 'children'
+  | 'className'
+  | 'style'
+  | 'render'
+  | 'children'
+  | 'onHover'
+  | 'onHoverStart'
+  | 'onHoverEnd'
+  | 'onHoverChange'
+  | keyof GlobalDOMAttributes
+> {}
+
+export const SideNavPanelExpandButton = forwardRef(function SideNavPanelExpandButton(
+  props: SideNavPanelExpandButtonProps,
+  ref: FocusableRef<HTMLButtonElement>
+) {
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-spectrum/s2');
   let {isPanelCollapsed, setCollapsed} = useContext(SideNavPanelContext);
   let label = stringFormatter.format(`sidepanel.${isPanelCollapsed ? 'expand' : 'collapse'}`);
@@ -210,11 +228,14 @@ export const SideNavPanelExpandButton = forwardRef((_props, _ref) => {
   return (
     <div {...hoverProps} className={style({display: 'contents'})}>
       <ActionButton
+        {...props}
         aria-label={label}
         isQuiet
-        onPress={() => {
+        ref={ref}
+        onPress={e => {
           setCollapsed?.(!isPanelCollapsed);
           setHovered(false);
+          props.onPress?.(e);
         }}>
         <PanelIcon isCollapsed={isPanelCollapsed} isHovered={isHovered} />
       </ActionButton>
