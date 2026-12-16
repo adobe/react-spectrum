@@ -112,10 +112,7 @@ const closeButton = style<{
     type: 'fill',
     value: 'currentColor'
   },
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: 'Highlight'
-  },
+  outlineColor: 'focus-ring',
   disableTapHighlight: true
 });
 
@@ -423,10 +420,7 @@ const carouselNavButtonStyles = style<{
     type: 'fill',
     value: 'currentColor'
   },
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: 'Highlight'
-  },
+  outlineColor: 'focus-ring',
   scale: {
     direction: {
       rtl: -1

@@ -1,5 +1,5 @@
 {
-  "decrease": "{fieldLabel}を縮小",
-  "increase": "{fieldLabel}を拡大",
+  "decrease": "{fieldLabel}を減らす",
+  "increase": "{fieldLabel}を増やす",
   "numberField": "数値フィールド"
 }
