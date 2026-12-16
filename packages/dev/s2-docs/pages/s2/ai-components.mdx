@@ -13,6 +13,23 @@ export const tags = ['spectrum', 'ai'];
 export const description = 'Build AI-powered experiences with prompts, messages, suggestions, attachments, and voice input.';
 export const version = 'alpha';
 
+const aiButtonDocs = {
+  ...docs.exports.AIButton,
+  props: {
+    ...docs.exports.AIButton.props,
+    properties: {
+      ...docs.exports.AIButton.props.properties,
+      size: {
+        ...docs.exports.AIButton.props.properties.size,
+        value: {
+          ...docs.exports.AIButton.props.properties.size.value,
+          elements: docs.exports.AIButton.props.properties.size.value.elements.filter(element => element.value !== 'S')
+        }
+      }
+    }
+  }
+};
+
 # AI Components
 
 <PageDescription>React Spectrum provides components for building AI-powered experiences, including prompts, messages, suggestions, attachments, and voice input.</PageDescription>
@@ -796,7 +813,7 @@ function GeneratingPrompt() {
 
 <VisualExample
   component={AIButton}
-  docs={docs.exports.AIButton}
+  docs={aiButtonDocs}
   props={['children', 'size', 'isDisabled']}
   initialProps={{children: 'Ask AI'}}
   importSource="@react-spectrum/ai"
