@@ -426,7 +426,7 @@ export function useDroppableCollection(
     let getNextTarget = (
       target: DropTarget | null | undefined,
       wrap = true,
-      key: 'left' | 'right' | 'up' | 'down' = 'down'
+      key: 'left' | 'right' | 'up' | 'down' | 'next' | 'previous' = 'next'
     ) => {
       return navigate(
         localState.props.keyboardDelegate,
@@ -440,7 +440,7 @@ export function useDroppableCollection(
     };
 
     let getPreviousTarget = (target: DropTarget | null | undefined, wrap = true) => {
-      return getNextTarget(target, wrap, 'up');
+      return getNextTarget(target, wrap, 'previous');
     };
 
     let nextValidTarget = (
@@ -510,7 +510,7 @@ export function useDroppableCollection(
         // When entering the droppable collection for the first time, the default drop target
         // is after the focused key.
         let key: Key | null | undefined = selectionManager.focusedKey;
-        let dropPosition: DropPosition = 'on';
+        let dropPosition: DropPosition = 'after';
 
         // If the focused key is a cell, get the parent item instead.
         // For now, we assume that individual cells cannot be dropped on.

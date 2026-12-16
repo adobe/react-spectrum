@@ -1,5 +1,7 @@
 import {Collection, DropTarget, Key, KeyboardDelegate, Node} from '@react-types/shared';
 import {createRef} from 'react';
+import {GridCollection} from 'react-stately/useGridState';
+import {GridKeyboardDelegate} from '../../src/grid/GridKeyboardDelegate';
 import {ListKeyboardDelegate} from '../../src/selection/ListKeyboardDelegate';
 import {navigate} from '../../src/dnd/DropTargetKeyboardNavigation';
 
@@ -421,5 +423,116 @@ describe('drop target keyboard navigation', () => {
 
     let results = collect(keyboardDelegate, 'right', true);
     expect(results.toReversed()).toEqual(expectedTargets);
+  });
+
+  it('should navigate linearly across rows in a 2D grid collection with cell targets', () => {
+    let gridCollection = new GridCollection({
+      columnCount: 3,
+      items: [0, 1].map(row => ({
+        key: `row-${row}`,
+        type: 'item',
+        index: row,
+        textValue: `Row ${row}`,
+        childNodes: [0, 1, 2].map(col => ({
+          key: `cell-${row}-${col}`,
+          type: 'cell',
+          value: null,
+          level: 1,
+          index: col,
+          hasChildNodes: false,
+          childNodes: [],
+          rendered: `Cell ${row}-${col}`,
+          textValue: `Cell ${row}-${col}`
+        }))
+      }))
+    });
+
+    let keyboardDelegate = new GridKeyboardDelegate({
+      collection: gridCollection,
+      disabledKeys: new Set(),
+      ref: createRef(),
+      direction: 'ltr',
+      focusMode: 'cell'
+    });
+    let isValidTargetNode = (node: Node<unknown>) => node.type === 'cell';
+
+    let expectedGridTargets: DropTarget[] = [
+      {type: 'root'},
+      {type: 'item', key: 'cell-0-0', dropPosition: 'before'},
+      {type: 'item', key: 'cell-0-0', dropPosition: 'on'},
+      {type: 'item', key: 'cell-0-1', dropPosition: 'before'},
+      {type: 'item', key: 'cell-0-1', dropPosition: 'on'},
+      {type: 'item', key: 'cell-0-2', dropPosition: 'before'},
+      {type: 'item', key: 'cell-0-2', dropPosition: 'on'},
+      {type: 'item', key: 'cell-1-0', dropPosition: 'before'},
+      {type: 'item', key: 'cell-1-0', dropPosition: 'on'},
+      {type: 'item', key: 'cell-1-1', dropPosition: 'before'},
+      {type: 'item', key: 'cell-1-1', dropPosition: 'on'},
+      {type: 'item', key: 'cell-1-2', dropPosition: 'before'},
+      {type: 'item', key: 'cell-1-2', dropPosition: 'on'},
+      {type: 'item', key: 'cell-1-2', dropPosition: 'after'}
+    ];
+
+    let forwardResults: DropTarget[] = [];
+    let target: DropTarget | null = null;
+    do {
+      target = navigate(
+        keyboardDelegate,
+        gridCollection,
+        target,
+        'next',
+        false,
+        false,
+        isValidTargetNode
+      );
+      if (target != null) {
+        forwardResults.push(target);
+      }
+    } while (target != null);
+    expect(forwardResults).toEqual(expectedGridTargets);
+
+    let backwardResults: DropTarget[] = [];
+    target = null;
+    do {
+      target = navigate(
+        keyboardDelegate,
+        gridCollection,
+        target,
+        'previous',
+        false,
+        false,
+        isValidTargetNode
+      );
+      if (target != null) {
+        backwardResults.push(target);
+      }
+    } while (target != null);
+    expect(backwardResults.toReversed()).toEqual(expectedGridTargets);
+
+    // Advancing linearly from 'after' at the end of a row crosses into the next row.
+    expect(
+      navigate(
+        keyboardDelegate,
+        gridCollection,
+        {type: 'item', key: 'cell-0-2', dropPosition: 'after'},
+        'next',
+        false,
+        false,
+        isValidTargetNode
+      )
+    ).toEqual({type: 'item', key: 'cell-1-0', dropPosition: 'before'});
+
+    // Spatial navigation at a clamped row edge still progresses drop positions rather than returning the same target.
+    expect(
+      navigate(
+        keyboardDelegate,
+        gridCollection,
+        {type: 'item', key: 'cell-0-2', dropPosition: 'before'},
+        'right',
+        false,
+        false,
+        isValidTargetNode
+      )
+    ).toEqual({type: 'item', key: 'cell-0-2', dropPosition: 'on'});
   });
 });
