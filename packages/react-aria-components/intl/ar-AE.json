@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "تغييرات الألوان",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "مكتملة",
+  "progressListItemCurrent": "الحالية",
+  "progressListItemNotCompleted": "غير مكتملة",
+  "progressListItemRoleDescription": "الخطوة",
   "selectPlaceholder": "حدد عنصرًا",
   "tableResizer": "أداة تغيير الحجم"
 }

@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Színtárak",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Elkészült",
+  "progressListItemCurrent": "Jelenlegi",
+  "progressListItemNotCompleted": "Nincs kész",
+  "progressListItemRoleDescription": "lépés",
   "selectPlaceholder": "Válasszon ki egy elemet",
   "tableResizer": "Átméretező"
 }

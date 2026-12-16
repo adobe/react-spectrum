@@ -440,6 +440,27 @@ describe('GridList', () => {
     expect(gridListTester.getSelectedRows()).toHaveLength(2);
   });
 
+  it('should not handle Escape when the selection cannot be emptied', async () => {
+    let keys = [];
+    let {getByRole} = render(
+      <div role="presentation" onKeyDown={e => keys.push(e.key)}>
+        <TestGridList
+          listBoxProps={{
+            selectionMode: 'single',
+            disallowEmptySelection: true,
+            defaultSelectedKeys: ['cat']
+          }}
+        />
+      </div>
+    );
+    let gridListTester = testUtilUser.createTester('GridList', {root: getByRole('grid')});
+
+    await user.tab();
+    await user.keyboard('{Escape}');
+    expect(gridListTester.getSelectedRows()).toHaveLength(1);
+    expect(keys).toContain('Escape');
+  });
+
   it('should support disabled state', async () => {
     let {getAllByRole, getByRole} = renderGridList(
       {selectionMode: 'multiple', disabledKeys: ['cat']},
@@ -1336,6 +1357,44 @@ describe('GridList', () => {
       let {getAllByRole} = render(<DraggableGridList />);
       let button = getAllByRole('button')[0];
       expect(button).toHaveAttribute('aria-label', 'Drag Cat');
+    });
+
+    it('should start after the last item when all items are selected', async () => {
+      function SelectAllGridList() {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': key})),
+          onReorder: () => {}
+        });
+        return (
+          <GridList
+            aria-label="Test"
+            selectionMode="multiple"
+            defaultSelectedKeys="all"
+            dragAndDropHooks={dragAndDropHooks}>
+            <GridListItem id="cat" textValue="Cat">
+              <Button slot="drag">≡</Button>
+              Cat
+            </GridListItem>
+            <GridListItem id="dog" textValue="Dog">
+              <Button slot="drag">≡</Button>
+              Dog
+            </GridListItem>
+            <GridListItem id="kangaroo" textValue="Kangaroo">
+              <Button slot="drag">≡</Button>
+              Kangaroo
+            </GridListItem>
+          </GridList>
+        );
+      }
+
+      let {getAllByRole} = render(<SelectAllGridList />);
+      let rows = getAllByRole('row');
+      act(() => rows[2].focus());
+      await user.keyboard('{ArrowRight}{Enter}');
+      act(() => jest.runAllTimers());
+
+      expect(document.activeElement).toHaveAttribute('aria-label', 'Insert after Kangaroo');
+      await user.keyboard('{Escape}');
     });
 
     describe('pointerDragSource', () => {

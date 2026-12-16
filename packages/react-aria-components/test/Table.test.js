@@ -734,6 +734,127 @@ describe('Table', () => {
     expect(checkbox2).toBeChecked();
   });
 
+  it('should support range selection with shift+click on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[3]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+
+    // Shift-clicking another row extends the range from the same anchor row.
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[2]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[2][0])).toEqual(new Set(['1', '2']));
+
+    // The range selection should not break normal checkbox toggling.
+    await user.click(checkboxes[3]);
+    expect(new Set(onSelectionChange.mock.calls[3][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
+  it('should support range selection with shift+space on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(checkboxes[1]);
+
+    await user.keyboard(' ');
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(document.activeElement).toBe(checkboxes[3]);
+
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
+  it('should extend checkbox selection when selectedKeys is controlled', async () => {
+    let onSelectionChange = jest.fn();
+    function ControlledTable() {
+      // Pass the Selection object received from onSelectionChange back through
+      // selectedKeys so its range anchor is preserved between renders.
+      let [selected, setSelected] = useState(new Set());
+      return (
+        <TestTable
+          tableProps={{
+            selectionMode: 'multiple',
+            selectedKeys: selected,
+            onSelectionChange: keys => {
+              setSelected(keys);
+              onSelectionChange(keys);
+            }
+          }}
+        />
+      );
+    }
+
+    let {getAllByRole} = render(<ControlledTable />);
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[3]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+
+    // Shift-clicking another row extends the range from the same anchor row.
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[2]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[2][0])).toEqual(new Set(['1', '2']));
+  });
+
+  it('should let Escape close a parent dialog when the selection cannot be emptied', async () => {
+    let tree = render(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Modal>
+          <Dialog aria-label="Choose one">
+            <Table
+              aria-label="Options"
+              selectionMode="single"
+              disallowEmptySelection
+              defaultSelectedKeys={['a']}>
+              <TableHeader>
+                <Column isRowHeader>Name</Column>
+              </TableHeader>
+              <TableBody>
+                <Row id="a">
+                  <Cell>A</Cell>
+                </Row>
+                <Row id="b">
+                  <Cell>B</Cell>
+                </Row>
+              </TableBody>
+            </Table>
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    await user.click(tree.getByRole('button', {name: 'Open'}));
+    let dialog = tree.getByRole('dialog');
+    await user.tab();
+    expect(document.activeElement).toBe(tree.getAllByRole('row')[1]);
+
+    await user.keyboard('{Escape}');
+    act(() => jest.runAllTimers());
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it('should not render checkboxes for selection with selectionBehavior=replace', async () => {
     let {getAllByRole} = renderTable({
       tableProps: {
@@ -1536,6 +1657,111 @@ describe('Table', () => {
     expect(document.activeElement).toBe(rowElements[3]);
   });
 
+  it('should cycle through matching rows on repeated character typeahead', async () => {
+    let items = [
+      {id: 1, name: 'Apple', date: '6/7/2020', type: 'File'},
+      {id: 2, name: 'Apricot', date: '4/7/2021', type: 'File'},
+      {id: 3, name: 'Avocado', date: '11/20/2010', type: 'File'},
+      {id: 4, name: 'Banana', date: '1/18/2016', type: 'File'}
+    ];
+    let {getAllByRole} = render(
+      <Table aria-label="Fruits">
+        <MyTableHeader columns={columns}>
+          {column => (
+            <MyColumn isRowHeader={column.isRowHeader} childColumns={column.children}>
+              {column.name}
+            </MyColumn>
+          )}
+        </MyTableHeader>
+        <TableBody items={items}>
+          {item => <MyRow columns={columns}>{column => <Cell>{item[column.id]}</Cell>}</MyRow>}
+        </TableBody>
+      </Table>
+    );
+    let rowElements = getAllByRole('row');
+
+    await user.tab();
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // Rapid repeated keystrokes cycle through matching rows and wrap around.
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[2]);
+
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[3]);
+
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // After timeout, typing the same character again still advances to the next match.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowElements[2]);
+
+    // Multi-character search still matches across the table.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('av');
+    expect(document.activeElement).toBe(rowElements[3]);
+
+    // Typing a multi-character search whose only match is before the focused row wraps around.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('app');
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // Typing a non-matching character leaves focus unchanged.
+    act(() => {
+      jest.runAllTimers();
+    });
+    await user.keyboard('z');
+    expect(document.activeElement).toBe(rowElements[1]);
+
+    // Typing a character that only matches the currently focused row keeps focus on that row.
+    await user.keyboard('b');
+    expect(document.activeElement).toBe(rowElements[4]);
+    await user.keyboard('b');
+    expect(document.activeElement).toBe(rowElements[4]);
+  });
+
+  it('should preserve cell focus when cycling and wrapping via repeated character typeahead', async () => {
+    let items = [
+      {id: 1, name: 'Apple', date: '6/7/2020', type: 'File'},
+      {id: 2, name: 'Apricot', date: '4/7/2021', type: 'File'},
+      {id: 3, name: 'Banana', date: '1/18/2016', type: 'File'}
+    ];
+    let {getAllByRole} = render(
+      <Table aria-label="Fruits">
+        <MyTableHeader columns={columns}>
+          {column => (
+            <MyColumn isRowHeader={column.isRowHeader} childColumns={column.children}>
+              {column.name}
+            </MyColumn>
+          )}
+        </MyTableHeader>
+        <TableBody items={items}>
+          {item => <MyRow columns={columns}>{column => <Cell>{item[column.id]}</Cell>}</MyRow>}
+        </TableBody>
+      </Table>
+    );
+    let rowHeaders = getAllByRole('rowheader');
+
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(rowHeaders[0]);
+
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowHeaders[1]);
+
+    // Wrapping around from the last matching row preserves cell focus.
+    await user.keyboard('a');
+    expect(document.activeElement).toBe(rowHeaders[0]);
+  });
+
   it('should support updating columns', () => {
     let tree = render(
       <DynamicTable
@@ -1965,6 +2191,7 @@ describe('Table', () => {
 
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(5);
+      expect(rows[0]).not.toHaveAttribute('aria-level');
       expect(rows[0]).toHaveAttribute('class', 'react-aria-DropIndicator');
       expect(rows[0]).not.toHaveAttribute('data-drop-target', 'true');
       expect(rows[0]).toHaveTextContent('Test');
@@ -2689,6 +2916,7 @@ describe('Table', () => {
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(7);
       let loader = rows[6];
+      expect(loader).not.toHaveAttribute('aria-level');
 
       let cell = within(loader).getByRole('rowheader');
       expect(cell).toHaveAttribute('colspan', '3');
@@ -2967,6 +3195,13 @@ describe('Table', () => {
       expect(rows).toHaveLength(11);
       expect(tree.queryByText('spinner')).toBeFalsy();
       expect(tree.getByTestId('loadMoreSentinel')).toBeInTheDocument();
+    });
+
+    it('should span the sentinel across every column so it can be observed when scrolled horizontally', async () => {
+      let tree = render(<LoadMoreTable items={items} />);
+      let sentinel = tree.getByTestId('loadMoreSentinel');
+      expect(sentinel.closest('td')).toHaveAttribute('colspan', '3');
+      expect(sentinel).toHaveStyle({width: '100%'});
     });
 
     it('should properly render the renderEmptyState if table is empty', async () => {

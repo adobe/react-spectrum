@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Värimallit",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Valmis",
+  "progressListItemCurrent": "Nykyinen",
+  "progressListItemNotCompleted": "Ei valmis",
+  "progressListItemRoleDescription": "vaihe",
   "selectPlaceholder": "Valitse kohde",
   "tableResizer": "Koon muuttaja"
 }

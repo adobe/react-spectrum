@@ -21,7 +21,7 @@ import {
 import {ColorWheel} from '../../src/color/ColorWheel';
 import {composeStory} from '@storybook/react';
 import Meta, {
-  ControlledHSLRender as ControlledHSLRenderStory
+  ControlledHSL as ControlledHSLRenderStory
 } from '../../stories/color/ColorWheel.stories';
 import {parseColor} from 'react-stately/Color';
 import React from 'react';
