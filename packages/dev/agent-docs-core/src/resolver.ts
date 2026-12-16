@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import {loadSnapshotIndex, loadSnapshotManifest} from './cache.js';
 import path from 'node:path';
 import {resolveFromWorkspaceLockfile} from './lockfiles.js';
+import semver from 'semver';
 
 export const DOCUMENTED_PACKAGES = [
   '@react-spectrum/s2',
@@ -114,70 +115,11 @@ function resolveInstalledPackageFromAnchor(
   return null;
 }
 
-interface ParsedSemver {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string[];
-}
-
-function parseSemverTuple(ver: string): ParsedSemver | null {
-  const m = ver.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/);
-  if (!m) {
-    return null;
-  }
-  return {
-    major: Number(m[1]),
-    minor: Number(m[2]),
-    patch: Number(m[3]),
-    prerelease: m[4] ? m[4].split('.') : []
-  };
-}
-
-function comparePrereleaseAsc(a: string[], b: string[]): number {
-  if (a.length === 0 && b.length === 0) {
-    return 0;
-  }
-  if (a.length === 0) {
-    return 1;
-  }
-  if (b.length === 0) {
-    return -1;
-  }
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    if (a[i] === b[i]) {
-      continue;
-    }
-    const aNum = /^\d+$/.test(a[i]);
-    const bNum = /^\d+$/.test(b[i]);
-    if (aNum && bNum) {
-      return Number(a[i]) - Number(b[i]);
-    }
-    if (aNum !== bNum) {
-      return aNum ? -1 : 1;
-    }
-    return a[i].localeCompare(b[i]);
-  }
-  return a.length - b.length;
-}
-
 export function compareSemverAsc(a: string, b: string): number {
-  const pa = parseSemverTuple(a);
-  const pb = parseSemverTuple(b);
-  if (!pa || !pb) {
-    return a.localeCompare(b);
+  if (semver.valid(a) && semver.valid(b)) {
+    return semver.compare(a, b);
   }
-  if (pa.major !== pb.major) {
-    return pa.major - pb.major;
-  }
-  if (pa.minor !== pb.minor) {
-    return pa.minor - pb.minor;
-  }
-  if (pa.patch !== pb.patch) {
-    return pa.patch - pb.patch;
-  }
-  return comparePrereleaseAsc(pa.prerelease, pb.prerelease);
+  return a.localeCompare(b);
 }
 
 export function compareSemverDesc(a: string, b: string): number {
@@ -252,11 +194,11 @@ export function matchPackageSliceInIndex(
   }
 
   // 3. Unverified patch in the SAME minor line -> explicit warning (or error under --strict-version), NEVER silent HEAD!
-  const reqTuple = parseSemverTuple(requestedVersion);
-  const sameMinorCandidates = reqTuple
+  const reqVer = semver.parse(requestedVersion);
+  const sameMinorCandidates = reqVer
     ? availableVersions.filter(v => {
-        const t = parseSemverTuple(v);
-        return t && t.major === reqTuple.major && t.minor === reqTuple.minor;
+        const parsed = semver.parse(v);
+        return parsed && parsed.major === reqVer.major && parsed.minor === reqVer.minor;
       })
     : [];
 
@@ -838,8 +780,9 @@ function backfillAuxiliaryPackages(
 
 /**
  * An explicit `--version` / `--snapshot` override can select docs for a different version than the
- * workspace actually uses (e.g. `--version latest` in an app locked to an older release). Record the
- * workspace version and warn on every call, so results are never presented as matching the app.
+ * workspace actually uses (e.g. `--version latest` in an app locked to an older release). Record
+ * the workspace version and warn on every call, so results are never presented as matching the
+ * app.
  */
 function flagOverridesThatDifferFromWorkspace(
   resolvedPackages: Record<string, ResolvedPackageProvenance>,

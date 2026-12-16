@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import path from 'node:path';
+import {Header, Pax} from 'tar';
 import zlib from 'node:zlib';
 
 const BLOCK_SIZE = 512;
@@ -38,66 +38,6 @@ function normalizeArchivePath(rawPath) {
   return parts.join('/');
 }
 
-function writeStringField(buf, str, offset, length) {
-  let bytes = Buffer.from(str, 'utf8');
-  let copyLen = Math.min(bytes.length, length);
-  bytes.copy(buf, offset, 0, copyLen);
-}
-
-function writeOctalField(buf, value, offset, length) {
-  let str = value.toString(8).padStart(length - 1, '0');
-  writeStringField(buf, str, offset, length - 1);
-  buf[offset + length - 1] = 0;
-}
-
-function createUstarHeader({name, prefix = '', mode = 0o644, size, mtime = 0, typeflag = '0'}) {
-  let header = Buffer.alloc(BLOCK_SIZE, 0);
-  writeStringField(header, name, 0, 100);
-  writeOctalField(header, mode, 100, 8);
-  writeOctalField(header, 0, 108, 8);
-  writeOctalField(header, 0, 116, 8);
-  writeOctalField(header, size, 124, 12);
-  writeOctalField(header, mtime, 136, 12);
-  header.fill(0x20, 148, 156);
-  header[156] = typeflag.charCodeAt(0);
-  writeStringField(header, 'ustar', 257, 5);
-  header[262] = 0;
-  writeStringField(header, '00', 263, 2);
-  if (prefix) {
-    writeStringField(header, prefix, 345, 155);
-  }
-  let sum = 0;
-  for (let i = 0; i < BLOCK_SIZE; i++) {
-    sum += header[i];
-  }
-  let checksumOctal = sum.toString(8).padStart(6, '0');
-  writeStringField(header, checksumOctal, 148, 6);
-  header[154] = 0;
-  header[155] = 0x20;
-  return header;
-}
-
-function formatPaxRecord(key, value) {
-  let body = ` ${key}=${value}\n`;
-  let len = Buffer.byteLength(body, 'utf8') + 1;
-  while (true) {
-    let candidate = `${len}${body}`;
-    let actual = Buffer.byteLength(candidate, 'utf8');
-    if (actual === len) {
-      return Buffer.from(candidate, 'utf8');
-    }
-    len = actual;
-  }
-}
-
-function padToBlock(buf) {
-  let remainder = buf.length % BLOCK_SIZE;
-  if (remainder === 0) {
-    return buf;
-  }
-  return Buffer.concat([buf, Buffer.alloc(BLOCK_SIZE - remainder, 0)]);
-}
-
 /**
  * Deterministically packs in-memory files into a gzip-compressed POSIX ustar/PAX tar archive.
  *
@@ -114,34 +54,31 @@ export function packTarGz(entries) {
 
   let chunks = [];
   for (let entry of sorted) {
-    let pathBytes = Buffer.byteLength(entry.path, 'utf8');
-    let name = entry.path;
-    let prefix = '';
-
-    if (pathBytes > 100) {
-      let paxPayload = formatPaxRecord('path', entry.path);
-      let paxHeader = createUstarHeader({
-        name: `PaxHeader/${path.posix.basename(entry.path).slice(0, 80)}`,
-        mode: 0o644,
-        size: paxPayload.length,
-        mtime: 0,
-        typeflag: 'x'
-      });
-      chunks.push(paxHeader, padToBlock(paxPayload));
-      name = path.posix.basename(entry.path).slice(0, 99);
-    }
-
-    let fileHeader = createUstarHeader({
-      name,
-      prefix,
+    let header = new Header({
+      path: entry.path,
       mode: 0o644,
+      uid: 0,
+      gid: 0,
       size: entry.data.length,
-      mtime: 0,
-      typeflag: '0'
+      mtime: new Date(0),
+      type: 'File',
+      uname: '',
+      gname: ''
     });
-    chunks.push(fileHeader);
+    if (header.encode()) {
+      let pax = new Pax({path: entry.path});
+      let paxBlock = pax.encode();
+      if (paxBlock) {
+        chunks.push(paxBlock);
+      }
+    }
+    chunks.push(header.block);
     if (entry.data.length > 0) {
-      chunks.push(padToBlock(entry.data));
+      chunks.push(entry.data);
+      let remainder = entry.data.length % BLOCK_SIZE;
+      if (remainder !== 0) {
+        chunks.push(Buffer.alloc(BLOCK_SIZE - remainder, 0));
+      }
     }
   }
 

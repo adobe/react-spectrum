@@ -167,6 +167,7 @@ export interface CatalogSectionIR {
   category: 'usage' | 'api' | 'accessibility' | 'styling' | 'testing' | 'guide';
   level?: number;
   markdown: string;
+  examplesMarkdown?: string;
 }
 
 export interface CatalogEntryIR {
@@ -241,18 +242,6 @@ export interface VisualShadowEntry {
   cssValue: string;
 }
 
-export interface S2StyleMacroDecoderData {
-  properties: Record<string, string>;
-  conditions: Record<string, string>;
-  hashedConditions?: Record<string, string>;
-  customProperties?: Record<string, string>;
-  values: Record<string, Record<string, string>>;
-  conditionAliases?: Record<string, string | string[]>;
-  cssValueToTokens: Record<string, Record<string, string[]>>;
-  baseColorCssValueToTokens?: Record<string, string[]>;
-  cssPropertyToThemeProperty?: Record<string, string>;
-}
-
 export interface S2StyleMacroVisualTokens {
   baseColors: VisualColorTokenEntry[];
   semanticColors: Partial<Record<ColorRole, VisualColorTokenEntry[]>>;
@@ -285,7 +274,6 @@ export interface S2Assets {
       >
     >;
     spacingScale: Record<string, Array<string | number>>;
-    decoder?: S2StyleMacroDecoderData;
     visualTokens?: S2StyleMacroVisualTokens;
   };
 }
@@ -796,86 +784,6 @@ export interface TokenMatchResult {
   warnings: DocWarning[];
   semanticMatches: TokenMatchCandidate[];
   paletteMatches: TokenMatchCandidate[];
-  markdown: string;
-}
-
-export interface DecodedStyleClass {
-  className: string;
-  kind: 'atomic' | 'css-macro' | 'dev-metadata' | 'unknown';
-  property: string | null;
-  themeProperty?: string | null;
-  customProperty?: string | null;
-  cssValue: string | null;
-  tokens: string[];
-  conditions: string[];
-  layer: string | null;
-  layerEstimated?: boolean;
-  resolvedFromCss?: boolean;
-  note?: string;
-}
-
-export interface StyleDecodeWarning {
-  code: string;
-  property?: string;
-  classes?: string[];
-  layer?: string | null;
-  message: string;
-}
-
-export interface StyleDecodeResult {
-  apiVersion: typeof API_VERSION;
-  input: string;
-  cssFile: string | null;
-  provenance: {
-    packageName: string;
-    packageVersion: string;
-    snapshotId: string;
-    exactMatch: boolean;
-  };
-  snapshots: Record<string, SnapshotEnvelopeRef>;
-  resolution: ResolutionState;
-  warnings: DocWarning[];
-  decoded: DecodedStyleClass[];
-  diagnostics: StyleDecodeWarning[];
-  markdown: string;
-}
-
-export interface StyleInspectLayer {
-  layer: string;
-  rules: string[];
-}
-
-export interface StyleInspectDroppedItem {
-  kind: 'property' | 'condition';
-  property: string;
-  condition?: string;
-  suggestion?: string;
-  message: string;
-}
-
-export interface StyleInspectResult {
-  apiVersion: typeof API_VERSION;
-  source: {
-    kind: 'inline' | 'file';
-    expression?: string;
-    file?: string;
-    line?: number;
-    macroName: 'style' | 'iconStyle';
-  };
-  s2Package: {
-    version: string;
-    resolvedPath: string;
-  };
-  inputStyle: Record<string, unknown>;
-  expandedShorthands: Record<string, Record<string, unknown>>;
-  className: string;
-  mergedClassName?: string;
-  propsApplied?: Record<string, unknown>;
-  overridesApplied?: Record<string, unknown>;
-  layers: StyleInspectLayer[];
-  css: string;
-  dropped: StyleInspectDroppedItem[];
-  warnings: DocWarning[];
   markdown: string;
 }
 

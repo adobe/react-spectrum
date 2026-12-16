@@ -23,7 +23,24 @@ import {
   VisualScaleEntry
 } from '../types.js';
 import {collectEnvelopeSnapshots, loadQueryContext, warningsForPackages} from './shared.js';
+import {
+  ColorSpace,
+  HSL,
+  HWB,
+  Lab,
+  LCH,
+  OKLab,
+  OKLCH,
+  P3,
+  parse as parseColor,
+  sRGB,
+  to as toColorSpace
+} from 'colorjs.io/fn';
 import {readSliceS2Assets} from '../cache.js';
+
+for (const space of [sRGB, HSL, HWB, OKLab, OKLCH, Lab, LCH, P3]) {
+  ColorSpace.register(space);
+}
 
 export type RgbaTuple = [number, number, number, number];
 
@@ -73,121 +90,35 @@ const FONT_WEIGHT_WORDS: Record<string, number> = {
 };
 
 export function parseColorString(input: string): RgbaTuple | null {
-  const s = input.trim().toLowerCase();
+  const s = input.trim();
   if (!s) {
     return null;
   }
-  if (s === 'white') {
-    return [255, 255, 255, 1];
-  }
-  if (s === 'black') {
-    return [0, 0, 0, 1];
-  }
-  if (s === 'transparent') {
-    return [0, 0, 0, 0];
-  }
-
-  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    if (hex.length === 3 || hex.length === 4) {
-      const r = parseInt(hex[0] + hex[0], 16);
-      const g = parseInt(hex[1] + hex[1], 16);
-      const b = parseInt(hex[2] + hex[2], 16);
-      const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
-      return [r, g, b, Number(a.toFixed(3))];
-    }
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
-    return [r, g, b, Number(a.toFixed(3))];
-  }
-
-  // rgb(r, g, b[, a]) or rgb(r g b [/ a])
-  const rgbMatch =
-    /^rgba?\(\s*((?:\d+\.?\d*|\.\d+)%?)\s*[,\s]\s*((?:\d+\.?\d*|\.\d+)%?)\s*[,\s]\s*((?:\d+\.?\d*|\.\d+)%?)(?:\s*[,/]\s*((?:\d+\.?\d*|\.\d+)%?))?\s*\)$/.exec(
-      s
-    );
-  if (rgbMatch) {
-    const parseChannel = (val: string) =>
-      val.endsWith('%') ? Math.round((parseFloat(val) / 100) * 255) : Math.round(parseFloat(val));
-    const parseAlpha = (val?: string) => {
-      if (!val) {
-        return 1;
-      }
-      return val.endsWith('%') ? parseFloat(val) / 100 : parseFloat(val);
-    };
-    const r = parseChannel(rgbMatch[1]);
-    const g = parseChannel(rgbMatch[2]);
-    const b = parseChannel(rgbMatch[3]);
-    const a = parseAlpha(rgbMatch[4]);
-    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || !Number.isFinite(a)) {
-      return null;
-    }
-    return [
-      Math.max(0, Math.min(255, r)),
-      Math.max(0, Math.min(255, g)),
-      Math.max(0, Math.min(255, b)),
-      Math.max(0, Math.min(1, Number(a.toFixed(3))))
-    ];
-  }
-
-  // hsl(h, s%, l%[, a]) or hsl(h s% l% [/ a])
-  const hslMatch =
-    /^hsla?\(\s*(-?(?:\d+\.?\d*|\.\d+))(?:deg)?\s*[,\s]\s*((?:\d+\.?\d*|\.\d+))%\s*[,\s]\s*((?:\d+\.?\d*|\.\d+))%(?:\s*[,/]\s*((?:\d+\.?\d*|\.\d+)%?))?\s*\)$/.exec(
-      s
-    );
-  if (hslMatch) {
-    const rawH = parseFloat(hslMatch[1]);
-    const rawSat = parseFloat(hslMatch[2]);
-    const rawL = parseFloat(hslMatch[3]);
-    const a = hslMatch[4]
-      ? hslMatch[4].endsWith('%')
-        ? parseFloat(hslMatch[4]) / 100
-        : parseFloat(hslMatch[4])
-      : 1;
+  try {
+    const parsed = parseColor(s);
+    const converted = toColorSpace(parsed, sRGB);
+    const [r, g, b] = converted.coords;
+    const alpha = converted.alpha ?? 1;
     if (
-      !Number.isFinite(rawH) ||
-      !Number.isFinite(rawSat) ||
-      !Number.isFinite(rawL) ||
-      !Number.isFinite(a)
+      typeof r !== 'number' ||
+      typeof g !== 'number' ||
+      typeof b !== 'number' ||
+      !Number.isFinite(r) ||
+      !Number.isFinite(g) ||
+      !Number.isFinite(b) ||
+      !Number.isFinite(alpha)
     ) {
       return null;
     }
-    const h = (((rawH % 360) + 360) % 360) / 360;
-    const sat = Math.max(0, Math.min(100, rawSat)) / 100;
-    const l = Math.max(0, Math.min(100, rawL)) / 100;
-    const hue2rgb = (p: number, q: number, t: number) => {
-      let tt = t;
-      if (tt < 0) tt += 1;
-      if (tt > 1) tt -= 1;
-      if (tt < 1 / 6) return p + (q - p) * 6 * tt;
-      if (tt < 1 / 2) return q;
-      if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
-      return p;
-    };
-    let r: number;
-    let g: number;
-    let b: number;
-    if (sat === 0) {
-      r = g = b = l;
-    } else {
-      const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat;
-      const p = 2 * l - q;
-      r = hue2rgb(p, q, h + 1 / 3);
-      g = hue2rgb(p, q, h);
-      b = hue2rgb(p, q, h - 1 / 3);
-    }
     return [
-      Math.round(r * 255),
-      Math.round(g * 255),
-      Math.round(b * 255),
-      Math.max(0, Math.min(1, Number(a.toFixed(3))))
+      Math.max(0, Math.min(255, Math.round(r * 255))),
+      Math.max(0, Math.min(255, Math.round(g * 255))),
+      Math.max(0, Math.min(255, Math.round(b * 255))),
+      Math.max(0, Math.min(1, Number(alpha.toFixed(3))))
     ];
+  } catch {
+    return null;
   }
-
-  return null;
 }
 
 export function rgbaToHex(rgba: RgbaTuple): string {
@@ -212,28 +143,15 @@ export function rgbaToHex(rgba: RgbaTuple): string {
   return hex;
 }
 
-function srgbToLinear(c: number): number {
-  const s = c / 255;
-  return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-}
-
 /**
- * Converts an RGBA tuple (0..255, alpha 0..1) into Björn Ottosson's OKLab (L, a, b).
+ * Converts an RGBA tuple (0..255, alpha 0..1) into OKLab (L, a, b).
  */
 export function rgbaToOklab(rgba: RgbaTuple): [number, number, number] {
-  const r = srgbToLinear(rgba[0]);
-  const g = srgbToLinear(rgba[1]);
-  const b = srgbToLinear(rgba[2]);
-
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
-  ];
+  const converted = toColorSpace(
+    {space: sRGB, coords: [rgba[0] / 255, rgba[1] / 255, rgba[2] / 255]},
+    OKLab
+  );
+  return [converted.coords[0] ?? 0, converted.coords[1] ?? 0, converted.coords[2] ?? 0];
 }
 
 /**

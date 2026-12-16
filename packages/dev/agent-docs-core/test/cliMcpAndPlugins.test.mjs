@@ -942,6 +942,14 @@ test('CLI handles partial-batch resilience (exit code 0 with valid entries prese
 
 test('every CLI command documented in the generated SKILL.md files parses and runs', () => {
   const bins = {
+    'npx -y @react-spectrum/cli@latest': path.join(
+      REPO_ROOT,
+      'packages/dev/cli/s2/dist/cli/s2/src/index.js'
+    ),
+    'npx -y @react-aria/cli@latest': path.join(
+      REPO_ROOT,
+      'packages/dev/cli/react-aria/dist/cli/react-aria/src/index.js'
+    ),
     spectrum: path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/cli/s2/src/index.js'),
     'react-aria': path.join(
       REPO_ROOT,
@@ -1050,9 +1058,7 @@ test('MCP servers support roots/list workspace discovery, reusable resolution, b
     const toolNames = new Set(tools.map(t => t.name));
     assert.deepEqual([...toolNames].sort(), [
       'check_s2_styles',
-      'decode_s2_styles',
       'get_component_api',
-      'inspect_s2_style',
       'read_docs',
       'resolve_versions',
       'search_docs',

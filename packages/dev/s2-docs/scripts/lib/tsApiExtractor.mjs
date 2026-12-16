@@ -111,8 +111,8 @@ const MAX_INSTANTIATED_TYPE_LENGTH = 200;
  * Inherited props are declared with their parent interface's type parameters (e.g. `value: T` and
  * `onChange: (value: C) => void` in `ValueBase<T, C>`). Printing the declared text leaks those
  * parameter names, which mean something else on the component (e.g. `T` is the item type on
- * ComboBox). When the declared type references a type parameter of its declaring interface or
- * type alias, print the type as instantiated on `locationNode` instead (e.g. `RangeValue<T> | null`).
+ * ComboBox). When the declared type references a type parameter of its declaring interface or type
+ * alias, print the type as instantiated on `locationNode` instead (e.g. `RangeValue<T> | null`).
  */
 function substituteInheritedTypeParameters(sym, decl, locationNode, rawTypeText) {
   try {

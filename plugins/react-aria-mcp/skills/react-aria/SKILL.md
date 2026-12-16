@@ -39,5 +39,5 @@ All tools **automatically resolve** the workspace's installed or lockfile packag
 
 ## 3. Fallbacks
 
-1. **CLI (`@react-aria/cli`):** If shell execution is available, the `react-aria` CLI provides the same version-matched queries plus `list`, `diff`, and `versions`.
+1. **CLI (`@react-aria/cli`):** If shell execution is available, `npx -y @react-aria/cli@latest` (or `yarn dlx` / `pnpm dlx`, or `react-aria` if globally installed) provides the same version-matched queries plus `list`, `diff`, and `versions`.
 2. **Offline or snapshot fetch failure:** If MCP tools are unavailable offline or snapshot retrieval fails, inspect the installed package's `.d.ts` files in `node_modules` rather than guessing APIs.

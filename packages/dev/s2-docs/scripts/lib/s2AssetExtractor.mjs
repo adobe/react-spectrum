@@ -10,6 +10,19 @@
  * governing permissions and limitations under the License.
  */
 
+import {
+  ColorSpace,
+  HSL,
+  HWB,
+  Lab,
+  LCH,
+  OKLab,
+  OKLCH,
+  P3,
+  parse as parseColor,
+  sRGB,
+  to as toColorSpace
+} from 'colorjs.io/fn';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import glob from 'fast-glob';
@@ -17,6 +30,10 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {ts} from 'ts-morph';
 import vm from 'node:vm';
+
+for (let space of [sRGB, HSL, HWB, OKLab, OKLCH, Lab, LCH, P3]) {
+  ColorSpace.register(space);
+}
 
 const COLOR_ROLES = ['backgroundColor', 'color', 'borderColor', 'outlineColor', 'fill', 'stroke'];
 
@@ -137,45 +154,34 @@ function parseCssColorToRgba(value) {
   if (typeof value !== 'string') {
     return null;
   }
-  let v = value.trim().toLowerCase();
-  if (v === 'white') {
-    return [255, 255, 255, 1];
+  let s = value.trim();
+  if (!s) {
+    return null;
   }
-  if (v === 'black') {
-    return [0, 0, 0, 1];
-  }
-  if (v === 'transparent') {
-    return [0, 0, 0, 0];
-  }
-  let rgbMatch = /^rgba?\(\s*([.\d]+)\s*,\s*([.\d]+)\s*,\s*([.\d]+)(?:\s*,\s*([.\d]+))?\s*\)$/.exec(
-    v
-  );
-  if (rgbMatch) {
-    return [
-      Math.round(Number(rgbMatch[1])),
-      Math.round(Number(rgbMatch[2])),
-      Math.round(Number(rgbMatch[3])),
-      rgbMatch[4] != null ? Number(rgbMatch[4]) : 1
-    ];
-  }
-  let hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(v);
-  if (hexMatch) {
-    let hex = hexMatch[1];
-    if (hex.length === 3) {
-      return [
-        parseInt(hex[0] + hex[0], 16),
-        parseInt(hex[1] + hex[1], 16),
-        parseInt(hex[2] + hex[2], 16),
-        1
-      ];
+  try {
+    let converted = toColorSpace(parseColor(s), sRGB);
+    let [r, g, b] = converted.coords;
+    let alpha = converted.alpha ?? 1;
+    if (
+      typeof r !== 'number' ||
+      typeof g !== 'number' ||
+      typeof b !== 'number' ||
+      !Number.isFinite(r) ||
+      !Number.isFinite(g) ||
+      !Number.isFinite(b) ||
+      !Number.isFinite(alpha)
+    ) {
+      return null;
     }
-    let r = parseInt(hex.slice(0, 2), 16);
-    let g = parseInt(hex.slice(2, 4), 16);
-    let b = parseInt(hex.slice(4, 6), 16);
-    let a = hex.length === 8 ? Number((parseInt(hex.slice(6, 8), 16) / 255).toFixed(3)) : 1;
-    return [r, g, b, a];
+    return [
+      Math.max(0, Math.min(255, Math.round(r * 255))),
+      Math.max(0, Math.min(255, Math.round(g * 255))),
+      Math.max(0, Math.min(255, Math.round(b * 255))),
+      Math.max(0, Math.min(1, Number(alpha.toFixed(3))))
+    ];
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function parseLengthPx(cssValue, token) {
@@ -208,22 +214,9 @@ function computeLineHeightPx(fontSizePx) {
   return `${Math.round((fontSizePx * ratio) / 2) * 2}px`;
 }
 
-function extractDecoderAndVisualTokens(s2Dir) {
+function extractVisualTokens(s2Dir) {
   let s2StyleDir = path.join(s2Dir, 'style');
-  let propsJsonPath = path.join(s2StyleDir, 'properties.json');
-  let decoder = undefined;
   let visualTokens = undefined;
-
-  let propertiesJson = null;
-  if (fs.existsSync(propsJsonPath)) {
-    try {
-      propertiesJson = JSON.parse(fs.readFileSync(propsJsonPath, 'utf8'));
-    } catch (err) {
-      console.warn(
-        `[snapshotExtractor] Failed to parse '${propsJsonPath}': ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-  }
 
   let loadedTheme = null;
   try {
@@ -234,41 +227,9 @@ function extractDecoderAndVisualTokens(s2Dir) {
     );
   }
 
-  let cssValueToTokens = {};
-  let baseColorCssValueToTokens = {};
-  let cssPropertyToThemeProperty = {};
-
-  function addCssValueMapping(cssProp, cssVal, token) {
-    if (typeof cssVal !== 'string' || !cssVal || cssVal === token) {
-      return;
-    }
-    if (!cssValueToTokens[cssProp]) {
-      cssValueToTokens[cssProp] = {};
-    }
-    if (!cssValueToTokens[cssProp][cssVal]) {
-      cssValueToTokens[cssProp][cssVal] = [];
-    }
-    if (!cssValueToTokens[cssProp][cssVal].includes(token)) {
-      cssValueToTokens[cssProp][cssVal].push(token);
-    }
-  }
-
-  function addBaseColorCssMapping(cssVal, token) {
-    if (typeof cssVal !== 'string' || !cssVal || cssVal === token) {
-      return;
-    }
-    if (!baseColorCssValueToTokens[cssVal]) {
-      baseColorCssValueToTokens[cssVal] = [];
-    }
-    if (!baseColorCssValueToTokens[cssVal].includes(token)) {
-      baseColorCssValueToTokens[cssVal].push(token);
-    }
-  }
-
   if (loadedTheme?.theme && loadedTheme?.themeMod) {
     let {theme, themeMod} = loadedTheme;
     let resolveColorToken = themeMod.resolveColorToken;
-    let colorTokenToString = themeMod.colorTokenToString;
 
     // Identify baseColors from `stroke` mapping (which is { none, currentColor, ...baseColors })
     let strokeMapping = theme.properties.stroke?.mapping || {};
@@ -410,232 +371,9 @@ function extractDecoderAndVisualTokens(s2Dir) {
       padding,
       shadows
     };
-
-    // 4. cssValueToTokens & cssPropertyToThemeProperty for decoder
-    if (typeof resolveColorToken === 'function' && typeof colorTokenToString === 'function') {
-      for (let token of baseColorKeySet) {
-        let raw = strokeMapping[token];
-        try {
-          let resolved = resolveColorToken(raw);
-          let cssVal = colorTokenToString(resolved);
-          addBaseColorCssMapping(cssVal, token);
-        } catch {
-          // Ignore dynamic values
-        }
-      }
-    }
-
-    for (let [themeProp, propDef] of Object.entries(theme.properties)) {
-      if (!propDef || Array.isArray(propDef)) {
-        continue;
-      }
-
-      // Mapped / Color / Percentage / Sizing properties with .property + .mapping
-      if (typeof propDef === 'object' && 'property' in propDef) {
-        let cssProp = propDef.property;
-        if (cssProp && cssProp !== themeProp && !cssPropertyToThemeProperty[cssProp]) {
-          cssPropertyToThemeProperty[cssProp] = themeProp;
-        }
-
-        if (
-          COLOR_ROLES.includes(themeProp) &&
-          propDef.mapping &&
-          typeof resolveColorToken === 'function' &&
-          typeof colorTokenToString === 'function'
-        ) {
-          // Store only role-specific semantic color tokens here; base colors live in baseColorCssValueToTokens
-          for (let [token, raw] of Object.entries(propDef.mapping)) {
-            if (baseColorKeySet.has(token)) {
-              continue;
-            }
-            try {
-              let resolved = resolveColorToken(raw);
-              let cssVal = colorTokenToString(resolved);
-              addCssValueMapping(cssProp, cssVal, token);
-              let forcedColors =
-                (raw && typeof raw === 'object' && raw.forcedColors) || resolved.forcedColors;
-              if (forcedColors) {
-                addCssValueMapping(cssProp, forcedColors, token);
-              }
-            } catch {
-              // Ignore dynamic values
-            }
-          }
-          continue;
-        }
-
-        if (propDef.mapping && typeof propDef.mapping === 'object') {
-          for (let [token, rawVal] of Object.entries(propDef.mapping)) {
-            let cssVal = typeof rawVal === 'string' ? rawVal : rawVal?.default;
-            if (typeof cssVal === 'string') {
-              addCssValueMapping(cssProp, cssVal, token);
-            }
-          }
-        }
-        continue;
-      }
-
-      // Plain object token maps (boxShadow, borderTopWidth, rowGap, lineHeight, fontFamily, etc.)
-      if (typeof propDef === 'object' && !('properties' in propDef)) {
-        for (let [token, rawVal] of Object.entries(propDef)) {
-          let cssVal = typeof rawVal === 'string' ? rawVal : rawVal?.default;
-          if (typeof cssVal === 'string') {
-            addCssValueMapping(themeProp, cssVal, token);
-          }
-        }
-      }
-    }
-
-    // Expanded properties: fontSize (--fs), fontWeight, aspectRatio, disableTapHighlight
-    if (themeMod.fontSize) {
-      for (let [token, index] of Object.entries(themeMod.fontSize)) {
-        if (typeof index === 'number') {
-          addCssValueMapping('--fs', `pow(1.125, ${index})`, token);
-        }
-      }
-    }
-    if (themeMod.fontWeight) {
-      for (let [token, rawVal] of Object.entries(themeMod.fontWeight)) {
-        let cssVal = typeof rawVal === 'string' ? rawVal : rawVal?.default;
-        if (typeof cssVal === 'string') {
-          addCssValueMapping('fontWeight', cssVal, token);
-        }
-      }
-    }
-    addCssValueMapping('aspectRatio', '1/1', 'square');
-    addCssValueMapping('aspectRatio', '16/9', 'video');
-    addCssValueMapping('-webkit-tap-highlight-color', 'rgba(0,0,0,0)', 'true');
   }
 
-  if (propertiesJson) {
-    // Exact djb2 + base62 selector hash from `packages/@react-spectrum/s2/style/style-macro.ts`
-    const s2GenerateName = (index, atStart = false) => {
-      if (index < 26) return String.fromCharCode(index + 97);
-      if (index < 52) return String.fromCharCode(index - 26 + 65);
-      if (index < 62 && !atStart) return String.fromCharCode(index - 52 + 48);
-      return '_' + s2GenerateName(index - (atStart ? 52 : 62));
-    };
-    const s2Hash = v => {
-      let h = 5381;
-      for (let i = 0; i < v.length; i++) {
-        h = ((h << 5) + h + v.charCodeAt(i)) >>> 0;
-      }
-      return h;
-    };
-    const s2ToBase62 = value => {
-      if (value === 0) return s2GenerateName(0);
-      let res = '';
-      while (value) {
-        let remainder = value % 62;
-        res += s2GenerateName(remainder);
-        value = Math.floor((value - remainder) / 62);
-      }
-      return res;
-    };
-    const s2ArbitrarySelector = (v, atStart = false) => {
-      let c = s2ToBase62(s2Hash(v));
-      if (atStart && /^[0-9]/.test(c)) {
-        c = `_${c}`;
-      }
-      return c;
-    };
-
-    let invProperties = {};
-    let customProperties = {};
-    for (let [cssProp, code] of Object.entries(propertiesJson.properties || {})) {
-      invProperties[code] = cssProp;
-      if (cssProp.startsWith('--')) {
-        customProperties[`-${s2ArbitrarySelector(cssProp, true)}-`] = cssProp;
-      }
-    }
-    let invConditions = {};
-    for (let [prelude, code] of Object.entries(propertiesJson.conditions || {})) {
-      invConditions[code] = prelude;
-    }
-    let invValues = {};
-    for (let [cssProp, valMap] of Object.entries(propertiesJson.values || {})) {
-      let inv = {};
-      for (let [cssVal, code] of Object.entries(valMap || {})) {
-        inv[code] = cssVal;
-      }
-      invValues[cssProp] = inv;
-    }
-
-    // Collect hashed conditions (e.g. `:lang(ja, ko, zh)`, `:lang(zh-HK)`) and hashed theme values
-    // (e.g. Arabic/Hebrew fontFamily stacks) from `spectrum-theme.ts` that are not in `properties.json`.
-    let hashedConditions = {};
-    const collectThemeConditionsAndValues = (obj, cssPropHint = null) => {
-      if (!obj || typeof obj !== 'object') return;
-      if (Array.isArray(obj)) {
-        for (let item of obj) collectThemeConditionsAndValues(item, cssPropHint);
-        return;
-      }
-      for (let [k, v] of Object.entries(obj)) {
-        if (/^[@:]/.test(k) && !(k in (propertiesJson.conditions || {}))) {
-          hashedConditions[s2ArbitrarySelector(k)] = k;
-        }
-        if (typeof v === 'string' && cssPropHint) {
-          let existing = propertiesJson.values?.[cssPropHint];
-          if (!existing || !(v in existing)) {
-            if (!invValues[cssPropHint]) invValues[cssPropHint] = {};
-            invValues[cssPropHint][s2ArbitrarySelector(v)] = v;
-          }
-        } else if (v && typeof v === 'object') {
-          collectThemeConditionsAndValues(v, cssPropHint);
-        }
-      }
-    };
-    if (loadedTheme?.theme) {
-      let {theme, themeMod} = loadedTheme;
-      for (let [condKey, prelude] of Object.entries(theme.conditions || {})) {
-        let preludes = Array.isArray(prelude) ? prelude : [prelude];
-        for (let p of preludes) {
-          if (typeof p === 'string' && !(p in (propertiesJson.conditions || {}))) {
-            hashedConditions[s2ArbitrarySelector(condKey)] = p;
-          }
-        }
-      }
-      for (let [propKey, propDef] of Object.entries(theme.properties || {})) {
-        if (propDef && typeof propDef === 'object' && !Array.isArray(propDef)) {
-          let cssPropHint =
-            propKey === 'fontFamily' || propKey === 'lineHeight' || propKey === 'fontWeight'
-              ? propKey
-              : null;
-          collectThemeConditionsAndValues(propDef.mapping || propDef, cssPropHint);
-        }
-      }
-      if (themeMod?.fontWeight) {
-        collectThemeConditionsAndValues(themeMod.fontWeight, 'fontWeight');
-      }
-    }
-
-    // Hash theme token CSS values absent from `properties.json` (e.g. `backgroundColor: 'layer-1'`)
-    // so they decode directly instead of falling through as opaque arbitrary hashes.
-    for (let [cssProp, valueMap] of Object.entries(cssValueToTokens)) {
-      let existing = propertiesJson.values?.[cssProp];
-      if (!existing) continue;
-      for (let cssVal of Object.keys(valueMap)) {
-        if (!(cssVal in existing)) {
-          if (!invValues[cssProp]) invValues[cssProp] = {};
-          invValues[cssProp][s2ArbitrarySelector(cssVal)] = cssVal;
-        }
-      }
-    }
-
-    decoder = {
-      properties: invProperties,
-      conditions: invConditions,
-      ...(Object.keys(hashedConditions).length > 0 ? {hashedConditions} : {}),
-      ...(Object.keys(customProperties).length > 0 ? {customProperties} : {}),
-      values: invValues,
-      conditionAliases: loadedTheme?.theme?.conditions || undefined,
-      cssValueToTokens,
-      baseColorCssValueToTokens,
-      cssPropertyToThemeProperty
-    };
-  }
-
-  return {decoder, visualTokens};
+  return visualTokens;
 }
 
 function buildStyleCategoriesFromModule(styleMod) {
@@ -725,8 +463,8 @@ export async function extractS2Assets(targetRoot, s2Version, schemaVersion = 1) 
     }
   }
 
-  // 4. Style macro decoder & visual tokens from targetRoot/packages/@react-spectrum/s2/style
-  let {decoder, visualTokens} = extractDecoderAndVisualTokens(s2Dir);
+  // 4. Style macro visual tokens from targetRoot/packages/@react-spectrum/s2/style
+  let visualTokens = extractVisualTokens(s2Dir);
 
   return {
     schemaVersion,
@@ -738,7 +476,6 @@ export async function extractS2Assets(targetRoot, s2Version, schemaVersion = 1) 
     styleMacro: {
       categories: styleCategories,
       spacingScale,
-      ...(decoder ? {decoder} : {}),
       ...(visualTokens ? {visualTokens} : {})
     }
   };

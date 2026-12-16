@@ -42,7 +42,7 @@ If your agent supports [Agent Plugins](https://agent-plugins.org) natively, pre-
 
 ## MCP Server
 
-Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-spectrum/mcp` exposes the same documentation and style macro tools (`resolve_versions`, `search_docs`, `read_docs`, `get_component_api`, `search_s2_tokens`, `search_s2_icons`, `decode_s2_styles`, `inspect_s2_style`, and `check_s2_styles`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
+Use the MCP server if your agent does not have shell access or if your team prefers MCP over CLI execution. `@react-spectrum/mcp` exposes the same documentation and style macro tools (`resolve_versions`, `search_docs`, `read_docs`, `get_component_api`, `search_s2_tokens`, `search_s2_icons`, and `check_s2_styles`) and automatically discovers your workspace via MCP `roots/list` or an explicit `cwd` argument.
 
 [Node.js](https://nodejs.org/) 22.12.0 or later must be installed on your system to run the MCP server.
 
@@ -166,10 +166,8 @@ npx @react-spectrum/cli tokens --match-light "#FFFFFF" --match-dark "#222222" --
 npx @react-spectrum/cli icons search filter
 npx @react-spectrum/cli icons folder --illustrations --style linear
 
-# Check style macro usage and inspect/decode compiled class names
+# Check style macro usage
 npx @react-spectrum/cli check --changed
-npx @react-spectrum/cli style inspect "{ font: 'heading-lg', padding: 16 }"
-npx @react-spectrum/cli style decode "sd g7"
 
 # Pre-warm the local cache for offline or CI environments
 npx @react-spectrum/cli prefetch

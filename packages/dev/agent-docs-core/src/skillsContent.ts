@@ -88,7 +88,7 @@ metadata:
 
   const rulesSection = `## 2. Implementation Rules
 
-1. **Prefer returned versioned guidance over memorized patterns:** Treat the \`imports\`, composition hierarchy, accessible naming guidance, styling rules, and TypeScript signatures returned by ${surface === 'mcp' ? '`read_docs` / `get_component_api`' : `\`${cliBin} read\` / \`${cliBin} api\``} as authoritative for this workspace.
+1. **Prefer returned versioned guidance over memorized patterns:** Treat the \`imports\`, composition hierarchy, accessible naming guidance, styling rules, and TypeScript signatures returned by ${surface === 'mcp' ? '`read_docs` / `get_component_api`' : 'the CLI `read` / `api` commands'} as authoritative for this workspace.
 2. **Keep library namespaces explicit:** Never mix imports or prop conventions across \`s2:\` (\`@react-spectrum/s2\`), \`rac:\` (\`react-aria-components\`), \`react-aria:\` hooks, \`react-stately:\`, and \`internationalized:\` unless the versioned documentation explicitly shows that composition${isS2 ? ' (for example, `s2:guide/creating-custom-components`)' : ''}.
 3. **Respect version diagnostics:** If version resolution reports a lockfile/installed mismatch or an unavailable historical patch, surface that warning rather than silently substituting \`latest\` APIs.`;
 
@@ -123,9 +123,8 @@ ${
 - \`search_s2_tokens\`: search by \`query\` or \`property\`, or reverse-match design values with \`match\` (e.g. \`"#3B63FB"\`, \`"10px"\`) or paired \`matchLight\` + \`matchDark\` colors.
 - \`search_s2_icons\`: search workflow icons (\`kind: "icons"\`) or illustrations (\`kind: "illustrations"\`, optional \`style\`).
 
-### Step D — Verify style macro usage & debug compiled class names before declaring done
+### Step D — Verify style macro usage before declaring done
 - Call \`check_s2_styles\` with \`{ changed: true }\` (or explicit \`paths\`) after edits to catch missing \`with {type: 'macro'}\` import attributes, unknown properties, invalid tokens/conditions, non-static macro arguments, concatenated styles, inline-style conflicts, and arbitrary values that have exact design tokens.
-- Use \`decode_s2_styles\` to inspect compiled atomic class names and \`inspect_s2_style\` (expression or \`file.tsx:line\`) to preview generated CSS and layer overrides.
 `
     : ''
 }
@@ -133,38 +132,42 @@ ${rulesSection}
 
 ## 3. Fallbacks
 
-1. **CLI (\`${cliPkg}\`):** If shell execution is available, the \`${cliBin}\` CLI provides the same version-matched queries plus \`list\`, \`diff\`, and \`versions\`.
+1. **CLI (\`${cliPkg}\`):** If shell execution is available, \`npx -y ${cliPkg}@latest\` (or \`yarn dlx\` / \`pnpm dlx\`, or \`${cliBin}\` if globally installed) provides the same version-matched queries plus \`list\`, \`diff\`, and \`versions\`.
 2. **Offline or snapshot fetch failure:** If MCP tools are unavailable offline or snapshot retrieval fails, inspect the installed package's \`.d.ts\` files in \`node_modules\` rather than guessing APIs.
 `.trimEnd() + '\n'
     );
   }
+
+  const cliCmd = `npx -y ${cliPkg}@latest`;
 
   return (
     `${frontmatter}
 
 # ${isS2 ? 'React Spectrum S2' : 'React Aria'} — Version-Matched Documentation Workflow
 
-Use the \`${cliBin}\` CLI (or the equivalent \`${mcpPkg}\` MCP tools when shell execution is unavailable) to retrieve authoritative documentation, imports, composition examples, and TypeScript API signatures matched to the **exact package versions resolved in the target workspace**.
+Use the \`${cliPkg}\` CLI (or the equivalent \`${mcpPkg}\` MCP tools when shell execution is unavailable) to retrieve authoritative documentation, imports, composition examples, and TypeScript API signatures matched to the **exact package versions resolved in the target workspace**.
 
 Do **not** rely on memorized import paths, prop names, labeling conventions, or styling rules from training data — those evolve across package versions. Always retrieve and follow the target version's guidance and component entries first.
 
 ## 1. Documentation Workflow
 
-${isS2 ? '`search`, `read`, `api`, `tokens`, `icons`, `style`, and `check`' : '`search`, `read`, and `api`'} **automatically resolve** the workspace's installed or lockfile package versions. Run commands from the app directory, or pass \`--cwd <app-dir>\` only when invoking from outside it (such as a monorepo root).
+Run commands with \`${cliCmd}\` (or the workspace package manager equivalent: \`yarn dlx ${cliPkg}@latest\` / \`pnpm dlx ${cliPkg}@latest\`; if installed globally, you can invoke \`${cliBin}\` directly).
+
+${isS2 ? '`search`, `read`, `api`, `tokens`, `icons`, and `check`' : '`search`, `read`, and `api`'} **automatically resolve** the workspace's installed or lockfile package versions. Run commands from the app directory, or pass \`--cwd <app-dir>\` only when invoking from outside it (such as a monorepo root).
 
 ### Step A (optional) — Discover when component or pattern choice is uncertain
 \`\`\`sh
-${cliBin} search "<user intent or UI pattern>"
+${cliCmd} search "<user intent or UI pattern>"
 \`\`\`
 ${
   isS2
     ? `Or read the versioned decision tree directly:
 \`\`\`sh
-spectrum read s2:guide/component-decision-tree
+${cliCmd} read s2:guide/component-decision-tree
 \`\`\``
     : `For setup and styling fundamentals:
 \`\`\`sh
-react-aria read rac:getting-started rac:styling --sections guide,usage --max-tokens 6000
+${cliCmd} read rac:getting-started rac:styling --sections guide,usage --max-tokens 6000
 \`\`\``
 }
 
@@ -172,11 +175,11 @@ ${taskGuidesSection}
 
 ### Step B — Batch-read implementation guidance + target components in one budgeted call
 \`\`\`sh
-${cliBin} read ${guidanceEntry} ${defaultPrefix}:ComboBox ${overlayEntry} --sections guide,usage --max-tokens 6000
+${cliCmd} read ${guidanceEntry} ${defaultPrefix}:ComboBox ${overlayEntry} --sections guide,usage --max-tokens 6000
 \`\`\`
 Complete component pages are large, so set \`--max-tokens\` and narrow \`--sections\` (\`usage\`, \`api\`, \`accessibility\`, \`styling\`, \`testing\`, \`guide\`) to what the task needs. For very large pages, list the outline first with \`--list-sections\` and fetch individual headings or section IDs with \`--section <heading|id>\`:
 \`\`\`sh
-${cliBin} read ${defaultPrefix}:ComboBox --list-sections
+${cliCmd} read ${defaultPrefix}:ComboBox --list-sections
 \`\`\`
 When an entry is cut short, the output ends with a \`Continue with …\` command carrying a \`--cursor\`; run it only if the part you need was omitted. Use \`api\` (below) rather than a full read to check individual props, and pass \`--include-deprecated\` when maintaining or migrating older usages.
 ${
@@ -184,48 +187,42 @@ ${
     ? `
 ### Step C (when styling or picking icons) — Look up or reverse-match Spectrum 2 tokens and icons
 \`\`\`sh
-spectrum tokens padding
-spectrum tokens --match "#3B63FB" --property backgroundColor --mode light
-spectrum tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor
-spectrum tokens --match "10px" --property borderRadius
-spectrum icons "search"
-spectrum icons "folder" --illustrations --style linear
+${cliCmd} tokens padding
+${cliCmd} tokens --match "#3B63FB" --property backgroundColor --mode light
+${cliCmd} tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor
+${cliCmd} tokens --match "10px" --property borderRadius
+${cliCmd} icons "search"
+${cliCmd} icons "folder" --illustrations --style linear
 \`\`\`
 
-### Step D — Verify style macro usage & debug compiled class names before declaring done
+### Step D — Verify style macro usage before declaring done
 \`\`\`sh
-spectrum check --changed
-spectrum check <path>
-spectrum style decode "sd g7"
-spectrum style inspect "{ font: 'heading-lg', padding: 16 }"
+${cliCmd} check --changed
+${cliCmd} check <path>
 \`\`\`
-Run \`spectrum check --changed\` (or \`spectrum check <path>\` in non-git workspaces) after edits to catch missing \`with {type: 'macro'}\` import attributes, unknown properties, invalid tokens/conditions, non-static macro arguments, concatenated style strings, inline-style conflicts, and arbitrary values that have exact design tokens before running a full build. \`spectrum style inspect\` accepts either an inline style expression or a \`file.tsx:line\` source location, and evaluates the locally installed \`@react-spectrum/s2\` macro (requiring installed built output, or a workspace transpiler such as \`esbuild\`, \`@swc/core\`, or \`typescript\` against an unbuilt checkout).
+Run \`${cliCmd} check --changed\` (or \`${cliCmd} check <path>\` in non-git workspaces) after edits to catch missing \`with {type: 'macro'}\` import attributes, unknown properties, invalid tokens/conditions, non-static macro arguments, concatenated style strings, inline-style conflicts, and arbitrary values that have exact design tokens before running a full build.
 `
     : ''
 }
 ### Focused prop/event inspection & diagnostic resolution
 \`\`\`sh
-${cliBin} api ${defaultPrefix}:ComboBox --prop allowsCustomValue,onInputChange
+${cliCmd} api ${defaultPrefix}:ComboBox --prop allowsCustomValue,onInputChange
 ${
   isS2
-    ? `${cliBin} api ${defaultPrefix}:Dialog --export AlertDialog`
-    : `${cliBin} api rac:ListBox --export ListBoxItem --render-props
-${cliBin} api rac:Modal --export ModalOverlay`
+    ? `${cliCmd} api ${defaultPrefix}:Dialog --export AlertDialog`
+    : `${cliCmd} api rac:ListBox --export ListBoxItem --render-props
+${cliCmd} api rac:Modal --export ModalOverlay`
 }
-${cliBin} resolve
+${cliCmd} resolve
 \`\`\`
 
 ${rulesSection}
 
-## 3. Fallbacks When \`${cliBin}\` Is Not Globally Installed
+## 3. Fallbacks
 
-1. **Package runner (zero global install):**
-   - npm: \`npx -y ${cliPkg}@latest read ${guidanceEntry} ${defaultPrefix}:Button\`
-   - Yarn: \`yarn dlx ${cliPkg}@latest read ${guidanceEntry} ${defaultPrefix}:Button\`
-   - pnpm: \`pnpm dlx ${cliPkg}@latest read ${guidanceEntry} ${defaultPrefix}:Button\`
-2. **MCP server (\`${mcpPkg}\`):**
-   - Call \`search_docs\`, \`get_component_api\`, and batched \`read_docs\` (passing \`cwd\` when working across multiple workspace roots, or reusing the \`resolution\` object from \`resolve_versions\`). Pass \`sections\`, \`listSections\`, \`sectionHeadings\`, \`includeDeprecated\`, and \`maxTokens\` to \`read_docs\`, and continue a truncated entry with its returned \`cursor\`.${isS2 ? ' Use `search_s2_tokens` (including `match` / `matchLight` + `matchDark`), `search_s2_icons`, `decode_s2_styles`, `inspect_s2_style`, and `check_s2_styles` for tokens, icons, and style macro debugging/verification.' : ''}
-3. **Offline or snapshot fetch failure:**
+1. **MCP server (\`${mcpPkg}\`):**
+   - When shell execution is unavailable, call \`search_docs\`, \`get_component_api\`, and batched \`read_docs\` (passing \`cwd\` when working across multiple workspace roots, or reusing the \`resolution\` object from \`resolve_versions\`). Pass \`sections\`, \`listSections\`, \`sectionHeadings\`, \`includeDeprecated\`, and \`maxTokens\` to \`read_docs\`, and continue a truncated entry with its returned \`cursor\`.${isS2 ? ' Use `search_s2_tokens` (including `match` / `matchLight` + `matchDark`), `search_s2_icons`, and `check_s2_styles` for tokens, icons, and style macro verification.' : ''}
+2. **Offline or snapshot fetch failure:**
    - If the CLI is unavailable offline or snapshot retrieval fails, inspect the installed package's \`.d.ts\` files in \`node_modules\` rather than guessing APIs.
 `.trimEnd() + '\n'
   );

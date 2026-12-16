@@ -39,23 +39,6 @@ import {
 import {compareSemverDesc, LIBRARY_TO_PACKAGES} from '../resolver.js';
 import {loadSnapshotIndex} from '../cache.js';
 
-const QUERY_SYNONYMS: Record<string, string[]> = {
-  dropdown: ['picker', 'select', 'combobox', 'menu'],
-  picker: ['picker', 'select', 'combobox'],
-  searchable: ['combobox', 'autocomplete', 'searchfield', 'filter'],
-  currency: ['numberformatter', 'usenumberformatter'],
-  modal: ['dialog', 'alertdialog', 'popover'],
-  popup: ['popover', 'dialog', 'tooltip', 'contextualhelp'],
-  notification: ['toast', 'inlinealert', 'badge'],
-  spinner: ['progresscircle', 'progressbar', 'pending'],
-  toggle: ['switch', 'togglebutton', 'checkbox'],
-  tabs: ['tabs', 'tablist', 'tabpanel'],
-  date: ['datepicker', 'daterangepicker', 'calendar', 'calendardate'],
-  grid: ['tableview', 'table', 'gridlist', 'treeview'],
-  drawer: ['tray', 'dialog', 'modal'],
-  style: ['styling', 'style-macro', 'tokens']
-};
-
 const TESTING_QUERY_PATTERN =
   /\b(test|tests|testing|tester|test-utils|jest|vitest|playwright|cypress)\b/i;
 
@@ -75,7 +58,7 @@ function tokenizeQuery(query: string): string[] {
 function scoreSearchRecord(
   rec: SearchIndexRecord,
   rawQueryLower: string,
-  terms: Array<{token: string; synonyms: string[]}>,
+  terms: string[],
   preferredLibrary: LibraryId | null
 ): number {
   const titleLower = rec.title.toLowerCase();
@@ -93,45 +76,27 @@ function scoreSearchRecord(
     score += 65;
   }
 
-  for (const {token, synonyms} of terms) {
-    let directScore = 0;
+  for (const token of terms) {
+    const singular = token.length > 3 && token.endsWith('s') ? token.slice(0, -1) : null;
     if (titleLower === token || slugLower === token) {
-      directScore += 55;
+      score += 55;
     } else if (titleLower.includes(token) || slugLower.includes(token)) {
-      directScore += 30;
+      score += 30;
     }
     if (exportsLower.includes(token)) {
-      directScore += 35;
+      score += 35;
     } else if (exportsLower.some(e => e.includes(token))) {
-      directScore += 15;
+      score += 15;
     }
-    if (keywordsLower.some(k => k.includes(token))) {
-      directScore += 22;
+    if (keywordsLower.some(k => k.includes(token) || (singular !== null && k.includes(singular)))) {
+      score += 22;
     }
     if (summaryLower.includes(token)) {
-      directScore += 12;
+      score += 12;
     }
     if (rec.kind.toLowerCase().includes(token)) {
-      directScore += 10;
+      score += 10;
     }
-
-    let synonymScore = 0;
-    for (const synonym of synonyms) {
-      if (titleLower === synonym || slugLower === synonym) {
-        synonymScore = 28;
-        break;
-      }
-      if (
-        titleLower.includes(synonym) ||
-        keywordsLower.some(k => k.includes(synonym)) ||
-        summaryLower.includes(synonym)
-      ) {
-        synonymScore = 12;
-      }
-    }
-    // A synonym is evidence for its query term. Several aliases for the same term
-    // should not outweigh a result that matches more of the query.
-    score += Math.max(directScore, synonymScore);
   }
 
   const isTesting = isTestingDocRecord(rec);
@@ -181,12 +146,7 @@ export async function searchDocs(options: SearchDocsOptions): Promise<SearchDocs
   const library = options.library ?? (usePrefix ? prefixedLibrary : undefined);
   const searchTerm = usePrefix && library === prefixedLibrary ? remainderAfterPrefix : query;
   const rawQueryLower = searchTerm.toLowerCase();
-  const terms = tokenizeQuery(searchTerm).map(token => ({
-    token,
-    synonyms: Object.entries(QUERY_SYNONYMS)
-      .filter(([key]) => token === key || token === `${key}s`)
-      .flatMap(([, synonyms]) => synonyms)
-  }));
+  const terms = tokenizeQuery(searchTerm);
 
   const hits: SearchHit[] = [];
   const usedSnapshots = new Set<string>();

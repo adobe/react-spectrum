@@ -65,9 +65,10 @@ function getJsxAttrString(node, attrName) {
 }
 
 /**
- * Converts a docs playground `initialProps={{...}}` object into JSX attribute strings, mirroring how
- * the docs site renders `/* PROPS *\/` (`CodeProps` in VisualExampleClient). String `children` is
- * returned separately. Dynamic values (identifiers, calls) can't be rendered statically and are skipped.
+ * Converts a docs playground `initialProps={{...}}` object into JSX attribute strings, mirroring
+ * how the docs site renders `/* PROPS *\/` (`CodeProps` in VisualExampleClient). String `children`
+ * is returned separately. Dynamic values (identifiers, calls) can't be rendered statically and are
+ * skipped.
  */
 export function parseInitialProps(initialPropsExpr, propsObject = null) {
   let attrs = [];
@@ -518,6 +519,37 @@ export function slugifyHeading(heading) {
   );
 }
 
+function extractFencedCodeBlocks(markdown) {
+  let lines = markdown.split(/\r?\n/);
+  let blocks = [];
+  let activeFence = null;
+  let currentBlock = [];
+
+  for (let line of lines) {
+    if (!activeFence) {
+      let openMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (openMatch) {
+        activeFence = {char: openMatch[1][0], length: openMatch[1].length};
+        currentBlock = [line];
+      }
+    } else {
+      currentBlock.push(line);
+      let closeMatch = new RegExp(`^ {0,3}${activeFence.char}{${activeFence.length},}\\s*$`).exec(
+        line
+      );
+      if (closeMatch) {
+        blocks.push(currentBlock.join('\n'));
+        activeFence = null;
+        currentBlock = [];
+      }
+    }
+  }
+  if (activeFence && currentBlock.length > 0) {
+    blocks.push(currentBlock.join('\n'));
+  }
+  return blocks.join('\n\n');
+}
+
 /**
  * Splits Markdown into heading-delimited sections (`##` / `###`) while respecting fenced code
  * blocks (` ``` ` / `~~~`) so `#` comments inside code samples are never mistaken for headings.
@@ -552,7 +584,8 @@ export function splitMarkdownIntoHeadingSections(markdown, options = {}) {
       category,
       heading: currentHeading,
       level: currentLevel,
-      markdown: body
+      markdown: body,
+      examplesMarkdown: extractFencedCodeBlocks(body)
     });
   };
 
@@ -601,6 +634,20 @@ export function splitMarkdownIntoHeadingSections(markdown, options = {}) {
     currentLines.push(line);
   }
   flushSection();
+
+  // Disambiguate duplicate section IDs at snapshot build time so selectors are unique.
+  let counts = new Map();
+  let occurrences = new Map();
+  for (let sec of sections) {
+    counts.set(sec.id, (counts.get(sec.id) ?? 0) + 1);
+  }
+  for (let sec of sections) {
+    if ((counts.get(sec.id) ?? 0) > 1) {
+      let occurrence = (occurrences.get(sec.id) ?? 0) + 1;
+      occurrences.set(sec.id, occurrence);
+      sec.id = `${sec.id}#${occurrence}`;
+    }
+  }
 
   return {title, sections};
 }

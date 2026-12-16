@@ -36,9 +36,8 @@ All tools **automatically resolve** the workspace's installed or lockfile packag
 - `search_s2_tokens`: search by `query` or `property`, or reverse-match design values with `match` (e.g. `"#3B63FB"`, `"10px"`) or paired `matchLight` + `matchDark` colors.
 - `search_s2_icons`: search workflow icons (`kind: "icons"`) or illustrations (`kind: "illustrations"`, optional `style`).
 
-### Step D — Verify style macro usage & debug compiled class names before declaring done
+### Step D — Verify style macro usage before declaring done
 - Call `check_s2_styles` with `{ changed: true }` (or explicit `paths`) after edits to catch missing `with {type: 'macro'}` import attributes, unknown properties, invalid tokens/conditions, non-static macro arguments, concatenated styles, inline-style conflicts, and arbitrary values that have exact design tokens.
-- Use `decode_s2_styles` to inspect compiled atomic class names and `inspect_s2_style` (expression or `file.tsx:line`) to preview generated CSS and layer overrides.
 
 ## 2. Implementation Rules
 
@@ -48,5 +47,5 @@ All tools **automatically resolve** the workspace's installed or lockfile packag
 
 ## 3. Fallbacks
 
-1. **CLI (`@react-spectrum/cli`):** If shell execution is available, the `spectrum` CLI provides the same version-matched queries plus `list`, `diff`, and `versions`.
+1. **CLI (`@react-spectrum/cli`):** If shell execution is available, `npx -y @react-spectrum/cli@latest` (or `yarn dlx` / `pnpm dlx`, or `spectrum` if globally installed) provides the same version-matched queries plus `list`, `diff`, and `versions`.
 2. **Offline or snapshot fetch failure:** If MCP tools are unavailable offline or snapshot retrieval fails, inspect the installed package's `.d.ts` files in `node_modules` rather than guessing APIs.

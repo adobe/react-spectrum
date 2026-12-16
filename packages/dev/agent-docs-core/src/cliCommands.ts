@@ -58,10 +58,6 @@ export const CLI_PARSE_ARGS_OPTIONS = {
   'match-light': {type: 'string'},
   'match-dark': {type: 'string'},
   mode: {type: 'string'},
-  css: {type: 'string'},
-  props: {type: 'string'},
-  overrides: {type: 'string'},
-  full: {type: 'boolean'},
   changed: {type: 'boolean'},
   rule: {type: 'string'},
   severity: {type: 'string'},
@@ -180,25 +176,6 @@ export const CLI_FLAG_DESCRIPTIONS: Record<CliFlagName, {syntax: string; descrip
   mode: {
     syntax: '--mode <light|dark>',
     description: 'Color scheme mode for single-color --match lookup (default: light)'
-  },
-  css: {
-    syntax: '--css <file>',
-    description:
-      'Optional built CSS file to resolve hashed arbitrary values or -css-* classes in style decode'
-  },
-  props: {
-    syntax: '--props <json>',
-    description:
-      'JSON object of runtime props to evaluate conditional style() output in style inspect'
-  },
-  overrides: {
-    syntax: '--overrides <expr>',
-    description:
-      'Optional override style object expression to preview mergeStyles() in style inspect'
-  },
-  full: {
-    syntax: '--full',
-    description: 'Show full CSS output without collapsing repetitive :lang() font-family rules'
   },
   changed: {
     syntax: '--changed',
@@ -433,22 +410,6 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
       `${cli} tokens --match-light "#FFFFFF" --match-dark "#222222" --property backgroundColor`,
       `${cli} tokens --match "10px" --property borderRadius`,
       `${cli} tokens --match "14px/700" --property font`
-    ]
-  },
-  {
-    name: 'style',
-    s2Only: true,
-    summary:
-      'Decode compiled S2 atomic class names or inspect expanded CSS, layers, and shorthands for a style() expression.',
-    usage: cli =>
-      `${cli} style <decode <className...> [--css file] | inspect <expr-or-file:line> [--props json] [--overrides expr] [--full]> [--json]`,
-    allowedFlags: ['css', 'props', 'overrides', 'full', ...COMMON_COMMAND_FLAGS],
-    acceptsPositionals: true,
-    examples: cli => [
-      `${cli} style decode "sd g7"`,
-      `${cli} style decode "-css-x9k2" --css dist/app.css`,
-      `${cli} style inspect '{ font: "heading-lg", padding: 16 }'`,
-      `${cli} style inspect src/Card.tsx:42 --props '{"isHovered":true}'`
     ]
   },
   {

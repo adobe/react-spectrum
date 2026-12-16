@@ -6565,7 +6565,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@react-aria/cli@workspace:packages/dev/cli/react-aria"
   dependencies:
+    "@types/semver": "npm:^7.8.0"
+    colorjs.io: "npm:^0.7.1"
     oxc-parser: "npm:^0.162.0"
+    semver: "npm:^7.7.3"
+    tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
   bin:
     react-aria: dist/cli/react-aria/src/index.js
@@ -6841,7 +6845,11 @@ __metadata:
   resolution: "@react-aria/mcp@workspace:packages/dev/mcp/react-aria"
   dependencies:
     "@modelcontextprotocol/sdk": "npm:^1.17.3"
+    "@types/semver": "npm:^7.8.0"
+    colorjs.io: "npm:^0.7.1"
     oxc-parser: "npm:^0.162.0"
+    semver: "npm:^7.7.3"
+    tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
     zod: "npm:^3.23.8"
   bin:
@@ -7463,7 +7471,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@react-spectrum/cli@workspace:packages/dev/cli/s2"
   dependencies:
+    "@types/semver": "npm:^7.8.0"
+    colorjs.io: "npm:^0.7.1"
     oxc-parser: "npm:^0.162.0"
+    semver: "npm:^7.7.3"
+    tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
   bin:
     spectrum: dist/cli/s2/src/index.js
@@ -7834,7 +7846,11 @@ __metadata:
   resolution: "@react-spectrum/mcp@workspace:packages/dev/mcp/s2"
   dependencies:
     "@modelcontextprotocol/sdk": "npm:^1.17.3"
+    "@types/semver": "npm:^7.8.0"
+    colorjs.io: "npm:^0.7.1"
     oxc-parser: "npm:^0.162.0"
+    semver: "npm:^7.7.3"
+    tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
     zod: "npm:^3.23.8"
   bin:
@@ -7993,6 +8009,7 @@ __metadata:
     "@react-spectrum/utils": "npm:^3.12.6"
     "@react-types/shared": "npm:^3.30.0"
     axe-playwright: "npm:^2.2.2"
+    colorjs.io: "npm:^0.7.1"
     emojibase: "npm:^17.0.0"
     emojibase-data: "npm:^17.0.0"
     fast-glob: "npm:^3.3.3"
@@ -8015,6 +8032,7 @@ __metadata:
     remark-stringify: "npm:^11.0.0"
     rsc-html-stream: "npm:^0.0.8"
     sharp: "npm:^0.33.5"
+    tar: "npm:^8.1.9"
     textarea-caret: "npm:^3.1.0"
     tree-sitter-highlight: "npm:^1.0.1"
     ts-morph: "npm:^26.0.0"
@@ -11039,6 +11057,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/semver@npm:^7.8.0":
+  version: 7.8.0
+  resolution: "@types/semver@npm:7.8.0"
+  checksum: 10c0/46a1f38e36013448b279798e8b134e7e8de3b3630b1f40683903b9d57d36dd1d70838515570ed9a149fa09e9c381b9e39319b58d7b9f3b929b42ae2becff7aa3
+  languageName: node
+  linkType: hard
+
 "@types/stack-utils@npm:^2.0.3":
   version: 2.0.3
   resolution: "@types/stack-utils@npm:2.0.3"
@@ -12078,7 +12103,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "agent-docs-core@workspace:packages/dev/agent-docs-core"
   dependencies:
+    "@types/semver": "npm:^7.8.0"
+    colorjs.io: "npm:^0.7.1"
     oxc-parser: "npm:^0.162.0"
+    semver: "npm:^7.7.3"
+    tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
   languageName: unknown
   linkType: soft
@@ -14156,6 +14185,13 @@ __metadata:
   version: 2.0.20
   resolution: "colorette@npm:2.0.20"
   checksum: 10c0/e94116ff33b0ff56f3b83b9ace895e5bf87c2a7a47b3401b8c3f3226e050d5ef76cf4072fb3325f9dc24d1698f9b730baf4e05eeaf861d74a1883073f4c98a40
+  languageName: node
+  linkType: hard
+
+"colorjs.io@npm:^0.7.1":
+  version: 0.7.1
+  resolution: "colorjs.io@npm:0.7.1"
+  checksum: 10c0/a1237a1aedf168ede908a818ba3fc35097895dd48868ed0534c32ade5ee49db364ae889910f5cacd3e48057f7a16d00408935ca99e5246f2011f956833c9b10b
   languageName: node
   linkType: hard
 
@@ -28279,6 +28315,13 @@ __metadata:
     mkdirp: "npm:^1.0.3"
     yallist: "npm:^4.0.0"
   checksum: 10c0/a5eca3eb50bc11552d453488344e6507156b9193efd7635e98e867fab275d527af53d8866e2370cd09dfe74378a18111622ace35af6a608e5223a7d27fe99537
+  languageName: node
+  linkType: hard
+
+"tar@npm:^8.1.9":
+  version: 8.1.9
+  resolution: "tar@npm:8.1.9"
+  checksum: 10c0/93e9b51c1bf6ad6ab62b230a5684b173b018f5f89f17d2bc9859871145b0e1e2bc41a326be3e71777e91de490fe95507e70876cd18bfa983e622852312e193f3
   languageName: node
   linkType: hard
 

@@ -30,9 +30,7 @@ import {
   validateSubcommandFlags
 } from './cliCommands.js';
 import {
-  decodeStyles,
   diffDocs,
-  inspectStyle,
   listDocs,
   listVersions,
   matchTokens,
@@ -258,92 +256,20 @@ export async function runAgentDocsCli(
   }
 
   try {
-    // Allow leading-hyphen S2 class names (e.g. `-css-x9k2`, `-macro-static-abc`) directly after `style decode`
-    // (even when global flags like `--version latest` precede `style decode`) without requiring `--`.
-    let normalizedArgv = argv;
-    let extractedDecodeClasses: string[] | null = null;
-    {
-      const stringFlagSet = new Set(
-        Object.entries(CLI_PARSE_ARGS_OPTIONS)
-          .filter(([, meta]) => meta.type === 'string')
-          .map(([name]) => `--${name}`)
-      );
-      const boolFlagSet = new Set([
-        '-h',
-        '-v',
-        '-V',
-        ...Object.entries(CLI_PARSE_ARGS_OPTIONS)
-          .filter(([, meta]) => meta.type === 'boolean')
-          .map(([name]) => `--${name}`)
-      ]);
-      // Locate the first two positional tokens while skipping leading known flags
-      const posIndices: number[] = [];
-      for (let i = 0; i < argv.length && posIndices.length < 2; i++) {
-        const tok = argv[i];
-        if (tok === '--') break;
-        const eqIdx = tok.indexOf('=');
-        const flagName = eqIdx !== -1 ? tok.slice(0, eqIdx) : tok;
-        if (stringFlagSet.has(flagName)) {
-          if (eqIdx === -1) i++;
-        } else if (boolFlagSet.has(tok) || tok.startsWith('-')) {
-          // Flag token
-        } else {
-          posIndices.push(i);
-        }
+    // Normalize `--match -16px` (negative numeric values) into `--match=-16px` so Node's
+    // `parseArgs` does not reject the negative value as an unknown short option.
+    const normalizedArgv: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+      const tok = argv[i];
+      if (tok === '--') {
+        normalizedArgv.push(...argv.slice(i));
+        break;
       }
-      if (
-        posIndices.length === 2 &&
-        argv[posIndices[0]] === 'style' &&
-        argv[posIndices[1]] === 'decode'
-      ) {
-        const decodePosIdx = posIndices[1];
-        const flagTokens: string[] = argv.slice(0, decodePosIdx + 1);
-        const classTokens: string[] = [];
-        for (let i = decodePosIdx + 1; i < argv.length; i++) {
-          const tok = argv[i];
-          if (tok === '--') {
-            classTokens.push(...argv.slice(i + 1));
-            break;
-          }
-          const eqIdx = tok.indexOf('=');
-          const flagName = eqIdx !== -1 ? tok.slice(0, eqIdx) : tok;
-          if (stringFlagSet.has(flagName)) {
-            flagTokens.push(tok);
-            if (eqIdx === -1 && i + 1 < argv.length) {
-              flagTokens.push(argv[++i]);
-            }
-          } else if (boolFlagSet.has(tok)) {
-            flagTokens.push(tok);
-          } else if (tok.startsWith('--')) {
-            // Unknown long flag — let parseArgs report it cleanly
-            flagTokens.push(tok);
-          } else {
-            classTokens.push(tok);
-          }
-        }
-        normalizedArgv = flagTokens;
-        extractedDecodeClasses = classTokens;
+      if (tok === '--match' && i + 1 < argv.length && /^-(?:\d+\.?\d*|\.\d+)/.test(argv[i + 1])) {
+        normalizedArgv.push(`--match=${argv[++i]}`);
+      } else {
+        normalizedArgv.push(tok);
       }
-      // Normalize `--match -16px` (negative numeric values) into `--match=-16px` so Node's
-      // `parseArgs` does not reject the negative value as an unknown short option.
-      const normalizedWithNegativeMatch: string[] = [];
-      for (let i = 0; i < normalizedArgv.length; i++) {
-        const tok = normalizedArgv[i];
-        if (tok === '--') {
-          normalizedWithNegativeMatch.push(...normalizedArgv.slice(i));
-          break;
-        }
-        if (
-          tok === '--match' &&
-          i + 1 < normalizedArgv.length &&
-          /^-(?:\d+\.?\d*|\.\d+)/.test(normalizedArgv[i + 1])
-        ) {
-          normalizedWithNegativeMatch.push(`--match=${normalizedArgv[++i]}`);
-        } else {
-          normalizedWithNegativeMatch.push(tok);
-        }
-      }
-      normalizedArgv = normalizedWithNegativeMatch;
     }
 
     const parsed = parseArgs({
@@ -354,11 +280,9 @@ export async function runAgentDocsCli(
     });
 
     wantJson = Boolean(parsed.values.json);
-    const [subcommand, ...rawRestPositionals] = parsed.positionals;
-    const restPositionals =
-      extractedDecodeClasses !== null ? ['decode', ...extractedDecodeClasses] : rawRestPositionals;
+    const [subcommand, ...restPositionals] = parsed.positionals;
 
-    const S2_ONLY_SUBCOMMANDS = new Set(['tokens', 'icons', 'style', 'check']);
+    const S2_ONLY_SUBCOMMANDS = new Set(['tokens', 'icons', 'check']);
 
     if ((parsed.values['cli-version'] || parsed.values.V) && !subcommand) {
       writeOut(`${packageVersion}\n`);
@@ -633,63 +557,6 @@ export async function runAgentDocsCli(
           writeOut(result.markdown);
         }
         return EXIT_CODES.OK;
-      }
-
-      case 'style': {
-        const action = restPositionals[0];
-        const actionArgs = restPositionals.slice(1);
-        if (action === 'decode') {
-          if (
-            parsed.values.props !== undefined ||
-            parsed.values.overrides !== undefined ||
-            parsed.values.full !== undefined
-          ) {
-            throw new AgentDocsError(
-              'ERR_INVALID_ARGS',
-              `--props, --overrides, and --full are only valid for '${cliCommandPrefix} style inspect'.`,
-              EXIT_CODES.INVALID_ARGS
-            );
-          }
-          const result = await decodeStyles({
-            ...common,
-            classNames: actionArgs,
-            cssFile: parsed.values.css
-          });
-          if (wantJson) {
-            writeOut(formatQueryJson(result, includeResolution));
-          } else {
-            writeOut(result.markdown + '\n');
-          }
-          return EXIT_CODES.OK;
-        }
-        if (action === 'inspect') {
-          if (parsed.values.css !== undefined) {
-            throw new AgentDocsError(
-              'ERR_INVALID_ARGS',
-              `--css is only valid for '${cliCommandPrefix} style decode'.`,
-              EXIT_CODES.INVALID_ARGS
-            );
-          }
-          const target = actionArgs.join(' ').trim();
-          const result = await inspectStyle({
-            ...common,
-            target,
-            props: parsed.values.props,
-            overrides: parsed.values.overrides,
-            full: Boolean(parsed.values.full)
-          });
-          if (wantJson) {
-            writeOut(JSON.stringify(result, null, 2) + '\n');
-          } else {
-            writeOut(result.markdown + '\n');
-          }
-          return EXIT_CODES.OK;
-        }
-        throw new AgentDocsError(
-          'ERR_INVALID_ARGS',
-          `Usage: ${cliCommandPrefix} style <decode <className...> [--css file] | inspect <expr-or-file:line> [--props json] [--overrides expr]> [--json]`,
-          EXIT_CODES.INVALID_ARGS
-        );
       }
 
       case 'check': {
