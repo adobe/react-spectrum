@@ -12,6 +12,7 @@
 
 import {extractExportIR} from './tsApiExtractor.mjs';
 import fs from 'node:fs';
+import matter from 'gray-matter';
 import {mdxToMarkdown} from 'mdast-util-mdx';
 import path from 'node:path';
 import remarkMdx from 'remark-mdx';
@@ -333,24 +334,24 @@ export function parseSimpleYamlFrontmatter(yamlBlock) {
   if (!yamlBlock) {
     return meta;
   }
-  for (let line of yamlBlock.split(/\r?\n/)) {
-    let m = line.match(/^([\w-]+)\s*:\s*(.+)$/);
-    if (!m) {
-      continue;
-    }
-    let [, key, rawVal] = m;
-    let val = rawVal.trim();
-    if (key === 'keywords') {
-      let inner = val.replace(/^\[|\]$/g, '');
-      meta.keywords = inner
+  try {
+    let {data} = matter(`---\n${yamlBlock}\n---\n`);
+    if (Array.isArray(data?.keywords)) {
+      meta.keywords = data.keywords.map(k => String(k).trim()).filter(Boolean);
+    } else if (typeof data?.keywords === 'string') {
+      meta.keywords = data.keywords
         .split(',')
-        .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
+        .map(s => s.trim())
         .filter(Boolean);
-    } else if (key === 'category') {
-      meta.category = val.replace(/^['"]|['"]$/g, '');
-    } else if (key === 'type') {
-      meta.type = val.replace(/^['"]|['"]$/g, '');
     }
+    if (typeof data?.category === 'string' && data.category.trim()) {
+      meta.category = data.category.trim();
+    }
+    if (typeof data?.type === 'string' && data.type.trim()) {
+      meta.type = data.type.trim();
+    }
+  } catch {
+    // Ignore non-YAML blocks (e.g. horizontal rules).
   }
   return meta;
 }

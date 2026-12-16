@@ -36,7 +36,8 @@
     "colorjs.io": "^0.7.1",
     "oxc-parser": "^0.162.0",
     "semver": "^7.7.3",
-    "tar": "^8.1.9"
+    "tar": "^8.1.9",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/semver": "^7.8.0",

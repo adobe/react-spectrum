@@ -11,6 +11,7 @@
  */
 
 import crypto from 'node:crypto';
+import semver from 'semver';
 
 export function sha256Hex(input) {
   return crypto.createHash('sha256').update(input).digest('hex');
@@ -20,71 +21,13 @@ export function encodePackageSliceName(pkgName, pkgVersion) {
   return `${pkgName.replace(/^@/, '').replace(/\//g, '__')}@${pkgVersion}`;
 }
 
-export function parseSemver(v) {
-  let m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/);
-  if (!m) {
-    return null;
-  }
-  return {
-    major: Number(m[1]),
-    minor: Number(m[2]),
-    patch: Number(m[3]),
-    prerelease: m[4] || null
-  };
-}
-
-export function comparePrerelease(aPre, bPre) {
-  let aParts = aPre.split('.');
-  let bParts = bPre.split('.');
-  let len = Math.max(aParts.length, bParts.length);
-  for (let i = 0; i < len; i++) {
-    if (i >= aParts.length) {
-      return -1;
-    }
-    if (i >= bParts.length) {
-      return 1;
-    }
-    let aNum = /^\d+$/.test(aParts[i]);
-    let bNum = /^\d+$/.test(bParts[i]);
-    if (aNum && bNum) {
-      let diff = Number(aParts[i]) - Number(bParts[i]);
-      if (diff !== 0) {
-        return diff;
-      }
-    } else if (aNum !== bNum) {
-      return aNum ? -1 : 1;
-    } else if (aParts[i] !== bParts[i]) {
-      return aParts[i] < bParts[i] ? -1 : 1;
-    }
-  }
-  return 0;
-}
-
 export function compareSemver(aStr, bStr) {
-  let a = parseSemver(aStr);
-  let b = parseSemver(bStr);
+  let a = semver.parse(String(aStr));
+  let b = semver.parse(String(bStr));
   if (!a || !b) {
     return String(aStr).localeCompare(String(bStr));
   }
-  if (a.major !== b.major) {
-    return a.major - b.major;
-  }
-  if (a.minor !== b.minor) {
-    return a.minor - b.minor;
-  }
-  if (a.patch !== b.patch) {
-    return a.patch - b.patch;
-  }
-  if (a.prerelease && !b.prerelease) {
-    return -1;
-  }
-  if (!a.prerelease && b.prerelease) {
-    return 1;
-  }
-  if (a.prerelease && b.prerelease) {
-    return comparePrerelease(a.prerelease, b.prerelease);
-  }
-  return 0;
+  return semver.compare(a, b);
 }
 
 export function sortSemverStrings(versions) {
@@ -95,18 +38,18 @@ export function isNewerStableSemver(candidate, current) {
   if (!current) {
     return true;
   }
-  let a = parseSemver(candidate);
-  let b = parseSemver(current);
+  let a = semver.parse(String(candidate));
+  let b = semver.parse(String(current));
   if (!a || !b) {
     return candidate > current;
   }
-  if (a.prerelease && !b.prerelease) {
+  if (a.prerelease.length > 0 && b.prerelease.length === 0) {
     return false;
   }
-  if (!a.prerelease && b.prerelease) {
+  if (a.prerelease.length === 0 && b.prerelease.length > 0) {
     return true;
   }
-  return compareSemver(candidate, current) >= 0;
+  return semver.compare(a, b) >= 0;
 }
 
 export function collectReferencedSnapshotIds(packagesMap, channelsMap, extraIds = []) {

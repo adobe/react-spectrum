@@ -24,4 +24,3 @@ starters/tailwind/yarn.lock
 .scout/
 .codex/
 perf/.local/
-packages/dev/agent-docs-bench/.local/

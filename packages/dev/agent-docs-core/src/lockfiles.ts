@@ -12,12 +12,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import semver from 'semver';
+import YAML from 'yaml';
 
 export interface LockfileResolutionResult {
   lockfilePath: string;
   lockfileKind: 'npm' | 'yarn-berry' | 'yarn-classic' | 'pnpm' | 'unsupported';
   workspacePackages: Record<string, string>;
   nestedPackages: Record<string, Record<string, string>>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function normalizePosixRel(rootDir: string, targetDir: string): string {
@@ -37,7 +43,7 @@ function stripPeerSuffix(rawSpec: string): string {
 }
 
 function isExactSemver(ver: string): boolean {
-  return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(ver);
+  return /^\d/.test(ver) && ver === ver.trim() && semver.parse(ver) !== null;
 }
 
 interface NpmLockPackageEntry {
@@ -178,156 +184,34 @@ function parseNpmPackageLock(
   };
 }
 
-/**
- * Parses pnpm `pnpm-lock.yaml` `importers:` block for the selected workspace.
- * Returns null when the lockfile belongs to an ancestor project that doesn't include the workspace.
- */
-function parsePnpmLock(
-  lockPath: string,
-  lockRootDir: string,
-  workspaceDir: string,
-  candidatePkgNames: string[]
-): LockfileResolutionResult | null {
-  const text = fs.readFileSync(lockPath, 'utf8');
-  const wsRel = normalizePosixRel(lockRootDir, workspaceDir);
-  const candidateSet = new Set(candidatePkgNames);
-  const workspacePackages: Record<string, string> = {};
-  const workspaceRawVersions: Record<string, string> = {};
-
-  const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#'));
-  const hasImporters = lines.some(l => /^importers:\s*$/.test(l));
-  if (!hasImporters && wsRel !== '.') {
-    return null;
-  }
-
-  if (hasImporters) {
-    const importersIdx = lines.findIndex(l => /^importers:\s*$/.test(l));
-    if (importersIdx !== -1) {
-      let targetIdx = -1;
-      let targetIsEmptyInline = false;
-      for (let i = importersIdx + 1; i < lines.length; i++) {
-        if (/^\S/.test(lines[i])) {
-          break;
-        }
-        const m = lines[i].match(/^ {2}(?:['"]([^'"]+)['"]|([^\s:'"]+)):\s*(\{\})?\s*$/);
-        const importerKey = m ? (m[1] ?? m[2]) : null;
-        if (importerKey === wsRel) {
-          targetIdx = i + 1;
-          targetIsEmptyInline = Boolean(m?.[3]);
-          break;
-        }
-      }
-      if (targetIdx === -1) {
-        return null;
-      }
-      if (!targetIsEmptyInline) {
-        parsePnpmDepBlockLines(
-          lines.slice(targetIdx),
-          6,
-          8,
-          candidateSet,
-          workspacePackages,
-          workspaceRawVersions,
-          true
-        );
-      }
-    }
-  } else {
-    parsePnpmDepBlockLines(
-      lines,
-      2,
-      4,
-      candidateSet,
-      workspacePackages,
-      workspaceRawVersions,
-      false
-    );
-  }
-
-  const nestedPackages = parsePnpmNestedPackages(
-    lines,
-    workspacePackages,
-    workspaceRawVersions,
-    candidateSet
-  );
-
-  return {
-    lockfilePath: lockPath,
-    lockfileKind: 'pnpm',
-    workspacePackages,
-    nestedPackages
-  };
-}
-
-function parsePnpmDepBlockLines(
-  lines: string[],
-  headerIndent: number,
-  versionIndent: number,
+function collectPnpmDeps(
+  container: Record<string, unknown>,
   candidateSet: Set<string>,
   workspacePackages: Record<string, string>,
-  workspaceRawVersions: Record<string, string>,
-  stopAtImporterIndent: boolean
+  workspaceRawVersions: Record<string, string>
 ): void {
-  let inDepsBlock = false;
-  let pendingPkg: string | null = null;
-  const blockHeaderRe = stopAtImporterIndent
-    ? /^ {4}(dependencies|devDependencies|optionalDependencies):\s*$/
-    : /^(dependencies|devDependencies|optionalDependencies):\s*$/;
-  const resetBlockRe = stopAtImporterIndent ? /^ {4}[a-zA-Z_]+:/ : /^\S/;
-  const pkgHeaderRe = new RegExp(`^ {${headerIndent}}['"]?([^'"\\s:]+)['"]?:\\s*(.*)$`);
-  const verLineRe = new RegExp(`^ {${versionIndent}}version:\\s*(.+)$`);
-
-  for (const line of lines) {
-    if (
-      stopAtImporterIndent &&
-      (/^ {2}(?:['"][^'"]+['"]|[^\s:'"]+):\s*(?:\{\})?\s*$/.test(line) || /^\S/.test(line))
-    ) {
-      break;
-    }
-    if (blockHeaderRe.test(line)) {
-      inDepsBlock = true;
-      pendingPkg = null;
+  for (const group of ['dependencies', 'devDependencies', 'optionalDependencies'] as const) {
+    const depMap = container[group];
+    if (!isRecord(depMap)) {
       continue;
     }
-    if (resetBlockRe.test(line)) {
-      inDepsBlock = false;
-      pendingPkg = null;
-      continue;
-    }
-    if (!inDepsBlock) {
-      continue;
-    }
-    const pkgHeader = line.match(pkgHeaderRe);
-    if (pkgHeader) {
-      const name = pkgHeader[1];
-      const inlineVal = pkgHeader[2].trim();
+    for (const [name, entry] of Object.entries(depMap)) {
       if (!candidateSet.has(name)) {
-        pendingPkg = null;
         continue;
       }
-      if (!inlineVal) {
-        pendingPkg = name;
+      const raw =
+        typeof entry === 'string'
+          ? entry
+          : isRecord(entry) && typeof entry.version === 'string'
+            ? entry.version
+            : null;
+      if (!raw) {
         continue;
       }
-      const raw = inlineVal.replace(/^['"]|['"]$/g, '').trim();
       const ver = stripPeerSuffix(raw);
       if (isExactSemver(ver)) {
         workspacePackages[name] = ver;
-        workspaceRawVersions[name] = raw;
-      }
-      pendingPkg = null;
-      continue;
-    }
-    if (pendingPkg) {
-      const verMatch = line.match(verLineRe);
-      if (verMatch) {
-        const raw = verMatch[1].replace(/^['"]|['"]$/g, '').trim();
-        const ver = stripPeerSuffix(raw);
-        if (isExactSemver(ver)) {
-          workspacePackages[pendingPkg] = ver;
-          workspaceRawVersions[pendingPkg] = raw;
-        }
-        pendingPkg = null;
+        workspaceRawVersions[name] = raw.trim();
       }
     }
   }
@@ -358,119 +242,121 @@ function matchPnpmEntryOwner(
 }
 
 function scanPnpmSectionNestedDeps(
-  lines: string[],
-  sectionName: 'snapshots' | 'packages',
+  section: unknown,
   workspacePackages: Record<string, string>,
   workspaceRawVersions: Record<string, string>,
   candidateSet: Set<string>,
   nestedPackages: Record<string, Record<string, string>>,
   exactMatchedPkgs: Set<string>
 ): void {
-  const sectionIdx = lines.findIndex(
-    l => l === `${sectionName}:` || l.startsWith(`${sectionName}: `)
-  );
-  if (sectionIdx === -1) {
+  if (!isRecord(section)) {
     return;
   }
-
-  let activeOwner: string | null = null;
-  let activeIsExact = false;
-  let inDeps = false;
-
-  for (let i = sectionIdx + 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\S/.test(line)) {
-      break;
+  for (const [entryKey, entryVal] of Object.entries(section)) {
+    if (!isRecord(entryVal)) {
+      continue;
     }
-    const entryMatch = line.match(/^ {2}(?:['"]([^'"]+)['"]|([^\s:'"]+)):\s*(?:\{\})?\s*$/);
-    if (entryMatch) {
-      inDeps = false;
-      const entryKey = entryMatch[1] ?? entryMatch[2];
-      const match = matchPnpmEntryOwner(entryKey, workspacePackages, workspaceRawVersions);
-      if (!match || (exactMatchedPkgs.has(match.pkgName) && !match.exactMatch)) {
-        activeOwner = null;
+    const match = matchPnpmEntryOwner(entryKey, workspacePackages, workspaceRawVersions);
+    if (!match || (exactMatchedPkgs.has(match.pkgName) && !match.exactMatch)) {
+      continue;
+    }
+    if (match.exactMatch) {
+      exactMatchedPkgs.add(match.pkgName);
+      nestedPackages[match.pkgName] = {};
+    }
+    for (const group of ['dependencies', 'optionalDependencies'] as const) {
+      const deps = entryVal[group];
+      if (!isRecord(deps)) {
         continue;
       }
-      activeOwner = match.pkgName;
-      activeIsExact = match.exactMatch;
-      if (activeIsExact) {
-        exactMatchedPkgs.add(activeOwner);
-        nestedPackages[activeOwner] = {};
+      for (const [depName, depRaw] of Object.entries(deps)) {
+        if (depName === match.pkgName || !candidateSet.has(depName) || typeof depRaw !== 'string') {
+          continue;
+        }
+        const depVer = stripPeerSuffix(depRaw);
+        if (!isExactSemver(depVer)) {
+          continue;
+        }
+        nestedPackages[match.pkgName] ??= {};
+        if (match.exactMatch || !nestedPackages[match.pkgName][depName]) {
+          nestedPackages[match.pkgName][depName] = depVer;
+        }
       }
-      continue;
-    }
-    if (!activeOwner) {
-      continue;
-    }
-    if (/^ {4}(dependencies|optionalDependencies):\s*$/.test(line)) {
-      inDeps = true;
-      continue;
-    }
-    if (/^ {4}[a-zA-Z_]+:/.test(line)) {
-      inDeps = false;
-      continue;
-    }
-    if (!inDeps) {
-      continue;
-    }
-    const depMatch = line.match(/^ {6}['"]?([^'"\s:]+)['"]?:\s*['"]?(.+?)['"]?\s*$/);
-    if (!depMatch) {
-      continue;
-    }
-    const depName = depMatch[1];
-    if (depName === activeOwner || !candidateSet.has(depName)) {
-      continue;
-    }
-    const depVer = stripPeerSuffix(depMatch[2]);
-    if (!isExactSemver(depVer)) {
-      continue;
-    }
-    nestedPackages[activeOwner] ??= {};
-    if (activeIsExact || !nestedPackages[activeOwner][depName]) {
-      nestedPackages[activeOwner][depName] = depVer;
     }
   }
 }
 
-function parsePnpmNestedPackages(
-  lines: string[],
-  workspacePackages: Record<string, string>,
-  workspaceRawVersions: Record<string, string>,
-  candidateSet: Set<string>
-): Record<string, Record<string, string>> {
-  const nestedPackages: Record<string, Record<string, string>> = {};
-  if (Object.keys(workspacePackages).length === 0) {
-    return nestedPackages;
+/**
+ * Parses pnpm `pnpm-lock.yaml` `importers:` block for the selected workspace.
+ * Returns null when the lockfile belongs to an ancestor project that doesn't include the workspace.
+ */
+function parsePnpmLock(
+  lockPath: string,
+  lockRootDir: string,
+  workspaceDir: string,
+  candidatePkgNames: string[]
+): LockfileResolutionResult | null {
+  const text = fs.readFileSync(lockPath, 'utf8');
+  const parsed = YAML.parse(text, {uniqueKeys: false});
+  const doc = isRecord(parsed) ? parsed : {};
+  const wsRel = normalizePosixRel(lockRootDir, workspaceDir);
+  const candidateSet = new Set(candidatePkgNames);
+  const workspacePackages: Record<string, string> = {};
+  const workspaceRawVersions: Record<string, string> = {};
+
+  const importers = isRecord(doc.importers) ? doc.importers : null;
+  if (!importers && wsRel !== '.') {
+    return null;
   }
-  const exactMatchedPkgs = new Set<string>();
-  // pnpm v9 stores resolved dependency edges under `snapshots:`; v6–v8 stores them under `packages:`.
-  scanPnpmSectionNestedDeps(
-    lines,
-    'snapshots',
-    workspacePackages,
-    workspaceRawVersions,
-    candidateSet,
-    nestedPackages,
-    exactMatchedPkgs
-  );
-  const missingFromSnapshots: Record<string, string> = {};
-  for (const [pkg, ver] of Object.entries(workspacePackages)) {
-    if (!nestedPackages[pkg] || Object.keys(nestedPackages[pkg]).length === 0) {
-      missingFromSnapshots[pkg] = ver;
+
+  if (importers) {
+    if (!Object.prototype.hasOwnProperty.call(importers, wsRel)) {
+      return null;
     }
+    const importerEntry = importers[wsRel];
+    if (isRecord(importerEntry)) {
+      collectPnpmDeps(importerEntry, candidateSet, workspacePackages, workspaceRawVersions);
+    }
+  } else {
+    collectPnpmDeps(doc, candidateSet, workspacePackages, workspaceRawVersions);
   }
-  if (Object.keys(missingFromSnapshots).length > 0) {
+
+  const nestedPackages: Record<string, Record<string, string>> = {};
+  if (Object.keys(workspacePackages).length > 0) {
+    const exactMatchedPkgs = new Set<string>();
+    // pnpm v9 stores resolved dependency edges under `snapshots:`; v6–v8 stores them under `packages:`.
     scanPnpmSectionNestedDeps(
-      lines,
-      'packages',
-      missingFromSnapshots,
+      doc.snapshots,
+      workspacePackages,
       workspaceRawVersions,
       candidateSet,
       nestedPackages,
       exactMatchedPkgs
     );
+    const missingFromSnapshots: Record<string, string> = {};
+    for (const [pkg, ver] of Object.entries(workspacePackages)) {
+      if (!nestedPackages[pkg] || Object.keys(nestedPackages[pkg]).length === 0) {
+        missingFromSnapshots[pkg] = ver;
+      }
+    }
+    if (Object.keys(missingFromSnapshots).length > 0) {
+      scanPnpmSectionNestedDeps(
+        doc.packages,
+        missingFromSnapshots,
+        workspaceRawVersions,
+        candidateSet,
+        nestedPackages,
+        exactMatchedPkgs
+      );
+    }
   }
-  return nestedPackages;
+
+  return {
+    lockfilePath: lockPath,
+    lockfileKind: 'pnpm',
+    workspacePackages,
+    nestedPackages
+  };
 }
 
 interface YarnLockBlock {
@@ -490,25 +376,45 @@ function lookupYarnBlock(
   );
 }
 
-/**
- * Parses Yarn Berry (v2–v4) and Yarn Classic (v1) `yarn.lock` matched strictly against
- * the selected workspace's declared dependency specifiers in `package.json`, including
- * direct transitive dependencies declared inside matched package blocks.
- */
-function parseYarnLock(
-  lockPath: string,
-  declaredWorkspaceSpecs: Record<string, string>,
-  candidatePkgNames: string[]
-): LockfileResolutionResult {
-  const text = fs.readFileSync(lockPath, 'utf8');
-  const isBerry = text.includes('__metadata:');
-  const candidateSet = new Set(candidatePkgNames);
-  const workspacePackages: Record<string, string> = {};
-  const nestedPackages: Record<string, Record<string, string>> = {};
-
-  // Build exact descriptor -> {version, dependencies} lookup from yarn.lock blocks
+function parseYarnBerryDescriptors(text: string): Map<string, YarnLockBlock> {
   const descriptorToBlock = new Map<string, YarnLockBlock>();
-  const lines = text.split(/\r?\n/);
+  const parsed = YAML.parse(text, {uniqueKeys: false});
+  if (!isRecord(parsed)) {
+    return descriptorToBlock;
+  }
+  for (const [header, entry] of Object.entries(parsed)) {
+    if (header === '__metadata' || !isRecord(entry)) {
+      continue;
+    }
+    const ver = typeof entry.version === 'string' ? entry.version.trim() : '';
+    if (!isExactSemver(ver)) {
+      continue;
+    }
+    const dependencies: Record<string, string> = {};
+    for (const group of ['dependencies', 'optionalDependencies'] as const) {
+      const deps = entry[group];
+      if (!isRecord(deps)) {
+        continue;
+      }
+      for (const [depName, depSpec] of Object.entries(deps)) {
+        if (typeof depSpec === 'string' || typeof depSpec === 'number') {
+          dependencies[depName] = String(depSpec).trim();
+        }
+      }
+    }
+    const block: YarnLockBlock = {version: ver, dependencies};
+    for (const part of header.split(',')) {
+      const desc = part.trim().replace(/^['"]|['"]$/g, '');
+      if (desc) {
+        descriptorToBlock.set(desc, block);
+      }
+    }
+  }
+  return descriptorToBlock;
+}
+
+function parseYarnClassicDescriptors(text: string): Map<string, YarnLockBlock> {
+  const descriptorToBlock = new Map<string, YarnLockBlock>();
   let activeDescriptors: string[] = [];
   let activeBlock: YarnLockBlock | null = null;
   let inDepsSection = false;
@@ -524,25 +430,26 @@ function parseYarnLock(
     inDepsSection = false;
   };
 
-  for (const line of lines) {
+  for (const line of text.split(/\r?\n/)) {
     if (!line.trim() || line.startsWith('#')) {
       continue;
     }
     if (!line.startsWith(' ') && line.endsWith(':')) {
       commitActiveBlock();
-      const header = line.slice(0, -1).trim();
-      activeDescriptors = header.split(',').map(part => part.trim().replace(/^['"]|['"]$/g, ''));
+      activeDescriptors = line
+        .slice(0, -1)
+        .trim()
+        .split(',')
+        .map(part => part.trim().replace(/^['"]|['"]$/g, ''));
       activeBlock = {version: '', dependencies: {}};
       continue;
     }
     if (!activeBlock) {
       continue;
     }
-    const berryVer = line.match(/^ {2}version:\s*['"]?([^'"]+)['"]?\s*$/);
-    const classicVer = line.match(/^ {2}version\s+"([^"]+)"\s*$/);
-    const ver = berryVer?.[1] || classicVer?.[1];
-    if (ver && isExactSemver(ver)) {
-      activeBlock.version = ver;
+    const verMatch = line.match(/^ {2}version\s+"([^"]+)"\s*$/);
+    if (verMatch && isExactSemver(verMatch[1])) {
+      activeBlock.version = verMatch[1];
       continue;
     }
     if (/^ {2}(dependencies|optionalDependencies):\s*$/.test(line)) {
@@ -556,14 +463,33 @@ function parseYarnLock(
     if (!inDepsSection) {
       continue;
     }
-    const berryDep = line.match(/^ {4}['"]?([^'"\s:]+)['"]?:\s*['"]?([^'"]+?)['"]?\s*$/);
-    const classicDep = !berryDep ? line.match(/^ {4}['"]?([^'"\s]+)['"]?\s+"([^"]+)"\s*$/) : null;
-    const depMatch = berryDep || classicDep;
+    const depMatch = line.match(/^ {4}['"]?([^'"\s]+)['"]?\s+"([^"]+)"\s*$/);
     if (depMatch) {
       activeBlock.dependencies[depMatch[1]] = depMatch[2].trim();
     }
   }
   commitActiveBlock();
+  return descriptorToBlock;
+}
+
+/**
+ * Parses Yarn Berry (v2–v4) and Yarn Classic (v1) `yarn.lock` matched strictly against
+ * the selected workspace's declared dependency specifiers in `package.json`, including
+ * direct transitive dependencies declared inside matched package blocks.
+ */
+function parseYarnLock(
+  lockPath: string,
+  declaredWorkspaceSpecs: Record<string, string>,
+  candidatePkgNames: string[]
+): LockfileResolutionResult {
+  const text = fs.readFileSync(lockPath, 'utf8');
+  const isBerry = text.includes('__metadata:');
+  const candidateSet = new Set(candidatePkgNames);
+  const workspacePackages: Record<string, string> = {};
+  const nestedPackages: Record<string, Record<string, string>> = {};
+  const descriptorToBlock = isBerry
+    ? parseYarnBerryDescriptors(text)
+    : parseYarnClassicDescriptors(text);
 
   for (const pkgName of candidatePkgNames) {
     const spec = declaredWorkspaceSpecs[pkgName];

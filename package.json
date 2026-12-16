@@ -61,7 +61,6 @@
     "generate:snapshots": "node packages/dev/s2-docs/scripts/generateDocSnapshots.mjs",
     "generate:skills": "node packages/dev/s2-docs/scripts/generateAgentSkills.mjs",
     "generate:plugins": "node scripts/generateAgentPlugins.mjs",
-    "bench:agent-docs": "node packages/dev/agent-docs-bench/src/cli.mjs",
     "start:mcp": "yarn build:mcp && node packages/dev/mcp/s2/dist/mcp/s2/src/index.js",
     "test:mcp": "yarn generate:snapshots && yarn build:mcp && RSP_AGENT_DOCS_SNAPSHOT_SOURCE=packages/dev/s2-docs/dist/snapshots node packages/dev/mcp/s2/scripts/smoke-list-pages.mjs && RSP_AGENT_DOCS_SNAPSHOT_SOURCE=packages/dev/s2-docs/dist/snapshots node packages/dev/mcp/react-aria/scripts/smoke-list-pages.mjs",
     "test": "cross-env STRICT_MODE=1 VIRT_ON=1 yarn jest",

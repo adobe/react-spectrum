@@ -6571,6 +6571,7 @@ __metadata:
     semver: "npm:^7.7.3"
     tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
+    yaml: "npm:^2.9.1"
   bin:
     react-aria: dist/cli/react-aria/src/index.js
   languageName: unknown
@@ -6851,6 +6852,7 @@ __metadata:
     semver: "npm:^7.7.3"
     tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
+    yaml: "npm:^2.9.1"
     zod: "npm:^3.23.8"
   bin:
     mcp: dist/mcp/react-aria/src/index.js
@@ -7477,6 +7479,7 @@ __metadata:
     semver: "npm:^7.7.3"
     tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
+    yaml: "npm:^2.9.1"
   bin:
     spectrum: dist/cli/s2/src/index.js
   languageName: unknown
@@ -7852,6 +7855,7 @@ __metadata:
     semver: "npm:^7.7.3"
     tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
+    yaml: "npm:^2.9.1"
     zod: "npm:^3.23.8"
   bin:
     mcp: dist/mcp/s2/src/index.js
@@ -8031,6 +8035,7 @@ __metadata:
     remark-parse: "npm:^11.0.0"
     remark-stringify: "npm:^11.0.0"
     rsc-html-stream: "npm:^0.0.8"
+    semver: "npm:^7.7.3"
     sharp: "npm:^0.33.5"
     tar: "npm:^8.1.9"
     textarea-caret: "npm:^3.1.0"
@@ -12093,12 +12098,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"agent-docs-bench@workspace:packages/dev/agent-docs-bench":
-  version: 0.0.0-use.local
-  resolution: "agent-docs-bench@workspace:packages/dev/agent-docs-bench"
-  languageName: unknown
-  linkType: soft
-
 "agent-docs-core@workspace:packages/dev/agent-docs-core":
   version: 0.0.0-use.local
   resolution: "agent-docs-core@workspace:packages/dev/agent-docs-core"
@@ -12109,6 +12108,7 @@ __metadata:
     semver: "npm:^7.7.3"
     tar: "npm:^8.1.9"
     typescript: "npm:^7.0.2"
+    yaml: "npm:^2.9.1"
   languageName: unknown
   linkType: soft
 
@@ -30967,6 +30967,15 @@ __metadata:
   version: 1.10.2
   resolution: "yaml@npm:1.10.2"
   checksum: 10c0/5c28b9eb7adc46544f28d9a8d20c5b3cb1215a886609a2fd41f51628d8aaa5878ccd628b755dbcd29f6bb4921bd04ffbc6dcc370689bb96e594e2f9813d2605f
+  languageName: node
+  linkType: hard
+
+"yaml@npm:^2.9.1":
+  version: 2.9.1
+  resolution: "yaml@npm:2.9.1"
+  bin:
+    yaml: bin.mjs
+  checksum: 10c0/9d06676ef02b89559a8b10a71882bd2cdae81e8393dc8dbc871615c3259475d9609ad973d19cb3c9e71e72d6206e3d1e7aa241c7e55f3d16fd2e77db305827d6
   languageName: node
   linkType: hard
 
