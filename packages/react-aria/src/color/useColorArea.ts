@@ -12,7 +12,7 @@
 
 import {AriaLabelingProps, DOMAttributes, DOMProps, RefObject} from '@react-types/shared';
 import {ColorAreaProps, ColorAreaState} from 'react-stately/useColorAreaState';
-import {InputHTMLAttributes, useCallback} from 'react';
+import {InputHTMLAttributes, useCallback, useMemo} from 'react';
 import intlMessages from '../../intl/color/*.json';
 import {isAndroid, isIOS} from '../utils/platform';
 import {Slider2DState, Slider2DValue} from 'react-stately/use2DSliderState';
@@ -81,12 +81,17 @@ export function useColorArea(props: AriaColorAreaOptions, state: ColorAreaState)
   let {xChannel, yChannel, zChannel} = state.channels;
   let xRange = state.value.getChannelRange(xChannel);
   let yRange = state.value.getChannelRange(yChannel);
+  let colorSpace = state.value.getColorSpace();
+  let defaultColor = useMemo(
+    () => state.defaultValue.toFormat(colorSpace),
+    [state.defaultValue, colorSpace]
+  );
 
   let sliderState: Slider2DState = {
     value: {x: state.xValue, y: state.yValue},
     defaultValue: {
-      x: state.defaultValue.getChannelValue(xChannel),
-      y: state.defaultValue.getChannelValue(yChannel)
+      x: defaultColor.getChannelValue(xChannel),
+      y: defaultColor.getChannelValue(yChannel)
     },
     setValue({x, y}) {
       state.setValue(state.value.withChannelValue(xChannel, x).withChannelValue(yChannel, y));

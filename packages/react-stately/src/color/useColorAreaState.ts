@@ -131,11 +131,11 @@ export function useColorAreaState(props: ColorAreaProps): ColorAreaState {
     () => (colorSpace && colorValue ? colorValue.toFormat(colorSpace) : colorValue),
     [colorValue, colorSpace]
   );
-  let defaultColorValue = (defaultValue as Color) ?? initialValue;
+  let defaultColorValue = value !== undefined ? initialValue : (defaultValue as Color);
+  let colorSpaceFormat = color.getColorSpace();
   let defaultColor = useMemo(
-    () =>
-      colorSpace && defaultColorValue ? defaultColorValue.toFormat(colorSpace) : defaultColorValue,
-    [defaultColorValue, colorSpace]
+    () => defaultColorValue.toFormat(colorSpaceFormat),
+    [defaultColorValue, colorSpaceFormat]
   );
 
   let channels = useMemo(
