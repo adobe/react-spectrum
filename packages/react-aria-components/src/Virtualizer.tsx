@@ -15,8 +15,7 @@ import {
   CollectionRenderer,
   CollectionRendererContext,
   CollectionRootProps,
-  renderAfterDropIndicators,
-  ScrollViewSizeContext
+  renderAfterDropIndicators
 } from './Collection';
 import {DropTargetDelegate, ItemDropTarget, Node} from '@react-types/shared';
 import {
@@ -131,14 +130,10 @@ function CollectionRoot({
     )
   });
 
-  let onScrollViewSizeChange = useContext(ScrollViewSizeContext);
   let {contentProps} = useScrollView(
     {
       onVisibleRectChange: state.setVisibleRect,
-      onSizeChange(size) {
-        state.setSize(size);
-        onScrollViewSizeChange?.(size);
-      },
+      onSizeChange: state.setSize,
       contentSize: state.contentSize,
       onScrollStart: state.startScrolling,
       onScrollEnd: state.endScrolling,

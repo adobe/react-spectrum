@@ -16,12 +16,14 @@ import {getEventTarget, getPropagationTargets, nodeContains} from '../utils/shad
 import {getScrollLeft} from './utils';
 import {Point, Rect, Size} from 'react-stately/useVirtualizerState';
 import React, {
+  createContext,
   CSSProperties,
   ForwardedRef,
   HTMLAttributes,
   ReactNode,
   RefObject,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState
@@ -31,6 +33,8 @@ import {useLayoutEffect} from '../utils/useLayoutEffect';
 import {useLocale} from '../i18n/I18nProvider';
 import {useObjectRef} from '../utils/useObjectRef';
 import {useResizeObserver} from '../utils/useResizeObserver';
+
+export const ScrollViewSizeContext = createContext<((size: Size) => void) | null>(null);
 
 interface ScrollViewProps extends Omit<HTMLAttributes<HTMLElement>, 'onScroll'> {
   contentSize: Size;
@@ -83,6 +87,7 @@ export function useScrollView(
     allowsWindowScrolling,
     ...otherProps
   } = props;
+  let onScrollViewSizeChange = useContext(ScrollViewSizeContext);
 
   // oxlint-disable-next-line react/react-compiler
   let state = useRef({
@@ -281,6 +286,7 @@ export function useScrollView(
         flush(() => {
           updateVisibleRect();
           onSizeChange?.(state.size);
+          onScrollViewSizeChange?.(state.size);
         });
 
         // If the clientWidth or clientHeight changed, scrollbars appeared or disappeared as
@@ -305,13 +311,14 @@ export function useScrollView(
           flush(() => {
             updateVisibleRect();
             onSizeChange?.(state.size);
+            onScrollViewSizeChange?.(state.size);
           });
         }
       }
 
       isUpdatingSize.current = false;
     },
-    [ref, state, updateVisibleRect, onSizeChange]
+    [ref, state, updateVisibleRect, onSizeChange, onScrollViewSizeChange]
   );
   let updateSizeEvent = useEffectEvent(updateSize);
 

@@ -42,8 +42,7 @@ import {
   CollectionProps,
   CollectionRendererContext,
   DefaultCollectionRenderer,
-  ItemRenderProps,
-  ScrollViewSizeContext
+  ItemRenderProps
 } from './Collection';
 import {ColumnSize, ColumnStaticSize} from 'react-stately/useTableState';
 import {
@@ -103,6 +102,7 @@ import React, {
   useState
 } from 'react';
 import ReactDOM from 'react-dom';
+import {ScrollViewSizeContext} from 'react-aria/private/virtualizer/ScrollView';
 import {SelectionIndicatorContext} from './SelectionIndicator';
 import {SharedElementTransition} from './SharedElementTransition';
 import {
