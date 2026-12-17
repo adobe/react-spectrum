@@ -14,7 +14,13 @@ import type {Meta, StoryObj} from '@storybook/react';
 import React, {ReactNode} from 'react';
 import {StaticColorDecorator} from './utils';
 import {style} from '../style' with {type: 'macro'};
-import {Wizard, WizardPanel, WizardPanels, WizardStep, WizardStepList} from '../src/Wizard';
+import {
+  Steplist,
+  SteplistPanel,
+  SteplistPanels,
+  SteplistStep,
+  SteplistStepList
+} from '../src/Steplist';
 
 const steps = [
   {id: 'domain', label: 'Domain/Sender details'},
@@ -22,8 +28,8 @@ const steps = [
   {id: 'advanced', label: 'Advanced settings'}
 ];
 
-const meta: Meta<typeof Wizard> = {
-  component: Wizard,
+const meta: Meta<typeof Steplist> = {
+  component: Steplist,
   parameters: {
     layout: 'centered'
   },
@@ -32,12 +38,12 @@ const meta: Meta<typeof Wizard> = {
   },
   decorators: [StaticColorDecorator],
   tags: ['autodocs'],
-  title: 'Wizard'
+  title: 'Steplist'
 };
 
 export default meta;
 
-type Story = StoryObj<typeof Wizard>;
+type Story = StoryObj<typeof Steplist>;
 
 function CheckIcon(): ReactNode {
   return (
@@ -53,7 +59,7 @@ function CheckIcon(): ReactNode {
   );
 }
 
-const wizard = style({maxWidth: 600});
+const steplist = style({maxWidth: 600});
 const stepList = style({display: 'flex', flexDirection: 'column', gap: 8});
 const step = style({display: 'flex', alignItems: 'center', gap: 8});
 
@@ -72,28 +78,28 @@ export const Example: Story = {
     defaultSelectedKey: 'dns'
   },
   render: args => (
-    <div className={wizard}>
-      <Wizard {...args}>
-        <WizardStepList aria-label="Email domain setup" className={stepList}>
+    <div className={steplist}>
+      <Steplist {...args}>
+        <SteplistStepList aria-label="Email domain setup" className={stepList}>
           {steps.map(item => (
-            <WizardStep key={item.id} id={item.id} className={step}>
+            <SteplistStep key={item.id} id={item.id} className={step}>
               {({isCompleted, stepNumber}) => (
                 <>
                   <StepMarker isCompleted={isCompleted} stepNumber={stepNumber} />
                   <span>{item.label}</span>
                 </>
               )}
-            </WizardStep>
+            </SteplistStep>
           ))}
-        </WizardStepList>
-        <WizardPanels>
+        </SteplistStepList>
+        <SteplistPanels>
           {steps.map(item => (
-            <WizardPanel key={item.id} id={item.id}>
+            <SteplistPanel key={item.id} id={item.id}>
               <p>{item.label} panel</p>
-            </WizardPanel>
+            </SteplistPanel>
           ))}
-        </WizardPanels>
-      </Wizard>
+        </SteplistPanels>
+      </Steplist>
     </div>
   )
 };
@@ -103,11 +109,11 @@ export const WithPanels: Story = {
     defaultSelectedKey: 'domain'
   },
   render: args => (
-    <div className={wizard}>
-      <Wizard {...args}>
-        <WizardStepList aria-label="Email domain setup" className={stepList}>
+    <div className={steplist}>
+      <Steplist {...args}>
+        <SteplistStepList aria-label="Email domain setup" className={stepList}>
           {steps.map(item => (
-            <WizardStep key={item.id} id={item.id} className={step}>
+            <SteplistStep key={item.id} id={item.id} className={step}>
               {({isCompleted, stepNumber}) => (
                 <>
                   <StepMarker isCompleted={isCompleted} stepNumber={stepNumber} />
@@ -116,17 +122,17 @@ export const WithPanels: Story = {
                   </span>
                 </>
               )}
-            </WizardStep>
+            </SteplistStep>
           ))}
-        </WizardStepList>
-        <WizardPanels>
+        </SteplistStepList>
+        <SteplistPanels>
           {steps.map(item => (
-            <WizardPanel key={item.id} id={item.id}>
+            <SteplistPanel key={item.id} id={item.id}>
               <p>{item.label} panel</p>
-            </WizardPanel>
+            </SteplistPanel>
           ))}
-        </WizardPanels>
-      </Wizard>
+        </SteplistPanels>
+      </Steplist>
     </div>
   )
 };

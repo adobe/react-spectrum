@@ -14,7 +14,13 @@ import type {Meta, StoryObj} from '@storybook/react';
 import React, {ReactNode} from 'react';
 import {StaticColorDecorator} from '../stories/utils';
 import {style} from '../style/spectrum-theme' with {type: 'macro'};
-import {Wizard, WizardPanel, WizardPanels, WizardStep, WizardStepList} from '../src/Wizard';
+import {
+  Steplist,
+  SteplistPanel,
+  SteplistPanels,
+  SteplistStep,
+  SteplistStepList
+} from '../src/Steplist';
 
 const steps = [
   {id: 'domain', label: 'Domain/Sender details'},
@@ -22,18 +28,18 @@ const steps = [
   {id: 'advanced', label: 'Advanced settings'}
 ];
 
-const meta: Meta<typeof Wizard> = {
-  component: Wizard,
+const meta: Meta<typeof Steplist> = {
+  component: Steplist,
   parameters: {
     chromaticProvider: {disableAnimations: true}
   },
   decorators: [StaticColorDecorator],
-  title: 'S2 Chromatic/Wizard'
+  title: 'S2 Chromatic/Steplist'
 };
 
 export default meta;
 
-type Story = StoryObj<typeof Wizard>;
+type Story = StoryObj<typeof Steplist>;
 
 function CheckIcon(): ReactNode {
   return (
@@ -67,27 +73,27 @@ export const Example: Story = {
     defaultSelectedKey: 'dns'
   },
   render: args => (
-    <Wizard {...args}>
-      <WizardStepList aria-label="Email domain setup" className={stepList}>
+    <Steplist {...args}>
+      <SteplistStepList aria-label="Email domain setup" className={stepList}>
         {steps.map(item => (
-          <WizardStep key={item.id} id={item.id} className={step}>
+          <SteplistStep key={item.id} id={item.id} className={step}>
             {({isCompleted, stepNumber}) => (
               <>
                 <StepMarker isCompleted={isCompleted} stepNumber={stepNumber} />
                 <span>{item.label}</span>
               </>
             )}
-          </WizardStep>
+          </SteplistStep>
         ))}
-      </WizardStepList>
-      <WizardPanels>
+      </SteplistStepList>
+      <SteplistPanels>
         {steps.map(item => (
-          <WizardPanel key={item.id} id={item.id}>
+          <SteplistPanel key={item.id} id={item.id}>
             <p>{item.label} panel</p>
-          </WizardPanel>
+          </SteplistPanel>
         ))}
-      </WizardPanels>
-    </Wizard>
+      </SteplistPanels>
+    </Steplist>
   )
 };
 
@@ -96,26 +102,26 @@ export const Completed: Story = {
     defaultSelectedKey: 'advanced'
   },
   render: args => (
-    <Wizard {...args}>
-      <WizardStepList aria-label="Email domain setup" className={stepList}>
+    <Steplist {...args}>
+      <SteplistStepList aria-label="Email domain setup" className={stepList}>
         {steps.map(item => (
-          <WizardStep key={item.id} id={item.id} className={step}>
+          <SteplistStep key={item.id} id={item.id} className={step}>
             {({isCompleted, stepNumber}) => (
               <>
                 <StepMarker isCompleted={isCompleted} stepNumber={stepNumber} />
                 <span>{item.label}</span>
               </>
             )}
-          </WizardStep>
+          </SteplistStep>
         ))}
-      </WizardStepList>
-      <WizardPanels>
+      </SteplistStepList>
+      <SteplistPanels>
         {steps.map(item => (
-          <WizardPanel key={item.id} id={item.id}>
+          <SteplistPanel key={item.id} id={item.id}>
             <p>{item.label} panel</p>
-          </WizardPanel>
+          </SteplistPanel>
         ))}
-      </WizardPanels>
-    </Wizard>
+      </SteplistPanels>
+    </Steplist>
   )
 };

@@ -11,26 +11,26 @@
  */
 
 export {
-  Wizard,
-  WizardStepList,
-  WizardStep,
-  WizardPanels,
-  WizardPanel,
-  WizardContext,
-  WizardStateContext
+  Wizard as Steplist,
+  WizardStepList as SteplistStepList,
+  WizardStep as SteplistStep,
+  WizardPanels as SteplistPanels,
+  WizardPanel as SteplistPanel,
+  WizardContext as SteplistContext,
+  WizardStateContext as SteplistStateContext
 } from 'react-aria-components/Wizard';
 
 export type {
-  WizardProps,
-  WizardRenderProps,
-  WizardStepListProps,
-  WizardStepListRenderProps,
-  WizardStepProps,
-  WizardStepRenderProps,
-  WizardPanelsProps,
-  WizardPanelProps,
-  WizardPanelRenderProps,
-  WizardState
+  WizardProps as SteplistProps,
+  WizardRenderProps as SteplistRenderProps,
+  WizardStepListProps as SteplistStepListProps,
+  WizardStepListRenderProps as SteplistStepListRenderProps,
+  WizardStepProps as SteplistStepProps,
+  WizardStepRenderProps as SteplistStepRenderProps,
+  WizardPanelsProps as SteplistPanelsProps,
+  WizardPanelProps as SteplistPanelProps,
+  WizardPanelRenderProps as SteplistPanelRenderProps,
+  WizardState as SteplistState
 } from 'react-aria-components/Wizard';
 
 export type {Key} from '@react-types/shared';

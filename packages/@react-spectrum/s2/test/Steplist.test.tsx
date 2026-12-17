@@ -15,8 +15,14 @@ import {Button} from '../src/Button';
 import React from 'react';
 import type {ReactNode} from 'react';
 import userEvent from '@testing-library/user-event';
-import {Wizard, WizardPanel, WizardPanels, WizardStep, WizardStepList} from '../src/Wizard';
-import type {WizardProps} from '../src/Wizard';
+import {
+  Steplist,
+  SteplistPanel,
+  SteplistPanels,
+  SteplistStep,
+  SteplistStepList
+} from '../src/Steplist';
+import type {SteplistProps} from '../src/Steplist';
 
 const steps = [
   {id: 'domain', label: 'Domain'},
@@ -26,29 +32,29 @@ const steps = [
 ];
 const keys = steps.map(step => step.id);
 
-function WizardExample({
+function SteplistExample({
   stepProps,
   children,
   ...props
-}: WizardProps & {stepProps?: (step: {id: string; label: string}) => any; children?: ReactNode}) {
+}: SteplistProps & {stepProps?: (step: {id: string; label: string}) => any; children?: ReactNode}) {
   return (
-    <Wizard {...props}>
-      <WizardStepList aria-label="Setup">
+    <Steplist {...props}>
+      <SteplistStepList aria-label="Setup">
         {steps.map(step => (
-          <WizardStep key={step.id} id={step.id} {...stepProps?.(step)}>
+          <SteplistStep key={step.id} id={step.id} {...stepProps?.(step)}>
             {step.label}
-          </WizardStep>
+          </SteplistStep>
         ))}
-      </WizardStepList>
-      <WizardPanels>
+      </SteplistStepList>
+      <SteplistPanels>
         {steps.map(step => (
-          <WizardPanel key={step.id} id={step.id}>
+          <SteplistPanel key={step.id} id={step.id}>
             {step.label} panel
-          </WizardPanel>
+          </SteplistPanel>
         ))}
-      </WizardPanels>
+      </SteplistPanels>
       {children}
-    </Wizard>
+    </Steplist>
   );
 }
 
@@ -57,7 +63,7 @@ function getSelectedStep(tree, stepKeys = keys) {
   return stepKeys[tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true')];
 }
 
-function WizardButtons() {
+function SteplistButtons() {
   return (
     <div>
       <Button slot="previous">Back</Button>
@@ -66,7 +72,7 @@ function WizardButtons() {
   );
 }
 
-describe('Wizard', () => {
+describe('Steplist', () => {
   let user;
 
   beforeAll(() => {
@@ -85,7 +91,7 @@ describe('Wizard', () => {
   });
 
   it('should render a step list and the panel of the selected step', () => {
-    let tree = render(<WizardExample />);
+    let tree = render(<SteplistExample />);
     let stepList = tree.getByRole('tablist');
     expect(stepList).toHaveAttribute('aria-label', 'Setup');
 
@@ -99,7 +105,7 @@ describe('Wizard', () => {
   });
 
   it('should render with default classes', () => {
-    let tree = render(<WizardExample />);
+    let tree = render(<SteplistExample />);
     let stepList = tree.getByRole('tablist');
     expect(stepList.parentElement).toHaveClass('react-aria-Wizard');
     expect(stepList).toHaveClass('react-aria-WizardStepList');
@@ -115,7 +121,7 @@ describe('Wizard', () => {
   it('should support uncontrolled selection', async () => {
     let onSelectionChange = jest.fn();
     let tree = render(
-      <WizardExample defaultSelectedKey="dns" onSelectionChange={onSelectionChange} />
+      <SteplistExample defaultSelectedKey="dns" onSelectionChange={onSelectionChange} />
     );
     expect(getSelectedStep(tree)).toBe('dns');
     expect(tree.getByRole('tabpanel')).toHaveTextContent('DNS panel');
@@ -129,7 +135,7 @@ describe('Wizard', () => {
 
   it('should support controlled selection', async () => {
     let onSelectionChange = jest.fn();
-    let tree = render(<WizardExample selectedKey="dns" onSelectionChange={onSelectionChange} />);
+    let tree = render(<SteplistExample selectedKey="dns" onSelectionChange={onSelectionChange} />);
 
     await user.click(tree.getAllByRole('tab')[0]);
     expect(onSelectionChange).toHaveBeenCalledTimes(1);
@@ -138,7 +144,7 @@ describe('Wizard', () => {
   });
 
   it('should identify only the selected step as the current step for assistive technology', async () => {
-    let tree = render(<WizardExample completedKeys={['domain', 'dns']} />);
+    let tree = render(<SteplistExample completedKeys={['domain', 'dns']} />);
     let tabs = tree.getAllByRole('tab');
     expect(tabs[0]).toHaveAttribute('aria-current', 'step');
     for (let tab of tabs.slice(1)) {
@@ -153,7 +159,7 @@ describe('Wizard', () => {
   });
 
   it('should base completion on the selected step by default, so going back marks later steps as not completed', async () => {
-    let tree = render(<WizardExample defaultSelectedKey="advanced" />);
+    let tree = render(<SteplistExample defaultSelectedKey="advanced" />);
     let tabs = tree.getAllByRole('tab');
 
     expect(tabs.map(tab => tab.textContent)).toEqual([
@@ -182,10 +188,10 @@ describe('Wizard', () => {
 
   it('should provide the step state as render props', () => {
     let tree = render(
-      <Wizard defaultSelectedKey="advanced">
-        <WizardStepList aria-label="Setup">
+      <Steplist defaultSelectedKey="advanced">
+        <SteplistStepList aria-label="Setup">
           {steps.map(step => (
-            <WizardStep
+            <SteplistStep
               key={step.id}
               id={step.id}
               className={({isCurrent, isCompleted, isDisabled}) =>
@@ -198,10 +204,10 @@ describe('Wizard', () => {
                       : 'upcoming'
               }>
               {({stepNumber}) => `${stepNumber}. ${step.label}`}
-            </WizardStep>
+            </SteplistStep>
           ))}
-        </WizardStepList>
-      </Wizard>
+        </SteplistStepList>
+      </Steplist>
     );
 
     let tabs = tree.getAllByRole('tab');
@@ -215,28 +221,28 @@ describe('Wizard', () => {
   });
 
   it('should support refs', () => {
-    let wizardRef = React.createRef<HTMLDivElement>();
+    let steplistRef = React.createRef<HTMLDivElement>();
     let stepListRef = React.createRef<HTMLDivElement>();
     let stepRef = React.createRef<HTMLDivElement>();
     let panelsRef = React.createRef<HTMLDivElement>();
     let panelRef = React.createRef<HTMLDivElement>();
     let tree = render(
-      <Wizard ref={wizardRef}>
-        <WizardStepList ref={stepListRef} aria-label="Setup">
-          <WizardStep id="domain" ref={stepRef}>
+      <Steplist ref={steplistRef}>
+        <SteplistStepList ref={stepListRef} aria-label="Setup">
+          <SteplistStep id="domain" ref={stepRef}>
             Domain
-          </WizardStep>
-        </WizardStepList>
-        <WizardPanels ref={panelsRef}>
-          <WizardPanel id="domain" ref={panelRef}>
+          </SteplistStep>
+        </SteplistStepList>
+        <SteplistPanels ref={panelsRef}>
+          <SteplistPanel id="domain" ref={panelRef}>
             Domain panel
-          </WizardPanel>
-        </WizardPanels>
-      </Wizard>
+          </SteplistPanel>
+        </SteplistPanels>
+      </Steplist>
     );
 
     expect(stepListRef.current).toBe(tree.getByRole('tablist'));
-    expect(wizardRef.current).toBe(tree.getByRole('tablist').parentElement);
+    expect(steplistRef.current).toBe(tree.getByRole('tablist').parentElement);
     expect(stepRef.current).toBe(tree.getByRole('tab'));
     expect(panelRef.current).toBe(tree.getByRole('tabpanel'));
     expect(panelsRef.current).toBe(tree.getByRole('tabpanel').parentElement);
@@ -244,9 +250,9 @@ describe('Wizard', () => {
 
   it('should skip disabled steps with the previous and next buttons', async () => {
     let tree = render(
-      <WizardExample disabledKeys={['dns']}>
-        <WizardButtons />
-      </WizardExample>
+      <SteplistExample disabledKeys={['dns']}>
+        <SteplistButtons />
+      </SteplistExample>
     );
 
     await user.click(tree.getByRole('button', {name: 'Next'}));
