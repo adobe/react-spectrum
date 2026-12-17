@@ -267,7 +267,14 @@ export type {
   TextDropItem
 } from '@react-types/shared';
 export type {DragAndDropHooks, DragAndDropOptions} from '../src/dnd/useDragAndDrop';
-export type {Key, Selection, ItemProps, SectionProps, RouterConfig} from '@react-types/shared';
+export type {
+  Key,
+  KeyConfig,
+  Selection,
+  ItemProps,
+  SectionProps,
+  RouterConfig
+} from '@react-types/shared';
 export type {
   SpectrumAccordionProps,
   SpectrumDisclosureProps,

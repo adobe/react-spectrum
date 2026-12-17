@@ -10,4 +10,10 @@
  * governing permissions and limitations under the License.
  */
 
-export type Key = string | number;
+/**
+ * This type allows narrowing `Key` via TS module augmentation. By default, this is an empty type.
+ * Extend with a `key` property to configure the type of keys in your app, e.g. `{key: string}`.
+ */
+export interface KeyConfig {}
+
+export type Key = KeyConfig extends {key: infer K extends string | number} ? K : string | number;

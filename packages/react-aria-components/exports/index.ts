@@ -704,4 +704,4 @@ export type {
   TableLayoutProps,
   WaterfallLayoutOptions
 } from 'react-stately/useVirtualizerState';
-export type {RangeValue, ValidationResult, RouterConfig} from '@react-types/shared';
+export type {RangeValue, ValidationResult, RouterConfig, KeyConfig} from '@react-types/shared';
