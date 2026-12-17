@@ -131,6 +131,27 @@ describe('Button', () => {
     expect(button).toHaveAttribute('aria-current', 'page');
   });
 
+  it('should support aria-description', () => {
+    let {getByRole} = render(<Button aria-description="Saves your changes">Save</Button>);
+
+    let button = getByRole('button');
+
+    expect(button).toHaveAttribute('aria-description', 'Saves your changes');
+  });
+
+  it('should preserve aria-describedby alongside aria-description', () => {
+    let {getByRole} = render(
+      <Button aria-description="Additional context" aria-describedby="description">
+        Save
+      </Button>
+    );
+
+    let button = getByRole('button');
+
+    expect(button).toHaveAttribute('aria-description', 'Additional context');
+    expect(button).toHaveAttribute('aria-describedby', 'description');
+  });
+
   it('should not have aria-disabled defined by default', () => {
     let {getByRole} = render(<Button>Test</Button>);
     let button = getByRole('button');

@@ -49,6 +49,10 @@ export interface AriaLabelingProps {
    * Identifies the element (or elements) that describes the object.
    */
   'aria-describedby'?: string;
+  /**
+   * Defines a string value that describes the current element.
+   */
+  'aria-description'?: string;
 
   /**
    * Identifies the element (or elements) that provide a detailed, extended description for the
