@@ -433,6 +433,7 @@ export function SliderBase<T extends number | number[]>(
       minValue={minValue}
       maxValue={maxValue}
       ref={sliderRef}
+      style={props.UNSAFE_style}
       className={renderProps =>
         (props.UNSAFE_className || '') +
         mergeStyles(
