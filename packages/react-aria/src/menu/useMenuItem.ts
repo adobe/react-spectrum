@@ -256,7 +256,6 @@ export function useMenuItem<T>(
   let onClick = (e: MouseEvent<FocusableElement>) => {
     onClickProp?.(e);
     performAction();
-    handleLinkClick(e, router, item!.props.href, item?.props.routerOptions);
 
     let shouldClose =
       interaction.current?.pointerType === 'keyboard'
@@ -272,6 +271,9 @@ export function useMenuItem<T>(
     if (onClose && !isTrigger && shouldClose) {
       onClose();
     }
+
+    // Close before navigating so a router that renders synchronously doesn't show the new route behind an open menu.
+    handleLinkClick(e, router, item!.props.href, item?.props.routerOptions);
 
     interaction.current = null;
   };

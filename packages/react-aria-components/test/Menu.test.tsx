@@ -39,6 +39,7 @@ import {
 import {Popover} from '../src/Popover';
 import {Pressable} from 'react-aria/Pressable';
 import React, {useState} from 'react';
+import {RouterProvider} from 'react-aria/private/utils/openLink';
 import {Selection, SelectionMode} from '@react-types/shared';
 import {Separator} from '../src/Separator';
 import {Text} from '../src/Text';
@@ -921,9 +922,45 @@ describe('Menu', () => {
           expect(onAction).toHaveBeenCalledTimes(1);
           expect(onSelectionChange).not.toHaveBeenCalled();
           expect(onClick).toHaveBeenCalledTimes(1);
-          document.removeEventListener('click', onClick);
+          window.removeEventListener('click', onClick, {capture: true});
         }
       );
+
+      it('closes the menu before navigating with a client side router', async function () {
+        let calls: string[] = [];
+        let navigate = jest.fn(() => calls.push('navigate'));
+        let onOpenChange = jest.fn(isOpen => {
+          if (!isOpen) {
+            calls.push('close');
+          }
+        });
+        let tree = render(
+          <RouterProvider navigate={navigate}>
+            <MenuTrigger onOpenChange={onOpenChange}>
+              <Button aria-label="Menu">☰</Button>
+              <Popover>
+                <Menu aria-label="menu">
+                  <MenuItem href="/one">One</MenuItem>
+                  <MenuItem href="/two">Two</MenuItem>
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          </RouterProvider>
+        );
+
+        await user.click(tree.getByRole('button'));
+        let items = tree.getAllByRole('menuitem');
+        if (type === 'mouse') {
+          await user.click(items[1]);
+        } else {
+          fireEvent.keyDown(items[1], {key: 'Enter'});
+          fireEvent.click(items[1]);
+          fireEvent.keyUp(items[1], {key: 'Enter'});
+        }
+
+        expect(navigate).toHaveBeenCalledWith('/two', undefined);
+        expect(calls).toEqual(['close', 'navigate']);
+      });
     });
   });
 
