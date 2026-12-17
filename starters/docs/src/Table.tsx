@@ -40,7 +40,7 @@ export function Column(props: Omit<ColumnProps, 'children'> & {children?: React.
     <AriaColumn {...props} className="react-aria-Column button-base">
       {({allowsSorting, sortDirection}) => (
         <div className="column-header">
-          <div role={allowsSorting ? 'button' : undefined} tabIndex={-1} className="column-name">
+          <div role={allowsSorting ? 'button' : 'presentation'} tabIndex={-1} className="column-name">
             {props.children}
           </div>
           {allowsSorting && (
