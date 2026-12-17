@@ -33,7 +33,6 @@ import {
   WithRef
 } from './utils';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {isEventComposing} from 'react-aria/private/utils/keyboard';
 import {forwardRefType, GlobalDOMAttributes, RefObject} from '@react-types/shared';
 import {
   getActiveElement,
@@ -42,6 +41,7 @@ import {
 } from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {GroupContext} from './Group';
 import {HoverEvents, Orientation} from '@react-types/shared';
+import {isEventComposing} from 'react-aria/private/utils/keyboard';
 import {LabelContext} from './Label';
 import {mergeProps} from 'react-aria/mergeProps';
 import {NumberFieldContext, NumberFieldProps} from './NumberField';

@@ -27,7 +27,6 @@ import {
   AutocompleteState
 } from 'react-stately/private/autocomplete/useAutocompleteState';
 import {CLEAR_FOCUS_EVENT, FOCUS_EVENT} from '../utils/constants';
-import {isEventComposing} from '../utils/keyboard';
 import {
   dispatchVirtualBlur,
   dispatchVirtualFocus,
@@ -40,6 +39,7 @@ import {getOwnerDocument} from '../utils/domHelpers';
 import intlMessages from '../../intl/autocomplete/*.json';
 import {isAndroid, isIOS} from '../utils/platform';
 import {isCtrlKeyPressed} from '../utils/keyboard';
+import {isEventComposing} from '../utils/keyboard';
 import {mergeProps} from '../utils/mergeProps';
 import {mergeRefs} from '../utils/mergeRefs';
 import {
