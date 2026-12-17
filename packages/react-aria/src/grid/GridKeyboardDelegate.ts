@@ -435,13 +435,12 @@ export class GridKeyboardDelegate<T, C extends GridCollection<T>> implements Key
   }
 
   getKeyForSearch(search: string, fromKey?: Key): Key | null {
-    let key: Key | null = fromKey ?? null;
     if (!this.collator) {
       return null;
     }
 
     let collection = this.collection;
-    key = fromKey ?? this.getFirstKey();
+    let key: Key | null = fromKey ?? this.getFirstKey();
     if (key == null) {
       return null;
     }
@@ -455,7 +454,16 @@ export class GridKeyboardDelegate<T, C extends GridCollection<T>> implements Key
       key = startItem.parentKey ?? null;
     }
 
-    let hasWrapped = false;
+    let startRowKey = fromKey != null ? key : null;
+    let hasWrapped = fromKey == null;
+    if (fromKey != null && key != null) {
+      key = this.findNextKey(key, item => item.type === 'item');
+      if (key == null) {
+        key = this.findNextKey(undefined, item => item.type === 'item');
+        hasWrapped = true;
+      }
+    }
+
     while (key != null) {
       let item = collection.getItem(key);
       if (!item) {
@@ -474,11 +482,15 @@ export class GridKeyboardDelegate<T, C extends GridCollection<T>> implements Key
         }
       }
 
+      if (hasWrapped && key === startRowKey) {
+        break;
+      }
+
       key = this.findNextKey(key, item => item.type === 'item');
 
       // Wrap around when reaching the end of the collection
       if (key == null && !hasWrapped) {
-        key = this.getFirstKey();
+        key = this.findNextKey(undefined, item => item.type === 'item');
         hasWrapped = true;
       }
     }

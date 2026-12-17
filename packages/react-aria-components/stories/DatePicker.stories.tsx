@@ -33,6 +33,7 @@ import './styles.css';
 export default {
   title: 'React Aria Components/DatePicker',
   component: DatePicker,
+  excludeStories: ['DateRangePickerExampleRender'],
   argTypes: {
     onChange: {
       table: {
@@ -168,70 +169,74 @@ export const DatePickerTriggerWidthExample: DatePickerStory = {
 };
 
 export const DateRangePickerExample: DateRangePickerStory = {
-  render: args => (
-    <DateRangePicker data-testid="date-range-picker-example" {...args}>
-      <Label style={{display: 'block'}}>Date</Label>
-      <Group style={{display: 'inline-flex'}}>
-        <div className={styles.field}>
-          <DateInput
-            data-testid="date-range-picker-date-input"
-            slot="start"
-            style={{display: 'inline'}}>
-            {segment => (
-              <DateSegment
-                segment={segment}
-                className={clsx(styles.segment, {[styles.placeholder]: segment.isPlaceholder})}
-              />
-            )}
-          </DateInput>
-          <span aria-hidden="true" style={{padding: '0 4px'}}>
-            –
-          </span>
-          <DateInput slot="end" style={{display: 'inline'}}>
-            {segment => (
-              <DateSegment
-                segment={segment}
-                className={clsx(styles.segment, {[styles.placeholder]: segment.isPlaceholder})}
-              />
-            )}
-          </DateInput>
-        </div>
-        <Button>🗓</Button>
-      </Group>
-      <Popover
-        placement="bottom start"
-        style={{
-          background: 'Canvas',
-          color: 'CanvasText',
-          border: '1px solid gray',
-          padding: 20
-        }}>
-        <Dialog>
-          <RangeCalendar style={{width: 220}}>
-            <div style={{display: 'flex', alignItems: 'center'}}>
-              <Button slot="previous">&lt;</Button>
-              <Heading style={{flex: 1, textAlign: 'center'}} />
-              <Button slot="next">&gt;</Button>
-            </div>
-            <CalendarGrid style={{width: '100%'}}>
-              {date => (
-                <CalendarCell
-                  date={date}
-                  style={({isSelected, isOutsideMonth}) => ({
-                    display: isOutsideMonth ? 'none' : '',
-                    textAlign: 'center',
-                    cursor: 'default',
-                    background: isSelected ? 'blue' : ''
-                  })}
-                />
-              )}
-            </CalendarGrid>
-          </RangeCalendar>
-        </Dialog>
-      </Popover>
-    </DateRangePicker>
-  )
+  render: args => <DateRangePickerExampleRender {...args} />
 };
+
+export const DateRangePickerExampleRender = (
+  args: React.ComponentProps<typeof DateRangePicker>
+) => (
+  <DateRangePicker data-testid="date-range-picker-example" {...args}>
+    <Label style={{display: 'block'}}>Date</Label>
+    <Group style={{display: 'inline-flex'}}>
+      <div className={styles.field}>
+        <DateInput
+          data-testid="date-range-picker-date-input"
+          slot="start"
+          style={{display: 'inline'}}>
+          {segment => (
+            <DateSegment
+              segment={segment}
+              className={clsx(styles.segment, {[styles.placeholder]: segment.isPlaceholder})}
+            />
+          )}
+        </DateInput>
+        <span aria-hidden="true" style={{padding: '0 4px'}}>
+          –
+        </span>
+        <DateInput slot="end" style={{display: 'inline'}}>
+          {segment => (
+            <DateSegment
+              segment={segment}
+              className={clsx(styles.segment, {[styles.placeholder]: segment.isPlaceholder})}
+            />
+          )}
+        </DateInput>
+      </div>
+      <Button>🗓</Button>
+    </Group>
+    <Popover
+      placement="bottom start"
+      style={{
+        background: 'Canvas',
+        color: 'CanvasText',
+        border: '1px solid gray',
+        padding: 20
+      }}>
+      <Dialog>
+        <RangeCalendar style={{width: 220}}>
+          <div style={{display: 'flex', alignItems: 'center'}}>
+            <Button slot="previous">&lt;</Button>
+            <Heading style={{flex: 1, textAlign: 'center'}} />
+            <Button slot="next">&gt;</Button>
+          </div>
+          <CalendarGrid style={{width: '100%'}}>
+            {date => (
+              <CalendarCell
+                date={date}
+                style={({isSelected, isOutsideMonth}) => ({
+                  display: isOutsideMonth ? 'none' : '',
+                  textAlign: 'center',
+                  cursor: 'default',
+                  background: isSelected ? 'blue' : ''
+                })}
+              />
+            )}
+          </CalendarGrid>
+        </RangeCalendar>
+      </Dialog>
+    </Popover>
+  </DateRangePicker>
+);
 
 export const DateRangePickerTriggerWidthExample: DateRangePickerStory = {
   render: args => (

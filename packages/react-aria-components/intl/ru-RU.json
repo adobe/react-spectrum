@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Цветовые образцы",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Завершено",
+  "progressListItemCurrent": "Текущий",
+  "progressListItemNotCompleted": "Не завершено",
+  "progressListItemRoleDescription": "этап",
   "selectPlaceholder": "Выберите элемент",
   "tableResizer": "Средство изменения размера"
 }

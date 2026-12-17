@@ -12,8 +12,10 @@
 
 import {Axis, Placement, PlacementAxis, SizeAxis} from './useOverlayPosition';
 import {clamp} from 'react-stately/private/utils/number';
-import {getParentElement, nodeContains} from '../utils/shadowdom/DOMFunctions';
+import {getContainingElement} from '../utils/layoutHelpers';
+import {getOwnerDocument} from '../utils/domHelpers';
 import {isWebKit} from '../utils/platform';
+import {nodeContains} from '../utils/shadowdom/DOMFunctions';
 
 interface Position {
   top?: number;
@@ -29,6 +31,7 @@ interface Dimensions {
   totalHeight: number;
   top: number;
   left: number;
+  viewportTop: number;
   scroll: Position;
 }
 
@@ -117,7 +120,8 @@ function getContainerDimensions(
     totalWidth = 0,
     totalHeight = 0,
     top = 0,
-    left = 0;
+    left = 0,
+    viewportTop = 0;
   let scroll: Position = {};
   let isPinchZoomedIn = (visualViewport?.scale ?? 1) > 1;
 
@@ -144,6 +148,8 @@ function getContainerDimensions(
     }
   } else {
     ({width, height, top, left} = getOffset(containerNode, false));
+    // Unlike top, this doesn't include the page scroll. It is 0 for BODY/HTML, where scroll already accounts for it.
+    viewportTop = getRect(containerNode, false).top;
     scroll.top = containerNode.scrollTop;
     scroll.left = containerNode.scrollLeft;
     totalWidth = width;
@@ -165,7 +171,7 @@ function getContainerDimensions(
     left = visualViewport?.pageLeft ?? 0;
   }
 
-  return {width, height, totalWidth, totalHeight, scroll, top, left};
+  return {width, height, totalWidth, totalHeight, scroll, top, left, viewportTop};
 }
 
 function getScroll(node: Element): Offset {
@@ -354,7 +360,9 @@ function getMaxHeight(
     ),
     bottom: Math.min(
       boundaryDimensions.top + boundaryDimensions.height + boundaryToContainerTransformOffset,
-      (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? 0)
+      (visualViewport?.offsetTop ?? 0) +
+        (visualViewport?.height ?? 0) -
+        containerDimensions.viewportTop
     )
   };
   let maxHeight =
@@ -805,47 +813,6 @@ function getPosition(
 // this element will be positioned relative to.
 // https://developer.mozilla.org/en-US/docs/Web/CSS/Containing_block
 function getContainingBlock(node: HTMLElement): Element {
-  // The offsetParent of an element in most cases equals the containing block.
-  // https://w3c.github.io/csswg-drafts/cssom-view/#dom-htmlelement-offsetparent
-  let offsetParent = node.offsetParent;
-
-  // The offsetParent algorithm terminates at the document body,
-  // even if the body is not a containing block. Double check that
-  // and use the documentElement if so.
-  if (
-    offsetParent &&
-    offsetParent === document.body &&
-    window.getComputedStyle(offsetParent).position === 'static' &&
-    !isContainingBlock(offsetParent)
-  ) {
-    offsetParent = document.documentElement;
-  }
-
-  // TODO(later): handle table elements?
-
-  // The offsetParent can be null if the element has position: fixed, or a few other cases.
-  // We have to walk up the tree manually in this case because fixed positioned elements
-  // are still positioned relative to their containing block, which is not always the viewport.
-  if (offsetParent == null) {
-    offsetParent = getParentElement(node);
-    while (offsetParent && !isContainingBlock(offsetParent)) {
-      offsetParent = getParentElement(offsetParent);
-    }
-  }
-
-  // Fall back to the viewport.
-  return offsetParent || document.documentElement;
-}
-
-// https://developer.mozilla.org/en-US/docs/Web/CSS/Containing_block#identifying_the_containing_block
-function isContainingBlock(node: Element): boolean {
-  let style = window.getComputedStyle(node);
-  return (
-    style.transform !== 'none' ||
-    /transform|perspective/.test(style.willChange) ||
-    style.filter !== 'none' ||
-    style.contain === 'paint' ||
-    ('backdropFilter' in style && style.backdropFilter !== 'none') ||
-    ('WebkitBackdropFilter' in style && style.WebkitBackdropFilter !== 'none')
-  );
+  let ownerDocument = getOwnerDocument(node);
+  return getContainingElement(node) ?? ownerDocument.documentElement;
 }

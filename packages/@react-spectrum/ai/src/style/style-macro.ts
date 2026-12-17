@@ -58,17 +58,27 @@ function css(this: MacroContext | void, content: string): string {
  */
 export function scrollFade(this: MacroContext | void, options: ScrollFadeOptions): string {
   let {x = 0, y = 0, top = y, bottom = y, start = x, end = x, inset = 0} = options;
+  let topEdge = top ? top + inset : 0;
+  let bottomEdge = bottom ? bottom + inset : 0;
+  let startEdge = start ? start + inset : 0;
+  let endEdge = end ? end + inset : 0;
 
   let blockMask = '',
     inlineMask = '';
 
   if (top || bottom) {
+    let topStops = top
+      ? `transparent 0px calc(var(--scroll-fade-top, ${topEdge}px) - ${top}px),
+      black var(--scroll-fade-top, ${topEdge}px),`
+      : 'black 0px,';
+    let bottomStops = bottom
+      ? `black var(--scroll-fade-bottom, calc(100% - ${bottomEdge}px)),
+      transparent calc(var(--scroll-fade-bottom, calc(100% - ${bottomEdge}px)) + ${bottom}px) 100%`
+      : 'black 100%';
     blockMask = `linear-gradient(
       to bottom,
-      transparent 0px ${inset > 0 ? `calc(var(--scroll-fade-top, ${inset}px) - ${top}px)` : ''},
-      black var(--scroll-fade-top, ${inset}px),
-      black var(--scroll-fade-bottom, calc(100% - ${bottom}px)),
-      transparent ${inset > 0 ? `calc(var(--scroll-fade-bottom, 100%) + ${inset}px)` : ''} 100%
+      ${topStops}
+      ${bottomStops}
     )`;
   }
 
@@ -82,17 +92,11 @@ export function scrollFade(this: MacroContext | void, options: ScrollFadeOptions
     )`;
   }
 
-  let topAnimation = scrollFadeKeyframes.call(
-    this,
-    'top',
-    '0px',
-    top ? `${top + inset}px` : '',
-    '0px'
-  );
+  let topAnimation = scrollFadeKeyframes.call(this, 'top', '0px', top ? `${topEdge}px` : '', '0px');
   let bottomAnimation = scrollFadeKeyframes.call(
     this,
     'bottom',
-    bottom ? `calc(100% - ${bottom + inset}px)` : '',
+    bottom ? `calc(100% - ${bottomEdge}px)` : '',
     '100%',
     '100%'
   );
@@ -111,28 +115,38 @@ export function scrollFade(this: MacroContext | void, options: ScrollFadeOptions
     '100%'
   );
   let animations = [
-    {name: topAnimation, timeline: 'scroll(self y)', range: `0px ${top}px`, rtlDirection: 'normal'},
+    {
+      name: topAnimation,
+      timeline: 'scroll(self y)',
+      range: `0px ${top}px`,
+      rtlRange: `0px ${top}px`,
+      rtlDirection: 'normal'
+    },
     {
       name: bottomAnimation,
       timeline: 'scroll(self y)',
       range: `calc(100% - ${bottom}px) 100%`,
+      rtlRange: `calc(100% - ${bottom}px) 100%`,
       rtlDirection: 'normal'
     },
     {
       name: leftAnimation,
       timeline: 'scroll(self x)',
       range: '0px var(--scroll-fade-left-size)',
+      rtlRange: 'calc(100% - var(--scroll-fade-left-size)) 100%',
       rtlDirection: 'reverse'
     },
     {
       name: rightAnimation,
       timeline: 'scroll(self x)',
       range: 'calc(100% - var(--scroll-fade-right-size)) 100%',
+      rtlRange: '0px var(--scroll-fade-right-size)',
       rtlDirection: 'reverse'
     }
   ].filter(animation => animation.name);
   let timeline = animations.map(animation => animation.timeline).join(', ');
   let range = animations.map(animation => animation.range).join(', ');
+  let rtlRange = animations.map(animation => animation.rtlRange).join(', ');
 
   if (blockMask || inlineMask) {
     let inlineVariables =
@@ -140,20 +154,28 @@ export function scrollFade(this: MacroContext | void, options: ScrollFadeOptions
         ? `
       --scroll-fade-left-size: ${start}px;
       --scroll-fade-right-size: ${end}px;
-      --scroll-fade-left-edge: ${start + inset}px;
-      --scroll-fade-right-edge: ${end + inset}px;
+      --scroll-fade-left-edge: ${startEdge}px;
+      --scroll-fade-right-edge: ${endEdge}px;
 
       &:dir(rtl) {
         --scroll-fade-left-size: ${end}px;
         --scroll-fade-right-size: ${start}px;
-        --scroll-fade-left-edge: ${end + inset}px;
-        --scroll-fade-right-edge: ${start + inset}px;
+        --scroll-fade-left-edge: ${endEdge}px;
+        --scroll-fade-right-edge: ${startEdge}px;
       }
     `
         : '';
 
     let animationDirection = animations.map(() => 'normal').join(', ');
     let rtlAnimationDirection = animations.map(animation => animation.rtlDirection).join(', ');
+    let rtlAnimationRules =
+      start || end
+        ? `
+        &:dir(rtl) {
+          animation-range: ${rtlRange};
+          animation-direction: ${rtlAnimationDirection};
+        }`
+        : '';
 
     return css.call(
       this,
@@ -170,11 +192,7 @@ export function scrollFade(this: MacroContext | void, options: ScrollFadeOptions
         animation-timeline: ${timeline};
         animation-range: ${range};
         animation-fill-mode: both;
-        animation-direction: ${animationDirection};
-
-        &:dir(rtl) {
-          animation-direction: ${rtlAnimationDirection};
-        }
+        animation-direction: ${animationDirection};${rtlAnimationRules}
       }
     `
     );

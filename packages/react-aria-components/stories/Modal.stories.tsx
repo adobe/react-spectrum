@@ -13,7 +13,7 @@
 import {Button} from '../src/Button';
 
 import {ComboBox} from '../src/ComboBox';
-import {DateRangePickerExample} from './DatePicker.stories';
+import {DateRangePickerExampleRender} from './DatePicker.stories';
 import {Dialog, DialogTrigger} from '../src/Dialog';
 import {Heading} from '../src/Heading';
 import {Input} from '../src/Input';
@@ -253,7 +253,7 @@ function DateRangePickerInsideModal() {
           }}>
           <Dialog>
             {/* @ts-ignore */}
-            <DateRangePickerExample.render />
+            <DateRangePickerExampleRender />
           </Dialog>
         </Modal>
       </ModalOverlay>

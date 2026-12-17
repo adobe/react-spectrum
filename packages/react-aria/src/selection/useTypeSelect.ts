@@ -92,6 +92,7 @@ export function useTypeSelect(options: AriaTypeSelectOptions): TypeSelectAria {
       clearTimeout(state.current.timeout);
       state.current.timeout = setTimeout(() => {
         state.current.search = '';
+        state.current.startKey = null;
       }, TYPEAHEAD_DEBOUNCE_WAIT_MS);
     }
   };
@@ -140,6 +141,7 @@ export function useTypeSelect(options: AriaTypeSelectOptions): TypeSelectAria {
       } else {
         // if still nothing then the type to select is done and everything is reset
         state.current.search = '';
+        state.current.startKey = null;
         clearTimeout(state.current.timeout);
         state.current.timeout = undefined;
         return;
