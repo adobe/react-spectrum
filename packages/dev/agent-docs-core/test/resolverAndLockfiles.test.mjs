@@ -12,136 +12,40 @@
 
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {fileURLToPath, pathToFileURL} from 'node:url';
 import fs from 'node:fs';
+import {loadCore, writeFile, writeSyntheticSlice} from './helpers.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '../../../..');
-
-const corePromise = import(
-  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/agent-docs-core/src/index.js')).href
-);
-const tarModPromise = import(
-  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/tarArchive.mjs')).href
-);
+const corePromise = loadCore();
 
 /**
  * Builds a minimal self-contained synthetic snapshot source directory with multiple snapshots
  * (`s2@1.2.0`, `s2@1.8.2` + `rac@1.22.1`, `rac@1.4.0`) and optional verified patch equivalence.
  */
 async function createSyntheticSnapshotRepo(rootDir) {
-  const {packTarGz} = await tarModPromise;
   const snapshotsDir = path.join(rootDir, 'snapshots');
-  fs.mkdirSync(snapshotsDir, {recursive: true});
-
-  const makeSlice = (snapshotId, pkgName, pkgVer, library, entryIds, extraPatch = []) => {
-    const safeName = pkgName.replace(/^@/, '').replace(/\//g, '__');
-    const archiveEntries = [];
-
-    const searchRecords = [];
-    for (const slug of entryIds) {
-      const id = `${library}:${slug}`;
-      const jsonRel = `entries/${library}/${slug}.json`;
-      archiveEntries.push({
-        path: jsonRel,
-        content: JSON.stringify({
-          schemaVersion: 1,
-          id,
-          slug,
-          library,
-          kind: 'component',
-          title: slug,
-          packageName: pkgName,
-          packageVersion: pkgVer,
-          summary: `${slug} summary (${pkgVer})`,
-          keywords: [slug.toLowerCase()],
-          imports: [`import {${slug}} from '${pkgName}';`],
-          compositionRules: [],
-          sections: [
-            {
-              id: 'usage',
-              heading: 'Usage',
-              kind: 'usage',
-              markdown: `Usage for ${slug} in ${pkgVer}`
-            }
-          ],
-          exports: [
-            {
-              name: slug,
-              exportKind: 'component',
-              props: [
-                {
-                  name: 'isDisabled',
-                  type: 'boolean',
-                  required: false,
-                  default: null,
-                  description: 'Disables the control.'
-                }
-              ],
-              events: [],
-              renderProps: [],
-              slots: [],
-              typeParameters: []
-            }
-          ],
-          sourceUrl: `https://example.com/${library}/${slug}`
-        })
-      });
-      searchRecords.push({
-        id,
-        slug,
-        library,
-        kind: 'component',
-        title: slug,
-        packageName: pkgName,
-        packageVersion: pkgVer,
-        summary: `${slug} summary (${pkgVer})`,
-        keywords: [slug.toLowerCase()],
-        propNames: ['isDisabled'],
-        exportNames: [slug],
-        sectionHeadings: ['Usage'],
-        entryPath: jsonRel
-      });
-    }
-
-    archiveEntries.push({
-      path: 'search-index.json',
-      content: JSON.stringify(searchRecords)
-    });
-    archiveEntries.push({
-      path: 'slice-manifest.json',
-      content: JSON.stringify({
-        schemaVersion: 1,
+  const makeSlice = async (
+    snapshotId,
+    packageName,
+    packageVersion,
+    library,
+    entries,
+    extraPatch = []
+  ) =>
+    (
+      await writeSyntheticSlice(snapshotsDir, {
         snapshotId,
-        packageName: pkgName,
-        packageVersion: pkgVer,
-        libraries: [library],
-        entryCount: entryIds.length
+        packageName,
+        packageVersion,
+        library,
+        entries,
+        verifiedEquivalentPatches: extraPatch
       })
-    });
+    ).pointer;
 
-    const outRel = `by-id/${snapshotId}/packages/${safeName}.tar.gz`;
-    const outAbs = path.join(snapshotsDir, outRel);
-    fs.mkdirSync(path.dirname(outAbs), {recursive: true});
-    const gzBuf = packTarGz(archiveEntries);
-    fs.writeFileSync(outAbs, gzBuf);
-    const sha256 = crypto.createHash('sha256').update(gzBuf).digest('hex');
-
-    return {
-      snapshotId,
-      packageVersion: pkgVer,
-      sliceRelPath: outRel,
-      sliceSha256: sha256,
-      sliceBytes: gzBuf.length,
-      entryCount: entryIds.length,
-      verifiedEquivalentPatches: extraPatch
-    };
-  };
-
-  const s2Old = makeSlice(
+  const s2Old = await makeSlice(
     'snap-s2-1.2.0',
     '@react-spectrum/s2',
     '1.2.0',
@@ -149,9 +53,14 @@ async function createSyntheticSnapshotRepo(rootDir) {
     ['Button'],
     ['1.2.2']
   );
-  const s2New = makeSlice('snap-head', '@react-spectrum/s2', '1.8.2', 's2', ['Button', 'SideNav']);
-  const racOld = makeSlice('snap-rac-1.4.0', 'react-aria-components', '1.4.0', 'rac', ['Button']);
-  const racNew = makeSlice('snap-head', 'react-aria-components', '1.22.1', 'rac', [
+  const s2New = await makeSlice('snap-head', '@react-spectrum/s2', '1.8.2', 's2', [
+    'Button',
+    'SideNav'
+  ]);
+  const racOld = await makeSlice('snap-rac-1.4.0', 'react-aria-components', '1.4.0', 'rac', [
+    'Button'
+  ]);
+  const racNew = await makeSlice('snap-head', 'react-aria-components', '1.22.1', 'rac', [
     'Button',
     'Autocomplete'
   ]);
@@ -207,7 +116,7 @@ async function createSyntheticSnapshotRepo(rootDir) {
     }
   };
 
-  fs.writeFileSync(path.join(snapshotsDir, 'index.json'), JSON.stringify(index, null, 2));
+  writeFile(snapshotsDir, 'index.json', JSON.stringify(index, null, 2));
   return snapshotsDir;
 }
 

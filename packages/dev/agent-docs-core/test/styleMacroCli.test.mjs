@@ -11,62 +11,28 @@
  */
 
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {
+  connectMcpClient,
+  createCliRunner,
+  getSnapshotSource,
+  loadCore,
+  makeTempDir,
+  REPO_ROOT,
+  writeFile
+} from './helpers.mjs';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '../../../..');
-
-const SNAPSHOT_SOURCE = process.env.RSP_AGENT_DOCS_TEST_SNAPSHOT_SOURCE;
-assert.ok(SNAPSHOT_SOURCE, 'Run yarn test:agent-docs to build binaries and test snapshots first.');
-
-const S2_BIN = path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/cli/s2/src/index.js');
-const RA_BIN = path.join(REPO_ROOT, 'packages/dev/cli/react-aria/dist/cli/react-aria/src/index.js');
-const S2_MCP_ENTRY = path.join(REPO_ROOT, 'packages/dev/mcp/s2/dist/mcp/s2/src/index.js');
-const corePromise = import(
-  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/agent-docs-core/src/index.js')).href
-);
+const SNAPSHOT_SOURCE = getSnapshotSource();
+const corePromise = loadCore();
 
 function makeCliRunner(t, brand = 's2') {
-  const bin = brand === 's2' ? S2_BIN : RA_BIN;
-  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-macro-cli-'));
-  t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
-  return {
-    run(...args) {
-      return execFileSync(
-        process.execPath,
-        [bin, ...(args.includes('--version') ? [] : ['--version', 'latest']), ...args],
-        {
-          cwd: REPO_ROOT,
-          env: {
-            ...process.env,
-            RSP_AGENT_DOCS_SNAPSHOT_SOURCE: SNAPSHOT_SOURCE,
-            RSP_AGENT_DOCS_CACHE_DIR: cache
-          },
-          encoding: 'utf8'
-        }
-      );
-    },
-    spawn(...args) {
-      return spawnSync(
-        process.execPath,
-        [bin, ...(args.includes('--version') ? [] : ['--version', 'latest']), ...args],
-        {
-          cwd: REPO_ROOT,
-          env: {
-            ...process.env,
-            RSP_AGENT_DOCS_SNAPSHOT_SOURCE: SNAPSHOT_SOURCE,
-            RSP_AGENT_DOCS_CACHE_DIR: cache
-          },
-          encoding: 'utf8'
-        }
-      );
-    }
-  };
+  const run = createCliRunner(t, brand);
+  return {run, spawn: run.spawn};
 }
 
 test('s2AssetExtractor extracts visual token metadata', async () => {
@@ -366,62 +332,43 @@ test('spectrum check detects all 8 static macro rules, respects filters/exit cod
 });
 
 test('MCP S2 server supports search_s2_tokens match and check_s2_styles', async t => {
-  const {Client} = await import('@modelcontextprotocol/sdk/client/index.js');
-  const {StdioClientTransport} = await import('@modelcontextprotocol/sdk/client/stdio.js');
-
-  const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-mcp-macro-'));
-  t.after(() => fs.rmSync(tmpCache, {recursive: true, force: true}));
-
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [S2_MCP_ENTRY, '--version', 'latest', '--cwd', REPO_ROOT],
-    cwd: REPO_ROOT,
-    env: {
-      ...process.env,
-      RSP_AGENT_DOCS_SNAPSHOT_SOURCE: SNAPSHOT_SOURCE,
-      RSP_AGENT_DOCS_CACHE_DIR: tmpCache
-    }
+  const {client} = await connectMcpClient(t, {
+    brand: 's2',
+    args: ['--version', 'latest', '--cwd', REPO_ROOT],
+    clientName: 'mcp-macro-test-client'
   });
-  const client = new Client({name: 'mcp-macro-test-client', version: '1.0.0'}, {});
 
-  try {
-    await client.connect(transport);
+  // 1. search_s2_tokens with visual color match
+  const matchRes = await client.callTool({
+    name: 'search_s2_tokens',
+    arguments: {match: '#3B63FB', property: 'backgroundColor', mode: 'light'}
+  });
+  assert.ok(!matchRes.isError, matchRes.content?.[0]?.text);
+  assert.match(matchRes.content[0].text, /accent/);
 
-    // 1. search_s2_tokens with visual color match
-    const matchRes = await client.callTool({
-      name: 'search_s2_tokens',
-      arguments: {match: '#3B63FB', property: 'backgroundColor', mode: 'light'}
-    });
-    assert.ok(!matchRes.isError, matchRes.content?.[0]?.text);
-    assert.match(matchRes.content[0].text, /accent/);
-
-    // 2. check_s2_styles
-    const checkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-mcp-check-'));
-    t.after(() => fs.rmSync(checkDir, {recursive: true, force: true}));
-    const badStyleFile = path.join(checkDir, 'Bad.tsx');
-    fs.writeFileSync(
-      badStyleFile,
-      [
-        "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
-        'export const cls = style({paddingLeft: 16});'
-      ].join('\n')
-    );
-    const checkRes = await client.callTool({
-      name: 'check_s2_styles',
-      arguments: {paths: [badStyleFile], format: 'json'}
-    });
-    assert.ok(!checkRes.isError, checkRes.content?.[0]?.text);
-    const checkJson = JSON.parse(checkRes.content[0].text);
-    assert.equal(checkJson.filesChecked, 1);
-    assert.ok(
-      checkJson.diagnostics.some(
-        d => d.rule === 'macro/unknown-property' && d.suggestion?.includes('paddingStart')
-      ),
-      `Expected macro/unknown-property for paddingLeft, got: ${JSON.stringify(checkJson.diagnostics)}`
-    );
-  } finally {
-    await client.close();
-  }
+  // 2. check_s2_styles
+  const checkDir = makeTempDir(t, 'rsp-test-mcp-check-');
+  const badStyleFile = writeFile(
+    checkDir,
+    'Bad.tsx',
+    [
+      "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
+      'export const cls = style({paddingLeft: 16});'
+    ].join('\n')
+  );
+  const checkRes = await client.callTool({
+    name: 'check_s2_styles',
+    arguments: {paths: [badStyleFile], format: 'json'}
+  });
+  assert.ok(!checkRes.isError, checkRes.content?.[0]?.text);
+  const checkJson = JSON.parse(checkRes.content[0].text);
+  assert.equal(checkJson.filesChecked, 1);
+  assert.ok(
+    checkJson.diagnostics.some(
+      d => d.rule === 'macro/unknown-property' && d.suggestion?.includes('paddingStart')
+    ),
+    `Expected macro/unknown-property for paddingLeft, got: ${JSON.stringify(checkJson.diagnostics)}`
+  );
 });
 
 test('check deduplicates + chains, allows static local consts, emits s2:styling docsId, and validates catalog tokens', async () => {

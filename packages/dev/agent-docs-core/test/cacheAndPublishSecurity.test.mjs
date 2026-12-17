@@ -12,26 +12,24 @@
 
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {fileURLToPath, pathToFileURL} from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
+import {
+  loadCore,
+  loadPublishSnapshots,
+  loadSnapshotExtractor,
+  loadTarArchive,
+  writeSyntheticSlice
+} from './helpers.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import zlib from 'node:zlib';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '../../../..');
-
-const corePromise = import(
-  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/agent-docs-core/src/index.js')).href
-);
-const publishModPromise = import(
-  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/publishSnapshots.mjs')).href
-);
-const tarModPromise = import(
-  pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/tarArchive.mjs')).href
-);
+const corePromise = loadCore();
+const publishModPromise = loadPublishSnapshots();
+const extractorModPromise = loadSnapshotExtractor();
+const tarModPromise = loadTarArchive();
 
 test('cache clear refuses directories that do not look like an agent docs cache', async () => {
   const {clearCacheDir} = await corePromise;
@@ -119,7 +117,6 @@ function buildMaliciousTarGz(entryName, typeFlagChar = '0') {
 test('rejects path-traversal tar entries, symlink tar entries, SHA-256 tampering, future minReaderSchemaVersion, and offline misses', async () => {
   const {ensurePackageSliceExtracted, loadSnapshotIndex, unpackTarGzBufferToDir} =
     await corePromise;
-  const {packTarGz} = await tarModPromise;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-sec-'));
 
   try {
@@ -160,16 +157,13 @@ test('rejects path-traversal tar entries, symlink tar entries, SHA-256 tampering
     // 4. SHA-256 tamper rejection + concurrent slice caching + offline cache miss
     const snapRepo = path.join(tmp, 'snap-repo');
     const sliceRel = 'by-id/s1/packages/s2.tar.gz';
-    const sliceAbs = path.join(snapRepo, sliceRel);
-    fs.mkdirSync(path.dirname(sliceAbs), {recursive: true});
-    const gzBytes = packTarGz([
-      {
-        path: 'slice-manifest.json',
-        content: JSON.stringify({schemaVersion: 1, snapshotId: 's1'})
-      }
-    ]);
-    fs.writeFileSync(sliceAbs, gzBytes);
-    const validSha = crypto.createHash('sha256').update(gzBytes).digest('hex');
+    const {gz: gzBytes, sha256: validSha} = await writeSyntheticSlice(snapRepo, {
+      snapshotId: 's1',
+      packageName: '@react-spectrum/s2',
+      packageVersion: '1.8.2',
+      library: 's2',
+      sliceRelPath: sliceRel
+    });
 
     const pointerBadHash = {
       snapshotId: 's1',
@@ -587,23 +581,19 @@ test('parses multi-byte UTF-8 PAX tar paths, allows additive entry schemaVersion
 
 test('enforces cache size caps, rejects cache/source path traversal, recovers from corrupt cached index, and keeps lock waits non-blocking', async () => {
   const {ensurePackageSliceExtracted, loadSnapshotIndex, loadSnapshotManifest} = await corePromise;
-  const {packTarGz} = await tarModPromise;
   const {createServer} = await import('node:http');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-cache-hardening-'));
   let server;
   try {
     const snapRepo = path.join(tmp, 'snap-repo');
     const sliceRel = 'by-id/s1/packages/s2.tar.gz';
-    const sliceAbs = path.join(snapRepo, sliceRel);
-    fs.mkdirSync(path.dirname(sliceAbs), {recursive: true});
-    const gzBytes = packTarGz([
-      {
-        path: 'slice-manifest.json',
-        content: JSON.stringify({schemaVersion: 1, snapshotId: 's1'})
-      }
-    ]);
-    fs.writeFileSync(sliceAbs, gzBytes);
-    const validSha = crypto.createHash('sha256').update(gzBytes).digest('hex');
+    const {gz: gzBytes, sha256: validSha} = await writeSyntheticSlice(snapRepo, {
+      snapshotId: 's1',
+      packageName: '@react-spectrum/s2',
+      packageVersion: '1.8.2',
+      library: 's2',
+      sliceRelPath: sliceRel
+    });
 
     // 1. Oversized declared manifestBytes / sliceBytes are rejected instead of bypassing hard caps
     await assert.rejects(
@@ -968,10 +958,7 @@ test('loadSnapshotIndex sends If-None-Match ETag on refresh and handles 304 Not 
 
 test('canary channel index updates and CAS merges never overwrite stable latest or packages pointers', async () => {
   const {mergeSnapshotIndices} = await publishModPromise;
-  const {updateSnapshotsIndex} = await import(
-    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/snapshotExtractor.mjs'))
-      .href
-  );
+  const {updateSnapshotsIndex} = await extractorModPromise;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-canary-publish-'));
   try {
     const outRoot = path.join(tmp, 'snapshots');
@@ -1104,10 +1091,7 @@ test('canary channel index updates and CAS merges never overwrite stable latest 
 test('publishStagedSnapshots enforces canary retention window and prunes expired by-id/ artifacts safely', async () => {
   const {createAwsS3Storage, createLocalBucketStorage, publishStagedSnapshots} =
     await publishModPromise;
-  const {updateSnapshotsIndex} = await import(
-    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/snapshotExtractor.mjs'))
-      .href
-  );
+  const {updateSnapshotsIndex} = await extractorModPromise;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-canary-prune-'));
   try {
     const bucketDir = path.join(tmp, 'bucket');
@@ -1329,10 +1313,7 @@ test('loadSnapshotManifest discards corrupt cached manifest on disk and refetche
 
 test('index updates populate generatedAt, sort verifiedEquivalentPatches by SemVer, and evict channels chronologically across timezones', async () => {
   const {mergeSnapshotIndices} = await publishModPromise;
-  const {updateSnapshotsIndex} = await import(
-    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/snapshotExtractor.mjs'))
-      .href
-  );
+  const {updateSnapshotsIndex} = await extractorModPromise;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-index-semver-'));
   try {
     const snapId = 'snap-no-generated-at';
