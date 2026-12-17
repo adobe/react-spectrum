@@ -103,6 +103,7 @@ export function useMenu<T>(
   });
 
   menuData.set(state, {
+    ref,
     onClose: props.onClose,
     onAction: props.onAction,
     shouldUseVirtualFocus: props.shouldUseVirtualFocus

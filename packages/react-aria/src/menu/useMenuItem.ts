@@ -10,11 +10,13 @@
  * governing permissions and limitations under the License.
  */
 
+import {deferMenuHover} from './useSafelyMouseToSubmenu';
 import {
   DOMAttributes,
   DOMProps,
   FocusableElement,
   FocusEvents,
+  HoverEvent,
   HoverEvents,
   Key,
   KeyboardEvents,
@@ -26,14 +28,15 @@ import {filterDOMProps} from '../utils/filterDOMProps';
 import {getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {getItemCount} from 'react-stately/private/collections/getItemCount';
 import {handleLinkClick, useLinkProps, useRouter} from '../utils/openLink';
+import {HoverProps, useHover} from '../interactions/useHover';
 import {isFocusVisible, setInteractionModality} from '../interactions/useFocusVisible';
 import {menuData} from './utils';
 import {mergeProps} from '../utils/mergeProps';
 import {MouseEvent, useRef} from 'react';
 import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 import {TreeState} from 'react-stately/useTreeState';
+import {useEffectEvent} from '../utils/useEffectEvent';
 import {useFocusable} from '../interactions/useFocusable';
-import {useHover} from '../interactions/useHover';
 import {useKeyboard} from '../interactions/useKeyboard';
 import {usePress} from '../interactions/usePress';
 import {useSelectableItem} from '../selection/useSelectableItem';
@@ -299,7 +302,7 @@ export function useMenuItem<T>(
     onPressEnd,
     isDisabled
   });
-  let {hoverProps} = useHover({
+  let {hoverProps} = useMenuItemHover(data.ref, {
     isDisabled,
     onHoverStart(e) {
       // Hovering over an already expanded sub dialog trigger should keep focus in the dialog.
@@ -396,4 +399,40 @@ export function useMenuItem<T>(
     isPressed,
     isDisabled
   };
+}
+
+// useHover reports every item the pointer enters. Focusing an item crossed on the way
+// to an open submenu would close it, so defer the item's hover callbacks until the
+// pointer stops or turns away. If it leaves the item first, skip both start and end.
+function useMenuItemHover(
+  menuRef: RefObject<HTMLElement | null>,
+  {isDisabled, onHoverStart, onHoverChange, onHoverEnd}: HoverProps
+) {
+  let pending = useRef<HoverEvent | null>(null);
+  let start = useEffectEvent((e: HoverEvent) => {
+    if (pending.current === e && !isDisabled) {
+      pending.current = null;
+      onHoverStart?.(e);
+      onHoverChange?.(true);
+    }
+  });
+
+  return useHover({
+    isDisabled,
+    onHoverStart(e) {
+      let {pointerType, target} = e;
+      pending.current = e;
+      if (pointerType !== 'mouse' || !deferMenuHover(menuRef.current, target, () => start(e))) {
+        start(e);
+      }
+    },
+    onHoverEnd(e) {
+      if (pending.current) {
+        pending.current = null;
+      } else {
+        onHoverEnd?.(e);
+        onHoverChange?.(false);
+      }
+    }
+  });
 }

@@ -10,10 +10,11 @@
  * governing permissions and limitations under the License.
  */
 
-import {Key} from '@react-types/shared';
+import {Key, RefObject} from '@react-types/shared';
 import {TreeState} from 'react-stately/useTreeState';
 
 interface MenuData {
+  ref: RefObject<HTMLElement | null>;
   onClose?: () => void;
   onAction?: (key: Key, value: any) => void;
   shouldUseVirtualFocus?: boolean;

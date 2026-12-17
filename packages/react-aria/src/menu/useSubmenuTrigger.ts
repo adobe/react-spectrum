@@ -282,6 +282,7 @@ export function useSubmenuTrigger<T>(
   useSafelyMouseToSubmenu({
     menuRef: parentMenuRef,
     submenuRef,
+    triggerRef: ref,
     isOpen: state.isOpen,
     isDisabled: isDisabled
   });

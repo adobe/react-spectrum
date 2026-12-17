@@ -31,6 +31,7 @@ import {
   useMenuTriggerState,
   useSubmenuTriggerState
 } from 'react-stately/useMenuTriggerState';
+import {chain} from 'react-aria/chain';
 import {
   ClassNameOrFunction,
   ContextValue,
@@ -103,7 +104,8 @@ import React, {
   RefObject,
   useContext,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from 'react';
 import {SelectionIndicatorContext} from './SelectionIndicator';
 import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
@@ -111,7 +113,6 @@ import {SeparatorContext} from './Separator';
 import {SharedElementTransition} from './SharedElementTransition';
 import {TextContext} from './Text';
 import {TreeState, useTreeState} from 'react-stately/useTreeState';
-import {useHover} from 'react-aria/useHover';
 import {useIsHidden} from 'react-aria/private/collections/Hidden';
 import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
 import {useObjectRef} from 'react-aria/useObjectRef';
@@ -567,10 +568,12 @@ export const MenuItem = /*#__PURE__*/ createLeafComponent(ItemNode, function Men
   let ref = useObjectRef<any>(forwardedRef);
   let selectionManager = useContext(SelectionManagerContext)!;
   let {isVirtualized} = useContext(CollectionRendererContext);
+  let [isHovered, setHovered] = useState(false);
   let {menuItemProps, labelProps, descriptionProps, keyboardShortcutProps, ...states} = useMenuItem(
     {
       ...props,
       id,
+      onHoverChange: chain(props.onHoverChange, setHovered),
       key: item.key,
       selectionManager,
       isVirtualized: isVirtualized
@@ -579,9 +582,6 @@ export const MenuItem = /*#__PURE__*/ createLeafComponent(ItemNode, function Men
     ref
   );
 
-  let {hoverProps, isHovered} = useHover({
-    isDisabled: states.isDisabled
-  });
   let renderProps = useRenderProps<MenuItemRenderProps, any>({
     ...props,
     id: undefined,
@@ -605,7 +605,7 @@ export const MenuItem = /*#__PURE__*/ createLeafComponent(ItemNode, function Men
 
   return (
     <ElementType
-      {...mergeProps(DOMProps, renderProps, menuItemProps, hoverProps)}
+      {...mergeProps(DOMProps, renderProps, menuItemProps)}
       ref={ref}
       data-disabled={states.isDisabled || undefined}
       data-hovered={isHovered || undefined}
