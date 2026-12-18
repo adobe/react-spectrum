@@ -232,6 +232,29 @@ describe('FocusScope', function () {
       expect(document.activeElement).toBe(input1);
     });
 
+    it('should do nothing if composing or keyCode is 229', function () {
+      let {getByTestId} = render(
+        <FocusScope contain>
+          <input data-testid="input1" />
+          <input data-testid="input2" />
+          <input data-testid="input3" />
+        </FocusScope>
+      );
+
+      let input1 = getByTestId('input1');
+
+      act(() => {
+        input1.focus();
+      });
+      expect(document.activeElement).toBe(input1);
+
+      fireEvent.keyDown(document.activeElement, {key: 'Tab', isComposing: true});
+      expect(document.activeElement).toBe(input1);
+
+      fireEvent.keyDown(document.activeElement, {key: 'Tab', keyCode: 229, isComposing: false});
+      expect(document.activeElement).toBe(input1);
+    });
+
     it('should work with multiple focus scopes', async function () {
       let {getByTestId} = render(
         <div>
@@ -670,6 +693,12 @@ describe('FocusScope', function () {
       rerender(<Test show />);
 
       let input1 = getByTestId('input1');
+      expect(document.activeElement).toBe(input1);
+
+      fireEvent.keyDown(input1, {key: 'Tab', shiftKey: true, isComposing: true});
+      expect(document.activeElement).toBe(input1);
+
+      fireEvent.keyDown(input1, {key: 'Tab', shiftKey: true, keyCode: 229, isComposing: false});
       expect(document.activeElement).toBe(input1);
 
       await user.tab({shift: true});

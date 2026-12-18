@@ -1,5 +1,6 @@
 export {
   isCtrlKeyPressed,
+  isEventComposing,
   isKeyboardOpen,
   willOpenKeyboard,
   supportsKeyboard

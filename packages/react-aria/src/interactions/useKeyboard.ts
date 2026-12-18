@@ -18,6 +18,7 @@ import {
 } from './createKeyboardShortcutHandler';
 import {DOMAttributes, KeyboardEvents} from '@react-types/shared';
 import {getEventTarget, nodeContains} from '../utils/shadowdom/DOMFunctions';
+import {isEventComposing} from '../utils/keyboard';
 import {KeyboardEvent as ReactKeyboardEvent} from 'react';
 
 export interface KeyboardProps extends KeyboardEvents {
@@ -54,7 +55,7 @@ export function useKeyboard(props: KeyboardProps): KeyboardResult {
       }
       if (
         (e.nativeEvent?.repeat && !allowRepeats) ||
-        (e.nativeEvent?.isComposing && !allowComposing)
+        (isEventComposing(e) && !allowComposing)
       ) {
         e.continuePropagation();
         return;
@@ -71,7 +72,7 @@ export function useKeyboard(props: KeyboardProps): KeyboardResult {
       }
       if (
         (e.nativeEvent?.repeat && !allowRepeats) ||
-        (e.nativeEvent?.isComposing && !allowComposing)
+        (isEventComposing(e) && !allowComposing)
       ) {
         e.continuePropagation();
         return;

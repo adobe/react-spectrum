@@ -41,6 +41,7 @@ import {
 } from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {GroupContext} from './Group';
 import {HoverEvents, Orientation} from '@react-types/shared';
+import {isEventComposing} from 'react-aria/private/utils/keyboard';
 import {LabelContext} from './Label';
 import {mergeProps} from 'react-aria/mergeProps';
 import {NumberFieldContext, NumberFieldProps} from './NumberField';
@@ -206,7 +207,7 @@ export const Slider = /*#__PURE__*/ (forwardRef as forwardRefType)(function Slid
     onKeyDown(e) {
       if (
         state.values.length <= 1 ||
-        e.nativeEvent.isComposing ||
+        isEventComposing(e) ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
