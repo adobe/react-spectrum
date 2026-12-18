@@ -122,7 +122,7 @@ function ChannelRow({
   item,
   state
 }: {
-  item: Node<{id: string; label: string; detail: string}>;
+  item: Node<any>;
   state: ReturnType<typeof useListState<any>>;
 }) {
   let ref = useRef<HTMLLIElement>(null);
@@ -132,7 +132,7 @@ function ChannelRow({
     selectionManager: state.selectionManager
   });
   let {isFocusVisible, focusProps} = useFocusRing();
-  let channel = item.value!;
+  let channel = item.value as {id: string; label: string; detail: string};
 
   return (
     <li

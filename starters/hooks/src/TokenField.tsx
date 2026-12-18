@@ -41,9 +41,7 @@ export function Token({children}: TokenProps) {
   );
 }
 
-export interface TokenFieldProps<
-  T extends TokenFieldValue = TokenFieldValue
-> extends AriaTokenFieldProps<T> {
+export interface TokenFieldProps extends AriaTokenFieldProps {
   label?: ReactNode;
   description?: ReactNode;
   placeholder?: string;
@@ -51,22 +49,18 @@ export interface TokenFieldProps<
   children?: (segment: TokenSegment) => ReactNode;
 }
 
-export function TokenField<T extends TokenFieldValue = TokenFieldValue>({
-  label,
-  description,
-  placeholder,
-  inputRef,
-  children = segment => <Token>{segment.text}</Token>,
-  ...props
-}: TokenFieldProps<T>) {
+export function TokenField(props: TokenFieldProps) {
+  let {
+    label,
+    description,
+    placeholder,
+    inputRef,
+    children = segment => <Token>{segment.text}</Token>
+  } = props;
   let ref = useObjectRef(inputRef);
   /*- begin highlight -*/
   let state = useTokenFieldState(props);
-  let {labelProps, tokenFieldProps, descriptionProps} = useTokenField(
-    {...props, label, description},
-    state,
-    ref
-  );
+  let {labelProps, tokenFieldProps, descriptionProps} = useTokenField(props, state, ref);
   /*- end highlight -*/
   let {focusProps, isFocused, isFocusVisible} = useFocusRing();
 

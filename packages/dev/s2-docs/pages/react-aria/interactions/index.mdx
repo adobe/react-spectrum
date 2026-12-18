@@ -139,7 +139,7 @@ function ScrubbableGain({
     </div>
   );
 
-  let statePills: Array<[string, string, boolean]> = [
+  let statePills: Array<[string, string | boolean, boolean]> = [
     ['isHovered', isHovered, isHovered],
     ['isFocusVisible', isFocusVisible, isFocusVisible],
     ['isDragging', isDragging, isDragging],

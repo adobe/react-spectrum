@@ -312,7 +312,7 @@
   min-width: 0;
 
   .react-aria-Meter {
-    grid-template-areas: "label bar value";
+    grid-template-areas: 'label bar value';
     grid-template-columns: auto 1fr auto;
     gap: var(--spacing-2);
     align-items: center;

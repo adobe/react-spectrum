@@ -485,7 +485,9 @@
   left: -1px;
   width: 2px;
   background: oklch(from var(--orange) 66% c h);
-  box-shadow: 0 1px 0 1px var(--field-background), 0 0 1px oklch(from var(--orange) 66% c h / 0.9);
+  box-shadow:
+    0 1px 0 1px var(--field-background),
+    0 0 1px oklch(from var(--orange) 66% c h / 0.9);
   pointer-events: none;
 }
 

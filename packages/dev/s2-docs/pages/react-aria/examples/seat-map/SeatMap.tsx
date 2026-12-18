@@ -134,7 +134,7 @@ export function SeatMap({
     let prev = prevSelectionRef.current;
     let added = [...next].filter(k => !prev.has(k));
     let removed = [...prev].filter(k => !next.has(k));
-    let nextTotal = [...next].reduce(
+    let nextTotal = [...next].reduce<number>(
       (sum, key) => sum + (collection.getItem(key)?.value?.price ?? 0),
       0
     );

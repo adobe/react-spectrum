@@ -244,7 +244,7 @@ import {useListBox, useOption} from 'react-aria/useListBox';
 import {useListState, type ListState} from 'react-stately/useListState';
 import {useListData} from 'react-stately/useListData';
 import {Item} from 'react-stately/Item';
-import type {Node} from '@react-types/shared';
+import type {Key, Node} from '@react-types/shared';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
 import {useDraggableCollectionState, type DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
@@ -292,7 +292,7 @@ function ReorderableList() {
   useDraggableCollection({}, dragState, ref);
 
   /*- begin focus -*/
-  let onReorder = (e: {keys: Set<React.Key>, target: {key: React.Key, dropPosition: string}}) => {
+  let onReorder = (e: {keys: Set<Key>, target: {key: Key, dropPosition: string}}) => {
     if (e.target.dropPosition === 'before') {
       list.moveBefore(e.target.key, e.keys);
     } else if (e.target.dropPosition === 'after') {

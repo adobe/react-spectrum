@@ -804,7 +804,7 @@ export function SpreadsheetCell({
   };
 
   useEffect(() => {
-    if (isEditing && inputRef.current) {
+    if (editing && inputRef.current) {
       inputRef.current.focus();
       if (editing.selectAll) {
         inputRef.current.select();
@@ -813,7 +813,7 @@ export function SpreadsheetCell({
         inputRef.current.setSelectionRange(len, len);
       }
     }
-  }, [isEditing, editing?.selectAll]);
+  }, [editing?.selectAll, isEditing]);
 
   useInteractOutside({
     ref: cellRef,
@@ -936,7 +936,7 @@ export function SpreadsheetCell({
       data-focused={isFocused || undefined}
       data-focus-visible={isFocusVisible || undefined}
       data-editing={isEditing || undefined}>
-      {isEditing ? (
+      {editing ? (
         <input
           {...editorKeyboardProps}
           ref={inputRef}

@@ -155,7 +155,7 @@ function Example() {
         {function renderItem(node) {
           return (
             <TreeItem id={node.key} title={node.value.name}>
-              <Collection items={node.children}>
+              <Collection items={node.children ?? []}>
                 {renderItem}
               </Collection>
             </TreeItem>
