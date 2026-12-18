@@ -13,7 +13,19 @@
 export type BoundingNode = Element | Document;
 
 export type Axis = 'block' | 'inline';
+export type Model = 'margin-box' | 'border-box' | 'padding-box' | 'content-box';
 export type Corner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+export type Position = 'start' | 'center' | 'end';
+export type Precision = 'pixel' | 'sub-pixel' | 'device-pixel';
+
+export interface BoundingOptions {
+  /** The pixel precision to calculate the bound with. */
+  precision?: Precision;
+  /** Whether or not to allow transforms on the bound. */
+  transform?: boolean;
+  /** The box-model to use when bounding. */
+  model?: Model;
+}
 
 export interface Point {
   x: number;

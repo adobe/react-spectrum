@@ -10,11 +10,27 @@
  * governing permissions and limitations under the License.
  */
 
-import {BoundingNode} from '@react-types/shared';
+import {Axis, BoundingNode} from '@react-types/shared';
 import {getOwnerDocument, getOwnerWindow} from './domHelpers';
 import {getParentNode, nodeContains} from './shadowdom/DOMFunctions';
 import {isContainingBlock} from './isContainingBlock';
 import {isDocument, isElement, isHTMLElement} from './typeHelpers';
+
+/**
+ * Returns the composite scale of a bounding node in the physical block axis.
+ * https://www.w3.org/TR/css-transforms-1/#transform-rendering.
+ */
+export function getScaleTop(node: BoundingNode): number {
+  return getBoundingScale(node, 'block');
+}
+
+/**
+ * Returns the composite scale of a bounding node in the physical inline axis.
+ * https://www.w3.org/TR/css-transforms-1/#transform-rendering.
+ */
+export function getScaleLeft(node: BoundingNode): number {
+  return getBoundingScale(node, 'inline');
+}
 
 /**
  * Returns the visual viewport of a document. This is the visible viewport intersection.
@@ -88,7 +104,7 @@ export function getWritingElement(node: BoundingNode): Element {
 }
 
 /**
- * Returns overflow propagating element of a bounding node. This is typically the node itself.
+ * Returns the overflow propagating element of a bounding node. This is typically the node itself.
  * https://www.w3.org/TR/css-overflow-3/#overflow-propagation.
  */
 export function getOverflowingElement(node: BoundingNode): Element {
@@ -173,4 +189,39 @@ export function getContainingElement(node: BoundingNode): Element | null {
   }
 
   return offsetParent;
+}
+
+function getBoundingScale(node: BoundingNode, axis: Axis): number {
+  let size = new DOMRect();
+
+  let ownerWindow = getOwnerWindow(node);
+  let stylingElement = getStylingElement(node);
+
+  let style = ownerWindow.getComputedStyle(stylingElement);
+  let rect = stylingElement.getBoundingClientRect();
+
+  // Prefer standardized offset values when available, since engines don't agree
+  // on whether or not to include scrollbar gutters in the computed size.
+  if (isHTMLElement(stylingElement)) {
+    size.height = stylingElement.offsetHeight;
+    size.width = stylingElement.offsetWidth;
+  } else if (style.boxSizing === 'content-box') {
+    size.height = parseFloat(style.height) || 0;
+    size.height += parseFloat(style.paddingTop) || 0;
+    size.height += parseFloat(style.paddingBottom) || 0;
+    size.height += parseFloat(style.borderTopWidth) || 0;
+    size.height += parseFloat(style.borderBottomWidth) || 0;
+    size.width = parseFloat(style.width) || 0;
+    size.width += parseFloat(style.paddingLeft) || 0;
+    size.width += parseFloat(style.paddingRight) || 0;
+    size.width += parseFloat(style.borderLeftWidth) || 0;
+    size.width += parseFloat(style.borderRightWidth) || 0;
+  }
+
+  switch (axis) {
+    case 'block':
+      return size.height > 0 && rect.height > 0 ? rect.height / size.height : 1;
+    case 'inline':
+      return size.width > 0 && rect.width > 0 ? rect.width / size.width : 1;
+  }
 }
