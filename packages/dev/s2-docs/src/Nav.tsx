@@ -18,10 +18,9 @@ import {Picker, pressScale} from '@react-spectrum/s2';
 import React, {createContext, useContext, useEffect, useRef, useState} from 'react';
 import {usePendingPage, useRouter} from './Router';
 
-type SectionValue = Page[] | Map<string, Page[]>;
-
-function isSectionMap(value: SectionValue): value is Map<string, Page[]> {
-  return value instanceof Map;
+interface SectionBucket {
+  pages: Page[];
+  subsections: Map<string, Page[]>;
 }
 
 export function Nav() {
@@ -34,7 +33,16 @@ export function Nav() {
   }
 
   let currentLibrary = getLibraryFromPage(displayPage);
-  let sections = new Map<string, SectionValue>();
+  let sections = new Map<string, SectionBucket>();
+  let getBucket = (name: string): SectionBucket => {
+    let bucket = sections.get(name);
+    if (!bucket) {
+      bucket = {pages: [], subsections: new Map()};
+      sections.set(name, bucket);
+    }
+    return bucket;
+  };
+
   for (let page of pages) {
     if (page.exports?.hideNav || page.exports?.omitFromNav) {
       continue;
@@ -46,34 +54,24 @@ export function Nav() {
       continue;
     }
 
-    // If the current library is React Aria, we only want to skip pages in React Spectrum so that include Internationalized pages in the side nav
+    // If the current library is React Aria, we only want to skip pages in React Spectrum so that we include Internationalization pages in the side nav
     if (currentLibrary === 'react-aria' && library === 'react-spectrum') {
       continue;
     }
 
     let section = page.exports?.section ?? 'Components';
     let group = page.exports?.group ?? undefined;
-    if (section === '' || page.exports?.isSubpage) {
+    if (section === '' || (page.exports?.isSubpage && section !== 'Hooks')) {
       continue;
     }
 
     if (group && section) {
-      let value = sections.get(group);
-      let groupMap: Map<string, Page[]>;
-      if (value instanceof Map) {
-        groupMap = value;
-      } else {
-        groupMap = new Map<string, Page[]>();
-      }
-      let groupPages = groupMap.get(section) ?? [];
-      groupPages.push(page);
-      groupMap.set(section, groupPages);
-      sections.set(group, groupMap);
+      let bucket = getBucket(group);
+      let subPages = bucket.subsections.get(section) ?? [];
+      subPages.push(page);
+      bucket.subsections.set(section, subPages);
     } else if (section) {
-      let value = sections.get(section);
-      let sectionPages = Array.isArray(value) ? value : [];
-      sectionPages.push(page);
-      sections.set(section, sectionPages);
+      getBucket(section).pages.push(page);
     }
   }
 
@@ -92,21 +90,23 @@ export function Nav() {
 
   let overviewNodes: NavNode[] = [];
   let sectionNodes: NavNode[] = [];
-  for (let [name, pages] of sortedSections) {
-    if (name === 'Overview' && Array.isArray(pages)) {
-      overviewNodes = sortOverview(pages).map(leafNode);
-    } else if (isSectionMap(pages)) {
+  for (let [name, bucket] of sortedSections) {
+    if (name === 'Overview') {
+      overviewNodes = sortOverview(bucket.pages).map(leafNode);
+    } else {
+      let directNodes = sortSectionPages(bucket.pages).map(leafNode);
+      let subNodes: NavNode[] = [...bucket.subsections.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([sub, subPages]) => ({
+          id: `${name}/${sub}`,
+          title: sub,
+          children: sortSectionPages(subPages).map(leafNode)
+        }));
       sectionNodes.push({
         id: name,
         title: name,
-        children: [...pages.entries()].map(([sub, subPages]) => ({
-          id: sub,
-          title: sub,
-          children: sortSectionPages(subPages).map(leafNode)
-        }))
+        children: [...directNodes, ...subNodes]
       });
-    } else {
-      sectionNodes.push({id: name, title: name, children: sortSectionPages(pages).map(leafNode)});
     }
   }
 
@@ -179,19 +179,17 @@ function renderNode(node: NavNode) {
 }
 
 function sortSectionPages(pages: Page[]): Page[] {
-  return [...pages]
-    .filter(page => !page.exports?.isSubpage)
-    .sort((a, b) => {
-      let aIntro = isIntroduction(a);
-      let bIntro = isIntroduction(b);
-      if (aIntro && !bIntro) {
-        return -1;
-      }
-      if (!aIntro && bIntro) {
-        return 1;
-      }
-      return title(a).localeCompare(title(b));
-    });
+  return [...pages].sort((a, b) => {
+    let aIntro = isIntroduction(a);
+    let bIntro = isIntroduction(b);
+    if (aIntro && !bIntro) {
+      return -1;
+    }
+    if (!aIntro && bIntro) {
+      return 1;
+    }
+    return title(a).localeCompare(title(b));
+  });
 }
 
 function sortOverview(pages: Page[]): Page[] {
@@ -216,7 +214,7 @@ function getDefaultExpandedKeys(currentPage: Page): string[] {
   let group = currentPage.exports?.group;
   if (group) {
     keys.add(group);
-    keys.add(section);
+    keys.add(`${group}/${section}`);
   } else {
     keys.add(section);
   }

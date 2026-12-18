@@ -349,19 +349,23 @@ function parseLlmsTxt(llmsTxtPath) {
 }
 
 /**
- * Extract the section export from an MDX file.
+ * Extract the section and group exports from an MDX file.
  *
  * @param {string} mdxPath - Path to the MDX file.
- * @returns {string | null} - The section value or null if not found
+ * @returns {{section: string | null; group: string | null}}
  */
-function extractSectionFromMdx(mdxPath) {
+function extractMetadataFromMdx(mdxPath) {
   if (!fs.existsSync(mdxPath)) {
-    return null;
+    return {section: null, group: null};
   }
 
   const content = fs.readFileSync(mdxPath, 'utf8');
   const sectionMatch = content.match(/export\s+const\s+section\s*=\s*['"]([^'"]+)['"]/);
-  return sectionMatch ? sectionMatch[1] : null;
+  const groupMatch = content.match(/export\s+const\s+group\s*=\s*['"]([^'"]+)['"]/);
+  return {
+    section: sectionMatch ? sectionMatch[1] : null,
+    group: groupMatch ? groupMatch[1] : null
+  };
 }
 
 /**
@@ -394,17 +398,24 @@ const SECTION_TO_CATEGORY = {
   Overlays: 'overlays',
   // Selection & Collections (low-level selection/focus/collection primitives)
   Selection: 'selection',
+  'Collections & Selection': 'selection',
   // Utilities
   Utilities: 'utilities',
+  'Accessibility & Forms': 'utilities',
+  'DOM & Layout': 'utilities',
+  'Composition & State': 'utilities',
   // Interactions (hooks)
   Interactions: 'interactions',
+  Events: 'interactions',
+  Focus: 'interactions',
+  'Drag and Drop': 'interactions',
   // Releases
   Releases: 'releases',
   // Blog
   Blog: 'blog',
   // Examples
   Examples: 'examples',
-  // Internationalized
+  // Internationalization
   'Date and Time': 'internationalized',
   Numbers: 'internationalized'
 };
@@ -455,11 +466,13 @@ function categorizeEntries(entries, sourceDir) {
       continue;
     }
 
-    // Get the section from the original MDX file
+    // Get the section and group from the original MDX file
     const mdxPath = getMdxPath(sourceDir, entry.path);
-    const section = extractSectionFromMdx(mdxPath);
+    const {section, group} = extractMetadataFromMdx(mdxPath);
 
-    if (section) {
+    if (group === 'Internationalization' || group === 'Internationalized') {
+      categories.internationalized.push(entry);
+    } else if (section) {
       const categoryKey = SECTION_TO_CATEGORY[section];
       if (categoryKey && categories[categoryKey]) {
         categories[categoryKey].push(entry);
