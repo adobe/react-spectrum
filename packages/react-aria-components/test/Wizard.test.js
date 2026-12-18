@@ -272,6 +272,39 @@ describe('Wizard', () => {
     expect(tabs[0]).toHaveAttribute('aria-controls', panel.id);
   });
 
+  it('should link steps and panels when the panels render before the step list', async () => {
+    let tree = render(
+      <Wizard>
+        <WizardPanels>
+          {steps.map(step => (
+            <WizardPanel key={step.id} id={step.id}>
+              {step.label} panel
+            </WizardPanel>
+          ))}
+        </WizardPanels>
+        <WizardStepList aria-label="Setup">
+          {steps.map(step => (
+            <WizardStep key={step.id} id={step.id}>
+              {step.label}
+            </WizardStep>
+          ))}
+        </WizardStepList>
+        <Button slot="next">Next</Button>
+      </Wizard>
+    );
+
+    let tabs = tree.getAllByRole('tab');
+    let panel = tree.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', tabs[0].id);
+    expect(tabs[0]).toHaveAttribute('aria-controls', panel.id);
+
+    await user.click(tree.getByRole('button', {name: 'Next'}));
+    panel = tree.getByRole('tabpanel');
+    expect(panel).toHaveTextContent('DNS panel');
+    expect(panel).toHaveAttribute('aria-labelledby', tabs[1].id);
+    expect(tabs[1]).toHaveAttribute('aria-controls', panel.id);
+  });
+
   it('should render with default classes', () => {
     let tree = render(<WizardExample />);
     let stepList = tree.getByRole('tablist');
