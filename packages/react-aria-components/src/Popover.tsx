@@ -46,6 +46,7 @@ import React, {
   createContext,
   ForwardedRef,
   forwardRef,
+  ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -238,6 +239,14 @@ interface PopoverInnerProps extends AriaPopoverProps, RenderProps<PopoverRenderP
   dir?: 'ltr' | 'rtl';
   clearContexts?: Context<any>[];
   id?: string;
+  restoreFocus?: PopoverProps['restoreFocus'];
+}
+
+function resetPopoverContexts(children: ReactNode, clearContexts?: Context<any>[]) {
+  for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
+    children = <Context.Provider value={null}>{children}</Context.Provider>;
+  }
+  return children;
 }
 
 function PopoverInner({
@@ -319,13 +328,14 @@ function PopoverInner({
   }, [isDialog, ref, props.trigger]);
   // oxlint-enable react/react-compiler
 
-  let children = useMemo(() => {
-    let children = renderProps.children;
-    for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
-      children = <Context.Provider value={null}>{children}</Context.Provider>;
-    }
-    return children;
-  }, [renderProps.children, clearContexts]);
+  let hasCustomRender = !!renderProps.render;
+  let children = useMemo(
+    () =>
+      hasCustomRender
+        ? renderProps.children
+        : resetPopoverContexts(renderProps.children, clearContexts),
+    [hasCustomRender, renderProps.children, clearContexts]
+  );
 
   let [triggerWidth, setTriggerWidth] = useState<string | null>(null);
   // oxlint-disable-next-line react/react-compiler
@@ -355,8 +365,15 @@ function PopoverInner({
   // Since our trigger may open the OSK, we defer the reveal, as a courtesy, to avoid layout shift.
   useLayoutEffect(() => runAfterKeyboard(() => setIsOpen(true)), []);
 
+  // Fall back to the trigger when there is nothing else to restore focus to,
+  // e.g. when the popover was open on mount.
+  let restoreFocus: PopoverProps['restoreFocus'] =
+    // oxlint-disable-next-line react/react-compiler
+    props.restoreFocus ??
+    (({defaultTarget}) => defaultTarget ?? (props.triggerRef.current as FocusableElement | null));
+
   // oxlint-disable react/react-compiler
-  let overlay = (
+  let content = (
     <dom.div
       {...mergeProps(filterDOMProps(props, {global: true}), popoverProps)}
       {...renderProps}
@@ -375,11 +392,15 @@ function PopoverInner({
       data-exiting={isExiting || undefined}>
       {/* oxlint-disable-next-line react/react-compiler */}
       {!props.isNonModal && <DismissButton onDismiss={state.close} />}
-      <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
-        {children}
-      </OverlayArrowContext.Provider>
+      {children}
       <DismissButton onDismiss={state.close} />
     </dom.div>
+  );
+
+  let overlay = (
+    <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
+      {hasCustomRender ? resetPopoverContexts(content, clearContexts) : content}
+    </OverlayArrowContext.Provider>
   );
   // oxlint-enable react/react-compiler
 
@@ -389,6 +410,7 @@ function PopoverInner({
     return (
       <Overlay
         {...props}
+        restoreFocus={restoreFocus}
         shouldContainFocus={isDialog && props.trigger !== 'PreviewTrigger'}
         isExiting={isExiting}
         portalContainer={UNSTABLE_portalContainer}>
@@ -411,6 +433,7 @@ function PopoverInner({
   return (
     <Overlay
       {...props}
+      restoreFocus={restoreFocus}
       shouldContainFocus={isDialog && props.trigger !== 'PreviewTrigger'}
       isExiting={isExiting}
       portalContainer={UNSTABLE_portalContainer ?? groupCtx?.current ?? undefined}>

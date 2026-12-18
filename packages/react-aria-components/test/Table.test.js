@@ -2191,6 +2191,7 @@ describe('Table', () => {
 
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(5);
+      expect(rows[0]).not.toHaveAttribute('aria-level');
       expect(rows[0]).toHaveAttribute('class', 'react-aria-DropIndicator');
       expect(rows[0]).not.toHaveAttribute('data-drop-target', 'true');
       expect(rows[0]).toHaveTextContent('Test');
@@ -2915,6 +2916,7 @@ describe('Table', () => {
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(7);
       let loader = rows[6];
+      expect(loader).not.toHaveAttribute('aria-level');
 
       let cell = within(loader).getByRole('rowheader');
       expect(cell).toHaveAttribute('colspan', '3');
@@ -3193,6 +3195,13 @@ describe('Table', () => {
       expect(rows).toHaveLength(11);
       expect(tree.queryByText('spinner')).toBeFalsy();
       expect(tree.getByTestId('loadMoreSentinel')).toBeInTheDocument();
+    });
+
+    it('should span the sentinel across every column so it can be observed when scrolled horizontally', async () => {
+      let tree = render(<LoadMoreTable items={items} />);
+      let sentinel = tree.getByTestId('loadMoreSentinel');
+      expect(sentinel.closest('td')).toHaveAttribute('colspan', '3');
+      expect(sentinel).toHaveStyle({width: '100%'});
     });
 
     it('should properly render the renderEmptyState if table is empty', async () => {

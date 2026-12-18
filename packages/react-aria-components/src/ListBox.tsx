@@ -57,7 +57,7 @@ import {
   useDndPersistedKeys,
   useRenderDropIndicator
 } from './DragAndDrop';
-import {DragAndDropHooks} from './useDragAndDrop';
+import {DragAndDropHooks, flattenSections} from './useDragAndDrop';
 import {DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
 import {DraggableItemResult} from 'react-aria/useDraggableCollection';
 import {DragPreviewRenderer} from '@react-types/shared';
@@ -347,7 +347,7 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
     let dropTargetDelegate =
       dragAndDropHooks.dropTargetDelegate ||
       ctxDropTargetDelegate ||
-      new dragAndDropHooks.ListDropTargetDelegate(collection, listBoxRef, {
+      new dragAndDropHooks.ListDropTargetDelegate(flattenSections(collection), listBoxRef, {
         orientation,
         layout,
         direction

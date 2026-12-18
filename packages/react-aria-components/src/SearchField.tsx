@@ -155,35 +155,35 @@ export const SearchField = /*#__PURE__*/ createHideableComponent(function Search
   delete DOMProps.id;
 
   return (
-    <dom.div
-      {...DOMProps}
-      {...renderProps}
-      ref={ref}
-      slot={props.slot || undefined}
-      data-empty={state.value === '' || undefined}
-      data-disabled={props.isDisabled || undefined}
-      data-invalid={validation.isInvalid || undefined}
-      data-readonly={props.isReadOnly || undefined}
-      data-required={props.isRequired || undefined}>
-      <Provider
-        values={[
-          [LabelContext, {...labelProps, ref: labelRef}],
-          [InputContext, {...inputProps, ref: inputRef}],
-          [ButtonContext, clearButtonProps],
-          [
-            TextContext,
-            {
-              slots: {
-                description: descriptionProps,
-                errorMessage: errorMessageProps
-              }
+    <Provider
+      values={[
+        [LabelContext, {...labelProps, ref: labelRef}],
+        [InputContext, {...inputProps, ref: inputRef}],
+        [ButtonContext, clearButtonProps],
+        [
+          TextContext,
+          {
+            slots: {
+              description: descriptionProps,
+              errorMessage: errorMessageProps
             }
-          ],
-          [GroupContext, {isInvalid: validation.isInvalid, isDisabled: props.isDisabled || false}],
-          [FieldErrorContext, validation]
-        ]}>
+          }
+        ],
+        [GroupContext, {isInvalid: validation.isInvalid, isDisabled: props.isDisabled || false}],
+        [FieldErrorContext, validation]
+      ]}>
+      <dom.div
+        {...DOMProps}
+        {...renderProps}
+        ref={ref}
+        slot={props.slot || undefined}
+        data-empty={state.value === '' || undefined}
+        data-disabled={props.isDisabled || undefined}
+        data-invalid={validation.isInvalid || undefined}
+        data-readonly={props.isReadOnly || undefined}
+        data-required={props.isRequired || undefined}>
         {renderProps.children}
-      </Provider>
-    </dom.div>
+      </dom.div>
+    </Provider>
   );
 });

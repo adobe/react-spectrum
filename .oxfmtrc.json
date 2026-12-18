@@ -4,6 +4,7 @@
     "perf/.local/**",
     "**/*.mdx",
     "**/*.md",
+    ".github/workflows/*.lock.yml",
     "packages/dev/codemods/src/s1-to-s2/__testfixtures__/**"
   ],
   "singleQuote": true,

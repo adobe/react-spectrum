@@ -59,7 +59,7 @@ import {
   useDndPersistedKeys,
   useRenderDropIndicator
 } from './DragAndDrop';
-import {DragAndDropHooks} from './useDragAndDrop';
+import {DragAndDropHooks, flattenSections} from './useDragAndDrop';
 import {DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
 import {DraggableItemResult} from 'react-aria/useDraggableCollection';
 import {DragPreviewRenderer} from '@react-types/shared';
@@ -371,7 +371,7 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
     let dropTargetDelegate =
       dragAndDropHooks.dropTargetDelegate ||
       ctxDropTargetDelegate ||
-      new dragAndDropHooks.ListDropTargetDelegate(collection, ref, {
+      new dragAndDropHooks.ListDropTargetDelegate(flattenSections(collection), ref, {
         layout,
         direction,
         orientation
@@ -775,6 +775,7 @@ function GridListDropIndicator(props: GridListDropIndicatorProps, ref: Forwarded
   let renderProps = useRenderProps({
     ...otherProps,
     defaultClassName: 'react-aria-DropIndicator',
+    defaultStyle: {position: 'relative'},
     values: {
       isDropTarget
     }
@@ -920,6 +921,7 @@ export const GridListSection = /*#__PURE__*/ createBranchComponent(
   ) => {
     let state = useContext(ListStateContext)!;
     let {CollectionBranch} = useContext(CollectionRendererContext);
+    let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
     let headingRef = useRef(null);
     ref = useObjectRef<HTMLDivElement>(ref);
     let {rowHeaderProps, rowProps, rowGroupProps} = useGridListSection(
@@ -947,7 +949,11 @@ export const GridListSection = /*#__PURE__*/ createBranchComponent(
             [GridListHeaderContext, {...rowProps, ref: headingRef}],
             [GridListHeaderInnerContext, {...rowHeaderProps}]
           ]}>
-          <CollectionBranch collection={state.collection} parent={item} />
+          <CollectionBranch
+            collection={state.collection}
+            parent={item}
+            renderDropIndicator={useRenderDropIndicator(dragAndDropHooks, dropState)}
+          />
         </Provider>
       </dom.div>
     );
