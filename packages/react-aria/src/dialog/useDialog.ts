@@ -19,7 +19,8 @@ import {
 } from '@react-types/shared';
 import {filterDOMProps} from '../utils/filterDOMProps';
 import {focusSafely} from '../interactions/focusSafely';
-import {getActiveElement, isFocusWithin} from '../utils/shadowdom/DOMFunctions';
+import {getActiveElement, getEventTarget, isFocusWithin} from '../utils/shadowdom/DOMFunctions';
+import {getOwnerDocument} from '../utils/domHelpers';
 import {useEffect, useRef} from 'react';
 import {useOverlayFocusContain} from '../overlays/Overlay';
 import {useSlotId} from '../utils/useId';
@@ -69,26 +70,49 @@ export function useDialog(
 
   // Focus the dialog itself on mount (or once it has entered), unless a child element is already focused.
   useEffect(() => {
-    if (!isEntering && ref.current && !isFocusWithin(ref.current)) {
-      focusSafely(ref.current);
+    let dialog = ref.current;
+    if (!isEntering && dialog && !isFocusWithin(dialog)) {
+      let ownerDocument = getOwnerDocument(dialog);
+      let focusVersion = 0;
+      let disposed = false;
+      let onFocusIn = (event: FocusEvent) => {
+        if (getEventTarget(event) !== dialog) {
+          focusVersion++;
+        }
+      };
+
+      // A nested overlay can briefly leave focus on the body while returning it
+      // to its trigger. Don't mistake that for focus being lost on entry.
+      ownerDocument.addEventListener('focusin', onFocusIn, true);
+      let canFocus = (version: number) =>
+        !disposed && ref.current === dialog && focusVersion === version;
+      focusSafely(dialog, () => canFocus(0));
 
       // Safari on iOS does not move the VoiceOver cursor to the dialog
       // or announce that it has opened until it has rendered. A workaround
       // is to wait for half a second, then blur and re-focus the dialog.
       let timeout = setTimeout(() => {
-        // Check that the dialog is still focused, or focused was lost to the body.
-        if (getActiveElement() === ref.current || getActiveElement() === document.body) {
+        if (ref.current !== dialog) {
+          return;
+        }
+
+        let activeElement = getActiveElement(ownerDocument);
+        if (
+          activeElement === dialog ||
+          (activeElement === ownerDocument.body && focusVersion === 0)
+        ) {
+          let version = focusVersion;
           isRefocusing.current = true;
-          if (ref.current) {
-            ref.current.blur();
-            focusSafely(ref.current);
-          }
+          dialog.blur();
+          focusSafely(dialog, () => canFocus(version));
           isRefocusing.current = false;
         }
       }, 500);
 
       return () => {
+        disposed = true;
         clearTimeout(timeout);
+        ownerDocument.removeEventListener('focusin', onFocusIn, true);
       };
     }
   }, [ref, isEntering]);
