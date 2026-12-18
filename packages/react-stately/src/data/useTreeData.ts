@@ -203,9 +203,9 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
 
     // Create a new node. If null, then delete the node, otherwise replace.
     let newNode = update(node);
-    if (newNode == null) {
-      deleteNode(node, map);
-    } else {
+    // Drop the whole old subtree first, so children missing from the new node don't linger.
+    deleteNode(node, map);
+    if (newNode != null) {
       addNode(newNode, map);
     }
 
