@@ -26,7 +26,7 @@ ruleTester.run('shadow-safe-parent-node', shadowSafeParentNodeRule, {
   valid: [
     {
       code: `
-import {getParentNode} from '@react-aria/utils';
+import {getParentNode} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 if (getParentNode(document.body)) {
   console.log('root node');
 }`
@@ -36,6 +36,19 @@ if (getParentNode(document.body)) {
   invalid: [
     {
       code: `
+if (document.body.parentNode) {
+  console.log('root node');
+}`,
+      output: `
+import {getParentNode} from 'react-aria/private/utils/shadowdom/DOMFunctions';
+if (getParentNode(document.body)) {
+  console.log('root node');
+}`,
+      errors: 1
+    },
+    {
+      code: `
+import {getParentNode} from '@react-aria/utils';
 if (document.body.parentNode) {
   console.log('root node');
 }`,

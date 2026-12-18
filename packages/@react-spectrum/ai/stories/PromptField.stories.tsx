@@ -14,7 +14,6 @@ import {action} from 'storybook/actions';
 import {
   AttachFileMenuItem,
   CommandMenuItem,
-  getMimeTypeLabel,
   InsertMenuButton,
   InsertTextMenuItem,
   InsertTokenMenuItem,
@@ -47,7 +46,17 @@ import {Content} from '@react-spectrum/s2/Content';
 import Data from '@react-spectrum/s2/icons/Data';
 import * as data from '../src/loader/data';
 import type {FocusableRefValue} from '@react-types/shared';
+import {getMimeTypeLabel} from '../src/mimeType';
 import {iconStyle, style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import {Image} from '@react-spectrum/s2/Image';
+import {
+  LightboxCarousel,
+  LightboxItem,
+  LightboxItems,
+  LightboxPicker,
+  LightboxPickerItem
+} from '../src/Lightbox';
+import {LightboxTrigger} from '../src/LightboxTrigger';
 import LinkIcon from '@react-spectrum/s2/icons/Link';
 import {MessageSuggestion, MessageSuggestionList} from '../src/MessageSuggestion';
 import type {Meta, StoryObj} from '@storybook/react';
@@ -465,25 +474,86 @@ function EverythingRender(args) {
             return newState;
           });
         }}>
-        <PromptFieldAttachmentList
-          dependencies={[attachmentState, args.attachmentVariant, args.attachmentInvalid]}>
-          {attachment => {
-            let state = attachmentState.get(attachment.id);
-            return (
-              <Attachment
-                isInvalid={args.attachmentInvalid}
-                uploadProgress={state?.status === 'uploading' ? state?.progress : undefined}>
-                <AttachmentPreview mimeType={attachment.file.type} src={attachment.image} />
-                {args.attachmentVariant === 'card' && (
-                  <Content>
-                    <Text slot="title">{attachment.file.name}</Text>
-                    <Text slot="description">{getMimeTypeLabel(attachment.file.type)}</Text>
-                  </Content>
+        {attachments.length > 0 && (
+          <LightboxTrigger>
+            <PromptFieldAttachmentList
+              dependencies={[attachmentState, args.attachmentVariant, args.attachmentInvalid]}>
+              {attachment => {
+                let state = attachmentState.get(attachment.id);
+                return (
+                  <Attachment
+                    id={attachment.id}
+                    textValue={attachment.file.name}
+                    aria-label={attachment.file.name}
+                    isInvalid={args.attachmentInvalid}
+                    uploadProgress={state?.status === 'uploading' ? state?.progress : undefined}>
+                    <AttachmentPreview mimeType={attachment.file.type} src={attachment.image} />
+                    {args.attachmentVariant === 'card' && (
+                      <Content>
+                        <Text slot="title">{attachment.file.name}</Text>
+                        <Text slot="description">{getMimeTypeLabel(attachment.file.type)}</Text>
+                      </Content>
+                    )}
+                  </Attachment>
+                );
+              }}
+            </PromptFieldAttachmentList>
+            <LightboxCarousel>
+              <LightboxPicker aria-label="Choose attachment" items={attachments}>
+                {attachment => (
+                  <LightboxPickerItem id={attachment.id} aria-label={attachment.file.name}>
+                    <div
+                      className={style({
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 64,
+                        height: 64,
+                        backgroundColor: 'gray-100',
+                        borderRadius: 'lg'
+                      })}>
+                      <AttachmentPreview
+                        mimeType={attachment.file.type}
+                        src={attachment.image}
+                        alt=""
+                      />
+                    </div>
+                  </LightboxPickerItem>
                 )}
-              </Attachment>
-            );
-          }}
-        </PromptFieldAttachmentList>
+              </LightboxPicker>
+              <LightboxItems>
+                {attachments.map(attachment => (
+                  <LightboxItem key={attachment.id} id={attachment.id}>
+                    {attachment.image ? (
+                      <Image src={attachment.image} alt={attachment.file.name} />
+                    ) : (
+                      <div
+                        className={style({
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 12,
+                          font: 'body',
+                          color: 'white'
+                        })}>
+                        <div
+                          className={style({
+                            backgroundColor: 'gray-100',
+                            borderRadius: 'lg',
+                            padding: 16
+                          })}>
+                          <AttachmentPreview mimeType={attachment.file.type} />
+                        </div>
+                        <span>{attachment.file.name}</span>
+                        <span>{getMimeTypeLabel(attachment.file.type)}</span>
+                      </div>
+                    )}
+                  </LightboxItem>
+                ))}
+              </LightboxItems>
+            </LightboxCarousel>
+          </LightboxTrigger>
+        )}
         <PromptTokenField
           completionTrigger={/(?<=^|\s)[@/]/}
           renderCompletions={(filterValue, valueType) => {
@@ -632,6 +702,83 @@ function BasicRender({placeholder, ...args}: any) {
 
 export const Basic: Story = {
   render: args => <BasicRender {...args} />
+};
+
+const chineseCompletions = [
+  {name: '你好', pinyin: 'nihao', translation: 'Hello'},
+  {name: '你好吗', pinyin: 'nihaoma', translation: 'How are you?'},
+  {name: '您好', pinyin: 'ninhao', translation: 'Hello (polite)'},
+  {name: '早上好', pinyin: 'zaoshanghao', translation: 'Good morning'},
+  {name: '下午好', pinyin: 'xiawuhao', translation: 'Good afternoon'},
+  {name: '晚上好', pinyin: 'wanshanghao', translation: 'Good evening'},
+  {name: '晚安', pinyin: 'wanan', translation: 'Good night'},
+  {name: '再见', pinyin: 'zaijian', translation: 'Goodbye'}
+];
+
+const chineseIMEPrompt = new PromptFieldValue(
+  [
+    {
+      type: 'text',
+      text: '@\n' + 'Scroll test line.\n'.repeat(20)
+    }
+  ],
+  {selectedRange: new PromptFieldValue.SelectedRange({index: 0, offset: 1})}
+);
+
+function ChineseIMERender(args: React.ComponentProps<typeof PromptField>) {
+  return (
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 16, font: 'body'})}>
+      <ol className={style({margin: 0, paddingStart: 24})}>
+        <li>Switch your keyboard to Simplified Chinese - Pinyin.</li>
+        <li>
+          Click after the @ on the first line and type <code>ni</code>. Don't press Space or Enter
+          yet.
+        </li>
+        <li>Scroll inside the box. Watch what happens to the suggestions.</li>
+        <li>
+          Without clicking anywhere else, type <code>hao</code>. Check whether you can still use the
+          suggestions.
+        </li>
+        <li>
+          Choose <span lang="zh-CN">你好</span> (Hello) from the app's suggestions, not your
+          keyboard's popup.
+        </li>
+      </ol>
+      <PromptField {...args} defaultValue={chineseIMEPrompt}>
+        <PromptTokenField
+          completionTrigger={/(?<=^|\s)@/}
+          menuWidth={240}
+          renderCompletions={filterValue => {
+            let query = filterValue
+              .slice(1)
+              .replace(/[\s'\u2019]/g, '')
+              .toLowerCase();
+            return chineseCompletions
+              .filter(item => item.name.includes(query) || item.pinyin.includes(query))
+              .map(item => (
+                <InsertTokenMenuItem
+                  key={item.name}
+                  id={item.name}
+                  token={{
+                    type: 'token',
+                    text: item.name,
+                    value: {type: 'custom', anchor: '@', valueType: 'greeting', data: item}
+                  }}>
+                  <Text>
+                    <span lang="zh-CN">{item.name}</span> ({item.translation})
+                  </Text>
+                </InsertTokenMenuItem>
+              ));
+          }}
+        />
+      </PromptField>
+    </div>
+  );
+}
+
+export const ChineseIME: Story = {
+  name: 'Chinese IME',
+  render: args => <ChineseIMERender {...args} />
 };
 
 function AsyncCompletionsRender({delay}: {delay: number}) {

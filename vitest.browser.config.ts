@@ -200,6 +200,8 @@ declare module 'vitest/browser' {
     mouseDownOnElement: (selector: string, offsetX?: number, offsetY?: number) => Promise<void>;
     // Same as above
     mouseUp: () => Promise<void>;
+    // Wheel input at the current pointer position.
+    wheel: (deltaX: number, deltaY: number) => Promise<void>;
   }
 }
 
@@ -252,6 +254,9 @@ export default defineConfig({
   test: {
     globals: true,
     pool: 'threads',
+    // Concurrent test files contend for page focus, and an unfocused page makes browsers
+    // (Firefox especially) skip native keyboard activation behavior, e.g. a Space press on a
+    // submit button never fires its click and the form is never submitted.
     fileParallelism: false,
     setupFiles: ['./test/browser/setup.ts'],
     include: ['packages/**/test/**/*.browser.test.{ts,tsx}'],
@@ -274,7 +279,17 @@ export default defineConfig({
           browser: 'firefox',
           name: 'firefox-desktop',
           viewport: {width: 1280, height: 720},
-          headless: true
+          headless: true,
+          provider: playwright({
+            launchOptions: {
+              firefoxUserPrefs: {
+                // Headless Firefox on Linux reports pointer: none and hover: none without a physical
+                // pointer device. 0x02 (fine) | 0x04 (hover) = 0x06 matches a desktop mouse.
+                'ui.primaryPointerCapabilities': 0x06,
+                'ui.allPointerCapabilities': 0x06
+              }
+            }
+          })
         },
         {
           browser: 'webkit',
@@ -333,17 +348,23 @@ export default defineConfig({
         mouseDownOnElement: async (
           {page, iframe}: any,
           selector: string,
-          offsetX: number = 5,
+          offsetX?: number,
           offsetY?: number
         ) => {
-          const box = await iframe.locator(selector).boundingBox();
-          const x = box.x + offsetX;
-          const y = offsetY == null ? box.y + box.height / 2 : box.y + offsetY;
+          const locator = iframe.locator(selector);
+          const box = await locator.boundingBox();
+          const rect = await locator.evaluate((el: Element) => el.getBoundingClientRect().toJSON());
+          const scale = rect.width ? box.width / rect.width : 1;
+          const x = offsetX == null ? box.x + box.width / 2 : box.x + offsetX * scale;
+          const y = offsetY == null ? box.y + box.height / 2 : box.y + offsetY * scale;
           await page.mouse.move(x, y);
           await page.mouse.down();
         },
         mouseUp: async ({page}: any) => {
           await page.mouse.up();
+        },
+        wheel: async ({page}: any, deltaX: number, deltaY: number) => {
+          await page.mouse.wheel(deltaX, deltaY);
         }
       }
     },

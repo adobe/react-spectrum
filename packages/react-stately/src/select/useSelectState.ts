@@ -146,6 +146,12 @@ export interface SelectState<T, M extends SelectionMode = 'single'>
   toggle(focusStrategy?: FocusStrategy | null): void;
 }
 
+// Keeps the Selection that a multiple-selection value array was created from, so that its anchor
+// and current keys survive the round trip through the flat value, and shift+click can extend the
+// range from the anchor. The value array is the key, so a value that the parent copies or builds
+// itself falls back to a Selection without an anchor.
+const selectionByValue = new WeakMap<readonly Key[], Selection>();
+
 /**
  * Provides state management for a select component. Handles building a collection
  * of items from props, handles the open state for the popup menu, and manages
@@ -202,7 +208,12 @@ export function useSelectState<T, M extends SelectionMode = 'single'>(
     selectionMode,
     disallowEmptySelection: selectionMode === 'single',
     allowDuplicateSelectionEvents: true,
-    selectedKeys: useMemo(() => convertValue(displayValue), [displayValue]),
+    selectedKeys: useMemo(
+      () =>
+        (Array.isArray(displayValue) ? selectionByValue.get(displayValue) : undefined) ??
+        convertValue(displayValue),
+      [displayValue]
+    ),
     onSelectionChange: (keys: Selection) => {
       // impossible, but TS doesn't know that
       if (keys === 'all') {
@@ -213,7 +224,9 @@ export function useSelectState<T, M extends SelectionMode = 'single'>(
         let key = keys.values().next().value ?? null;
         setValue(key);
       } else {
-        setValue([...keys]);
+        let value = [...keys];
+        selectionByValue.set(value, keys);
+        setValue(value);
       }
       if (shouldCloseOnSelect) {
         triggerState.close();

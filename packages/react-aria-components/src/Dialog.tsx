@@ -27,6 +27,7 @@ import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {forwardRefType, GlobalDOMAttributes} from '@react-types/shared';
 import {HeadingContext} from './Heading';
 import {mergeProps} from 'react-aria/mergeProps';
+import {ModalContext, ModalOverlayProps} from './Modal';
 import {OverlayTriggerProps, OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {PopoverContext} from './Popover';
 import {PressResponder} from 'react-aria/private/interactions/PressResponder';
@@ -102,12 +103,17 @@ export function DialogTrigger(props: DialogTriggerProps): JSX.Element | null {
     return null;
   }
 
+  // If the modal is open on mount there is nowhere else to restore focus to, so fall back to the trigger.
+  let restoreFocus: ModalOverlayProps['restoreFocus'] = ({defaultTarget}) =>
+    defaultTarget ?? buttonRef.current;
+
   return (
     <Provider
       values={[
         [OverlayTriggerStateContext, state],
         [RootMenuTriggerStateContext, state],
         [DialogContext, overlayProps],
+        [ModalContext, {restoreFocus}],
         [
           PopoverContext,
           {

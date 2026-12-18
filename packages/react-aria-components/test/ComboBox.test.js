@@ -500,6 +500,61 @@ describe('ComboBox', () => {
     expect(queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  it('should scroll the first enabled option into view when opened with the keyboard', async () => {
+    let scrollIntoView = jest.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    let items = [
+      {id: '1', name: 'Disabled 1', isDisabled: true},
+      {id: '2', name: 'Disabled 2', isDisabled: true},
+      {id: '3', name: 'Disabled 3', isDisabled: true},
+      {id: '4', name: 'Cat'},
+      {id: '5', name: 'Dog'}
+    ];
+
+    let {getByRole} = render(
+      <ComboBox defaultItems={items}>
+        <Label>Favorite Animal</Label>
+        <Input />
+        <Button />
+        <Popover>
+          <ListBox>
+            {item => <ListBoxItem isDisabled={item.isDisabled}>{item.name}</ListBoxItem>}
+          </ListBox>
+        </Popover>
+      </ComboBox>
+    );
+
+    let input = getByRole('combobox');
+    await user.tab();
+    await user.keyboard('{ArrowDown}');
+    act(() => jest.runAllTimers());
+    delete window.HTMLElement.prototype.scrollIntoView;
+
+    let option = within(getByRole('listbox')).getByRole('option', {name: 'Cat'});
+    expect(input).toHaveAttribute('aria-activedescendant', option.id);
+    expect(scrollIntoView.mock.contexts).toContain(option);
+  });
+
+  it('should not fire change events on blur when isReadOnly', async () => {
+    let onChange = jest.fn();
+    let onSelectionChange = jest.fn();
+    let {getByRole} = render(
+      <TestComboBox
+        isReadOnly
+        value="4"
+        inputValue="Finland"
+        onChange={onChange}
+        onSelectionChange={onSelectionChange}
+      />
+    );
+    let input = getByRole('combobox');
+    await user.click(input);
+    await user.tab();
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
   it('should support virtualizer', async () => {
     let items = [];
     for (let i = 0; i < 50; i++) {
@@ -783,6 +838,35 @@ describe('ComboBox', () => {
     expect(comboboxTester.getCombobox()).toHaveValue('');
     formData = new FormData(getByTestId('form'));
     expect(formData.getAll('combobox')).toEqual(['']);
+  });
+
+  it('selects and replaces input text with Ctrl+A while the multi-select popover is open', async () => {
+    let onChange = jest.fn();
+    let {container} = render(
+      <TestComboBox selectionMode="multiple" defaultInputValue="an" onChange={onChange} />
+    );
+    let comboboxTester = testUtilUser.createTester('ComboBox', {root: container});
+    await comboboxTester.open();
+    let input = comboboxTester.getCombobox();
+    expect(input).toHaveValue('an');
+    expect(input).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(input.selectionStart).toBe(2);
+    expect(input.selectionEnd).toBe(2);
+
+    await user.keyboard('{Control>}a{/Control}');
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(2);
+    expect(onChange).not.toHaveBeenCalled();
+    for (let option of comboboxTester.getOptions()) {
+      expect(option).toHaveAttribute('aria-selected', 'false');
+    }
+
+    await user.keyboard('do');
+    expect(input).toHaveValue('do');
+    expect(comboboxTester.getOptions()).toHaveLength(1);
+    expect(comboboxTester.getOptions()[0]).toHaveTextContent('Dog');
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('should support deselection if multiple selection is enabled', async () => {
@@ -1248,6 +1332,117 @@ describe('ComboBox', () => {
     ).toBeInTheDocument();
   });
 
+  it.each(['ComboBox', 'ListBox'])(
+    'should open on first character typed with initially-empty useAsyncList (%s items)',
+    async itemsTarget => {
+      const ASYNC_DELAY_MS = 50;
+      let onOpenChange = jest.fn();
+
+      function itemsForFilterText(filterText) {
+        if (!filterText) {
+          return [];
+        }
+        return [{id: 1, name: 'Luke Skywalker'}];
+      }
+
+      function InitiallyEmptyAsyncComboBox() {
+        let list = useAsyncList({
+          getKey: item => item.id,
+          async load({filterText}) {
+            let rows = itemsForFilterText(filterText);
+            await new Promise(resolve => setTimeout(resolve, ASYNC_DELAY_MS));
+            return {items: rows};
+          }
+        });
+
+        return (
+          <ComboBox
+            items={itemsTarget === 'ComboBox' ? list.items : undefined}
+            inputValue={list.filterText}
+            onInputChange={list.setFilterText}
+            onOpenChange={onOpenChange}>
+            <Label>SW Characters</Label>
+            <Input />
+            <Button>{'<'}</Button>
+            <Popover>
+              <ListBox items={itemsTarget === 'ListBox' ? list.items : undefined}>
+                {item => <ListBoxItem id={item.id}>{item.name}</ListBoxItem>}
+              </ListBox>
+            </Popover>
+          </ComboBox>
+        );
+      }
+
+      let {container, queryByRole} = render(<InitiallyEmptyAsyncComboBox />);
+      let comboboxTester = testUtilUser.createTester('ComboBox', {root: container});
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await user.tab();
+      expect(queryByRole('listbox')).toBeNull();
+
+      await user.keyboard('l');
+      expect(queryByRole('listbox')).toBeNull();
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(comboboxTester.getListbox()).toBeVisible();
+      expect(
+        within(comboboxTester.getListbox()).getByRole('option', {name: 'Luke Skywalker'})
+      ).toBeInTheDocument();
+      expect(onOpenChange.mock.calls).toEqual([[true, 'input']]);
+
+      await user.keyboard('{Backspace}');
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(queryByRole('listbox')).toBeNull();
+      expect(onOpenChange.mock.calls).toEqual([
+        [true, 'input'],
+        [false, undefined]
+      ]);
+    }
+  );
+
+  it('should not open if dismissed with Escape while initially-empty async load is pending', async () => {
+    let onOpenChange = jest.fn();
+
+    function PendingAsyncComboBox() {
+      let [items, setItems] = useState([]);
+      return (
+        <ComboBox
+          items={items}
+          onInputChange={value => {
+            if (value) {
+              setTimeout(() => setItems([{id: 1, name: 'Luke Skywalker'}]), 50);
+            }
+          }}
+          onOpenChange={onOpenChange}>
+          <Label>SW Characters</Label>
+          <Input />
+          <Button>{'<'}</Button>
+          <Popover>
+            <ListBox>{item => <ListBoxItem id={item.id}>{item.name}</ListBoxItem>}</ListBox>
+          </Popover>
+        </ComboBox>
+      );
+    }
+
+    let {queryByRole} = render(<PendingAsyncComboBox />);
+    await user.tab();
+    await user.keyboard('l');
+    expect(queryByRole('listbox')).toBeNull();
+
+    await user.keyboard('{Escape}');
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    expect(queryByRole('listbox')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('should still close the menu when uncontrolled items are empty', async () => {
     let onOpenChange = jest.fn();
 
@@ -1279,6 +1474,32 @@ describe('ComboBox', () => {
 
     await user.keyboard('Z');
     expect(queryByRole('listbox')).toBeNull();
+  });
+
+  it('should prevent the default action of Escape when it closes the popover', async () => {
+    let {getByRole, queryByRole} = render(<TestComboBox />);
+    let input = getByRole('combobox');
+
+    await user.tab();
+    await user.keyboard('{ArrowDown}');
+    expect(getByRole('listbox')).toBeInTheDocument();
+
+    let notPrevented = fireEvent.keyDown(input, {key: 'Escape'});
+    fireEvent.keyUp(input, {key: 'Escape'});
+    expect(notPrevented).toBe(false);
+    expect(queryByRole('listbox')).toBeNull();
+  });
+
+  it('should not prevent the default action of Escape when the popover is closed', async () => {
+    let {getByRole, queryByRole} = render(<TestComboBox />);
+    let input = getByRole('combobox');
+
+    await user.tab();
+    expect(queryByRole('listbox')).toBeNull();
+
+    let notPrevented = fireEvent.keyDown(input, {key: 'Escape'});
+    fireEvent.keyUp(input, {key: 'Escape'});
+    expect(notPrevented).toBe(true);
   });
 
   it('should not re-open after user dismisses with Escape (revert) controlled items', async () => {

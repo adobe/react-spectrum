@@ -1,5 +1,5 @@
 // Source: https://github.com/microsoft/tabster/blob/a89fc5d7e332d48f68d03b1ca6e344489d1c3898/src/Shadowdomize/DOMFunctions.ts#L16
-/* eslint-disable rsp-rules/no-non-shadow-contains, rsp-rules/safe-event-target */
+/* eslint-disable rsp-rules/no-non-shadow-contains, rsp-rules/safe-event-target, rsp-rules/shadow-safe-parent-node */
 
 import {EventTargetType} from '@react-types/shared';
 import {getOwnerWindow} from '../domHelpers';
@@ -79,7 +79,7 @@ export function nodeContains(
 /**
  * ShadowDOM safe version of element.parentElement.
  */
-export function getParentElement(node: Node): Element | null {
+export function getParentElement(node: Node | Element | null | undefined): Element | null {
   let parentNode = getParentNode(node);
 
   while (parentNode != null && !isElement(parentNode)) {

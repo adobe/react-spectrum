@@ -1,5 +1,6 @@
 import {
   AriaLabelingProps,
+  FocusEvents,
   GlobalDOMAttributes,
   HoverEvents,
   Key,
@@ -55,6 +56,7 @@ import {
   DragAndDropContext,
   DropIndicatorContext,
   DropIndicatorProps,
+  getDraggableItemSlotProps,
   useDndPersistedKeys,
   useRenderDropIndicator
 } from './DragAndDrop';
@@ -71,6 +73,7 @@ import {
 } from './Autocomplete';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {FocusScope} from 'react-aria/FocusScope';
+import {getParentElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {GridNode} from 'react-stately/private/grid/GridCollection';
 import {inertValue} from 'react-aria/private/utils/inertValue';
 import intlMessages from '../intl/*.json';
@@ -112,6 +115,7 @@ import {TableColumnResizeState} from 'react-stately/useTableState';
 import {TreeDropTargetDelegate} from './TreeDropTargetDelegate';
 import {useCachedChildren} from 'react-aria/private/collections/useCachedChildren';
 import {useControlledState} from 'react-stately/useControlledState';
+import {useFocus} from 'react-aria/useFocus';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
@@ -502,7 +506,7 @@ export const ResizableTableContainer = forwardRef(function ResizableTableContain
     // the Table itself for virtualized tables.
     let table = tableRef.current as HTMLElement | null;
     while (table && table !== containerRef.current && !isScrollable(table)) {
-      table = table.parentElement;
+      table = getParentElement(table) as HTMLElement | null;
     }
     scrollRef.current = table;
   }, [containerRef]);
@@ -1709,6 +1713,7 @@ export interface RowProps<T>
     LinkDOMProps,
     HoverEvents,
     PressEvents,
+    FocusEvents<HTMLTableRowElement | HTMLDivElement>,
     Omit<GlobalDOMAttributes<HTMLTableRowElement>, 'onClick'> {
   /**
    * The CSS [className](https://developer.mozilla.org/en-US/docs/Web/API/Element/className) for the
@@ -1796,12 +1801,13 @@ export const Row = /*#__PURE__*/ createBranchComponent(
     let {rowProps, expandButtonProps, ...states} = useTableRow(
       {
         node: item,
-        shouldSelectOnPressUp: !!dragState,
+        shouldSelectOnPressUp: !!dragState && dragAndDropHooks?.pointerDragSource !== 'handle',
         isVirtualized
       },
       state,
       ref
     );
+    let {focusProps: focusEventProps} = useFocus(props);
     let {isFocused, isFocusVisible, focusProps} = useFocusRing();
     let {isFocusVisible: isFocusVisibleWithin, focusProps: focusWithinProps} = useFocusRing({
       within: true
@@ -1883,6 +1889,11 @@ export const Row = /*#__PURE__*/ createBranchComponent(
     let DOMProps = filterDOMProps(props as any, {global: true});
     delete DOMProps.id;
     delete DOMProps.onClick;
+    let draggableSlotProps = getDraggableItemSlotProps(
+      draggableItem,
+      dragAndDropHooks,
+      dragButtonRef
+    );
 
     return (
       <>
@@ -1907,8 +1918,9 @@ export const Row = /*#__PURE__*/ createBranchComponent(
             renderProps,
             rowProps,
             focusProps,
+            focusEventProps,
             hoverProps,
-            draggableItem?.dragProps,
+            draggableSlotProps.itemProps,
             focusWithinProps
           )}
           ref={ref as any}
@@ -1956,11 +1968,8 @@ export const Row = /*#__PURE__*/ createBranchComponent(
                     [DEFAULT_SLOT]: {},
                     chevron: expandButtonProps,
                     drag: {
-                      ...draggableItem?.dragButtonProps,
-                      ref: dragButtonRef,
-                      style: {
-                        pointerEvents: 'none'
-                      }
+                      ...draggableSlotProps.dragButtonProps,
+                      ref: dragButtonRef
                     }
                   }
                 }
@@ -2124,7 +2133,7 @@ export const Cell = /*#__PURE__*/ createLeafComponent(
   ) => {
     let ref = useObjectRef<HTMLTableCellElement | HTMLDivElement>(forwardedRef);
     let state = useContext(TableStateContext)!;
-    let {dragState} = useContext(DragAndDropContext);
+    let {dragAndDropHooks, dragState} = useContext(DragAndDropContext);
     let {isVirtualized} = useContext(CollectionRendererContext);
 
     cell.column = state.collection.columns[cell.index];
@@ -2132,7 +2141,7 @@ export const Cell = /*#__PURE__*/ createLeafComponent(
     let {gridCellProps, isPressed} = useTableCell(
       {
         node: cell,
-        shouldSelectOnPressUp: !!dragState,
+        shouldSelectOnPressUp: !!dragState && dragAndDropHooks?.pointerDragSource !== 'handle',
         isVirtualized,
         focusMode: props.focusMode,
         allowsArrowNavigation: props.allowsArrowNavigation
@@ -2284,7 +2293,7 @@ function TableDropIndicator(props: TableDropIndicatorProps, ref: ForwardedRef<HT
       role="row"
       ref={ref as RefObject<HTMLTableRowElement | null>}
       data-drop-target={isDropTarget || undefined}
-      aria-level={level}>
+      aria-level={state.treeColumn != null ? level : undefined}>
       <TableDropIndicatorTDElementType
         role="gridcell"
         colSpan={state.collection.columnCount}
@@ -2409,11 +2418,14 @@ export const TableLoadMoreItem = createLeafComponent(
         {/* Alway render the sentinel. For now onus is on the user for styling when using flex + gap (this would introduce a gap even though it doesn't take room) */}
         {/* @ts-ignore - compatibility with React < 19 */}
         <TableRowElementType style={{height: 0}} inert={inertValue(true)}>
-          <TableCellElementType style={{padding: 0, border: 0}}>
+          <TableCellElementType
+            colSpan={isVirtualized ? undefined : numColumns}
+            style={{padding: 0, border: 0}}>
+            {/* Span the full row so the sentinel stays within the observer root when scrolled horizontally. */}
             <div
               data-testid="loadMoreSentinel"
               ref={sentinelRef}
-              style={{position: 'relative', height: 1, width: 1}}
+              style={{position: 'relative', height: 1, width: '100%'}}
             />
           </TableCellElementType>
         </TableRowElementType>
@@ -2423,7 +2435,7 @@ export const TableLoadMoreItem = createLeafComponent(
             {...renderProps}
             role="row"
             ref={ref as ForwardedRef<HTMLTableRowElement>}
-            aria-level={item.level + 1}
+            aria-level={state.treeColumn != null ? item.level + 1 : undefined}
             data-level={item.level + 1}>
             <TableCellElementType role="rowheader" {...rowHeaderProps} style={style}>
               {renderProps.children}

@@ -618,6 +618,134 @@ describe('Select', () => {
       expect(trigger).toHaveTextContent('Northern Territory');
       expect(trigger).not.toHaveAttribute('data-pressed');
     });
+
+    it('should move to the next matching item when the same letter is typed again after timeout', async function () {
+      let {getByTestId} = render(
+        <Select data-testid="select">
+          <Label>Favorite Fruit</Label>
+          <Button>
+            <SelectValue />
+          </Button>
+          <Popover>
+            <ListBox>
+              <ListBoxItem>Banana</ListBoxItem>
+              <ListBoxItem>Blackberry</ListBoxItem>
+              <ListBoxItem>Blueberry</ListBoxItem>
+            </ListBox>
+          </Popover>
+        </Select>
+      );
+
+      let wrapper = getByTestId('select');
+
+      let selectTester = testUtilUser.createTester('Select', {
+        root: wrapper,
+        interactionType: 'keyboard'
+      });
+      let trigger = selectTester.getTrigger();
+
+      await user.tab();
+      await user.keyboard('B');
+      expect(trigger).toHaveTextContent('Banana');
+
+      act(() => {
+        jest.advanceTimersByTime(1001);
+      });
+
+      await user.keyboard('B');
+      expect(trigger).toHaveTextContent('Blackberry');
+    });
+
+    it('should cycle to the next matching item when the same letter is typed twice quickly', async function () {
+      let {getByTestId} = render(
+        <Select data-testid="select">
+          <Label>Favorite Fruit</Label>
+          <Button>
+            <SelectValue />
+          </Button>
+          <Popover>
+            <ListBox>
+              <ListBoxItem>Banana</ListBoxItem>
+              <ListBoxItem>Blackberry</ListBoxItem>
+              <ListBoxItem>Blueberry</ListBoxItem>
+            </ListBox>
+          </Popover>
+        </Select>
+      );
+
+      let wrapper = getByTestId('select');
+
+      let selectTester = testUtilUser.createTester('Select', {
+        root: wrapper,
+        interactionType: 'keyboard'
+      });
+      let trigger = selectTester.getTrigger();
+
+      await user.tab();
+      await user.keyboard('bb');
+      expect(trigger).toHaveTextContent('Blackberry');
+    });
+
+    it('should wrap if typeahead is not found after the current key', async function () {
+      let {getByTestId} = render(
+        <Select defaultSelectedKey="blueberry" data-testid="select">
+          <Label>Favorite Fruit</Label>
+          <Button>
+            <SelectValue />
+          </Button>
+          <Popover>
+            <ListBox>
+              <ListBoxItem id="banana">Banana</ListBoxItem>
+              <ListBoxItem id="blackberry">Blackberry</ListBoxItem>
+              <ListBoxItem id="blueberry">Blueberry</ListBoxItem>
+            </ListBox>
+          </Popover>
+        </Select>
+      );
+
+      let wrapper = getByTestId('select');
+      let selectTester = testUtilUser.createTester('Select', {
+        root: wrapper,
+        interactionType: 'keyboard'
+      });
+      let trigger = selectTester.getTrigger();
+
+      await user.tab();
+      await user.keyboard('b');
+      expect(trigger).toHaveTextContent('Banana');
+    });
+
+    // This matches the three main browsers behavior. Even though it seems like it should go to double "b" blackberry,
+    // it's just cycling through the items that start with "b".
+    it('searches the next item that starts with the same letter, not the next item that starts with the same letter twice', async function () {
+      let {getByTestId} = render(
+        <Select data-testid="select">
+          <Label>Favorite Fruit</Label>
+          <Button>
+            <SelectValue />
+          </Button>
+          <Popover>
+            <ListBox>
+              <ListBoxItem id="banana">Banana</ListBoxItem>
+              <ListBoxItem id="boisenberry">Boisenberry</ListBoxItem>
+              <ListBoxItem id="bblackberry">Bblackberry</ListBoxItem>
+              <ListBoxItem id="blueberry">Blueberry</ListBoxItem>
+            </ListBox>
+          </Popover>
+        </Select>
+      );
+
+      let wrapper = getByTestId('select');
+      let selectTester = testUtilUser.createTester('Select', {
+        root: wrapper,
+        interactionType: 'keyboard'
+      });
+      let trigger = selectTester.getTrigger();
+
+      await user.tab();
+      await user.keyboard('bb');
+      expect(trigger).toHaveTextContent('Boisenberry');
+    });
   });
 
   it('should support autoFocus', () => {
@@ -627,6 +755,18 @@ describe('Select', () => {
     });
     let trigger = selectTester.getTrigger();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('should show the focus ring on the trigger when clicking the label', async () => {
+    let {getByTestId, getByText} = render(<TestSelect />);
+    let selectTester = testUtilUser.createTester('Select', {
+      root: getByTestId('select')
+    });
+    let trigger = selectTester.getTrigger();
+
+    await user.click(getByText('Favorite Animal'));
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger).toHaveAttribute('data-focus-visible', 'true');
   });
 
   it('should clear contexts inside popover', async () => {
@@ -813,6 +953,63 @@ describe('Select', () => {
     expect(onChange).toHaveBeenLastCalledWith([]);
 
     await selectTester.close();
+  });
+
+  describe('range selection in multiple selection mode', () => {
+    let RangeSelect = props => (
+      <Select data-testid="select" selectionMode="multiple" {...props}>
+        <Label>Favorite Animal</Label>
+        <Button>
+          <SelectValue />
+        </Button>
+        <Popover>
+          <ListBox>
+            <ListBoxItem id="cat">Cat</ListBoxItem>
+            <ListBoxItem id="dog">Dog</ListBoxItem>
+            <ListBoxItem id="kangaroo">Kangaroo</ListBoxItem>
+            <ListBoxItem id="panda">Panda</ListBoxItem>
+          </ListBox>
+        </Popover>
+      </Select>
+    );
+
+    it('should select a range with shift+click', async () => {
+      let onChange = jest.fn();
+      let {getByTestId} = render(<RangeSelect onChange={onChange} />);
+      let selectTester = testUtilUser.createTester('Select', {root: getByTestId('select')});
+      await selectTester.open();
+      let options = selectTester.getOptions();
+
+      await user.click(options[0]);
+      await user.keyboard('{Shift>}');
+      await user.click(options[3]);
+      await user.keyboard('{/Shift}');
+
+      for (let option of options) {
+        expect(option).toHaveAttribute('aria-selected', 'true');
+      }
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.arrayContaining(['cat', 'dog', 'kangaroo', 'panda'])
+      );
+      expect(onChange.mock.lastCall[0]).toHaveLength(4);
+    });
+
+    it('should extend the selection with shift+ArrowDown', async () => {
+      let onChange = jest.fn();
+      let {getByTestId} = render(<RangeSelect onChange={onChange} />);
+      let selectTester = testUtilUser.createTester('Select', {root: getByTestId('select')});
+      await selectTester.open();
+      let options = selectTester.getOptions();
+
+      await user.click(options[0]);
+      await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+
+      expect(options[0]).toHaveAttribute('aria-selected', 'true');
+      expect(options[1]).toHaveAttribute('aria-selected', 'true');
+      expect(options[2]).toHaveAttribute('aria-selected', 'true');
+      expect(options[3]).toHaveAttribute('aria-selected', 'false');
+      expect(onChange.mock.lastCall[0]).toHaveLength(3);
+    });
   });
 
   it('should support multiple selection form integration with many items', async () => {

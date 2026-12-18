@@ -31,6 +31,7 @@ interface Dimensions {
   totalHeight: number;
   top: number;
   left: number;
+  viewportTop: number;
   scroll: Position;
 }
 
@@ -63,7 +64,7 @@ interface PositionOpts {
   crossOffset: number;
   maxHeight?: number;
   arrowBoundaryOffset?: number;
-  targetRect?: Offset | null | undefined;
+  targetRect?: Readonly<Offset> | null | undefined;
 }
 
 type HeightGrowthDirection = 'top' | 'bottom';
@@ -119,7 +120,8 @@ function getContainerDimensions(
     totalWidth = 0,
     totalHeight = 0,
     top = 0,
-    left = 0;
+    left = 0,
+    viewportTop = 0;
   let scroll: Position = {};
   let isPinchZoomedIn = (visualViewport?.scale ?? 1) > 1;
 
@@ -146,6 +148,8 @@ function getContainerDimensions(
     }
   } else {
     ({width, height, top, left} = getOffset(containerNode, false));
+    // Unlike top, this doesn't include the page scroll. It is 0 for BODY/HTML, where scroll already accounts for it.
+    viewportTop = getRect(containerNode, false).top;
     scroll.top = containerNode.scrollTop;
     scroll.left = containerNode.scrollLeft;
     totalWidth = width;
@@ -167,7 +171,7 @@ function getContainerDimensions(
     left = visualViewport?.pageLeft ?? 0;
   }
 
-  return {width, height, totalWidth, totalHeight, scroll, top, left};
+  return {width, height, totalWidth, totalHeight, scroll, top, left, viewportTop};
 }
 
 function getScroll(node: Element): Offset {
@@ -356,7 +360,9 @@ function getMaxHeight(
     ),
     bottom: Math.min(
       boundaryDimensions.top + boundaryDimensions.height + boundaryToContainerTransformOffset,
-      (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? 0)
+      (visualViewport?.offsetTop ?? 0) +
+        (visualViewport?.height ?? 0) -
+        containerDimensions.viewportTop
     )
   };
   let maxHeight =
@@ -765,7 +771,7 @@ export function getRect(node: Element, ignoreScale: boolean) {
 function getOffset(
   node: Element,
   ignoreScale: boolean,
-  overrideRect?: Offset | null | undefined
+  overrideRect?: Readonly<Offset> | null | undefined
 ): Offset {
   let {top, left, width, height} = overrideRect || getRect(node, ignoreScale);
   let {scrollTop, scrollLeft, clientTop, clientLeft} = document.documentElement;
@@ -781,12 +787,13 @@ function getPosition(
   node: Element,
   parent: Element,
   ignoreScale: boolean,
-  overrideRect?: Offset | null | undefined
+  overrideRect?: Readonly<Offset> | null | undefined
 ): Offset {
   let style = window.getComputedStyle(node);
   let offset: Offset;
   if (style.position === 'fixed') {
-    offset = overrideRect || getRect(node, ignoreScale);
+    let {top, left, width, height} = overrideRect || getRect(node, ignoreScale);
+    offset = {top, left, width, height};
   } else {
     offset = getOffset(node, ignoreScale, overrideRect);
     let parentOffset = getOffset(parent, ignoreScale);
