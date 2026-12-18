@@ -1,1 +1,5 @@
-export {useScrollView, ScrollView} from '../../../src/virtualizer/ScrollView';
+export {
+  useScrollView,
+  ScrollView,
+  ScrollViewSizeContext
+} from '../../../src/virtualizer/ScrollView';

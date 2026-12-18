@@ -141,6 +141,21 @@ export const scenarios = [
     label: 'Continuously resize a measured-height table',
     metric: 'frameMean'
   },
+  {
+    id: 'table-cache.mount',
+    fixture: 'table-cache',
+    label: 'Mount a 30-row virtualized table inside ResizableTableContainer'
+  },
+  {
+    id: 'table-cache-load.load',
+    fixture: 'table-cache-load',
+    label: 'Populate 30 cached rows into an empty virtualized table'
+  },
+  {
+    id: 'table-cache-reveal.reveal',
+    fixture: 'table-cache-reveal',
+    label: 'Reveal a hidden 0x0 30-row virtualized table'
+  },
   {id: 'variable.mount', fixture: 'variable', label: 'Mount a variable-height virtualized list'},
   {
     id: 'variable.scroll',
@@ -211,6 +226,9 @@ export const sizes = {
   'table-cells': 100,
   table: 10000,
   'table-measured': 1000,
+  'table-cache': 30,
+  'table-cache-load': 30,
+  'table-cache-reveal': 30,
   variable: 10000,
   collection: 100,
   tree: 1000,
