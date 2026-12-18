@@ -84,7 +84,26 @@ function parseNpmPackageLock(
   declaredWorkspaceSpecs: Record<string, string>,
   candidatePkgNames: string[]
 ): LockfileResolutionResult | null {
-  const json = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  let json: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    if (!isRecord(parsed)) {
+      return {
+        lockfilePath: lockPath,
+        lockfileKind: 'unsupported',
+        workspacePackages: {},
+        nestedPackages: {}
+      };
+    }
+    json = parsed;
+  } catch {
+    return {
+      lockfilePath: lockPath,
+      lockfileKind: 'unsupported',
+      workspacePackages: {},
+      nestedPackages: {}
+    };
+  }
   const wsRel = normalizePosixRel(lockRootDir, workspaceDir);
 
   // npm lockfile v1 (`dependencies` tree, no `packages` map; npm v1 did not support workspaces)
@@ -128,7 +147,15 @@ function parseNpmPackageLock(
     };
   }
 
-  const packagesMap: Record<string, NpmLockPackageEntry> = json.packages;
+  if (!isRecord(json.packages)) {
+    return {
+      lockfilePath: lockPath,
+      lockfileKind: 'unsupported',
+      workspacePackages: {},
+      nestedPackages: {}
+    };
+  }
+  const packagesMap = json.packages as Record<string, NpmLockPackageEntry>;
   if (wsRel !== '.' && !packagesMap[wsRel]) {
     return null;
   }
@@ -297,7 +324,17 @@ function parsePnpmLock(
   candidatePkgNames: string[]
 ): LockfileResolutionResult | null {
   const text = fs.readFileSync(lockPath, 'utf8');
-  const parsed = YAML.parse(text, {uniqueKeys: false});
+  let parsed: unknown;
+  try {
+    parsed = YAML.parse(text, {uniqueKeys: false});
+  } catch {
+    return {
+      lockfilePath: lockPath,
+      lockfileKind: 'unsupported',
+      workspacePackages: {},
+      nestedPackages: {}
+    };
+  }
   const doc = isRecord(parsed) ? parsed : {};
   const wsRel = normalizePosixRel(lockRootDir, workspaceDir);
   const candidateSet = new Set(candidatePkgNames);
@@ -376,9 +413,14 @@ function lookupYarnBlock(
   );
 }
 
-function parseYarnBerryDescriptors(text: string): Map<string, YarnLockBlock> {
+function parseYarnBerryDescriptors(text: string): Map<string, YarnLockBlock> | null {
   const descriptorToBlock = new Map<string, YarnLockBlock>();
-  const parsed = YAML.parse(text, {uniqueKeys: false});
+  let parsed: unknown;
+  try {
+    parsed = YAML.parse(text, {uniqueKeys: false});
+  } catch {
+    return null;
+  }
   if (!isRecord(parsed)) {
     return descriptorToBlock;
   }
@@ -490,6 +532,14 @@ function parseYarnLock(
   const descriptorToBlock = isBerry
     ? parseYarnBerryDescriptors(text)
     : parseYarnClassicDescriptors(text);
+  if (!descriptorToBlock) {
+    return {
+      lockfilePath: lockPath,
+      lockfileKind: 'unsupported',
+      workspacePackages: {},
+      nestedPackages: {}
+    };
+  }
 
   for (const pkgName of candidatePkgNames) {
     const spec = declaredWorkspaceSpecs[pkgName];

@@ -956,21 +956,23 @@ export function parseMdxIntoStructuredDoc({
           let expr = propAttr?.value?.value || '';
           let propsList = [...expr.matchAll(/['"]([\w-]+)['"]/g)].map(x => x[1]);
           if (propsList.length > 0) {
-            let inlineChildren = [
-              {type: 'text', value: 'Supported '},
-              {type: 'inlineCode', value: 'styles'},
-              {type: 'text', value: ' properties: '}
-            ];
-            for (let i = 0; i < propsList.length; i++) {
-              if (i > 0) {
-                inlineChildren.push({type: 'text', value: ', '});
-              }
-              inlineChildren.push({type: 'inlineCode', value: propsList[i]});
-            }
-            inlineChildren.push({type: 'text', value: '.'});
+            let propNodes = propsList.flatMap((prop, i) =>
+              i > 0
+                ? [
+                    {type: 'text', value: ', '},
+                    {type: 'inlineCode', value: prop}
+                  ]
+                : [{type: 'inlineCode', value: prop}]
+            );
             parent.children[index] = {
               type: 'paragraph',
-              children: inlineChildren
+              children: [
+                {type: 'text', value: 'Supported '},
+                {type: 'inlineCode', value: 'styles'},
+                {type: 'text', value: ' properties: '},
+                ...propNodes,
+                {type: 'text', value: '.'}
+              ]
             };
             return;
           }
@@ -1124,12 +1126,13 @@ export function parseMdxIntoStructuredDoc({
     let pim;
     while ((pim = primaryImportRe.exec(firstCodeBlock)) !== null) {
       let [, specifiers, src] = pim;
-      if (src === defaultPackageName || src === `${defaultPackageName}/${baseSlug}`) {
-        for (let spec of specifiers.split(',')) {
-          let mSpec = spec.trim().match(/^(?:type\s+)?([\w$]+)/);
-          if (mSpec) {
-            allowedExportNames.add(mSpec[1]);
-          }
+      if (src !== defaultPackageName && src !== `${defaultPackageName}/${baseSlug}`) {
+        continue;
+      }
+      for (let spec of specifiers.split(',')) {
+        let mSpec = spec.trim().match(/^(?:type\s+)?([\w$]+)/);
+        if (mSpec) {
+          allowedExportNames.add(mSpec[1]);
         }
       }
     }
@@ -1160,16 +1163,18 @@ export function parseMdxIntoStructuredDoc({
         continue;
       }
       let [, typeOnly, imported] = match;
-      if (!withClause) {
-        if (isOwnSource) {
-          if (allowedExportNames.size > 0 && !allowedExportNames.has(imported)) {
-            continue;
-          }
-        } else if (!documentedExportNames.has(imported)) {
-          // Only keep cross-subpath imports (e.g. AlertDialog, FullscreenDialog, CustomDialog on s2:Dialog)
-          // when they are documented exports of this page, not incidental secondary example components (e.g. Avatar).
-          continue;
-        }
+      if (
+        !withClause &&
+        isOwnSource &&
+        allowedExportNames.size > 0 &&
+        !allowedExportNames.has(imported)
+      ) {
+        continue;
+      }
+      if (!withClause && !isOwnSource && !documentedExportNames.has(imported)) {
+        // Only keep cross-subpath imports (e.g. AlertDialog, FullscreenDialog, CustomDialog on s2:Dialog)
+        // when they are documented exports of this page, not incidental secondary example components (e.g. Avatar).
+        continue;
       }
       let canonicalBinding = `${typeOnly ? 'type ' : ''}${imported}`;
       let owner = bindingSources.get(imported);
@@ -1197,28 +1202,18 @@ export function parseMdxIntoStructuredDoc({
         supportsSubpathExports && /^[A-Z]/.test(baseSlug)
           ? `${defaultPackageName}/${baseSlug}`
           : null;
-      let subpathExports = new Set();
-      if (subpathSource) {
-        let subpathFile = path.join(pkgMeta.dir, 'exports', `${baseSlug}.ts`);
-        let subpathSf =
-          ctx.project.getSourceFile(subpathFile) ||
-          ctx.project.addSourceFileAtPathIfExists(subpathFile);
-        if (subpathSf) {
-          for (let symName of subpathSf.getExportedDeclarations().keys()) {
-            subpathExports.add(symName);
-          }
-        }
-      }
-      let rootExports = new Set();
+      let subpathSf = subpathSource
+        ? ctx.project.getSourceFile(path.join(pkgMeta.dir, 'exports', `${baseSlug}.ts`)) ||
+          ctx.project.addSourceFileAtPathIfExists(
+            path.join(pkgMeta.dir, 'exports', `${baseSlug}.ts`)
+          )
+        : null;
+      let subpathExports = new Set(subpathSf ? subpathSf.getExportedDeclarations().keys() : []);
       let rootSf =
         pkgMeta.entry &&
         (ctx.project.getSourceFile(pkgMeta.entry) ||
           ctx.project.addSourceFileAtPathIfExists(pkgMeta.entry));
-      if (rootSf) {
-        for (let symName of rootSf.getExportedDeclarations().keys()) {
-          rootExports.add(symName);
-        }
-      }
+      let rootExports = new Set(rootSf ? rootSf.getExportedDeclarations().keys() : []);
 
       let companionCandidates = [...new Set([...documentedExportNames, ...anatomyTagNames])];
       for (let sym of companionCandidates) {

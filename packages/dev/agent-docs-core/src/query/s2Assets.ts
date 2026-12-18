@@ -206,31 +206,29 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
 
     let matchingValues = concreteValues;
     let totalValueCount = concreteValues.length;
-    if (queryWords.length > 0) {
-      const propNameLower = propName.toLowerCase();
-      const exactPropQuery = queryWords.length === 1 && propNameLower === queryWords[0];
-      if (!exactPropQuery) {
-        const haystack = `${propName}\n${categoryName}\n${desc}`.toLowerCase();
-        const valueWords = queryWords.filter(w => !haystack.includes(w));
-        if (valueWords.length > 0) {
-          matchingValues = searchableValues.filter(v => {
-            const lower = v.toLowerCase();
-            return valueWords.every(w => lower.includes(w));
-          });
+    const propNameLower = propName.toLowerCase();
+    const exactPropQuery = queryWords.length === 1 && propNameLower === queryWords[0];
+    if (queryWords.length > 0 && !exactPropQuery) {
+      const haystack = `${propName}\n${categoryName}\n${desc}`.toLowerCase();
+      const valueWords = queryWords.filter(w => !haystack.includes(w));
+      if (valueWords.length > 0) {
+        matchingValues = searchableValues.filter(v => {
+          const lower = v.toLowerCase();
+          return valueWords.every(w => lower.includes(w));
+        });
+        totalValueCount = searchableValues.length;
+      } else if (!queryWords.every(w => propNameLower.includes(w))) {
+        const allWordValHits = searchableValues.filter(v => {
+          const lower = v.toLowerCase();
+          return queryWords.every(w => lower.includes(w));
+        });
+        if (allWordValHits.length > 0) {
+          matchingValues = allWordValHits;
           totalValueCount = searchableValues.length;
-        } else if (!queryWords.every(w => propNameLower.includes(w))) {
-          const allWordValHits = searchableValues.filter(v => {
-            const lower = v.toLowerCase();
-            return queryWords.every(w => lower.includes(w));
-          });
-          if (allWordValHits.length > 0) {
-            matchingValues = allWordValHits;
-            totalValueCount = searchableValues.length;
-          }
         }
-        if (matchingValues.length === 0) {
-          continue;
-        }
+      }
+      if (matchingValues.length === 0) {
+        continue;
       }
     }
     matchedProps.push({

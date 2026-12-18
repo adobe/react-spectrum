@@ -238,29 +238,33 @@ function extractVisualTokens(s2Dir) {
     );
 
     // 1. Visual colors
-    let baseColors = [];
-    if (typeof resolveColorToken === 'function') {
-      for (let token of baseColorKeySet) {
-        let raw = strokeMapping[token];
-        try {
-          let resolved = resolveColorToken(raw);
-          let light = parseCssColorToRgba(resolved.light);
-          let dark = parseCssColorToRgba(resolved.dark);
-          if (light && dark) {
-            let entry = {token, semantic: false, light, dark};
-            if (raw && typeof raw === 'object' && raw.forcedColors) {
-              entry.forcedColors = raw.forcedColors;
-            }
-            baseColors.push(entry);
-          }
-        } catch {
-          // Skip dynamic or non-RGB color expressions
+    let resolveVisualColorEntry = (token, raw, semantic) => {
+      try {
+        let resolved = resolveColorToken(raw);
+        let light = parseCssColorToRgba(resolved.light);
+        let dark = parseCssColorToRgba(resolved.dark);
+        if (!light || !dark) {
+          return null;
         }
+        let entry = {token, semantic, light, dark};
+        let forcedColors =
+          (raw && typeof raw === 'object' && raw.forcedColors) ||
+          (semantic ? resolved.forcedColors : undefined);
+        if (forcedColors) {
+          entry.forcedColors = forcedColors;
+        }
+        return entry;
+      } catch {
+        // Skip dynamic or non-RGB color expressions like `auto`
+        return null;
       }
-    }
+    };
 
-    let semanticColors = {};
-    if (typeof resolveColorToken === 'function') {
+    let extractSemanticColors = () => {
+      let result = {};
+      if (typeof resolveColorToken !== 'function') {
+        return result;
+      }
       for (let role of COLOR_ROLES) {
         let propDef = theme.properties[role];
         if (!propDef?.mapping) {
@@ -271,28 +275,29 @@ function extractVisualTokens(s2Dir) {
           if (baseColorKeySet.has(token) || token === 'none' || token === 'currentColor') {
             continue;
           }
-          try {
-            let resolved = resolveColorToken(raw);
-            let light = parseCssColorToRgba(resolved.light);
-            let dark = parseCssColorToRgba(resolved.dark);
-            if (light && dark) {
-              let entry = {token, semantic: true, light, dark};
-              let forcedColors =
-                (raw && typeof raw === 'object' && raw.forcedColors) || resolved.forcedColors;
-              if (forcedColors) {
-                entry.forcedColors = forcedColors;
-              }
-              entries.push(entry);
-            }
-          } catch {
-            // Skip dynamic color expressions like `auto`
+          let entry = resolveVisualColorEntry(token, raw, true);
+          if (entry) {
+            entries.push(entry);
           }
         }
         if (entries.length > 0) {
-          semanticColors[role] = entries;
+          result[role] = entries;
+        }
+      }
+      return result;
+    };
+
+    let baseColors = [];
+    if (typeof resolveColorToken === 'function') {
+      for (let token of baseColorKeySet) {
+        let entry = resolveVisualColorEntry(token, strokeMapping[token], false);
+        if (entry) {
+          baseColors.push(entry);
         }
       }
     }
+
+    let semanticColors = extractSemanticColors();
 
     // 2. Visual typography
     let typography = [];

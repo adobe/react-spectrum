@@ -175,9 +175,9 @@ export function analyzeImportsAndScopes(
         recordBinding(spec.local.name, '*', declTypeOnly);
         if (!declTypeOnly) {
           hasNonTypeRuntimeImport = true;
-          if (isMacroAttr) {
-            macroNamespaces.add(spec.local.name);
-          }
+        }
+        if (!declTypeOnly && isMacroAttr) {
+          macroNamespaces.add(spec.local.name);
         }
       } else if (spec.type === 'ImportSpecifier') {
         const importedName =

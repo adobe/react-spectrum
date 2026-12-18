@@ -1323,3 +1323,56 @@ test('surfaces ERR_WORKSPACE_NOT_INSTALLED for declared-but-uninstalled dependen
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });
+
+test('falls back gracefully when a workspace lockfile contains malformed JSON or YAML', async () => {
+  const {resolveFromWorkspaceLockfile, resolveWorkspace} = await corePromise;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-malformed-lock-'));
+  try {
+    const candidates = ['@react-spectrum/s2', 'react-aria-components'];
+
+    const badNpm = path.join(tmp, 'bad-npm');
+    fs.mkdirSync(badNpm, {recursive: true});
+    fs.writeFileSync(path.join(badNpm, 'package-lock.json'), '{not valid json');
+    assert.equal(resolveFromWorkspaceLockfile(badNpm, {}, candidates)?.lockfileKind, 'unsupported');
+
+    const badPnpm = path.join(tmp, 'bad-pnpm');
+    fs.mkdirSync(badPnpm, {recursive: true});
+    fs.writeFileSync(path.join(badPnpm, 'pnpm-lock.yaml'), 'importers:\n  [unclosed');
+    assert.equal(
+      resolveFromWorkspaceLockfile(badPnpm, {}, candidates)?.lockfileKind,
+      'unsupported'
+    );
+
+    const badBerry = path.join(tmp, 'bad-berry');
+    fs.mkdirSync(badBerry, {recursive: true});
+    fs.writeFileSync(
+      path.join(badBerry, 'yarn.lock'),
+      '__metadata:\n  version: 8\n  bad: [unclosed'
+    );
+    assert.equal(
+      resolveFromWorkspaceLockfile(badBerry, {}, candidates)?.lockfileKind,
+      'unsupported'
+    );
+
+    // Installed node_modules still resolve cleanly even when pnpm-lock.yaml is malformed
+    const snapshotSource = await createSyntheticSnapshotRepo(path.join(tmp, 'repo'));
+    fs.mkdirSync(path.join(badPnpm, 'node_modules/@react-spectrum/s2'), {recursive: true});
+    fs.writeFileSync(
+      path.join(badPnpm, 'package.json'),
+      JSON.stringify({name: 'bad-pnpm', dependencies: {'@react-spectrum/s2': '^1.8.0'}})
+    );
+    fs.writeFileSync(
+      path.join(badPnpm, 'node_modules/@react-spectrum/s2/package.json'),
+      JSON.stringify({name: '@react-spectrum/s2', version: '1.8.2'})
+    );
+    const resolved = await resolveWorkspace({
+      cwd: badPnpm,
+      snapshotSource,
+      cacheDir: path.join(tmp, 'cache')
+    });
+    assert.equal(resolved.packages['@react-spectrum/s2']?.packageVersion, '1.8.2');
+    assert.equal(resolved.packages['@react-spectrum/s2']?.source, 'installed');
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});

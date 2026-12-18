@@ -347,6 +347,24 @@ function compileTemplateValuePattern(val: string): RegExp | null {
   return new RegExp(`^${regexBody}$`);
 }
 
+function expandBaseColorTokens(values: Set<string>, s2Assets: S2Assets | null): boolean {
+  if (!values.has('baseColors')) {
+    return false;
+  }
+  values.delete('baseColors');
+  const baseColors = s2Assets?.styleMacro?.visualTokens?.baseColors || [];
+  if (baseColors.length === 0) {
+    return true;
+  }
+  for (const entry of baseColors) {
+    values.add(entry.token);
+  }
+  values.add('transparent');
+  values.add('black');
+  values.add('white');
+  return false;
+}
+
 export function buildStyleCatalogIndex(s2Assets: S2Assets | null): StyleCatalogIndex | null {
   const categories = s2Assets?.styleMacro?.categories;
   if (!categories) {
@@ -397,21 +415,7 @@ export function buildStyleCatalogIndex(s2Assets: S2Assets | null): StyleCatalogI
         }
       }
 
-      let missingBaseColors = false;
-      if (values.has('baseColors')) {
-        values.delete('baseColors');
-        const baseColors = s2Assets?.styleMacro?.visualTokens?.baseColors || [];
-        if (baseColors.length > 0) {
-          for (const entry of baseColors) {
-            values.add(entry.token);
-          }
-          values.add('transparent');
-          values.add('black');
-          values.add('white');
-        } else {
-          missingBaseColors = true;
-        }
-      }
+      const missingBaseColors = expandBaseColorTokens(values, s2Assets);
       const semanticColors =
         s2Assets?.styleMacro?.visualTokens?.semanticColors?.[propName as ColorRole];
       if (Array.isArray(semanticColors)) {

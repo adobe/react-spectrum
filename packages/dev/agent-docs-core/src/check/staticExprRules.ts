@@ -59,6 +59,197 @@ export function createStaticExprChecker(deps: StaticExprRuleDeps) {
   const {source, s2Assets, styleCatalog, analysis, isStaticConstIdentifier, pushDiag} = deps;
   const {importsByLocal, macroImportedLocals, macroNamespaces} = analysis;
 
+  const checkUnattributedSpread = (prop: Extract<Node, {type: 'SpreadElement'}>): boolean => {
+    const spreadTarget = unwrapExpression(prop.argument);
+    // Skip S2 style module itself, which is already reported by `macro/missing-import-attribute`.
+    if (spreadTarget.type === 'Identifier') {
+      const imp = importsByLocal.get(spreadTarget.name);
+      if (!imp || imp.hasMacroAttribute) {
+        return false;
+      }
+      if (imp.moduleSpecifier !== S2_STYLE_MODULE) {
+        pushDiag(
+          prop.start,
+          'error',
+          'macro/unattributed-helper',
+          `Spreading imported helper \`${spreadTarget.name}\` from '${imp.moduleSpecifier}' without \`with {type: 'macro'}\`.`,
+          `Add \`with {type: 'macro'}\` to the import of \`${spreadTarget.name}\` from '${imp.moduleSpecifier}'.`
+        );
+      }
+      return true;
+    }
+
+    if (spreadTarget.type === 'CallExpression') {
+      const spreadCallee = unwrapExpression(spreadTarget.callee);
+      if (spreadCallee.type !== 'Identifier') {
+        return false;
+      }
+      const imp = importsByLocal.get(spreadCallee.name);
+      if (!imp || imp.hasMacroAttribute) {
+        return false;
+      }
+      if (imp.moduleSpecifier !== S2_STYLE_MODULE) {
+        pushDiag(
+          prop.start,
+          'error',
+          'macro/unattributed-helper',
+          `Spreading call to imported helper \`${spreadCallee.name}()\` from '${imp.moduleSpecifier}' without \`with {type: 'macro'}\`.`,
+          `Add \`with {type: 'macro'}\` to the import of \`${spreadCallee.name}\` from '${imp.moduleSpecifier}'.`
+        );
+      }
+      for (const arg of spreadTarget.arguments) {
+        checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
+      }
+      return true;
+    }
+
+    return false;
+  };
+
+  const reportUnknownStyleProperty = (offset: number, name: string) => {
+    if (!styleCatalog) {
+      return;
+    }
+    const alias = PROPERTY_ALIAS_SUGGESTIONS[name];
+    const nearest = alias || findNearestCandidate(name, styleCatalog.properties.keys(), 2);
+    pushDiag(
+      offset,
+      'error',
+      'macro/unknown-property',
+      `Unknown S2 style property \`${name}\`.`,
+      nearest
+        ? `Did you mean \`${nearest}\`?`
+        : 'Run `tokens <query>` to find valid S2 style macro properties.'
+    );
+  };
+
+  const checkConditionKey = (
+    prop: Node,
+    keyName: string,
+    propVal: Node,
+    context: StaticExprContext
+  ): boolean => {
+    if (!context.validateCatalog || !context.propName || context.propName.startsWith('--')) {
+      return false;
+    }
+    if (context.inVariantMap) {
+      return false;
+    }
+    const isValidCondKey =
+      (styleCatalog?.conditions.has(keyName) ?? false) || isValidBareConditionKey(keyName);
+    if (propVal.type === 'ObjectExpression') {
+      // Non-condition key mapping to an object is a variant map (e.g. `variant: {accent: ...}`).
+      return !isValidCondKey;
+    }
+    if (!isValidCondKey) {
+      const stateHint = formatStateConditionHint(keyName);
+      pushDiag(
+        prop.start,
+        'error',
+        'macro/invalid-condition',
+        `Invalid bare condition key \`${keyName}\` for \`${context.propName}\`.`,
+        stateHint ||
+          `Use a CSS selector (e.g. \`:hover\`), a boolean prop (e.g. \`isHovered\`), a theme condition (e.g. \`forcedColors\`, \`md\`), or a nested variant map.`
+      );
+    }
+    return false;
+  };
+
+  const checkObjectExpression = (
+    node: Extract<Node, {type: 'ObjectExpression'}>,
+    context: StaticExprContext
+  ) => {
+    let fontLiteral: string | null = null;
+    let colorPropOffset: number | null = null;
+    let colorLiteral: string | null = null;
+
+    for (const prop of node.properties) {
+      if (prop.type === 'SpreadElement') {
+        if (!checkUnattributedSpread(prop)) {
+          checkStaticExpr(prop.argument, {inSpread: true});
+        }
+        continue;
+      }
+
+      if (prop.shorthand) {
+        const name = prop.key.type === 'Identifier' ? prop.key.name : '';
+        if (
+          context.validateCatalog &&
+          context.inStyleRoot &&
+          styleCatalog &&
+          name &&
+          !name.startsWith('--') &&
+          !styleCatalog.properties.has(name)
+        ) {
+          reportUnknownStyleProperty(prop.start, name);
+        }
+        if (!macroImportedLocals.has(name) && !isStaticConstIdentifier(name)) {
+          pushDiag(
+            prop.start,
+            'error',
+            'macro/non-static-arg',
+            `Shorthand property \`${name}\` inside \`style()\` references a runtime variable that cannot be statically evaluated by the macro bundler.`,
+            `Use a literal token value or conditional key inside \`style({...})\` instead of a runtime variable.`
+          );
+        }
+        continue;
+      }
+
+      if (prop.computed) {
+        checkStaticExpr(prop.key, {});
+      }
+      const keyName = getStaticPropertyName(prop.key, prop.computed);
+      const propVal = unwrapExpression(prop.value);
+
+      let isKnownTopLevelProp = true;
+      if (
+        context.validateCatalog &&
+        context.inStyleRoot &&
+        styleCatalog &&
+        keyName &&
+        !keyName.startsWith('--') &&
+        !styleCatalog.properties.has(keyName)
+      ) {
+        isKnownTopLevelProp = false;
+        reportUnknownStyleProperty(prop.start, keyName);
+      }
+
+      const childInVariantMap = keyName
+        ? checkConditionKey(prop, keyName, propVal, context)
+        : false;
+
+      const nextPropName = context.propName || keyName;
+      checkStaticExpr(prop.value, {
+        propName: nextPropName,
+        validateCatalog: context.validateCatalog && isKnownTopLevelProp,
+        inStyleRoot: false,
+        inVariantMap: childInVariantMap
+      });
+
+      const literalString =
+        propVal.type === 'Literal' && typeof propVal.value === 'string' ? propVal.value : null;
+      if (!context.propName && literalString !== null && keyName === 'font') {
+        fontLiteral = literalString;
+      } else if (!context.propName && literalString !== null && keyName === 'color') {
+        colorPropOffset = prop.start;
+        colorLiteral = literalString;
+      }
+    }
+
+    if (fontLiteral && colorLiteral && colorPropOffset !== null) {
+      const expected = getExpectedFontColor(fontLiteral);
+      if (expected && expected === colorLiteral) {
+        pushDiag(
+          colorPropOffset,
+          'warning',
+          'macro/redundant-color-with-font',
+          `Redundant \`color: '${colorLiteral}'\` alongside \`font: '${fontLiteral}'\`: the \`font\` shorthand already sets \`color: '${expected}'\`.`,
+          `Remove \`color: '${colorLiteral}'\`.`
+        );
+      }
+    }
+  };
+
   const checkCatalogLiteralValue = (propName: string, val: string | number, offset: number) => {
     if (!styleCatalog || propName.startsWith('--')) {
       return;
@@ -162,172 +353,7 @@ export function createStaticExprChecker(deps: StaticExprRuleDeps) {
     }
 
     if (node.type === 'ObjectExpression') {
-      let fontLiteral: string | null = null;
-      let colorPropOffset: number | null = null;
-      let colorLiteral: string | null = null;
-
-      for (const prop of node.properties) {
-        if (prop.type === 'SpreadElement') {
-          const spreadTarget = unwrapExpression(prop.argument);
-          // Skip S2 style module itself, which is already reported by `macro/missing-import-attribute`.
-          if (spreadTarget.type === 'Identifier') {
-            const imp = importsByLocal.get(spreadTarget.name);
-            if (imp && !imp.hasMacroAttribute) {
-              if (imp.moduleSpecifier !== S2_STYLE_MODULE) {
-                pushDiag(
-                  prop.start,
-                  'error',
-                  'macro/unattributed-helper',
-                  `Spreading imported helper \`${spreadTarget.name}\` from '${imp.moduleSpecifier}' without \`with {type: 'macro'}\`.`,
-                  `Add \`with {type: 'macro'}\` to the import of \`${spreadTarget.name}\` from '${imp.moduleSpecifier}'.`
-                );
-              }
-              continue;
-            }
-          } else if (spreadTarget.type === 'CallExpression') {
-            const spreadCallee = unwrapExpression(spreadTarget.callee);
-            if (spreadCallee.type === 'Identifier') {
-              const imp = importsByLocal.get(spreadCallee.name);
-              if (imp && !imp.hasMacroAttribute) {
-                if (imp.moduleSpecifier !== S2_STYLE_MODULE) {
-                  pushDiag(
-                    prop.start,
-                    'error',
-                    'macro/unattributed-helper',
-                    `Spreading call to imported helper \`${spreadCallee.name}()\` from '${imp.moduleSpecifier}' without \`with {type: 'macro'}\`.`,
-                    `Add \`with {type: 'macro'}\` to the import of \`${spreadCallee.name}\` from '${imp.moduleSpecifier}'.`
-                  );
-                }
-                for (const arg of spreadTarget.arguments) {
-                  checkStaticExpr(arg.type === 'SpreadElement' ? arg.argument : arg, {});
-                }
-                continue;
-              }
-            }
-          }
-          checkStaticExpr(prop.argument, {inSpread: true});
-        } else if (prop.shorthand) {
-          const name = prop.key.type === 'Identifier' ? prop.key.name : '';
-          if (
-            context.validateCatalog &&
-            context.inStyleRoot &&
-            styleCatalog &&
-            name &&
-            !name.startsWith('--') &&
-            !styleCatalog.properties.has(name)
-          ) {
-            const alias = PROPERTY_ALIAS_SUGGESTIONS[name];
-            const nearest = alias || findNearestCandidate(name, styleCatalog.properties.keys(), 2);
-            pushDiag(
-              prop.start,
-              'error',
-              'macro/unknown-property',
-              `Unknown S2 style property \`${name}\`.`,
-              nearest
-                ? `Did you mean \`${nearest}\`?`
-                : 'Run `tokens <query>` to find valid S2 style macro properties.'
-            );
-          }
-          if (!macroImportedLocals.has(name) && !isStaticConstIdentifier(name)) {
-            pushDiag(
-              prop.start,
-              'error',
-              'macro/non-static-arg',
-              `Shorthand property \`${name}\` inside \`style()\` references a runtime variable that cannot be statically evaluated by the macro bundler.`,
-              `Use a literal token value or conditional key inside \`style({...})\` instead of a runtime variable.`
-            );
-          }
-        } else {
-          if (prop.computed) {
-            checkStaticExpr(prop.key, {});
-          }
-          const keyName = getStaticPropertyName(prop.key, prop.computed);
-          const propVal = unwrapExpression(prop.value);
-
-          let isKnownTopLevelProp = true;
-          if (
-            context.validateCatalog &&
-            context.inStyleRoot &&
-            styleCatalog &&
-            keyName &&
-            !keyName.startsWith('--') &&
-            !styleCatalog.properties.has(keyName)
-          ) {
-            isKnownTopLevelProp = false;
-            const alias = PROPERTY_ALIAS_SUGGESTIONS[keyName];
-            const nearest =
-              alias || findNearestCandidate(keyName, styleCatalog.properties.keys(), 2);
-            pushDiag(
-              prop.start,
-              'error',
-              'macro/unknown-property',
-              `Unknown S2 style property \`${keyName}\`.`,
-              nearest
-                ? `Did you mean \`${nearest}\`?`
-                : 'Run `tokens <query>` to find valid S2 style macro properties.'
-            );
-          }
-
-          let childInVariantMap = false;
-          if (
-            context.validateCatalog &&
-            context.propName &&
-            !context.propName.startsWith('--') &&
-            keyName
-          ) {
-            const isValidCondKey =
-              (styleCatalog?.conditions.has(keyName) ?? false) || isValidBareConditionKey(keyName);
-            if (!context.inVariantMap) {
-              if (propVal.type === 'ObjectExpression') {
-                // Non-condition key mapping to an object is a variant map (e.g. `variant: {accent: ...}`).
-                childInVariantMap = !isValidCondKey;
-              } else if (!isValidCondKey) {
-                const stateHint = formatStateConditionHint(keyName);
-                pushDiag(
-                  prop.start,
-                  'error',
-                  'macro/invalid-condition',
-                  `Invalid bare condition key \`${keyName}\` for \`${context.propName}\`.`,
-                  stateHint ||
-                    `Use a CSS selector (e.g. \`:hover\`), a boolean prop (e.g. \`isHovered\`), a theme condition (e.g. \`forcedColors\`, \`md\`), or a nested variant map.`
-                );
-              }
-            }
-          }
-
-          const nextPropName = context.propName || keyName;
-          checkStaticExpr(prop.value, {
-            propName: nextPropName,
-            validateCatalog: context.validateCatalog && isKnownTopLevelProp,
-            inStyleRoot: false,
-            inVariantMap: childInVariantMap
-          });
-
-          if (!context.propName && keyName === 'font') {
-            if (propVal.type === 'Literal' && typeof propVal.value === 'string') {
-              fontLiteral = propVal.value;
-            }
-          } else if (!context.propName && keyName === 'color') {
-            if (propVal.type === 'Literal' && typeof propVal.value === 'string') {
-              colorPropOffset = prop.start;
-              colorLiteral = propVal.value;
-            }
-          }
-        }
-      }
-
-      if (fontLiteral && colorLiteral && colorPropOffset !== null) {
-        const expected = getExpectedFontColor(fontLiteral);
-        if (expected && expected === colorLiteral) {
-          pushDiag(
-            colorPropOffset,
-            'warning',
-            'macro/redundant-color-with-font',
-            `Redundant \`color: '${colorLiteral}'\` alongside \`font: '${fontLiteral}'\`: the \`font\` shorthand already sets \`color: '${expected}'\`.`,
-            `Remove \`color: '${colorLiteral}'\`.`
-          );
-        }
-      }
+      checkObjectExpression(node, context);
       return;
     }
 

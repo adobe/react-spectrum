@@ -149,3 +149,4 @@ Update your MCP client configuration to use the local MCP server:
   }
 }
 ```
+

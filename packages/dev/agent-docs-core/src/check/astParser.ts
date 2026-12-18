@@ -96,23 +96,21 @@ export function walkAst(
   if (visitor(node) === false) {
     return;
   }
-  const keys = visitorKeys[node.type];
-  if (keys) {
-    const record = node as unknown as Record<string, unknown>;
-    for (const key of keys) {
-      const value = record[key];
-      if (!value) {
-        continue;
-      }
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (item && typeof item === 'object' && 'type' in item) {
-            walkAst(item as Node, visitor, onExit);
-          }
+  const keys = visitorKeys[node.type] ?? [];
+  const record = node as unknown as Record<string, unknown>;
+  for (const key of keys) {
+    const value = record[key];
+    if (!value) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item && typeof item === 'object' && 'type' in item) {
+          walkAst(item as Node, visitor, onExit);
         }
-      } else if (typeof value === 'object' && 'type' in value) {
-        walkAst(value as Node, visitor, onExit);
       }
+    } else if (typeof value === 'object' && 'type' in value) {
+      walkAst(value as Node, visitor, onExit);
     }
   }
   if (onExit) {
