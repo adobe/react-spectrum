@@ -473,6 +473,31 @@ describe('Tabs', () => {
     expect(tabsTester.getActiveTabpanel().getAttribute('id')).toContain('third-element');
   });
 
+  it('should link tabs and panels when the panels render before the tab list', async () => {
+    let {getByRole, getAllByRole} = render(
+      <Tabs>
+        <TabPanels>
+          <TabPanel id="a">A</TabPanel>
+          <TabPanel id="b">B</TabPanel>
+        </TabPanels>
+        <TabList aria-label="Test">
+          <Tab id="a">A</Tab>
+          <Tab id="b">B</Tab>
+        </TabList>
+      </Tabs>
+    );
+
+    let tabs = getAllByRole('tab');
+    let panel = getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', tabs[0].id);
+    expect(tabs[0]).toHaveAttribute('aria-controls', panel.id);
+
+    await user.click(tabs[1]);
+    panel = getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', tabs[1].id);
+    expect(tabs[1]).toHaveAttribute('aria-controls', panel.id);
+  });
+
   it('should support orientation', () => {
     let className = ({orientation}) => orientation;
     let {getByRole} = renderTabs({orientation: 'vertical', className}, {className});
