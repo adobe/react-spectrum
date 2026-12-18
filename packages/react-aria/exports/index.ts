@@ -132,6 +132,7 @@ export {useSeparator} from '../src/separator/useSeparator';
 export {SSRProvider, useIsSSR} from '../src/ssr/SSRProvider';
 export {useSlider} from '../src/slider/useSlider';
 export {useSliderThumb} from '../src/slider/useSliderThumb';
+export {use2DSlider} from '../src/slider/use2DSlider';
 export {useSwitch} from '../src/switch/useSwitch';
 export {useTable} from '../src/table/useTable';
 export {useTableCell} from '../src/table/useTableCell';
@@ -448,6 +449,7 @@ export type {AriaSelectProps, AriaSelectOptions, SelectAria} from '../src/select
 export type {SeparatorAria, SeparatorProps} from '../src/separator/useSeparator';
 export type {SSRProviderProps} from '../src/ssr/SSRProvider';
 export type {AriaSliderProps, SliderAria} from '../src/slider/useSlider';
+export type {AriaSlider2DProps, AriaSlider2DOptions, Slider2DAria} from '../src/slider/use2DSlider';
 export type {
   AriaSliderThumbProps,
   AriaSliderThumbOptions,
