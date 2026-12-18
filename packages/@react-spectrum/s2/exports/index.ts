@@ -319,7 +319,6 @@ export type {
   SortDescriptor,
   SortDirection,
   Key,
-  KeyConfig,
   Selection,
   RouterConfig,
   PressEvent,

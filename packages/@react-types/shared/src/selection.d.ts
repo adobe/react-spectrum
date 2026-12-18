@@ -25,7 +25,7 @@ export interface SingleSelection {
 
 export type SelectionMode = 'none' | 'single' | 'multiple';
 export type SelectionBehavior = 'toggle' | 'replace';
-export type Selection = 'all' | Set<Key>;
+export type Selection<T extends Key = Key> = 'all' | Set<T>;
 export interface MultipleSelection {
   /** The type of selection that is allowed in the collection. */
   selectionMode?: SelectionMode;
@@ -36,7 +36,8 @@ export interface MultipleSelection {
   /** The initial selected keys in the collection (uncontrolled). */
   defaultSelectedKeys?: 'all' | Iterable<Key>;
   /** Handler that is called when the selection changes. */
-  onSelectionChange?: (keys: Selection) => void;
+  // Declared as a method so that handlers for a narrower key type, like `Selection<string>`, are accepted.
+  onSelectionChange?(keys: Selection): void;
   /** The currently disabled keys in the collection (controlled). */
   disabledKeys?: Iterable<Key>;
 }
