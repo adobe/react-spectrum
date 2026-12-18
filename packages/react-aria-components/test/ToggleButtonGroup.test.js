@@ -10,10 +10,13 @@
  * governing permissions and limitations under the License.
  */
 
-import {installPointerEvent, pointerMap, render} from '@react-spectrum/test-utils-internal';
+import {act, installPointerEvent, pointerMap, render} from '@react-spectrum/test-utils-internal';
+import {Button} from '../src/Button';
 import React from 'react';
+import {setInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
 import {ToggleButton} from '../src/ToggleButton';
 import {ToggleButtonGroup} from '../src/ToggleButtonGroup';
+import {Toolbar} from '../src/Toolbar';
 import userEvent from '@testing-library/user-event';
 
 function renderGroup(props) {
@@ -210,5 +213,217 @@ describe('ToggleButtonGroup', () => {
     ({getByRole} = renderGroup({selectionMode: 'multiple', 'aria-label': 'Test'}));
     let toolbar = getByRole('toolbar');
     expect(toolbar).toHaveAttribute('aria-label', 'Test');
+  });
+
+  it('should focus the selected item on Tab and Shift+Tab entry in single-selection mode', async () => {
+    let {getByRole} = render(
+      <>
+        <Button>Before</Button>
+        <ToggleButtonGroup selectionMode="single" defaultSelectedKeys={['month']}>
+          <ToggleButton id="day">Day</ToggleButton>
+          <ToggleButton id="month">Month</ToggleButton>
+          <ToggleButton id="year">Year</ToggleButton>
+        </ToggleButtonGroup>
+        <Button>After</Button>
+      </>
+    );
+
+    let before = getByRole('button', {name: 'Before'});
+    let month = getByRole('radio', {name: 'Month'});
+    let year = getByRole('radio', {name: 'Year'});
+    let after = getByRole('button', {name: 'After'});
+
+    await user.tab();
+    expect(before).toHaveFocus();
+
+    await user.tab();
+    expect(month).toHaveFocus();
+
+    // Move focus away from the selected item without changing selection.
+    await user.keyboard('{ArrowRight}');
+    expect(year).toHaveFocus();
+    expect(month).toHaveAttribute('aria-checked', 'true');
+    expect(year).toHaveAttribute('aria-checked', 'false');
+
+    await user.tab();
+    act(() => {
+      after.focus();
+    });
+    expect(after).toHaveFocus();
+
+    // Re-entering with Shift+Tab or Tab should focus the selected item, not the last focused item.
+    await user.tab({shift: true});
+    expect(month).toHaveFocus();
+
+    await user.tab({shift: true});
+    act(() => {
+      before.focus();
+    });
+    expect(before).toHaveFocus();
+
+    await user.tab();
+    expect(month).toHaveFocus();
+  });
+
+  it('should not redirect focus to the selected item on pointer or virtual focus in single-selection mode', async () => {
+    let {getByRole} = render(
+      <>
+        <Button>Before</Button>
+        <ToggleButtonGroup selectionMode="single" selectedKeys={['month']}>
+          <ToggleButton id="day">Day</ToggleButton>
+          <ToggleButton id="month">Month</ToggleButton>
+          <ToggleButton id="year">Year</ToggleButton>
+        </ToggleButtonGroup>
+      </>
+    );
+
+    let before = getByRole('button', {name: 'Before'});
+    let day = getByRole('radio', {name: 'Day'});
+
+    await user.click(day);
+    expect(day).toHaveFocus();
+
+    await user.click(before);
+    expect(before).toHaveFocus();
+
+    act(() => {
+      setInteractionModality('virtual');
+      day.focus();
+    });
+    expect(day).toHaveFocus();
+  });
+
+  it('should fall back to normal toolbar focus when the selected item is disabled', async () => {
+    let {getByRole} = render(
+      <>
+        <Button>Before</Button>
+        <ToggleButtonGroup selectionMode="single" selectedKeys={['month']}>
+          <ToggleButton id="day">Day</ToggleButton>
+          <ToggleButton id="month" isDisabled>
+            Month
+          </ToggleButton>
+          <ToggleButton id="year">Year</ToggleButton>
+        </ToggleButtonGroup>
+        <Button>After</Button>
+      </>
+    );
+
+    let before = getByRole('button', {name: 'Before'});
+    let day = getByRole('radio', {name: 'Day'});
+    let year = getByRole('radio', {name: 'Year'});
+    let after = getByRole('button', {name: 'After'});
+
+    await user.tab();
+    expect(before).toHaveFocus();
+
+    await user.tab();
+    expect(day).toHaveFocus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(year).toHaveFocus();
+
+    await user.tab();
+    act(() => {
+      after.focus();
+    });
+    expect(after).toHaveFocus();
+
+    await user.tab({shift: true});
+    expect(year).toHaveFocus();
+  });
+
+  it('should fall back to normal toolbar focus when selection is empty', async () => {
+    let {getByRole} = render(
+      <>
+        <Button>Before</Button>
+        <ToggleButtonGroup selectionMode="single">
+          <ToggleButton id="day">Day</ToggleButton>
+          <ToggleButton id="month">Month</ToggleButton>
+          <ToggleButton id="year">Year</ToggleButton>
+        </ToggleButtonGroup>
+        <Button>After</Button>
+      </>
+    );
+
+    let before = getByRole('button', {name: 'Before'});
+    let day = getByRole('radio', {name: 'Day'});
+    let month = getByRole('radio', {name: 'Month'});
+    let after = getByRole('button', {name: 'After'});
+
+    await user.tab();
+    expect(before).toHaveFocus();
+
+    await user.tab();
+    expect(day).toHaveFocus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(month).toHaveFocus();
+
+    await user.tab();
+    act(() => {
+      after.focus();
+    });
+    expect(after).toHaveFocus();
+
+    await user.tab({shift: true});
+    expect(month).toHaveFocus();
+  });
+
+  it('should keep toolbar focus behavior in multiple-selection mode', async () => {
+    let {getByRole} = render(
+      <>
+        <Button>Before</Button>
+        <ToggleButtonGroup selectionMode="multiple" defaultSelectedKeys={['month']}>
+          <ToggleButton id="day">Day</ToggleButton>
+          <ToggleButton id="month">Month</ToggleButton>
+          <ToggleButton id="year">Year</ToggleButton>
+        </ToggleButtonGroup>
+        <Button>After</Button>
+      </>
+    );
+
+    let before = getByRole('button', {name: 'Before'});
+    let day = getByRole('button', {name: 'Day'});
+    let year = getByRole('button', {name: 'Year'});
+    let after = getByRole('button', {name: 'After'});
+
+    await user.tab();
+    expect(before).toHaveFocus();
+
+    await user.tab();
+    expect(day).toHaveFocus();
+
+    await user.keyboard('{ArrowRight}');
+    await user.keyboard('{ArrowRight}');
+    expect(year).toHaveFocus();
+
+    await user.tab();
+    act(() => {
+      after.focus();
+    });
+    await user.tab({shift: true});
+    expect(year).toHaveFocus();
+  });
+
+  it('should not override arrow navigation when nested inside a Toolbar', async () => {
+    let {getByRole} = render(
+      <Toolbar aria-label="Tools">
+        <Button>First</Button>
+        <ToggleButtonGroup selectionMode="single" defaultSelectedKeys={['month']}>
+          <ToggleButton id="day">Day</ToggleButton>
+          <ToggleButton id="month">Month</ToggleButton>
+          <ToggleButton id="year">Year</ToggleButton>
+        </ToggleButtonGroup>
+      </Toolbar>
+    );
+
+    let first = getByRole('button', {name: 'First'});
+    let day = getByRole('radio', {name: 'Day'});
+
+    await user.tab();
+    expect(first).toHaveFocus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(day).toHaveFocus();
   });
 });
