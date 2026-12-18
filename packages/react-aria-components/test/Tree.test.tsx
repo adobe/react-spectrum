@@ -2925,6 +2925,182 @@ describe('Tree', () => {
       expect(document.activeElement).toHaveTextContent('Projects');
       expect(document.activeElement).toBe(secondTreeTester.getRows()[3]);
     });
+
+    it('should support drag and drop with sections', async () => {
+      let onReorder = jest.fn();
+      let onMove = jest.fn();
+      let SectionedDraggableTree = () => {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': String(key)})),
+          onReorder,
+          onMove,
+          renderDropIndicator: target => <DropIndicator target={target} />
+        });
+
+        return (
+          <Tree
+            aria-label="test tree"
+            defaultExpandedKeys={new Set(['projects'])}
+            dragAndDropHooks={dragAndDropHooks}>
+            <TreeSection id="section-1" aria-label="Section 1">
+              <TreeItem id="photos" textValue="Photos">
+                <TreeItemContent>
+                  <Button slot="drag">≡</Button>
+                  Photos
+                </TreeItemContent>
+              </TreeItem>
+            </TreeSection>
+            <TreeSection id="section-2">
+              <TreeHeader>Section 2</TreeHeader>
+              <TreeItem id="projects" textValue="Projects">
+                <TreeItemContent>
+                  <Button slot="drag">≡</Button>
+                  <Button slot="chevron">⏷</Button>
+                  Projects
+                </TreeItemContent>
+                <TreeItem id="projects-1" textValue="Projects-1">
+                  <TreeItemContent>
+                    <Button slot="drag">≡</Button>
+                    Projects-1
+                  </TreeItemContent>
+                </TreeItem>
+              </TreeItem>
+              <TreeItem id="reports" textValue="Reports">
+                <TreeItemContent>
+                  <Button slot="drag">≡</Button>
+                  Reports
+                </TreeItemContent>
+              </TreeItem>
+            </TreeSection>
+          </Tree>
+        );
+      };
+
+      let {getByRole, getAllByRole} = render(<SectionedDraggableTree />);
+
+      let rects: Record<string, DOMRect> = {
+        photos: {
+          x: 0,
+          y: 20,
+          top: 20,
+          left: 0,
+          bottom: 50,
+          right: 100,
+          width: 100,
+          height: 30
+        } as DOMRect,
+        projects: {
+          x: 0,
+          y: 70,
+          top: 70,
+          left: 0,
+          bottom: 100,
+          right: 100,
+          width: 100,
+          height: 30
+        } as DOMRect,
+        'projects-1': {
+          x: 0,
+          y: 100,
+          top: 100,
+          left: 0,
+          bottom: 130,
+          right: 100,
+          width: 100,
+          height: 30
+        } as DOMRect,
+        reports: {
+          x: 0,
+          y: 130,
+          top: 130,
+          left: 0,
+          bottom: 160,
+          right: 100,
+          width: 100,
+          height: 30
+        } as DOMRect
+      };
+
+      jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          if (this.getAttribute('role') === 'treegrid') {
+            return {
+              x: 0,
+              y: 0,
+              top: 0,
+              left: 0,
+              bottom: 200,
+              right: 100,
+              width: 100,
+              height: 200
+            } as DOMRect;
+          }
+          return (
+            rects[this.getAttribute('data-key') ?? ''] ||
+            ({x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0} as DOMRect)
+          );
+        });
+
+      let tree = getByRole('treegrid');
+      let rows = getAllByRole('row').filter(r => r.hasAttribute('data-key'));
+      let dataTransfer = new DataTransfer();
+
+      // Reorder within the same section
+      fireEvent(rows[1], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 85}));
+      act(() => jest.runAllTimers());
+
+      fireEvent(tree, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 155}));
+      fireEvent(tree, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 155}));
+
+      expect(tree).not.toHaveAttribute('data-drop-target', 'true');
+      let activeIndicator = tree.querySelector('.react-aria-DropIndicator[data-drop-target]');
+      expect(activeIndicator).not.toBeNull();
+
+      await act(async () => {
+        fireEvent(tree, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 155}));
+      });
+      act(() => jest.runAllTimers());
+
+      expect(onReorder).toHaveBeenCalledTimes(1);
+      expect(onReorder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keys: new Set(['projects']),
+          target: {
+            type: 'item',
+            key: 'reports',
+            dropPosition: 'after'
+          }
+        })
+      );
+
+      // Move across sections onto an expanded child item
+      dataTransfer = new DataTransfer();
+      fireEvent(rows[0], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 30}));
+      act(() => jest.runAllTimers());
+
+      fireEvent(tree, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 115}));
+      fireEvent(tree, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 115}));
+
+      expect(tree).not.toHaveAttribute('data-drop-target', 'true');
+      expect(rows[2]).toHaveAttribute('data-drop-target', 'true');
+
+      await act(async () => {
+        fireEvent(tree, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 115}));
+      });
+      act(() => jest.runAllTimers());
+
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keys: new Set(['photos']),
+          target: {
+            type: 'item',
+            key: 'projects-1',
+            dropPosition: 'on'
+          }
+        })
+      );
+    });
   });
 
   describe('press events', () => {

@@ -176,9 +176,9 @@ describe('CalendarDate manipulation', function () {
       });
 
       it('should contstrain when reaching begining of meiji era', function () {
-        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 1);
+        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 11, 1);
         expect(date.subtract({months: 1})).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 8)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 23)
         );
       });
 
@@ -527,14 +527,14 @@ describe('CalendarDate manipulation', function () {
       });
 
       it('should constrain when reaching the minimum supported era', function () {
-        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10);
+        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25);
         expect(date.subtract({months: 1})).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25)
         );
 
-        date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10);
+        date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25);
         expect(date.subtract({years: 1})).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25)
         );
       });
     });
