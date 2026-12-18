@@ -15,8 +15,7 @@
     "build:react-aria-parcel3": "LIBRARY=react-aria parcel3 build ssg-react-aria.tsx --config .parcelrc-s2-docs-v3 --dist-dir dist/react-aria --public-url $PUBLIC_URL && node dist/react-aria/server/ssg-react-aria.js && rm -rf dist/react-aria/server",
     "generate:og": "node scripts/generateOGImages.mjs",
     "generate:illustrations": "node scripts/generateComponentIllustrations.mjs",
-    "generate:md": "node scripts/generateMarkdownDocs.mjs",
-    "generate:mcpb": "node scripts/generateMcpb.mjs"
+    "generate:md": "node scripts/generateMarkdownDocs.mjs"
   },
   "dependencies": {
     "@babel/parser": "^7.26.3",
@@ -30,6 +29,7 @@
     "@react-spectrum/s2": "^1.0.0",
     "@react-spectrum/utils": "^3.12.6",
     "@react-types/shared": "^3.30.0",
+    "colorjs.io": "^0.7.1",
     "emojibase": "^17.0.0",
     "emojibase-data": "^17.0.0",
     "fast-glob": "^3.3.3",
@@ -50,7 +50,9 @@
     "remark-parse": "^11.0.0",
     "remark-stringify": "^11.0.0",
     "rsc-html-stream": "^0.0.8",
+    "semver": "^7.7.3",
     "sharp": "^0.33.5",
+    "tar": "^8.1.9",
     "textarea-caret": "^3.1.0",
     "tree-sitter-highlight": "^1.0.1",
     "ts-morph": "^26.0.0",
