@@ -377,7 +377,6 @@ export function maxDate<A extends DateValue, B extends DateValue>(
 
 const WEEKEND_DATA = {
   AF: [4, 5],
-  AE: [5, 6],
   BH: [5, 6],
   DZ: [5, 6],
   EG: [5, 6],
