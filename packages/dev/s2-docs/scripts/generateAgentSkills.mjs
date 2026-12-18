@@ -356,15 +356,17 @@ function parseLlmsTxt(llmsTxtPath) {
  */
 function extractMetadataFromMdx(mdxPath) {
   if (!fs.existsSync(mdxPath)) {
-    return {section: null, group: null};
+    return {section: null, group: null, searchSection: null};
   }
 
   const content = fs.readFileSync(mdxPath, 'utf8');
   const sectionMatch = content.match(/export\s+const\s+section\s*=\s*['"]([^'"]+)['"]/);
   const groupMatch = content.match(/export\s+const\s+group\s*=\s*['"]([^'"]+)['"]/);
+  const searchSectionMatch = content.match(/export\s+const\s+searchSection\s*=\s*['"]([^'"]+)['"]/);
   return {
     section: sectionMatch ? sectionMatch[1] : null,
-    group: groupMatch ? groupMatch[1] : null
+    group: groupMatch ? groupMatch[1] : null,
+    searchSection: searchSectionMatch ? searchSectionMatch[1] : null
   };
 }
 
@@ -424,8 +426,16 @@ const SECTION_TO_CATEGORY = {
  * Files to filter out per source directory.
  */
 const FILTERED_FILES = {
-  s2: ['index.md', 'error.md'],
-  'react-aria': ['index.md', 'examples/index.md', 'error.md']
+  s2: ['index.md', 'components/index.md', 'guides/index.md', 'error.md'],
+  'react-aria': [
+    'index.md',
+    'components/index.md',
+    'guides/index.md',
+    'utilities/index.md',
+    'internationalization/index.md',
+    'examples/index.md',
+    'error.md'
+  ]
 };
 
 /**
@@ -468,9 +478,11 @@ function categorizeEntries(entries, sourceDir) {
 
     // Get the section and group from the original MDX file
     const mdxPath = getMdxPath(sourceDir, entry.path);
-    const {section, group} = extractMetadataFromMdx(mdxPath);
+    const {section, group, searchSection} = extractMetadataFromMdx(mdxPath);
 
-    if (group === 'Internationalization' || group === 'Internationalized') {
+    if (searchSection === 'Guides') {
+      categories.guides.push(entry);
+    } else if (group === 'Internationalization' || group === 'Internationalized') {
       categories.internationalized.push(entry);
     } else if (section) {
       const categoryKey = SECTION_TO_CATEGORY[section];

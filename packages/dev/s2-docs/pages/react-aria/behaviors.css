@@ -1029,6 +1029,13 @@
   user-select: none;
   outline: none;
   box-sizing: border-box;
+
+  .demo-muted,
+  .demo-title {
+    color: white;
+    mix-blend-mode: exclusion;
+    z-index: 2;
+  }
 }
 
 .demo-scrubber[data-hovered] {
@@ -1036,11 +1043,7 @@
 }
 
 .demo-scrubber[data-dragging] {
-  border-color: var(--focus-ring-color);
-  .demo-muted {
-    color: var(--highlight-foreground);
-    z-index: 2;
-  }
+  border-color: light-dark(black, white);
 }
 
 .demo-scrubber[data-focus-visible] {
@@ -1051,12 +1054,8 @@
 .demo-scrubber-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--highlight-overlay);
+  background: light-dark(black, white);
   pointer-events: none;
-}
-
-.demo-scrubber-fill[data-dragging] {
-  background: var(--highlight-background);
 }
 
 .demo-stepper {

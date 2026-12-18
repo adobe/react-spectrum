@@ -2767,8 +2767,8 @@ function remarkDocsComponentsToMarkdown() {
         return;
       }
 
-      // Remove ComponentList cards (and their empty preceding Behaviors/Components heading).
-      if (name === 'ComponentList') {
+      // Remove ComponentList and SectionCardGrid cards (and their empty preceding heading).
+      if (name === 'ComponentList' || name === 'SectionCardGrid') {
         parent.children.splice(index, 1);
         const prev = index > 0 ? parent.children[index - 1] : null;
         const next = parent.children[index] || null;

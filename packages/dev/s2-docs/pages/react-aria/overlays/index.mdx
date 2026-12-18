@@ -809,19 +809,20 @@ Call `useExitAnimation` in the parent wrapper that stays mounted, wait for `Bool
 
 ## Hook reference
 
-<StaticTable
-  headers={['Page', 'Import / Layer', 'Purpose']}
-  rows={[
-    [<Link href="../useOverlay">useOverlay</Link>, <code>react-aria/useOverlay</code>, 'Escape, outside-click, and blur dismissal; Overlay portal, DismissButton, useOverlayTrigger, and useOverlayTriggerState'],
-    [<Link href="../useOverlayPosition">useOverlayPosition</Link>, <code>react-aria/useOverlayPosition</code>, 'Anchor positioning, viewport collision flipping, maxHeight clamping, and arrow placement'],
-    [<Link href="../usePreventScroll">usePreventScroll</Link>, <code>react-aria/usePreventScroll</code>, 'Reference-counted document scroll locking without layout shift, with iOS Safari touch handling'],
-    [<Link href="../ariaHideOutside">ariaHideOutside</Link>, <code>react-aria/ariaHideOutside</code>, 'Hides outside DOM from assistive technology via aria-hidden or inert with mutation tracking'],
-    [<Link href="../FocusScope">FocusScope</Link>, <code>react-aria/FocusScope</code>, 'Focus containment, focus restoration, autoFocus, and programmatic focus traversal'],
-    [<Link href="../useInteractOutside">useInteractOutside</Link>, <code>react-aria/useInteractOutside</code>, 'Low-level pointer outside-interaction detection used internally by useOverlay'],
-    [<Link href="../animations">Enter and Exit Animations</Link>, <code>react-aria/animations</code>, 'Synchronizes CSS @keyframes, transitions, and Web Animations with mount/unmount'],
-    [<Link href="../PortalProvider">PortalProvider</Link>, <code>react-aria/PortalProvider</code>, 'Overrides the default document.body portal container for overlays across a subtree'],
-    [<Link href="../Modal/useModalOverlay">useModalOverlay</Link>, <code>react-aria/useModalOverlay</code>, 'High-level modal overlay combining useOverlay, usePreventScroll, ariaHideOutside, and focus containment'],
-    [<Link href="../Popover/usePopover">usePopover</Link>, <code>react-aria/usePopover</code>, 'High-level anchored popover combining useOverlay, useOverlayPosition, usePreventScroll, and ariaHideOutside'],
-    [<Link href="../PreviewTrigger/usePreviewTrigger">usePreviewTrigger</Link>, <code>react-aria/usePreviewTrigger</code>, 'Hover, focus, and long-press interactive preview overlay with safe-area pointer bridge']
+<SectionCardGrid
+  pages={props.pages}
+  size="XS"
+  components={[
+    'react-aria/useOverlay',
+    'react-aria/useOverlayPosition',
+    'react-aria/usePreventScroll',
+    'react-aria/ariaHideOutside',
+    'react-aria/FocusScope',
+    'react-aria/useInteractOutside',
+    'react-aria/animations',
+    'react-aria/PortalProvider',
+    'react-aria/Modal/useModalOverlay',
+    'react-aria/Popover/usePopover',
+    'react-aria/PreviewTrigger/usePreviewTrigger'
   ]}
 />

@@ -3,6 +3,7 @@ import {Nav} from '../src/Nav';
 import {OptimisticMobileToc, OptimisticToc} from './OptimisticToc';
 import type {Page, PageProps} from '@parcel/rsc';
 import React, {ReactElement, ReactNode} from 'react';
+import {SectionCardGrid} from './ComponentCard';
 import '../src/client';
 // @ts-ignore
 import reactAriaFavicon from 'url:../assets/react-aria-favicon.svg';
@@ -90,7 +91,8 @@ const components = (isLongForm?: boolean) => ({
   ClassAPI,
   ExampleSwitcher,
   TypeLink,
-  ExampleList
+  ExampleList,
+  SectionCardGrid
 });
 
 const getTitle = (currentPage: Page): string => {
@@ -230,6 +232,7 @@ export async function Layout(props: PageProps & {children: ReactElement<any>}) {
   let isLongForm = isSubpage && section === 'Blog';
   let hasToC =
     (!currentPage.exports?.hideNav || section === 'Blog' || section === 'Releases') &&
+    !currentPage.exports?.hideToc &&
     currentPage.tableOfContents?.[0]?.children &&
     currentPage.tableOfContents?.[0]?.children?.length > 0;
   let isWide = !hasToC && !isLongForm && section !== 'Blog' && section !== 'Releases';

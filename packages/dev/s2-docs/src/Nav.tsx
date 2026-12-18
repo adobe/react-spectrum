@@ -94,17 +94,23 @@ export function Nav() {
     if (name === 'Overview') {
       overviewNodes = sortOverview(bucket.pages).map(leafNode);
     } else {
-      let directNodes = sortSectionPages(bucket.pages).map(leafNode);
+      let {indexPage, childPages} = extractSectionIndex(bucket.pages);
+      let directNodes = sortSectionPages(childPages).map(leafNode);
       let subNodes: NavNode[] = [...bucket.subsections.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([sub, subPages]) => ({
-          id: `${name}/${sub}`,
-          title: sub,
-          children: sortSectionPages(subPages).map(leafNode)
-        }));
+        .map(([sub, subPages]) => {
+          let {indexPage: subIndex, childPages: subChildren} = extractSectionIndex(subPages);
+          return {
+            id: `${name}/${sub}`,
+            title: sub,
+            href: subIndex?.url,
+            children: sortSectionPages(subChildren).map(leafNode)
+          };
+        });
       sectionNodes.push({
         id: name,
         title: name,
+        href: indexPage?.url,
         children: [...directNodes, ...subNodes]
       });
     }
@@ -161,6 +167,23 @@ function title(page) {
 
 function isIntroduction(page) {
   return page.url.endsWith('/');
+}
+
+function isSectionIndex(page: Page) {
+  return Boolean(page.exports?.isSectionIndex) || isIntroduction(page);
+}
+
+function extractSectionIndex(pages: Page[]): {indexPage?: Page; childPages: Page[]} {
+  let indexPage: Page | undefined;
+  let childPages: Page[] = [];
+  for (let page of pages) {
+    if (!indexPage && isSectionIndex(page)) {
+      indexPage = page;
+    } else {
+      childPages.push(page);
+    }
+  }
+  return {indexPage, childPages};
 }
 
 function leafNode(page: Page): NavNode {

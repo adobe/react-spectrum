@@ -64,6 +64,7 @@ export function OptimisticToc() {
   let section = currentPage.exports?.section;
   let hasToC =
     (!currentPage.exports?.hideNav || section === 'Blog' || section === 'Releases') &&
+    !currentPage.exports?.hideToc &&
     currentPage.tableOfContents?.[0]?.children &&
     currentPage.tableOfContents?.[0]?.children?.length > 0;
   if (!hasToC) {

@@ -34,7 +34,7 @@ import CalendarDark from 'url:../assets/component-illustrations/dark/Calendar.av
 import CalendarLight from 'url:../assets/component-illustrations/light/Calendar.avif';
 import CardDark from 'url:../assets/component-illustrations/dark/Card.avif';
 import CardLight from 'url:../assets/component-illustrations/light/Card.avif';
-import {CardProps, Image} from '@react-spectrum/s2';
+import {CardProps, Image, ImageCoordinator} from '@react-spectrum/s2';
 import CardViewDark from 'url:../assets/component-illustrations/dark/CardView.avif';
 import CardViewLight from 'url:../assets/component-illustrations/light/CardView.avif';
 import CheckboxDark from 'url:../assets/component-illustrations/dark/Checkbox.avif';
@@ -107,6 +107,7 @@ import FormsDark from 'url:../assets/component-illustrations/dark/Forms.avif';
 import FormsLight from 'url:../assets/component-illustrations/light/Forms.avif';
 import FrameworksDark from 'url:../assets/component-illustrations/dark/Frameworks.avif';
 import FrameworksLight from 'url:../assets/component-illustrations/light/Frameworks.avif';
+import {getLibraryFromPage, type Library} from './library';
 import GettingStartedDark from 'url:../assets/component-illustrations/dark/GettingStarted.avif';
 import GettingStartedLight from 'url:../assets/component-illustrations/light/GettingStarted.avif';
 import GridListDark from 'url:../assets/component-illustrations/dark/GridList.avif';
@@ -595,4 +596,131 @@ export function ComponentList(props: ComponentListProps) {
   );
 }
 
-const getTitle = (page: Page) => page.tableOfContents?.[0]?.title ?? '';
+const getTitle = (page: Page) =>
+  page.exports?.title ?? page.tableOfContents?.[0]?.title ?? page.name;
+
+function stripMarkdownLinks(text: string | undefined): string | undefined {
+  if (!text) {
+    return undefined;
+  }
+  return text.replace(/\[(.*?)\]\(.*?\)/g, '$1');
+}
+
+interface SectionCardGridProps {
+  pages: Page[];
+  library?: Library;
+  section?: string;
+  group?: string;
+  components?: string[];
+  showDescriptions?: boolean;
+  size?: CardProps['size'];
+}
+
+export function SectionCardGrid({
+  pages,
+  library,
+  section,
+  group,
+  components,
+  showDescriptions = true,
+  size = 'S'
+}: SectionCardGridProps) {
+  let items: Page[];
+  if (components) {
+    let pageByName = new Map(pages.map(page => [page.name, page]));
+    items = components.map(name => pageByName.get(name)).filter((p): p is Page => Boolean(p));
+  } else {
+    items = pages
+      .filter(page => {
+        if (
+          page.exports?.hideNav ||
+          page.exports?.omitFromNav ||
+          page.exports?.hideFromSearch ||
+          page.exports?.isSectionIndex
+        ) {
+          return false;
+        }
+
+        if (library && getLibraryFromPage(page) !== library) {
+          return false;
+        }
+
+        let pageSection = page.exports?.section ?? 'Components';
+        let pageGroup = page.exports?.group ?? undefined;
+        if (pageSection === '' || (page.exports?.isSubpage && pageSection !== 'Hooks')) {
+          return false;
+        }
+
+        if (group !== undefined) {
+          if (pageGroup !== group) {
+            return false;
+          }
+          if (section !== undefined && pageSection !== section) {
+            return false;
+          }
+          return true;
+        }
+
+        if (section !== undefined) {
+          return !pageGroup && pageSection === section;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        let aIntro = a.url.endsWith('/');
+        let bIntro = b.url.endsWith('/');
+        if (aIntro && !bIntro) {
+          return -1;
+        }
+        if (!aIntro && bIntro) {
+          return 1;
+        }
+        return getTitle(a).localeCompare(getTitle(b));
+      });
+  }
+
+  return (
+    <ul
+      itemScope
+      itemType="https://schema.org/ItemList"
+      className={style({
+        display: 'grid',
+        gridTemplateColumns: {
+          default: 'repeat(auto-fill, minmax(150px, 1fr))',
+          md: {
+            size: {
+              XS: 'repeat(auto-fill, minmax(150px, 1fr))',
+              S: 'repeat(auto-fill, minmax(200px, 1fr))'
+            }
+          }
+        },
+        gap: 16,
+        marginTop: 24,
+        marginBottom: 32,
+        padding: 0,
+        listStyleType: 'none'
+      })({size})}>
+      <ImageCoordinator>
+        {items.map(page => (
+          <li
+            key={page.url}
+            itemProp="itemListElement"
+            itemScope
+            itemType="https://schema.org/ListItem"
+            className={style({display: 'flex'})}>
+            <ComponentCard
+              name={getTitle(page)}
+              href={page.url}
+              description={
+                showDescriptions ? stripMarkdownLinks(page.exports?.description) : undefined
+              }
+              size={size}
+              styles={style({width: 'full'})}
+            />
+          </li>
+        ))}
+      </ImageCoordinator>
+    </ul>
+  );
+}

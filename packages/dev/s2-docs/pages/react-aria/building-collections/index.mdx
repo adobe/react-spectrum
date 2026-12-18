@@ -12,7 +12,6 @@ export default Layout;
 import 'vanilla-starter/theme.css';
 import '../behaviors.css';
 import {StaticTable} from '../../../src/StaticTable';
-import {Link} from '../../../src/Link';
 import CollectionArchitecture from './CollectionArchitecture.svg';
 
 export const section = 'Collections & Selection';
@@ -741,17 +740,21 @@ Every built-in virtualizer layout implements `LayoutDelegate`, so custom layouts
 
 ## Hook reference
 
-<StaticTable
-  headers={['Guide / Hook', 'Summary']}
-  rows={[
-    [<Link href="../CollectionBuilder">CollectionBuilder</Link>, 'Building reactive JSX collections with Collection, createLeafComponent, createBranchComponent, and BaseCollection.'],
-    [<Link href="../KeyboardDelegate">Keyboard and Layout Delegates</Link>, 'Pre-built ListKeyboardDelegate, GridKeyboardDelegate, and DOMLayoutDelegate behavior plus writing custom delegates.'],
-    [<Link href="../useSelectableList">useSelectableList</Link>, '1D list state, sections, automatic focus recovery, virtual focus, useListState, and useSingleSelectListState.'],
-    [<Link href="../useSelectableCollection">useSelectableCollection</Link>, 'Selection state, SelectionManager, keyboard navigation, roving focus, ListKeyboardDelegate, DOMLayoutDelegate, and useSelectableItem.'],
-    [<Link href="../useTypeSelect">useTypeSelect</Link>, 'Standalone typeahead keyboard search for widgets that do not use useSelectableCollection.'],
-    [<Link href="../useGrid">useGrid</Link>, '2D row/cell grid navigation, focus modes, GridKeyboardDelegate, and GridCollection.'],
-    [<Link href="../useDraggableCollection">useDraggableCollection</Link>, 'Dragging single or multi-selected items out of a collection.'],
-    [<Link href="../useDroppableCollection">useDroppableCollection</Link>, 'Reordering and dropping items onto, before, or after collection items.'],
-    [<Link href="../Virtualizer/useVirtualizer">useVirtualizer &amp; Custom Layouts</Link>, 'Windowed rendering, scroll primitives, and custom Layout subclasses implementing LayoutDelegate.']
+<SectionCardGrid
+  pages={props.pages}
+  size="XS"
+  components={[
+    'react-aria/CollectionBuilder',
+    'react-aria/KeyboardDelegate',
+    'react-aria/useSelectableList',
+    'react-aria/useSelectableCollection',
+    'react-aria/useTypeSelect',
+    'react-aria/useGrid',
+    'react-aria/useListData',
+    'react-aria/useTreeData',
+    'react-aria/useAsyncList',
+    'react-aria/useDraggableCollection',
+    'react-aria/useDroppableCollection',
+    'react-aria/Virtualizer/useVirtualizer'
   ]}
 />

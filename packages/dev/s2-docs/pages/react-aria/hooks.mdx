@@ -12,7 +12,9 @@ export default Layout;
 import {HooksStarterKit} from '../../src/StarterKits';
 import docs from 'docs:react-aria-components';
 
-export const section = 'Guides';
+export const section = 'Hooks';
+export const isSectionIndex = true;
+export const searchSection = 'Guides';
 export const relatedPages = [
   {title: 'Building Interactions', url: './interactions/'},
   {title: 'Building Overlays', url: './overlays/'},
@@ -185,3 +187,8 @@ function MyComponent(props) {
 ```
 
 The `values` object is passed to each render props function, so consumers of `MyComponent` can style and render based on `isSelected`, just like a built-in component.
+
+## Component hooks
+
+<SectionCardGrid library="react-aria" section="Hooks" pages={props.pages} />
+

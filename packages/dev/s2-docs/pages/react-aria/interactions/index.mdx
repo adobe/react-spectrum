@@ -9,8 +9,6 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../../src/Layout';
 export default Layout;
-import {StaticTable} from '../../../src/StaticTable';
-import {Link} from '../../../src/Link';
 import 'vanilla-starter/theme.css';
 import '../behaviors.css';
 
@@ -185,118 +183,11 @@ function Example() {
 
 Try dragging horizontally (hold <Keyboard>Shift</Keyboard> for fine steps), or press <Keyboard>Tab</Keyboard> to focus and use arrow keys, <Keyboard>PageUp</Keyboard>/<Keyboard>PageDown</Keyboard>, <Keyboard>Home</Keyboard>/<Keyboard>End</Keyboard>, or <Keyboard>0</Keyboard> to reset.
 
-## Choosing the right interaction hooks
-
-Higher-level hooks like [useButton](../Button/useButton) and [useSlider](../Slider/useSlider) already compose these primitives internally. Reach for the lower-level hooks below when building custom widgets.
-
-<StaticTable
-  headers={['Category', 'Hooks & primitives', 'What they handle']}
-  rows={[
-    [
-      'Activation & long press',
-      <>
-        <Link href="../usePress">usePress</Link>,{' '}
-        <Link href="../useLongPress">useLongPress</Link>,{' '}
-        <Link href="../useContextMenu">useContextMenu</Link>
-      </>,
-      'Normalized press activation across mouse, touch, keyboard, and screen readers; hold-to-trigger long press; context menus.'
-    ],
-    [
-      'Hover & focus',
-      <>
-        <Link href="../useHover">useHover</Link>,{' '}
-        <Link href="../useFocus">useFocus</Link>,{' '}
-        <Link href="../useFocusWithin">useFocusWithin</Link>,{' '}
-        <Link href="../useFocusRing">useFocusRing</Link>{' '}
-        (<Link href="../FocusRing">FocusRing</Link>),{' '}
-        <Link href="../useFocusVisible">useFocusVisible</Link>,{' '}
-        <Link href="../useFocusable">useFocusable</Link>{' '}
-        (<code>Focusable</code> / <code>Pressable</code>),{' '}
-        <Link href="../FocusScope">FocusScope</Link>
-      </>,
-      'Touch-safe hover, non-bubbling focus events, modality-aware focus rings, trigger composition, and focus containment or restoration.'
-    ],
-    [
-      'Keyboard',
-      <Link href="../useKeyboard">useKeyboard</Link>,
-      'Keyboard events that stop propagation by default (with continuePropagation() opt-out) and declarative shortcuts.'
-    ],
-    [
-      'Continuous manipulation & scroll',
-      <>
-        <Link href="../useMove">useMove</Link>,{' '}
-        <Link href="../useScrollWheel">useScrollWheel</Link>,{' '}
-        <Link href="../useSpinButton">useSpinButton</Link>
-      </>,
-      'Pointer drag and arrow-key deltas, non-passive wheel scrubbing, and ARIA spinbutton stepping with press-and-hold repeat.'
-    ],
-    [
-      'Dismissal & boundaries',
-      <>
-        <Link href="../useInteractOutside">useInteractOutside</Link>,{' '}
-        <Link href="../useLandmark">useLandmark</Link>
-      </>,
-      'Outside pointer dismissal for inline editors or overlays, and F6 / Shift+F6 landmark navigation.'
-    ],
-    [
-      'Drag, drop & clipboard',
-      <>
-        <Link href="../useDrag">useDrag</Link>,{' '}
-        <Link href="../useDrop">useDrop</Link>,{' '}
-        <Link href="../useDraggableCollection">useDraggableCollection</Link>,{' '}
-        <Link href="../useDroppableCollection">useDroppableCollection</Link>,{' '}
-        <Link href="../useClipboard">useClipboard</Link>
-      </>,
-      'Accessible pointer and keyboard drag and drop for single elements or collections, plus copy, cut, and paste.'
-    ]
-  ]}
-/>
-
-## Combining hooks safely
-
-Multiple interaction hooks often listen to the same DOM events—such as `onPointerDown`, `onKeyDown`, or `onBlur`. Spreading their prop objects separately lets later spreads silently overwrite earlier handlers.
-
-### Merging props
-
-```tsx
-import {mergeProps} from 'react-aria/mergeProps';
-
-// Don't: later spreads overwrite matching handlers from pressProps
-<div {...pressProps} {...hoverProps} {...focusProps} />
-
-// Do: mergeProps chains every matching handler in order
-<div {...mergeProps(pressProps, hoverProps, focusProps)} />
-```
-
-[mergeProps](../mergeProps) chains matching `on*` event handlers, concatenates `className`, links conflicting `id` attributes, and merges `ref` props—while all other props (including `style`) use last-write-wins.
-
-### Merging refs
-
-```tsx
-import React from 'react';
-import {mergeRefs} from 'react-aria/mergeRefs';
-
-function CustomTile({ref, ...props}: React.ComponentProps<'div'>) {
-  let internalRef = React.useRef<HTMLDivElement>(null);
-  return <div {...props} ref={mergeRefs(internalRef, ref)} />;
-}
-```
-
-[mergeRefs](../mergeRefs) keeps object and callback refs synchronized (including React 19 cleanup functions); when a React Aria hook expects a `RefObject` with `.current`, bridge a forwarded ref with [useObjectRef](../useObjectRef) instead.
-
-### Chaining callbacks
-
-```tsx
-import {chain} from 'react-aria/chain';
-
-<button onClick={chain(trackClick, props.onClick)}>Save</button>
-```
-
-[chain](../chain) runs multiple callbacks left to right with the same arguments, skipping `null` and `undefined`.
-
 ## Modality-aware press, hover, and focus
 
 React Aria shares a lightweight modality tracker (`'pointer'`, `'keyboard'`, or `'virtual'`) across [usePress](../usePress), [useHover](../useHover), [useFocusRing](../useFocusRing), and [useFocusVisible](../useFocusVisible). Hover ignores emulated mouse events after touch taps, focus rings appear only for keyboard and screen reader focus, and press activation behaves consistently across mouse, touch, keyboard, and virtual clicks.
+
+Higher-level hooks like [useButton](../Button/useButton) and [useSlider](../Slider/useSlider) already compose these primitives internally. Reach for these lower-level hooks when building custom widgets.
 
 ```tsx render
 "use client";
@@ -370,7 +261,49 @@ function Example() {
 
 Try hovering and clicking the tile, then press <Keyboard>Tab</Keyboard> to focus it—notice `focus-visible` turns on for keyboard navigation and stays off on mouse clicks.
 
-For text fields, pass `{isTextInput: true}` to [useFocusRing](../useFocusRing) so typing in a clicked input does not flash a focus ring; when focusing an element programmatically, call `setInteractionModality('keyboard')` from [useFocusVisible](../useFocusVisible) if you want the ring to appear.
+For text fields, pass `{isTextInput: true}` to [useFocusRing](../useFocusRing) so typing in a clicked input does not flash a focus ring. When focusing an element programmatically, call `setInteractionModality('keyboard')` from [useFocusVisible](../useFocusVisible) if you want the ring to appear.
+
+## Combining hooks safely
+
+Multiple interaction hooks often listen to the same DOM events—such as `onPointerDown`, `onKeyDown`, or `onBlur`. Spreading their prop objects separately lets later spreads silently overwrite earlier handlers.
+
+### Merging props
+
+```tsx
+import {mergeProps} from 'react-aria/mergeProps';
+
+// Don't: later spreads overwrite matching handlers from pressProps
+<div {...pressProps} {...hoverProps} {...focusProps} />
+
+// Do: mergeProps chains every matching handler in order
+<div {...mergeProps(pressProps, hoverProps, focusProps)} />
+```
+
+[mergeProps](../mergeProps) chains matching `on*` event handlers, concatenates `className`, links conflicting `id` attributes, and merges `ref` props—while all other props (including `style`) use last-write-wins.
+
+### Merging refs
+
+```tsx
+import React from 'react';
+import {mergeRefs} from 'react-aria/mergeRefs';
+
+function CustomTile({ref, ...props}: React.ComponentProps<'div'>) {
+  let internalRef = React.useRef<HTMLDivElement>(null);
+  return <div {...props} ref={mergeRefs(internalRef, ref)} />;
+}
+```
+
+[mergeRefs](../mergeRefs) keeps object and callback refs synchronized (including React 19 cleanup functions); when a React Aria hook expects a `RefObject` with `.current`, bridge a forwarded ref with [useObjectRef](../useObjectRef) instead.
+
+### Chaining callbacks
+
+```tsx
+import {chain} from 'react-aria/chain';
+
+<button onClick={chain(trackClick, props.onClick)}>Save</button>
+```
+
+[chain](../chain) runs multiple callbacks left to right with the same arguments, skipping `null` and `undefined`.
 
 ## Turning a custom control into a form field
 
@@ -415,3 +348,25 @@ function GainField(props: GainFieldProps) {
 * **Set `touchAction: 'none'` with `useMove`.** Without it (or a single-axis value like `pan-y`), mobile browsers hijack drag gestures to scroll the page.
 * **Handle activation in `onPress`, not `onClick`.** Adding a separate `onClick` alongside `pressProps` overrides `usePress` and breaks touch normalization and screen reader virtual clicks.
 * **Forward refs and DOM props inside `Focusable` and `Pressable`.** Wrapping a component that drops its ref or swallows props prevents parent triggers like tooltips and menus from attaching.
+
+## Hook reference
+
+### Events
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Events" pages={props.pages} />
+
+### Focus
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Focus" pages={props.pages} />
+
+### Drag and Drop
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Drag and Drop" pages={props.pages} />
+
+### Collections & Selection
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Collections & Selection" pages={props.pages} />
+
+### Overlays
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Overlays" pages={props.pages} />
