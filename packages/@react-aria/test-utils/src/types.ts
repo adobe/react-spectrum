@@ -13,8 +13,6 @@
 export type Orientation = 'horizontal' | 'vertical';
 export type Direction = 'ltr' | 'rtl';
 
-// https://github.com/testing-library/dom-testing-library/issues/939#issuecomment-830771708 is an interesting way of allowing users to configure the timers
-// curent way is like https://testing-library.com/docs/user-event/options/#advancetimers,
 export interface UserOpts {
   /**
    * The interaction type (mouse, touch, keyboard) that the test util user will use when interacting

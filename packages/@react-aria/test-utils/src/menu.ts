@@ -197,8 +197,11 @@ export class MenuTester {
     } = opts;
     let trigger = this.getTrigger();
 
-    if (!trigger.getAttribute('aria-controls') && !trigger.hasAttribute('aria-expanded')) {
-      await this.open({needsLongPress});
+    if (
+      !trigger.getAttribute('aria-controls') ||
+      trigger.getAttribute('aria-expanded') === 'false'
+    ) {
+      await this.open({needsLongPress, interactionType});
     }
 
     let menu = this.getMenu();

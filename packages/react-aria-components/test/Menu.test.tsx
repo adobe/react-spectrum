@@ -655,6 +655,32 @@ describe('Menu', () => {
     expect(onAction).toHaveBeenLastCalledWith('rename', undefined);
   });
 
+  it('should open a closed menu when toggling an option via MenuTester', async () => {
+    let onAction = jest.fn();
+    let {getByRole} = render(
+      <MenuTrigger>
+        <Button aria-label="Menu">☰</Button>
+        <Popover>
+          <Menu onAction={onAction}>
+            <MenuItem id="open">Open</MenuItem>
+            <MenuItem id="rename">Rename…</MenuItem>
+            <MenuItem id="duplicate">Duplicate</MenuItem>
+          </Menu>
+        </Popover>
+      </MenuTrigger>
+    );
+
+    let button = getByRole('button');
+    let menuTester = testUtilUser.createTester('Menu', {root: button});
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(menuTester.getMenu()).toBeNull();
+
+    await menuTester.toggleOptionSelection({option: 'Rename…'});
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenLastCalledWith('rename', undefined);
+    expect(menuTester.getMenu()).toBeNull();
+  });
+
   it('should support a context menu trigger', async () => {
     let onAction = jest.fn();
     let {getByRole, getAllByRole, queryByRole} = render(

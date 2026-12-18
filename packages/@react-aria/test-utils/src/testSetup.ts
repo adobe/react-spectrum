@@ -72,9 +72,17 @@ export function definePointerEvent(): void {
 }
 
 export function installPointerEvent(): void {
-  beforeAll(definePointerEvent);
+  let oldPointerEvent: typeof global.PointerEvent | undefined;
+  beforeAll(() => {
+    oldPointerEvent = global.PointerEvent;
+    definePointerEvent();
+  });
   afterAll(() => {
-    // @ts-ignore
-    delete global.PointerEvent;
+    if (oldPointerEvent === undefined) {
+      // @ts-ignore
+      delete global.PointerEvent;
+    } else {
+      global.PointerEvent = oldPointerEvent;
+    }
   });
 }

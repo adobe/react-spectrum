@@ -243,9 +243,7 @@ export class ComboBoxTester {
 
       await waitFor(() => {
         if (document.contains(listbox)) {
-          throw new Error(
-            'Expected listbox element to not be in the document after selecting an option'
-          );
+          throw new Error('Expected listbox element to not be in the document after closing.');
         } else {
           return true;
         }
