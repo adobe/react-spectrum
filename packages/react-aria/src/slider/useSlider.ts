@@ -23,7 +23,14 @@ import {useLocale} from '../i18n/I18nProvider';
 import {useMove} from '../interactions/useMove';
 
 export interface AriaSliderProps<T = number | number[]>
-  extends SliderProps<T>, DOMProps, AriaLabelingProps {}
+  extends SliderProps<T>, DOMProps, AriaLabelingProps {
+  /**
+   * A function that returns the text announced by assistive technology for a thumb's value
+   * (`aria-valuetext`), for values that a number format cannot express, such as named levels.
+   * By default, the formatted number is announced.
+   */
+  formatAriaValueText?: (value: number) => string;
+}
 
 export interface SliderAria {
   /** Props for the label element. */
@@ -64,7 +71,8 @@ export function useSlider<T extends number | number[]>(
   sliderData.set(state, {
     id: (labelProps.id ?? fieldProps.id)!,
     'aria-describedby': props['aria-describedby'],
-    'aria-details': props['aria-details']
+    'aria-details': props['aria-details'],
+    formatAriaValueText: props.formatAriaValueText
   });
 
   let {direction} = useLocale();
