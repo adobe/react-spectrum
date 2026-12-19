@@ -142,7 +142,7 @@ function ProjectItem({node}: {node: ProjectNode}) {
                 {isExpanded ? '▾' : '▸'}
               </Button>
             )}
-            <span slot="label">{node.name}</span>
+            <Text slot="label">{node.name}</Text>
           </div>
         )}
       </TreeItemContent>

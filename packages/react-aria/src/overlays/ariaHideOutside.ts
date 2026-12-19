@@ -70,7 +70,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
   };
 
-  let isInsideVisibleOrHidden = (node: Node) => {
+  let isInsideTrackedElement = (node: Node) => {
     let element = node instanceof windowObj.Element ? node : getParentElement(node);
     while (element) {
       if (visibleNodes.has(element) || hiddenNodes.has(element)) {
@@ -118,7 +118,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     }
   }
 
-  let collectVisibleNodes = (root: Element) => {
+  let collectAlwaysVisibleNodes = (root: Element) => {
     // Keep live announcer and top layer elements (e.g. toasts) visible.
     for (let element of root.querySelectorAll(
       '[data-live-announcer], [data-react-aria-top-layer]'
@@ -190,7 +190,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
     observerStack[observerStack.length - 1].disconnect();
   }
 
-  collectVisibleNodes(root);
+  collectAlwaysVisibleNodes(root);
   refreshVisibleAncestors();
   walk(root);
 
@@ -203,7 +203,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
 
       // If the parent element of the added nodes is not within one of the targets,
       // and not already inside a hidden node, hide all of the new children.
-      if (change.target.isConnected && !isInsideVisibleOrHidden(change.target)) {
+      if (change.target.isConnected && !isInsideTrackedElement(change.target)) {
         for (let node of change.addedNodes) {
           if (
             (node instanceof HTMLElement || node instanceof SVGElement) &&
@@ -211,7 +211,7 @@ export function ariaHideOutside(targets: Element[], options?: AriaHideOutsideOpt
           ) {
             visibleNodes.add(node);
           } else if (node instanceof Element) {
-            collectVisibleNodes(node);
+            collectAlwaysVisibleNodes(node);
             addedNodes.push(node);
           }
         }

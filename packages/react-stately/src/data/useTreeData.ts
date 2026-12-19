@@ -546,7 +546,8 @@ function moveItems<T extends object>(
   }
 
   let siblings = toParent?.children ?? items;
-  for (let i = 0; i < Math.min(toIndex, siblings.length); i++) {
+  let originalToIndex = toIndex;
+  for (let i = 0; i < Math.min(originalToIndex, siblings.length); i++) {
     if (moveKeys.has(siblings[i].key)) {
       toIndex--;
     }
