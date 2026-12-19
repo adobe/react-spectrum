@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {formatTargetNode, triggerLongPress} from './utils';
+import {findTrigger, formatTargetNode, triggerLongPress} from './utils';
 import {MenuTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -85,16 +85,7 @@ export class MenuTester {
       this._trigger = root;
     } else {
       // Handle case where element provided is a wrapper of the trigger button.
-      let buttons = within(root).queryAllByRole('button');
-      let triggerButton: HTMLElement | undefined;
-      if (buttons.length === 0) {
-        triggerButton = root;
-      } else if (buttons.length === 1) {
-        triggerButton = buttons[0];
-      } else {
-        triggerButton = buttons.find(button => button.hasAttribute('aria-haspopup'));
-      }
-      this._trigger = triggerButton ?? root;
+      this._trigger = findTrigger(root, 'Menu');
     }
 
     this._isSubmenu = isSubmenu || false;

@@ -14,10 +14,11 @@ import {CheckboxGroupTester} from './checkboxgroup';
 import {
   CheckboxGroupTesterOpts,
   ComboBoxTesterOpts,
-  DialogTesterOpts,
   GridListTesterOpts,
   ListBoxTesterOpts,
   MenuTesterOpts,
+  ModalTesterOpts,
+  PopoverTesterOpts,
   RadioGroupTesterOpts,
   SelectTesterOpts,
   TableTesterOpts,
@@ -26,11 +27,12 @@ import {
   UserOpts
 } from './types';
 import {ComboBoxTester} from './combobox';
-import {DialogTester} from './dialog';
 import {GridListTester} from './gridlist';
 import {ListBoxTester} from './listbox';
 import {MenuTester} from './menu';
+import {ModalTester} from './modal';
 import {pointerMap} from './';
+import {PopoverTester} from './popover';
 import {RadioGroupTester} from './radiogroup';
 import {SelectTester} from './select';
 import {TableTester} from './table';
@@ -41,10 +43,11 @@ import userEvent from '@testing-library/user-event';
 let keyToUtil: {
   CheckboxGroup: typeof CheckboxGroupTester;
   ComboBox: typeof ComboBoxTester;
-  Dialog: typeof DialogTester;
   GridList: typeof GridListTester;
   ListBox: typeof ListBoxTester;
   Menu: typeof MenuTester;
+  Modal: typeof ModalTester;
+  Popover: typeof PopoverTester;
   RadioGroup: typeof RadioGroupTester;
   Select: typeof SelectTester;
   Table: typeof TableTester;
@@ -53,10 +56,11 @@ let keyToUtil: {
 } = {
   CheckboxGroup: CheckboxGroupTester,
   ComboBox: ComboBoxTester,
-  Dialog: DialogTester,
   GridList: GridListTester,
   ListBox: ListBoxTester,
   Menu: MenuTester,
+  Modal: ModalTester,
+  Popover: PopoverTester,
   RadioGroup: RadioGroupTester,
   Select: SelectTester,
   Table: TableTester,
@@ -70,49 +74,53 @@ type Tester<T> = T extends 'CheckboxGroup'
   ? CheckboxGroupTester
   : T extends 'ComboBox'
     ? ComboBoxTester
-    : T extends 'Dialog'
-      ? DialogTester
-      : T extends 'GridList'
-        ? GridListTester
-        : T extends 'ListBox'
-          ? ListBoxTester
-          : T extends 'Menu'
-            ? MenuTester
-            : T extends 'RadioGroup'
-              ? RadioGroupTester
-              : T extends 'Select'
-                ? SelectTester
-                : T extends 'Table'
-                  ? TableTester
-                  : T extends 'Tabs'
-                    ? TabsTester
-                    : T extends 'Tree'
-                      ? TreeTester
-                      : never;
+    : T extends 'GridList'
+      ? GridListTester
+      : T extends 'ListBox'
+        ? ListBoxTester
+        : T extends 'Menu'
+          ? MenuTester
+          : T extends 'Modal'
+            ? ModalTester
+            : T extends 'Popover'
+              ? PopoverTester
+              : T extends 'RadioGroup'
+                ? RadioGroupTester
+                : T extends 'Select'
+                  ? SelectTester
+                  : T extends 'Table'
+                    ? TableTester
+                    : T extends 'Tabs'
+                      ? TabsTester
+                      : T extends 'Tree'
+                        ? TreeTester
+                        : never;
 
 type TesterOpts<T> = T extends 'CheckboxGroup'
   ? CheckboxGroupTesterOpts
   : T extends 'ComboBox'
     ? ComboBoxTesterOpts
-    : T extends 'Dialog'
-      ? DialogTesterOpts
-      : T extends 'GridList'
-        ? GridListTesterOpts
-        : T extends 'ListBox'
-          ? ListBoxTesterOpts
-          : T extends 'Menu'
-            ? MenuTesterOpts
-            : T extends 'RadioGroup'
-              ? RadioGroupTesterOpts
-              : T extends 'Select'
-                ? SelectTesterOpts
-                : T extends 'Table'
-                  ? TableTesterOpts
-                  : T extends 'Tabs'
-                    ? TabsTesterOpts
-                    : T extends 'Tree'
-                      ? TreeTesterOpts
-                      : never;
+    : T extends 'GridList'
+      ? GridListTesterOpts
+      : T extends 'ListBox'
+        ? ListBoxTesterOpts
+        : T extends 'Menu'
+          ? MenuTesterOpts
+          : T extends 'Modal'
+            ? ModalTesterOpts
+            : T extends 'Popover'
+              ? PopoverTesterOpts
+              : T extends 'RadioGroup'
+                ? RadioGroupTesterOpts
+                : T extends 'Select'
+                  ? SelectTesterOpts
+                  : T extends 'Table'
+                    ? TableTesterOpts
+                    : T extends 'Tabs'
+                      ? TabsTesterOpts
+                      : T extends 'Tree'
+                        ? TreeTesterOpts
+                        : never;
 
 let defaultAdvanceTimer = (waitTime: number | undefined) =>
   new Promise(resolve => setTimeout(resolve, waitTime));

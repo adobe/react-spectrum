@@ -269,17 +269,17 @@ describe('Combobox', () => {
       </DialogTrigger>
     );
 
-    let dialogTester = testUtilUser.createTester('Dialog', {
+    let modalTester = testUtilUser.createTester('Modal', {
       root: tree.container,
       interactionType: 'mouse'
     });
-    await dialogTester.open();
-    expect(dialogTester.getDialog()).toBeVisible();
+    await modalTester.open();
+    expect(modalTester.getModal()).toBeVisible();
     act(() => {
       jest.runAllTimers();
     });
     let comboboxTester = testUtilUser.createTester('ComboBox', {
-      root: dialogTester.getDialog()!,
+      root: modalTester.getModal()!,
       interactionType: 'mouse'
     });
     await comboboxTester.open();
@@ -293,7 +293,7 @@ describe('Combobox', () => {
 
     await waitFor(() => expect(comboboxTester.getListbox()).toBeNull());
     await user.click(backdrop!);
-    expect(dialogTester.getDialog()).toBeNull();
+    expect(modalTester.getModal()).toBeNull();
   });
 
   it('should label the input with the prefix', () => {

@@ -60,15 +60,18 @@ export interface ComboBoxTesterOpts extends BaseTesterOpts {
   trigger?: HTMLElement;
 }
 
-export interface DialogTesterOpts extends BaseTesterOpts {
+export interface ModalTesterOpts extends BaseTesterOpts {
   /**
-   * The trigger element for the dialog.
+   * The trigger element for the modal.
    */
   root: HTMLElement;
+}
+
+export interface PopoverTesterOpts extends BaseTesterOpts {
   /**
-   * The overlay type of the dialog. Used to inform the tester how to find the dialog.
+   * The trigger element for the popover.
    */
-  overlayType?: 'modal' | 'popover';
+  root: HTMLElement;
 }
 
 export interface GridListTesterOpts extends BaseTesterOpts {

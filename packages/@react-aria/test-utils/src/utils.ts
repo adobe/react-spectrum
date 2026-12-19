@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {fireEvent} from '@testing-library/dom';
+import {fireEvent, within} from '@testing-library/dom';
 import {UserOpts} from './types';
 
 export const DEFAULT_LONG_PRESS_TIME = 500;
@@ -152,4 +152,27 @@ export async function pressElement(
   } else if (interactionType === 'touch') {
     await user.pointer({target: element, keys: '[TouchA]'});
   }
+}
+
+// generalized way to find the trigger button for tester.
+export function findTrigger(root: HTMLElement, patternName: string): HTMLElement {
+  let buttons = within(root).queryAllByRole('button');
+  if (buttons.length === 0) {
+    return root;
+  }
+
+  if (buttons.length === 1) {
+    return buttons[0];
+  }
+
+  let trigger =
+    buttons.find(button => button.hasAttribute('aria-haspopup')) ||
+    buttons.find(button => button.hasAttribute('aria-expanded'));
+  if (!trigger) {
+    throw new Error(
+      `Unable to determine the ${patternName} trigger. Found ${buttons.length} buttons but none have "aria-haspopup" or "aria-expanded". Provide the trigger button itself as the root.`
+    );
+  }
+
+  return trigger;
 }
