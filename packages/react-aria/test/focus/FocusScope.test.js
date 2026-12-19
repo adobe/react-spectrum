@@ -2767,7 +2767,15 @@ if (parseInt(React.version, 10) >= 17) {
           </Suspense>
           {isBOpen && (
             <FocusScope contain autoFocus>
-              <button onClick={() => setLoading(true)}>Suspend A</button>
+              <button
+                onClick={() => {
+                  // Suspend in a transition so React does not log an error for
+                  // suspending while responding to synchronous input.
+                  let startTransition = React.startTransition || (fn => fn());
+                  startTransition(() => setLoading(true));
+                }}>
+                Suspend A
+              </button>
               <button onClick={() => resolve()}>Resume A</button>
               <button onClick={() => setCOpen(true)}>Open C</button>
             </FocusScope>
@@ -2785,6 +2793,7 @@ if (parseInt(React.version, 10) >= 17) {
 
     await user.click(getByRole('button', {name: 'Open B'}));
     await user.click(getByRole('button', {name: 'Suspend A'}));
+    await act(async () => {});
     await user.click(getByRole('button', {name: 'Resume A'}));
     await act(async () => {});
     await user.click(getByRole('button', {name: 'Open C'}));
