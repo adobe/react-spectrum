@@ -611,7 +611,7 @@ export const CardPreview = forwardRef(function CardPreview(
       slot="preview"
       ref={domRef}
       className={UNSAFE_className + preview({size, isQuiet, isHovered, isFocusVisible, isSelected})}
-      style={isQuiet ? pressScale(domRef)({isPressed}) : UNSAFE_style}>
+      style={isQuiet ? pressScale(domRef, UNSAFE_style)({isPressed}) : UNSAFE_style}>
       {isQuiet && <SelectionIndicator />}
       {isQuiet && isCheckboxSelection && <CardCheckbox />}
       <div className={style({borderRadius: 'inherit', overflow: 'clip'})}>{props.children}</div>
