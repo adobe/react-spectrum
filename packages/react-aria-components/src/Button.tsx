@@ -24,6 +24,7 @@ import {
 } from './utils';
 import {createHideableComponent} from 'react-aria/private/collections/Hidden';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
+import {getEventTarget, isFocusWithin} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {GlobalDOMAttributes} from '@react-types/shared';
 import {HoverEvents} from '@react-types/shared';
 import {mergeProps} from 'react-aria/mergeProps';
@@ -32,6 +33,7 @@ import React, {createContext, ForwardedRef, HTMLAttributes, useEffect, useRef} f
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useId} from 'react-aria/useId';
+import {useObjectRef} from 'react-aria/useObjectRef';
 
 export interface ButtonRenderProps {
   /**
@@ -114,9 +116,10 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
   ref: ForwardedRef<HTMLButtonElement>
 ) {
   [props, ref] = useContextProps(props, ref, ButtonContext);
+  let buttonRef = useObjectRef(ref);
   let ctx = props as ButtonContextValue;
   let {isPending} = ctx;
-  let {buttonProps, isPressed} = useButton(props, ref);
+  let {buttonProps, isPressed} = useButton(props, buttonRef);
   buttonProps = useDisableInteractions(buttonProps, isPending);
   let {focusProps, isFocused, isFocusVisible} = useFocusRing(props);
   let {hoverProps, isHovered} = useHover({
@@ -163,6 +166,37 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
     wasPending.current = isPending;
   }, [isPending, isFocused, ariaLabelledby, buttonId]);
 
+  // A pending submit button keeps type="submit" so it stays a submit button for implicit submission.
+  // Its own activation is canceled below, and while it is pending, Enter in a field that would
+  // activate another submit button in the same form (one that comes before it) is canceled too.
+  let isSubmit = buttonProps.type === 'submit';
+  useEffect(() => {
+    let button = buttonRef.current;
+    let form = button?.form;
+    if (!isPending || !isSubmit || !button || !form) {
+      return;
+    }
+    let onClick = (e: MouseEvent) => {
+      // Implicit submission dispatches a click with detail 0 on the form's default button.
+      // Only cancel it when that button is another submit button and focus is in a field,
+      // so activating that button directly (click, or Enter/Space while it is focused) still works.
+      let submitter = getSubmitButton(getEventTarget(e));
+      if (
+        e.detail !== 0 ||
+        !submitter ||
+        submitter === button ||
+        submitter.form !== form ||
+        isFocusWithin(submitter)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    form.addEventListener('click', onClick, true);
+    return () => form.removeEventListener('click', onClick, true);
+  }, [isPending, isSubmit, buttonRef]);
+
   let DOMProps = filterDOMProps(props, {global: true});
   delete DOMProps.onClick;
 
@@ -174,13 +208,19 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
         renderProps,
         buttonProps,
         focusProps,
-        hoverProps
+        hoverProps,
+        isPending && isSubmit
+          ? {
+              onClick: (e: React.MouseEvent) => {
+                // Cancel activation of the pending button itself, including implicit submission.
+                e.preventDefault();
+              }
+            }
+          : null
       )}
-      // When the button is in a pending state, we want to stop implicit form submission (ie. when the user presses enter on a text input).
-      // We do this by changing the button's type to button.
-      type={buttonProps.type === 'submit' && isPending ? 'button' : buttonProps.type}
+      type={buttonProps.type}
+      ref={buttonRef}
       id={buttonId}
-      ref={ref}
       aria-labelledby={ariaLabelledby}
       slot={props.slot || undefined}
       aria-disabled={isPending ? 'true' : buttonProps['aria-disabled']}
@@ -196,6 +236,20 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
     </dom.button>
   );
 });
+
+function getSubmitButton(target: EventTarget | null): HTMLButtonElement | HTMLInputElement | null {
+  let el =
+    target instanceof Element
+      ? target.closest('button, input[type="submit"], input[type="image"]')
+      : null;
+  if (el instanceof HTMLButtonElement) {
+    return el.type === 'submit' ? el : null;
+  }
+  if (el instanceof HTMLInputElement) {
+    return el.type === 'submit' || el.type === 'image' ? el : null;
+  }
+  return null;
+}
 
 // Events to preserve when isPending is true (for tooltips and other overlays)
 const PRESERVED_EVENT_PATTERN =

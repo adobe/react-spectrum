@@ -12,6 +12,7 @@
 
 import {Button} from '../src/Button';
 import {describe, expect, it, vi} from 'vitest';
+import {Form} from '../src/Form';
 import React from 'react';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
@@ -123,5 +124,120 @@ describe('Button keyboard activation', () => {
         nativeEvent: expect.objectContaining({isTrusted: true, detail: 0, pointerType: ''})
       })
     );
+  });
+});
+
+describe('Button pending form submission', () => {
+  function PendingForm({
+    onSubmit,
+    onDraft,
+    draftBefore = false,
+    draftAfter = false,
+    fields = 1,
+    wrapper = 'form'
+  }: {
+    onSubmit: (e: React.SubmitEvent<HTMLFormElement>) => void;
+    onDraft?: () => void;
+    draftBefore?: boolean;
+    draftAfter?: boolean;
+    fields?: number;
+    wrapper?: 'form' | 'Form';
+  }) {
+    let [isPending, setPending] = React.useState(false);
+    let Wrapper: any = wrapper === 'Form' ? Form : 'form';
+    return (
+      <Wrapper
+        onSubmit={(e: React.SubmitEvent<HTMLFormElement>) => {
+          onSubmit(e);
+          let submitter = (e.nativeEvent as SubmitEvent).submitter;
+          if (!submitter || submitter.textContent === 'Send') {
+            setPending(true);
+          }
+        }}>
+        <input aria-label="Name" />
+        {fields > 1 && <input aria-label="City" />}
+        {draftBefore && (
+          <Button type="submit" onPress={onDraft}>
+            Save draft
+          </Button>
+        )}
+        <Button type="submit" isPending={isPending}>
+          Send
+        </Button>
+        {draftAfter && (
+          <Button type="submit" onPress={onDraft}>
+            Save draft
+          </Button>
+        )}
+      </Wrapper>
+    );
+  }
+
+  it.each([
+    {name: 'a form with one text field', fields: 1},
+    {name: 'a form with two text fields', fields: 2},
+    {name: 'another submit button after the pending button', draftAfter: true},
+    {name: 'another submit button before the pending button', draftBefore: true}
+  ])(
+    'should not submit on Enter in a field while the submit button is pending: $name',
+    async ({fields, draftBefore, draftAfter}) => {
+      let onSubmit = vi.fn(e => e.preventDefault());
+      let onDraft = vi.fn();
+      let {getByRole} = await render(
+        <PendingForm
+          onSubmit={onSubmit}
+          onDraft={onDraft}
+          fields={fields}
+          draftBefore={draftBefore}
+          draftAfter={draftAfter}
+        />
+      );
+      await userEvent.click(getByRole('button', {name: 'Send'}));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      await expect.element(getByRole('button', {name: 'Send'})).toHaveAttribute('data-pending');
+
+      await userEvent.click(getByRole('textbox', {name: 'Name'}));
+      await userEvent.keyboard('{Enter}');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onDraft).not.toHaveBeenCalled();
+
+      // Clicking the pending button itself still submits nothing.
+      await userEvent.click(getByRole('button', {name: 'Send'}), {force: true});
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('should not submit on Enter in a field while the submit button is pending inside RAC Form', async () => {
+    let onSubmit = vi.fn(e => e.preventDefault());
+    let onDraft = vi.fn();
+    let {getByRole} = await render(
+      <PendingForm onSubmit={onSubmit} onDraft={onDraft} draftBefore wrapper="Form" />
+    );
+    await userEvent.click(getByRole('button', {name: 'Send'}));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await userEvent.click(getByRole('textbox', {name: 'Name'}));
+    await userEvent.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onDraft).not.toHaveBeenCalled();
+  });
+
+  it('should still allow another submit button to be activated directly while a submit button is pending', async () => {
+    let onSubmit = vi.fn(e => e.preventDefault());
+    let onDraft = vi.fn();
+    let {getByRole} = await render(
+      <PendingForm onSubmit={onSubmit} onDraft={onDraft} draftBefore />
+    );
+    await userEvent.click(getByRole('button', {name: 'Send'}));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    let draft = getByRole('button', {name: 'Save draft'});
+    await userEvent.click(draft);
+    expect(onDraft).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+
+    await expect.element(draft).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(onDraft).toHaveBeenCalledTimes(2);
+    expect(onSubmit).toHaveBeenCalledTimes(3);
   });
 });
