@@ -2753,8 +2753,10 @@ if (parseInt(React.version, 10) >= 17) {
       return null;
     }
 
+    let setLoadingExternal;
     function App() {
       let [isLoading, setLoading] = useState(false);
+      setLoadingExternal = setLoading;
       let [isBOpen, setBOpen] = useState(false);
       let [isCOpen, setCOpen] = useState(false);
       return (
@@ -2767,15 +2769,6 @@ if (parseInt(React.version, 10) >= 17) {
           </Suspense>
           {isBOpen && (
             <FocusScope contain autoFocus>
-              <button
-                onClick={() => {
-                  // Suspend in a transition so React does not log an error for
-                  // suspending while responding to synchronous input.
-                  let startTransition = React.startTransition || (fn => fn());
-                  startTransition(() => setLoading(true));
-                }}>
-                Suspend A
-              </button>
               <button onClick={() => resolve()}>Resume A</button>
               <button onClick={() => setCOpen(true)}>Open C</button>
             </FocusScope>
@@ -2789,13 +2782,28 @@ if (parseInt(React.version, 10) >= 17) {
       );
     }
 
-    let {getByRole} = render(<App />);
+    let {getByRole, queryByRole} = render(<App />);
 
     await user.click(getByRole('button', {name: 'Open B'}));
-    await user.click(getByRole('button', {name: 'Suspend A'}));
-    await act(async () => {});
+
+    // Suspend A outside of an event handler. Suspending in response to
+    // synchronous input logs an error, and suspending in a transition
+    // keeps the previous UI mounted so the scope never unmounts.
+    act(() => {
+      setLoadingExternal(true);
+    });
+    expect(queryByRole('button', {name: 'Open B'})).toBeNull();
+
     await user.click(getByRole('button', {name: 'Resume A'}));
-    await act(async () => {});
+
+    // The Suspense retry is scheduled on a macrotask, which fake timers block.
+    jest.useRealTimers();
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 50));
+    });
+    jest.useFakeTimers();
+    expect(getByRole('button', {name: 'Open B'})).toBeTruthy();
+
     await user.click(getByRole('button', {name: 'Open C'}));
 
     expect(getByRole('button', {name: 'C is open'})).toBeTruthy();
