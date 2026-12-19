@@ -201,8 +201,6 @@ export function useSelectState<T, M extends SelectionMode = 'single'>(
       setControlledValue(keys);
     }
   };
-
-  // oxlint-disable-next-line react/react-compiler
   let validationState = useFormValidationState({
     ...props,
     value: Array.isArray(displayValue) && displayValue.length === 0 ? null : (displayValue as any)
@@ -219,8 +217,11 @@ export function useSelectState<T, M extends SelectionMode = 'single'>(
       [displayValue]
     ),
     onSelectionChange: (keys: Selection) => {
-      // impossible, but TS doesn't know that
       if (keys === 'all') {
+        if (selectionMode !== 'multiple') {
+          return;
+        }
+
         keys = new Set(
           [...listState.collection.getKeys()].filter(
             key =>
