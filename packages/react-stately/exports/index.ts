@@ -10,6 +10,11 @@
  * governing permissions and limitations under the License.
  */
 
+export type {
+  AutocompleteProps,
+  AutocompleteState,
+  AutocompleteStateOptions
+} from '../src/autocomplete/useAutocompleteState';
 export type {CalendarState, RangeCalendarState, DateValue} from '../src/calendar/types';
 export type {CalendarStateOptions, CalendarProps} from '../src/calendar/useCalendarState';
 export type {
@@ -90,6 +95,9 @@ export type {
 } from '../src/data/useAsyncList';
 export type {ListData, ListOptions} from '../src/data/useListData';
 export type {TreeData, TreeOptions} from '../src/data/useTreeData';
+export type {FormValidationState} from '../src/form/useFormValidationState';
+export type {GridState, GridStateOptions} from '../src/grid/useGridState';
+export type {GridNode, GridRow, IGridCollection} from '../src/grid/GridCollection';
 export type {ListProps, ListState} from '../src/list/useListState';
 export type {
   SingleSelectListProps,
@@ -186,6 +194,7 @@ export type {
   TokenFieldValueOptions
 } from '../src/tokenfield/TokenFieldValue';
 
+export {useAutocompleteState} from '../src/autocomplete/useAutocompleteState';
 export {useCalendarState} from '../src/calendar/useCalendarState';
 export {useRangeCalendarState} from '../src/calendar/useRangeCalendarState';
 export {useCheckboxGroupState} from '../src/checkbox/useCheckboxGroupState';
@@ -211,7 +220,10 @@ export {useCollection} from '../src/collections/useCollection';
 export {useAsyncList} from '../src/data/useAsyncList';
 export {useListData} from '../src/data/useListData';
 export {useTreeData} from '../src/data/useTreeData';
+export {useGridState} from '../src/grid/useGridState';
+export {GridCollection} from '../src/grid/GridCollection';
 export {useListState, UNSTABLE_useFilteredListState} from '../src/list/useListState';
+export {ListCollection} from '../src/list/ListCollection';
 export {useSingleSelectListState} from '../src/list/useSingleSelectListState';
 export {useMenuTriggerState} from '../src/menu/useMenuTriggerState';
 export {useSubmenuTriggerState} from '../src/menu/useSubmenuTriggerState';
@@ -223,6 +235,7 @@ export {useSelectState} from '../src/select/useSelectState';
 export {useSliderState} from '../src/slider/useSliderState';
 export {use2DSliderState} from '../src/slider/use2DSliderState';
 export {useMultipleSelectionState} from '../src/selection/useMultipleSelectionState';
+export {SelectionManager} from '../src/selection/SelectionManager';
 export {useTableState, UNSTABLE_useFilteredTableState} from '../src/table/useTableState';
 export {TableHeader} from '../src/table/TableHeader';
 export {TableBody} from '../src/table/TableBody';
@@ -236,7 +249,14 @@ export {useToggleState} from '../src/toggle/useToggleState';
 export {useToggleGroupState} from '../src/toggle/useToggleGroupState';
 export {useTooltipTriggerState} from '../src/tooltip/useTooltipTriggerState';
 export {useTreeState} from '../src/tree/useTreeState';
-export {FormValidationContext} from '../src/form/useFormValidationState';
+export {
+  DEFAULT_VALIDATION_RESULT,
+  FormValidationContext,
+  mergeValidation,
+  useFormValidationState,
+  VALID_VALIDITY_STATE
+} from '../src/form/useFormValidationState';
+export {clamp, snapValueToStep} from '../src/utils/number';
 export {useVirtualizerState} from '../src/virtualizer/useVirtualizerState';
 export {Layout} from '../src/virtualizer/Layout';
 export {LayoutInfo} from '../src/virtualizer/LayoutInfo';

@@ -11,7 +11,7 @@
  */
 
 import {AriaProgressBarProps, useProgressBar} from 'react-aria/useProgressBar';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {
   ClassNameOrFunction,
   ContextValue,

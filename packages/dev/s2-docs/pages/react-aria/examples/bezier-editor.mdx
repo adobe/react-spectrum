@@ -1,0 +1,35 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = ['react-aria', 'example', 'bezier', 'cubic-bezier', 'easing', 'animation', 'curve editor', 'use2DSlider', 'useKeyboard', 'NumberField', 'useResizeObserver', 'useFocusRing', 'VisuallyHidden', 'LiveAnnouncer'];
+export const description = 'An accessible cubic-bezier easing curve editor with 2D slider control handles, overshoot headroom, live motion preview, presets, and numeric coordinate fields.';
+
+# Easing Bezier Curve Editor
+
+<PageDescription>An accessible cubic-bezier timing curve editor with 2D slider control points for desktop and mobile screen readers, vertical overshoot headroom for spring curves, synchronized live motion preview, easing presets, and copyable CSS output.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/bezier-editor/BezierCurveEditor.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/bezier-editor/BezierCurveEditor.css']} type="vanilla" expanded
+"use client";
+import {BezierCurveEditor} from './bezier-editor/BezierCurveEditor';
+
+<BezierCurveEditor />
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/Slider/use2DSlider',
+    'react-aria/useKeyboard',
+    'react-aria/NumberField',
+    'react-aria/useResizeObserver',
+    'react-aria/useFocusRing',
+    'react-aria/VisuallyHidden',
+    'react-aria/LiveAnnouncer'
+  ]} />

@@ -21,10 +21,9 @@ import {
 import {filterDOMProps} from '../utils/filterDOMProps';
 import {FocusEventHandler, useCallback, useMemo} from 'react';
 import {getEventTarget, nodeContains} from '../utils/shadowdom/DOMFunctions';
-import {IGridCollection as GridCollection} from 'react-stately/private/grid/GridCollection';
+import {IGridCollection as GridCollection, GridState} from 'react-stately/useGridState';
 import {GridKeyboardDelegate} from './GridKeyboardDelegate';
 import {gridMap} from './utils';
-import {GridState} from 'react-stately/private/grid/useGridState';
 import {mergeProps} from '../utils/mergeProps';
 import {useCollator} from '../i18n/useCollator';
 import {useGridSelectionAnnouncement} from './useGridSelectionAnnouncement';

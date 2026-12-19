@@ -1,0 +1,282 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'scrubbable number field',
+  'scrubbable label',
+  'figma',
+  'inspector',
+  'NumberField',
+  'useMove',
+  'useHover',
+  'VisuallyHidden',
+  'LiveAnnouncer'
+];
+export const description = 'A scrubbable NumberField with a draggable label prefix, modifier stepping (Shift ×10, Alt ×0.1), double-click reset, and a live property inspector.';
+
+# Scrubbable NumberField
+
+<PageDescription>A scrubbable [NumberField](../NumberField) with a draggable label prefix, built by composing `NumberFieldStateContext`, [useMove](../useMove), [useHover](../useHover), [VisuallyHidden](../VisuallyHidden), and [LiveAnnouncer](../LiveAnnouncer).</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/scrubbable-number-field/ScrubbableNumberField.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/scrubbable-number-field/ScrubbableNumberField.css']} type="vanilla" expanded
+"use client";
+import React, {useState} from 'react';
+import {Button} from 'vanilla-starter/Button';
+import {Blend, Layers, RotateCcw, RotateCw, SquareRoundCorner} from 'lucide-react';
+import {ScrubbableNumberField} from './scrubbable-number-field/ScrubbableNumberField';
+
+const DEFAULTS = {
+  x: 0,
+  y: 0,
+  width: 176,
+  height: 116,
+  rotation: 0,
+  radius: 18,
+  opacity: 100
+};
+
+export default function DesignInspector() {
+  let [x, setX] = useState(DEFAULTS.x);
+  let [y, setY] = useState(DEFAULTS.y);
+  let [width, setWidth] = useState(DEFAULTS.width);
+  let [height, setHeight] = useState(DEFAULTS.height);
+  let [rotation, setRotation] = useState(DEFAULTS.rotation);
+  let [radius, setRadius] = useState(DEFAULTS.radius);
+  let [opacity, setOpacity] = useState(DEFAULTS.opacity);
+
+  let isDefault =
+    x === DEFAULTS.x &&
+    y === DEFAULTS.y &&
+    width === DEFAULTS.width &&
+    height === DEFAULTS.height &&
+    rotation === DEFAULTS.rotation &&
+    radius === DEFAULTS.radius &&
+    opacity === DEFAULTS.opacity;
+
+  let resetAll = () => {
+    setX(DEFAULTS.x);
+    setY(DEFAULTS.y);
+    setWidth(DEFAULTS.width);
+    setHeight(DEFAULTS.height);
+    setRotation(DEFAULTS.rotation);
+    setRadius(DEFAULTS.radius);
+    setOpacity(DEFAULTS.opacity);
+  };
+
+  return (
+    <div className="scrub-inspector-demo" role="region" aria-label="Design inspector">
+      <div className="scrub-inspector-layout">
+        <div className="scrub-artboard">
+          <div className="scrub-artboard-hud">
+            <span className="scrub-artboard-pill">
+              <Layers size={13} aria-hidden="true" />
+              <span>Hero Card</span>
+            </span>
+            <span className="scrub-artboard-pill scrub-artboard-dims" aria-live="off">
+              {width} × {height}
+            </span>
+          </div>
+
+          <div
+            className="scrub-artboard-stage"
+            role="img"
+            aria-label={`Preview card at x ${x}, y ${y}, ${width} by ${height} pixels, rotated ${rotation} degrees, corner radius ${radius} pixels, opacity ${opacity} percent`}>
+            <div className="scrub-artboard-axis-x" aria-hidden="true" />
+            <div className="scrub-artboard-axis-y" aria-hidden="true" />
+
+            <div
+              className="scrub-preview-frame"
+              style={{
+                width,
+                height,
+                borderRadius: radius,
+                transform: `translate(${x}px, ${y}px) rotate(${rotation}deg)`
+              }}>
+              <div
+                className="scrub-preview-card"
+                style={{
+                  borderRadius: radius,
+                  opacity: opacity / 100
+                }}>
+                <div className="scrub-preview-card-top">
+                  <span className="scrub-preview-dot" aria-hidden="true" />
+                  <span className="scrub-preview-tag">{rotation}°</span>
+                </div>
+                <div className="scrub-preview-card-bottom">
+                  <span className="scrub-preview-title">Layer 01</span>
+                  <span className="scrub-preview-meta">
+                    r:{radius}px · {opacity}%
+                  </span>
+                </div>
+              </div>
+              <span className="scrub-handle scrub-handle-tl" aria-hidden="true" />
+              <span className="scrub-handle scrub-handle-tr" aria-hidden="true" />
+              <span className="scrub-handle scrub-handle-bl" aria-hidden="true" />
+              <span className="scrub-handle scrub-handle-br" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className="scrub-artboard-footer">
+            Drag label to scrub · Shift ×10 · Alt ×0.1 · Click label to edit · Double-click to reset
+          </div>
+        </div>
+
+        <aside className="scrub-panel" aria-label="Layer properties">
+          <div className="scrub-panel-header">
+            <div className="scrub-panel-heading">
+              <span className="scrub-panel-title">Design</span>
+              <span className="scrub-panel-subtitle">Transform &amp; Appearance</span>
+            </div>
+            <Button variant="secondary" isDisabled={isDefault} onPress={resetAll}>
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>Reset</span>
+            </Button>
+          </div>
+
+          <div className="scrub-panel-sections">
+            <div className="scrub-panel-section" role="group" aria-label="Position">
+              <span className="scrub-section-label">Position</span>
+              <div className="scrub-field-grid">
+                <ScrubbableNumberField
+                  prefix="X"
+                  label="X position"
+                  unit="px"
+                  value={x}
+                  defaultValue={DEFAULTS.x}
+                  minValue={-160}
+                  maxValue={160}
+                  onChange={v => {
+                    if (!Number.isNaN(v)) {
+                      setX(v);
+                    }
+                  }}
+                />
+                <ScrubbableNumberField
+                  prefix="Y"
+                  label="Y position"
+                  unit="px"
+                  value={y}
+                  defaultValue={DEFAULTS.y}
+                  minValue={-100}
+                  maxValue={100}
+                  onChange={v => {
+                    if (!Number.isNaN(v)) {
+                      setY(v);
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="scrub-panel-section" role="group" aria-label="Layout">
+              <span className="scrub-section-label">Layout</span>
+              <div className="scrub-field-grid">
+                <ScrubbableNumberField
+                  prefix="W"
+                  label="Width"
+                  unit="px"
+                  value={width}
+                  defaultValue={DEFAULTS.width}
+                  minValue={56}
+                  maxValue={280}
+                  onChange={v => {
+                    if (!Number.isNaN(v)) {
+                      setWidth(v);
+                    }
+                  }}
+                />
+                <ScrubbableNumberField
+                  prefix="H"
+                  label="Height"
+                  unit="px"
+                  value={height}
+                  defaultValue={DEFAULTS.height}
+                  minValue={56}
+                  maxValue={220}
+                  onChange={v => {
+                    if (!Number.isNaN(v)) {
+                      setHeight(v);
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="scrub-panel-section" role="group" aria-label="Transform and appearance">
+              <span className="scrub-section-label">Appearance</span>
+              <div className="scrub-field-grid">
+                <ScrubbableNumberField
+                  prefix={<RotateCw size={13} />}
+                  label="Rotation"
+                  unit="°"
+                  value={rotation}
+                  defaultValue={DEFAULTS.rotation}
+                  minValue={-180}
+                  maxValue={180}
+                  onChange={v => {
+                    if (!Number.isNaN(v)) {
+                      setRotation(v);
+                    }
+                  }}
+                />
+                <ScrubbableNumberField
+                  prefix={<SquareRoundCorner size={13} />}
+                  label="Corner radius"
+                  unit="px"
+                  value={radius}
+                  defaultValue={DEFAULTS.radius}
+                  minValue={0}
+                  maxValue={80}
+                  onChange={v => {
+                    if (!Number.isNaN(v)) {
+                      setRadius(v);
+                    }
+                  }}
+                />
+                <div className="scrub-field-full scrub-opacity-row">
+                  <ScrubbableNumberField
+                    prefix={<Blend size={13} />}
+                    label="Opacity"
+                    unit="%"
+                    value={opacity}
+                    defaultValue={DEFAULTS.opacity}
+                    minValue={0}
+                    maxValue={100}
+                    onChange={v => {
+                      if (!Number.isNaN(v)) {
+                        setOpacity(v);
+                      }
+                    }}
+                  />
+                  <div className="scrub-opacity-bar" aria-hidden="true">
+                    <div className="scrub-opacity-fill" style={{width: `${opacity}%`}} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/NumberField',
+    'react-aria/useMove',
+    'react-aria/useHover',
+    'react-aria/VisuallyHidden',
+    'react-aria/LiveAnnouncer'
+  ]} />

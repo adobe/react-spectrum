@@ -9,13 +9,17 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import docs from 'docs:@react-aria/dnd';
 import statelyDocs from 'docs:@react-stately/dnd';
 
-export const section = 'Interactions';
+export const section = 'Drag and Drop';
+export const group = 'Interactions';
 export const description = 'Provides the behavior and accessibility implementation for dragging items within a collection.';
+export const tags = ['drag', 'collection', 'dnd', 'drag and drop', 'useDraggableCollectionState', 'useDraggableItem', 'DragPreview', 'interactions'];
 
 # useDraggableCollection
 
@@ -24,38 +28,35 @@ export const description = 'Provides the behavior and accessibility implementati
 ```tsx render
 "use client";
 import React from 'react';
-import {useListBox, useOption} from 'react-aria/useListBox';
-import {useListState} from 'react-stately/useListState';
+import {useListBox, useOption, type AriaListBoxProps} from 'react-aria/useListBox';
+import {useListState, type ListState} from 'react-stately/useListState';
 import {Item} from 'react-stately/Item';
 import type {Node} from '@react-types/shared';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
-import {useDraggableCollectionState} from 'react-stately/useDraggableCollectionState';
+import {useDraggableCollectionState, type DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
 import {useDraggableCollection, useDraggableItem} from 'react-aria/useDraggableCollection';
 import {useDrop} from 'react-aria/useDrop';
 import {useButton} from 'react-aria/useButton';
-import 'vanilla-starter/theme.css';
 
-function ListBox(props: Parameters<typeof useListState>[0] & Parameters<typeof useListBox>[0] & {label?: React.ReactNode}) {
-  // Set up the list box as normal. See the useListBox docs for details.
+function ListBox<T extends object>(props: AriaListBoxProps<T>) {
   let state = useListState(props);
   let ref = React.useRef<HTMLUListElement>(null);
+  /*- begin focus -*/
   let {listBoxProps} = useListBox({...props, shouldSelectOnPressUp: true}, state, ref);
 
-  // Set up drag state for the collection, providing data for each dragged item.
   let dragState = useDraggableCollectionState({
-    ...props,
     collection: state.collection,
     selectionManager: state.selectionManager,
-    getItems: keys => [...keys].map(key => ({'text/plain': state.collection.getItem(key)?.textValue ?? ''}))
+    getItems: keys => [...keys].map(key => ({
+      'text/plain': state.collection.getItem(key)?.textValue ?? ''
+    }))
   });
-  useDraggableCollection(props, dragState, ref);
+  useDraggableCollection({}, dragState, ref);
+  /*- end focus -*/
 
   return (
-    <ul
-      {...listBoxProps}
-      ref={ref}
-      style={{padding: 0, margin: 0, listStyle: 'none', width: 180, border: '1px solid var(--gray-300)', borderRadius: 8, color: 'var(--text-color)'}}>
+    <ul {...listBoxProps} ref={ref} className="demo-list" style={{minWidth: 180}}>
       {[...state.collection].map(item => (
         <Option key={item.key} item={item} state={state} dragState={dragState} />
       ))}
@@ -63,19 +64,28 @@ function ListBox(props: Parameters<typeof useListState>[0] & Parameters<typeof u
   );
 }
 
-function Option({item, state, dragState}: {item: Node<unknown>, state: ReturnType<typeof useListState>, dragState: ReturnType<typeof useDraggableCollectionState>}) {
+function Option<T>({item, state, dragState}: {
+  item: Node<T>,
+  state: ListState<T>,
+  dragState: DraggableCollectionState
+}) {
   let ref = React.useRef<HTMLLIElement>(null);
-  let {optionProps} = useOption({key: item.key}, state, ref);
+  let {optionProps, isSelected} = useOption({key: item.key}, state, ref);
   let {isFocusVisible, focusProps} = useFocusRing();
-  // Register the item as a drag source.
+  /*- begin focus -*/
   let {dragProps} = useDraggableItem({key: item.key}, dragState);
+  /*- end focus -*/
+  let isDragging = dragState.isDragging(item.key);
 
   return (
     <li
       {...mergeProps(optionProps, dragProps, focusProps)}
       ref={ref}
-      style={{padding: '8px 12px', cursor: 'grab', outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none', outlineOffset: -2}}>
-      {item.rendered}
+      className="demo-item"
+      data-selected={isSelected || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span>{item.rendered}</span>
+      {isDragging && <span className="demo-badge">Dragging</span>}
     </li>
   );
 }
@@ -98,22 +108,15 @@ function DropTarget() {
     <div
       {...mergeProps(dropProps, buttonProps)}
       ref={ref}
-      style={{
-        width: 180,
-        height: 100,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 8,
-        color: 'var(--text-color)',
-        border: `2px dashed ${isDropTarget ? 'var(--focus-ring-color)' : 'var(--gray-300)'}`
-      }}>
-      {dropped || 'Drop here'}
+      className="demo-card"
+      data-active={isDropTarget || undefined}>
+      <span className="demo-title">Drop target</span>
+      <span className="demo-muted">{dropped || 'Drop one or more items here'}</span>
     </div>
   );
 }
 
-<div style={{display: 'flex', gap: 16, alignItems: 'start'}}>
+<div className="demo-split">
   <ListBox aria-label="Categories" selectionMode="multiple">
     <Item>Animals</Item>
     <Item>People</Item>
@@ -122,6 +125,90 @@ function DropTarget() {
   <DropTarget />
 </div>
 ```
+
+*Select one or more items and drag them onto the drop target, or focus an item, press Enter, Tab to the target, and press Enter to drop.*
+
+## Dragging selected items
+
+`useDraggableCollectionState` coordinates with `selectionManager` so dragging a selected item drags the entire selection, while dragging an unselected item drags only that item. Passing `shouldSelectOnPressUp: true` to `useListBox` (or `useSelectableItem`) keeps pointer down from replacing a multi-selection right as a drag begins.
+
+Like [`useDrag`](useDrag), `getItems(keys)` can return multiple MIME and custom formats per item, and `onDragEnd` reports `e.keys` and `e.dropOperation` so you can remove moved items when `e.dropOperation === 'move'`. See the [drag and drop guide](dnd) for full details.
+
+```tsx
+let dragState = useDraggableCollectionState({
+  collection: state.collection,
+  selectionManager: state.selectionManager,
+  getItems: keys => [...keys].map(key => {
+    let item = state.collection.getItem(key);
+    return {
+      'text/plain': item?.textValue ?? '',
+      'my-app-item': JSON.stringify({id: key, name: item?.textValue})
+    };
+  }),
+  onDragEnd(e) {
+    if (e.dropOperation === 'move' && !e.isInternal) {
+      list.remove(...e.keys);
+    }
+  }
+});
+```
+
+## Custom drag previews and operations
+
+Pass a `<DragPreview>` ref to `preview` on `useDraggableCollectionState` to render custom JSX for the dragged set (such as a stacked count badge), and implement `getAllowedDropOperations` to restrict drops to specific operations like `'copy'` or `'move'`.
+
+```tsx
+import {DragPreview} from 'react-aria/useDraggableCollection';
+
+let preview = React.useRef(null);
+let dragState = useDraggableCollectionState({
+  collection: state.collection,
+  selectionManager: state.selectionManager,
+  preview,
+  getAllowedDropOperations: () => ['copy'],
+  getItems: keys => [...keys].map(key => ({
+    'text/plain': state.collection.getItem(key)?.textValue ?? ''
+  }))
+});
+
+<DragPreview ref={preview}>
+  {items => (
+    <div className="demo-pill" data-selected>
+      {items[0]['text/plain']}
+      {items.length > 1 && <span className="demo-badge">{items.length}</span>}
+    </div>
+  )}
+</DragPreview>
+```
+
+## Drag buttons and item actions
+
+When collection items also have a primary <Keyboard>Enter</Keyboard> action, pass `hasAction: true` to `useDraggableItem` so keyboard users start dragging with <Keyboard>Alt</Keyboard>+<Keyboard>Enter</Keyboard>, or set `hasDragButton: true` and apply `dragButtonProps` to a dedicated drag handle with [`useButton`](Button/useButton).
+
+```tsx
+let {dragProps, dragButtonProps} = useDraggableItem({
+  key: item.key,
+  hasDragButton: true
+}, dragState);
+let buttonRef = React.useRef<HTMLButtonElement>(null);
+let {buttonProps} = useButton(dragButtonProps, buttonRef);
+
+<li {...mergeProps(optionProps, dragProps, focusProps)} ref={ref}>
+  <button {...buttonProps} ref={buttonRef} aria-label="Drag">≡</button>
+  {item.rendered}
+</li>
+```
+
+## Things to keep in mind
+
+* **Set `shouldSelectOnPressUp: true`** — Prevents pointer down from clearing a multi-selection when the user starts dragging a selected row.
+* **Combine props with `mergeProps`** — Merge `optionProps`, `dragProps`, and `focusProps` on each item so event handlers chain instead of overwriting each other.
+* **Use `dragState.isDragging(item.key)`** — Reflects every item in the active drag set, not just the item under the pointer.
+* **Need reordering or drops between items?** — Pair with [`useDroppableCollection`](useDroppableCollection) on the same collection or a second list.
+
+## Examples
+
+<ExampleList tag="useDraggableCollection" pages={props.pages} />
 
 ## API
 

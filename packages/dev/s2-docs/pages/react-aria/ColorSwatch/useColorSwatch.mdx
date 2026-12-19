@@ -16,6 +16,7 @@ import docs from 'docs:@react-aria/color';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a color swatch.';
 export const isSubpage = true;
+export const tags = ['color swatch', 'color preview', 'accessibility', 'hooks'];
 
 # useColorSwatch
 
@@ -26,6 +27,33 @@ export const isSubpage = true;
 import {ColorSwatch} from 'hooks-starter/ColorSwatch';
 
 <ColorSwatch color="#f00a" />
+```
+
+## Behavior
+
+`useColorSwatch` parses a color string or `Color` object and exposes `role="img"` with a localized color name (`colorName` overrides it) and `forcedColorAdjust: 'none'` so forced-colors modes preserve the preview color.
+
+## DOM structure
+
+```tsx
+<div {...colorSwatchProps} />
+```
+
+Merge `colorSwatchProps.style` to keep `forcedColorAdjust: 'none'`. If the swatch is interactive (such as in a swatch picker), keep `role="img"` on the preview element and attach interactive semantics to the wrapping option or button.
+
+## Composing with React Aria Components
+
+Consume `ColorSwatchContext` with `useContextProps` (see [Contexts](../customization#contexts)) so a custom hook-based swatch receives props from [ColorPicker](../ColorPicker) and [ColorSwatchPicker](../ColorSwatchPicker):
+
+```tsx
+import {useContextProps} from 'react-aria-components/slots';
+import {ColorSwatchContext} from 'react-aria-components/ColorSwatch';
+
+function ColorSwatch(props, ref) {
+  [props, ref] = useContextProps(props, ref, ColorSwatchContext);
+  let {colorSwatchProps} = useColorSwatch(props);
+  return <div {...colorSwatchProps} ref={ref} />;
+}
 ```
 
 ## API

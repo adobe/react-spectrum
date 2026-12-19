@@ -50,9 +50,9 @@ const SKILLS = {
       {
         skillName: 'react-aria',
         referenceSubdir: 'react-aria',
-        title: 'React Aria Components',
+        title: 'React Aria (Components, Behavior Hooks, and Examples)',
         description:
-          'Documentation for unstyled accessible primitives. Use only when no React Spectrum S2 component fits the requirements.'
+          'Documentation for unstyled accessible components, low-level behavior hooks, and custom widget examples. Use only when no React Spectrum S2 component fits the requirements.'
       }
     ],
     compatibility: 'Requires a React project with @react-spectrum/s2 installed.',
@@ -78,10 +78,10 @@ const SKILLS = {
   'react-aria': {
     name: 'react-aria',
     description:
-      'Build accessible UI components with React Aria Components. Use when developers mention React Aria, react-aria-components, accessible components, or need unstyled accessible primitives. Provides documentation for building custom accessible UI with hooks and components.',
+      'Build accessible UI components and custom interactive widgets with React Aria Components and low-level React Aria / React Stately behavior hooks. Use when developers mention React Aria, react-aria-components, react-aria hooks, accessible primitives, or need custom accessible interactions, overlays, collections, drag-and-drop, or keyboard navigation.',
     license: 'Apache-2.0',
     sourceDir: 'react-aria',
-    compatibility: 'Requires React project with react-aria-components installed.',
+    compatibility: 'Requires a React project with react-aria-components or react-aria installed.',
     metadata: {
       author: 'Adobe',
       website: 'https://react-aria.adobe.com/'
@@ -168,8 +168,25 @@ The React Aria Components documentation is bundled under \`references/react-aria
     ]
   },
   'react-aria': {
+    skillNotesMarkdown: [
+      'When deciding between React Aria Components, hybrid context/`render` customization, and low-level behavior hooks, consult [Choosing an API & Custom Patterns](references/guides/choosing-an-api.md).',
+      'For custom widgets built from hooks, read the relevant architecture overview first — [Building Interactions](references/interactions/index.md), [Building Overlays](references/overlays/index.md), or [Building Collections](references/selection/building-collections/index.md) — and check `references/examples/` for complete runnable blueprints.'
+    ].join('\n\n'),
     embeddedMarkdownPaths: [
+      path.join(REPO_ROOT, 'packages/dev/s2-docs/skills/react-aria/implementation-guidance.md'),
       path.join(REPO_ROOT, 'packages/dev/s2-docs/skills/react-aria/test-utils-guidance.md')
+    ],
+    guideEntries: [
+      {
+        title: 'Choosing an API & Custom Patterns',
+        path: 'choosing-an-api.md',
+        sourcePath: path.join(
+          REPO_ROOT,
+          'packages/dev/s2-docs/skills/react-aria/choosing-an-api.md'
+        ),
+        description:
+          'When to use React Aria Components, extend them via contexts/render props, or compose low-level behavior hooks — with a widget-to-behaviors lookup table.'
+      }
     ]
   }
 };
@@ -332,19 +349,25 @@ function parseLlmsTxt(llmsTxtPath) {
 }
 
 /**
- * Extract the section export from an MDX file.
+ * Extract the section and group exports from an MDX file.
  *
  * @param {string} mdxPath - Path to the MDX file.
- * @returns {string | null} - The section value or null if not found
+ * @returns {{section: string | null; group: string | null}}
  */
-function extractSectionFromMdx(mdxPath) {
+function extractMetadataFromMdx(mdxPath) {
   if (!fs.existsSync(mdxPath)) {
-    return null;
+    return {section: null, group: null, searchSection: null};
   }
 
   const content = fs.readFileSync(mdxPath, 'utf8');
   const sectionMatch = content.match(/export\s+const\s+section\s*=\s*['"]([^'"]+)['"]/);
-  return sectionMatch ? sectionMatch[1] : null;
+  const groupMatch = content.match(/export\s+const\s+group\s*=\s*['"]([^'"]+)['"]/);
+  const searchSectionMatch = content.match(/export\s+const\s+searchSection\s*=\s*['"]([^'"]+)['"]/);
+  return {
+    section: sectionMatch ? sectionMatch[1] : null,
+    group: groupMatch ? groupMatch[1] : null,
+    searchSection: searchSectionMatch ? searchSectionMatch[1] : null
+  };
 }
 
 /**
@@ -371,17 +394,30 @@ const SECTION_TO_CATEGORY = {
   'Getting started': 'guides',
   // Components (default, no section export)
   Components: 'components',
+  // Component hook subpages
+  Hooks: 'hooks',
+  // Overlays (low-level overlay primitives)
+  Overlays: 'overlays',
+  // Selection & Collections (low-level selection/focus/collection primitives)
+  Selection: 'selection',
+  'Collections & Selection': 'selection',
   // Utilities
   Utilities: 'utilities',
+  'Accessibility & Forms': 'utilities',
+  'DOM & Layout': 'utilities',
+  'Composition & State': 'utilities',
   // Interactions (hooks)
   Interactions: 'interactions',
+  Events: 'interactions',
+  Focus: 'interactions',
+  'Drag and Drop': 'interactions',
   // Releases
   Releases: 'releases',
   // Blog
   Blog: 'blog',
   // Examples
   Examples: 'examples',
-  // Internationalized
+  // Internationalization
   'Date and Time': 'internationalized',
   Numbers: 'internationalized'
 };
@@ -390,8 +426,16 @@ const SECTION_TO_CATEGORY = {
  * Files to filter out per source directory.
  */
 const FILTERED_FILES = {
-  s2: ['index.md', 'error.md'],
-  'react-aria': ['index.md', 'examples/index.md', 'error.md']
+  s2: ['index.md', 'components/index.md', 'guides/index.md', 'error.md'],
+  'react-aria': [
+    'index.md',
+    'components/index.md',
+    'guides/index.md',
+    'utilities/index.md',
+    'internationalization/index.md',
+    'examples/index.md',
+    'error.md'
+  ]
 };
 
 /**
@@ -401,6 +445,9 @@ function categorizeEntries(entries, sourceDir) {
   const categories = {
     components: [],
     guides: [],
+    hooks: [],
+    overlays: [],
+    selection: [],
     utilities: [],
     interactions: [],
     releases: [],
@@ -429,11 +476,15 @@ function categorizeEntries(entries, sourceDir) {
       continue;
     }
 
-    // Get the section from the original MDX file
+    // Get the section and group from the original MDX file
     const mdxPath = getMdxPath(sourceDir, entry.path);
-    const section = extractSectionFromMdx(mdxPath);
+    const {section, group, searchSection} = extractMetadataFromMdx(mdxPath);
 
-    if (section) {
+    if (searchSection === 'Guides') {
+      categories.guides.push(entry);
+    } else if (group === 'Internationalization' || group === 'Internationalized') {
+      categories.internationalized.push(entry);
+    } else if (section) {
       const categoryKey = SECTION_TO_CATEGORY[section];
       if (categoryKey && categories[categoryKey]) {
         categories[categoryKey].push(entry);
@@ -465,6 +516,24 @@ metadata:
 `;
 }
 
+function stripPathPrefix(entryPath, prefix) {
+  return prefix && entryPath.startsWith(prefix) ? entryPath.slice(prefix.length) : entryPath;
+}
+
+function sortOverviewFirst(entries) {
+  return [...entries].sort((a, b) => {
+    const aOverview = a.path.endsWith('/index.md');
+    const bOverview = b.path.endsWith('/index.md');
+    if (aOverview && !bOverview) {
+      return -1;
+    }
+    if (!aOverview && bOverview) {
+      return 1;
+    }
+    return a.title.localeCompare(b.title);
+  });
+}
+
 /**
  * Generate the SKILL.md content.
  */
@@ -475,6 +544,12 @@ function generateDocsSkillMd(skillConfig, categories, isS2) {
   const embeddedCustomMarkdown = readCustomEmbeddedMarkdown(skillConfig.name, {
     '{{guidesBase}}': 'references/guides/',
     '{{componentsBase}}': 'references/components/',
+    '{{hooksBase}}': 'references/hooks/',
+    '{{interactionsBase}}': 'references/interactions/',
+    '{{overlaysBase}}': 'references/overlays/',
+    '{{selectionBase}}': 'references/selection/',
+    '{{utilitiesBase}}': 'references/utilities/',
+    '{{examplesBase}}': 'references/examples/',
     '{{testingBase}}': 'references/testing/'
   });
 
@@ -483,7 +558,7 @@ function generateDocsSkillMd(skillConfig, categories, isS2) {
   if (isS2) {
     content += '# React Spectrum S2 (Spectrum 2)\n';
   } else {
-    content += '# React Aria Components\n';
+    content += '# React Aria\n';
   }
 
   if (customSkillNotesMarkdown) {
@@ -524,11 +599,44 @@ Available components: ${componentNames}.
 `;
   }
 
+  if (categories.hooks.length > 0) {
+    const hookPaths = categories.hooks
+      .map(entry => `${entry.title} (\`${entry.path}\`)`)
+      .join(', ');
+    content += `### Component Hooks
+
+Low-level component hook references live in \`references/hooks/\` (mirroring \`<Component>/use<Hook>.md\`), each documenting keyboard/pointer behavior, DOM structure, RAC context composition, and API signatures.
+
+Available component hooks: ${hookPaths}.
+
+`;
+  }
+
   if (categories.interactions.length > 0) {
     content += `### Interactions
 `;
-    for (const entry of categories.interactions) {
-      content += `- [${entry.title}](references/interactions/${entry.path})${entry.description ? `: ${entry.description}` : ''}\n`;
+    for (const entry of sortOverviewFirst(categories.interactions)) {
+      const refPath = stripPathPrefix(entry.path, 'interactions/');
+      content += `- [${entry.title}](references/interactions/${refPath})${entry.description ? `: ${entry.description}` : ''}\n`;
+    }
+    content += '\n';
+  }
+
+  if (categories.overlays.length > 0) {
+    content += `### Overlays
+`;
+    for (const entry of sortOverviewFirst(categories.overlays)) {
+      const refPath = stripPathPrefix(entry.path, 'overlays/');
+      content += `- [${entry.title}](references/overlays/${refPath})${entry.description ? `: ${entry.description}` : ''}\n`;
+    }
+    content += '\n';
+  }
+
+  if (categories.selection.length > 0) {
+    content += `### Selection & Collections
+`;
+    for (const entry of sortOverviewFirst(categories.selection)) {
+      content += `- [${entry.title}](references/selection/${entry.path})${entry.description ? `: ${entry.description}` : ''}\n`;
     }
     content += '\n';
   }
@@ -542,15 +650,24 @@ Available components: ${componentNames}.
     content += '\n';
   }
 
+  if (categories.examples.length > 0) {
+    content += `### Examples
+
+Complete runnable custom-widget and app examples live in \`references/examples/\`:
+
+`;
+    for (const entry of categories.examples) {
+      const refPath = stripPathPrefix(entry.path, 'examples/');
+      content += `- [${entry.title}](references/examples/${refPath})${entry.description ? `: ${entry.description}` : ''}\n`;
+    }
+    content += '\n';
+  }
+
   if (categories.internationalized.length > 0) {
     content += `### Internationalization
 `;
     for (const entry of categories.internationalized) {
-      // Strip the 'internationalized/' prefix to avoid double-nesting in the path
-      let refPath = entry.path;
-      if (refPath.startsWith('internationalized/')) {
-        refPath = refPath.slice('internationalized/'.length);
-      }
+      const refPath = stripPathPrefix(entry.path, 'internationalized/');
       content += `- [${entry.title}](references/internationalized/${refPath})\n`;
     }
     content += '\n';
@@ -768,8 +885,12 @@ function buildDestinationMap(categories, customGuideEntries) {
   addEntries(customGuideEntries, 'guides');
   addEntries(categories.guides, 'guides');
   addEntries(categories.components, 'components');
-  addEntries(categories.interactions, 'interactions');
+  addEntries(categories.hooks, 'hooks');
+  addEntries(categories.interactions, 'interactions', 'interactions/');
+  addEntries(categories.overlays, 'overlays', 'overlays/');
+  addEntries(categories.selection, 'selection');
   addEntries(categories.utilities, 'utilities');
+  addEntries(categories.examples, 'examples', 'examples/');
   addEntries(categories.testing, 'testing');
   addEntries(categories.internationalized, 'internationalized', 'internationalized/');
   destinationMap.set('llms.txt', 'llms.txt');
@@ -833,8 +954,12 @@ function copyDocsDocumentation(skillConfig, categories, skillDir, options = {}) 
   const subdirs = [
     {name: 'guides', entries: [...customGuideEntries, ...categories.guides]},
     {name: 'components', entries: categories.components},
+    {name: 'hooks', entries: categories.hooks},
     {name: 'interactions', entries: categories.interactions},
+    {name: 'overlays', entries: categories.overlays},
+    {name: 'selection', entries: categories.selection},
     {name: 'utilities', entries: categories.utilities},
+    {name: 'examples', entries: categories.examples},
     {name: 'testing', entries: categories.testing},
     {name: 'internationalized', entries: categories.internationalized}
   ];
@@ -883,6 +1008,12 @@ function copyDocsDocumentation(skillConfig, categories, skillDir, options = {}) 
       renderCustomMarkdown(sourcePath, {
         '{{guidesBase}}': '',
         '{{componentsBase}}': '../components/',
+        '{{hooksBase}}': '../hooks/',
+        '{{interactionsBase}}': '../interactions/',
+        '{{overlaysBase}}': '../overlays/',
+        '{{selectionBase}}': '../selection/',
+        '{{utilitiesBase}}': '../utilities/',
+        '{{examplesBase}}': '../examples/',
         '{{testingBase}}': '../testing/'
       }) + '\n'
     );
@@ -897,14 +1028,34 @@ function copyDocsDocumentation(skillConfig, categories, skillDir, options = {}) 
     copyFile(entry, 'components');
   }
 
+  // Copy component hooks
+  for (const entry of categories.hooks) {
+    copyFile(entry, 'hooks');
+  }
+
   // Copy interactions
   for (const entry of categories.interactions) {
-    copyFile(entry, 'interactions');
+    copyFile(entry, 'interactions', 'interactions/');
+  }
+
+  // Copy overlays
+  for (const entry of categories.overlays) {
+    copyFile(entry, 'overlays', 'overlays/');
+  }
+
+  // Copy selection & collections
+  for (const entry of categories.selection) {
+    copyFile(entry, 'selection');
   }
 
   // Copy utilities
   for (const entry of categories.utilities) {
     copyFile(entry, 'utilities');
+  }
+
+  // Copy examples
+  for (const entry of categories.examples) {
+    copyFile(entry, 'examples', 'examples/');
   }
 
   // Copy testing docs
@@ -917,10 +1068,56 @@ function copyDocsDocumentation(skillConfig, categories, skillDir, options = {}) 
     copyFile(entry, 'internationalized', 'internationalized/');
   }
 
-  // Copy llms.txt
+  // Write llms.txt indexing only the bundled references with rewritten paths
   const llmsTxtSource = path.join(sourceDir, 'llms.txt');
   if (fs.existsSync(llmsTxtSource)) {
-    fs.copyFileSync(llmsTxtSource, path.join(refsDir, 'llms.txt'));
+    const rawHeader = fs
+      .readFileSync(llmsTxtSource, 'utf8')
+      .split(/^## Documentation$/m)[0]
+      .trimEnd();
+    const llmsEntries = [];
+    for (const entry of customGuideEntries) {
+      llmsEntries.push({
+        title: entry.title,
+        dest: path.posix.join('guides', entry.path),
+        description: entry.description
+      });
+    }
+    const categorySpecs = [
+      [categories.guides, 'guides', null],
+      [categories.components, 'components', null],
+      [categories.hooks, 'hooks', null],
+      [categories.interactions, 'interactions', 'interactions/'],
+      [categories.overlays, 'overlays', 'overlays/'],
+      [categories.selection, 'selection', null],
+      [categories.utilities, 'utilities', null],
+      [categories.examples, 'examples', 'examples/'],
+      [categories.testing, 'testing', null],
+      [categories.internationalized, 'internationalized', 'internationalized/']
+    ];
+    for (const [entries, targetSubdir, stripPrefix] of categorySpecs) {
+      for (const entry of entries) {
+        const dest = path.posix.join(targetSubdir, stripPathPrefix(entry.path, stripPrefix));
+        if (fs.existsSync(path.join(refsDir, dest))) {
+          llmsEntries.push({
+            title: entry.title,
+            dest,
+            description: entry.description
+          });
+        }
+      }
+    }
+    llmsEntries.sort((a, b) => a.title.localeCompare(b.title));
+    const llmsLines = [
+      rawHeader,
+      '',
+      '## Documentation',
+      ...llmsEntries.map(
+        e => `- [${e.title}](${e.dest})${e.description ? `: ${e.description}` : ''}`
+      ),
+      ''
+    ];
+    fs.writeFileSync(path.join(refsDir, 'llms.txt'), llmsLines.join('\n'));
   }
 }
 

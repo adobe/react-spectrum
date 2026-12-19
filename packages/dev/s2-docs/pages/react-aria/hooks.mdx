@@ -10,31 +10,62 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {HooksStarterKit} from '../../src/StarterKits';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:react-aria-components';
 
-export const section = 'Guides';
-export const description = 'When to use the lower level React Aria Hooks, and how to use them standalone or together with React Aria Components.';
-export const tags = ['hooks', 'standalone', 'composition', 'low-level', 'react-stately', 'useContextProps', 'useRenderProps'];
+export const section = 'Hooks';
+export const isSectionIndex = true;
+export const searchSection = 'Guides';
+export const relatedPages = [
+  {title: 'Building Interactions', url: './interactions/'},
+  {title: 'Building Overlays', url: './overlays/'},
+  {title: 'Building Collections', url: './building-collections/'}
+];
+export const description = 'Architecture overview of React Aria’s layered API—React Stately, React Aria Hooks, and React Aria Components—and how to compose custom UI.';
+export const tags = ['hooks', 'architecture', 'behaviors', 'standalone', 'composition', 'low-level', 'react-stately', 'useContextProps', 'useRenderProps'];
 
 # Hooks
 
-<PageDescription>React Aria offers two complementary APIs: high level **React Aria Components** and low level **Hooks**. This guide explains when to reach for hooks, and how to use them on their own or together with React Aria Components.</PageDescription>
+<PageDescription>React Aria splits UI patterns into composable layers—state management, accessible behavior hooks, and unstyled components—so you can start at the right level of abstraction and build anything from standard controls to novel custom widgets.</PageDescription>
 
-## When to use hooks
+## Architecture
 
-Most applications should start with [React Aria Components](index). They provide accessible, fully featured building blocks with minimal code, and offer extensive [styling](styling) and [customization](customization) options that cover the majority of use cases.
+Every pattern in React Aria is built from three layers that share the same [ARIA patterns](https://www.w3.org/WAI/ARIA/apg/patterns/), keyboard models, and state interfaces. You can work at any layer or mix them together in the same component tree.
 
-Reach for hooks when you need to go further:
+<StaticTable
+  headers={['Layer', 'Package', 'Responsibility']}
+  codeColumns={[1]}
+  rows={[
+    ['Components', 'react-aria-components', 'Unstyled components that compose hooks together with default DOM structure, contexts, slots, render props, and data-* styling states.'],
+    ['Behavior hooks', 'react-aria', 'Web-specific hooks implementing ARIA semantics, keyboard navigation, focus management, mouse/touch interactions, overlays, and i18n. Returns DOM props to spread onto your own elements.'],
+    ['State hooks', 'react-stately', 'Platform-agnostic state management for collections, selection, overlays, forms, and value logic—with no DOM or styling assumptions.']
+  ]}
+/>
 
-* **Full control over the DOM.** Hooks return DOM props (event handlers, ARIA attributes, and ids). You'll render your own elements and decide the exact structure.
-* **Integrating with an existing system.** Layer React Aria's behavior and accessibility onto components you already have, or onto a third party library.
-* **Rendering control beyond components.** When render props and contexts aren't enough, a hook gives you direct access to the underlying behavior.
+### Choosing a layer
 
-Hooks and components share the same foundations: both follow the same [ARIA patterns](https://www.w3.org/WAI/ARIA/apg/patterns/) and manage state with the same React Stately hooks. In fact, every React Aria Component is implemented on top of these hooks, so you can move between the two APIs as your needs change.
+* **Start with [Components](components/)** for standard UI patterns (buttons, forms, menus, dialogs, tables, trees, sliders, date and color pickers).
+* **Extend components via [`render`](customization#render-props), `*StateContext`, and [`Provider`](customization#contexts)** when you want custom DOM or interaction inside an existing pattern without rebuilding it—for example, a [Scrubbable NumberField](examples/scrubbable-number-field) or multi-stop [Gradient Editor](examples/gradient-editor).
+* **Compose behavior hooks** when you need complete DOM control, want to layer accessibility onto an existing component library, or are building custom widgets that have no single ARIA component, such as a [Timeline Editor](examples/timeline-editor), [Seat Map](examples/seat-map), [Bezier Curve Editor](examples/bezier-editor), or [Event Calendar](examples/event-calendar).
+
+## Architecture guides
+
+Explore how the lower-level interaction, overlay, and collection primitives compose together, or browse complete custom-widget examples:
+
+<SectionCardGrid
+  pages={props.pages}
+  size="XS"
+  components={[
+    'react-aria/interactions/index',
+    'react-aria/overlays/index',
+    'react-aria/building-collections/index',
+    'react-aria/examples/index'
+  ]}
+/>
 
 ## Using hooks standalone
 
-To build a component entirely from scratch, call the hook to get the DOM props for each element, create state with the matching React Stately hook where one is needed, and spread the returned props onto your own elements. You own the rendering and styling.
+To build a component from scratch, call the React Stately hook for state (when needed) and the React Aria hook for DOM props, then spread those props onto your own elements. You own the entire DOM structure and styling.
 
 ```tsx
 import {useButton} from 'react-aria/useButton';
@@ -50,6 +81,30 @@ function Button(props) {
 See [useButton](Button/useButton) and [useCalendar](Calendar/useCalendar) for complete from-scratch examples. The examples throughout these hook docs are available as a downloadable starter:
 
 <HooksStarterKit />
+
+## Composing multiple hooks
+
+When building custom widgets from multiple behavior hooks—such as combining [useMove](useMove), [useHover](useHover), [useFocusRing](useFocusRing), and [useKeyboard](useKeyboard) on the same element—always combine their returned props with [mergeProps](mergeProps) and refs with [mergeRefs](mergeRefs). Spreading multiple prop objects separately overwrites overlapping handlers like `onPointerDown` and `onKeyDown`.
+
+```tsx
+import {mergeProps} from 'react-aria/mergeProps';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useHover} from 'react-aria/useHover';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {useMove} from 'react-aria/useMove';
+
+let {moveProps} = useMove({onMove});
+let {hoverProps, isHovered} = useHover({});
+let {focusProps, isFocusVisible} = useFocusRing();
+let {keyboardProps} = useKeyboard({shortcuts: {Home: reset}});
+
+<div
+  {...mergeProps(moveProps, hoverProps, focusProps, keyboardProps)}
+  style={{touchAction: 'none'}}
+/>
+```
+
+See [Building Interactions](interactions/) for cross-device composition patterns and gotchas.
 
 ## Combining hooks with React Aria Components
 
@@ -162,7 +217,7 @@ Because `CustomNumberField` provides values for `Group`, `Input`, `Label`, and `
 To support the [render props](styling#render-props) API in a fully custom component, use <TypeLink links={docs.links} type={docs.exports.useRenderProps} />. It resolves the `className`, `style`, and `children` props against the `values` you provide, and returns the computed values to spread onto your element.
 
 ```tsx
-import {useRenderProps} from 'react-aria-components';
+import {useRenderProps} from 'react-aria-components/useRenderProps';
 
 function MyComponent(props) {
   /*- begin highlight -*/
@@ -180,3 +235,8 @@ function MyComponent(props) {
 ```
 
 The `values` object is passed to each render props function, so consumers of `MyComponent` can style and render based on `isSelected`, just like a built-in component.
+
+## Component hooks
+
+<SectionCardGrid library="react-aria" section="Hooks" pages={props.pages} />
+

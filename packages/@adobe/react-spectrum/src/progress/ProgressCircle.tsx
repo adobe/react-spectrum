@@ -11,7 +11,7 @@
  */
 
 import {AriaLabelingProps, DOMProps, DOMRef, StyleProps} from '@react-types/shared';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {classNames} from '../utils/classNames';
 import React, {CSSProperties} from 'react';
 import styles from '@adobe/spectrum-css-temp/components/circleloader/vars.css';

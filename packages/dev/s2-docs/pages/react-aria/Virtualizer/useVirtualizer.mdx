@@ -1,0 +1,394 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {ClassAPI} from '../../../src/ClassAPI';
+import {StaticTable} from '../../../src/StaticTable';
+import statelyDocs from 'docs:react-stately/useVirtualizerState';
+import virtualizerDocs from 'docs:react-aria/Virtualizer';
+import scrollViewDocs from 'docs:react-aria/Virtualizer';
+import itemDocs from 'docs:react-aria/Virtualizer';
+import virtualizerItemDocs from 'docs:react-aria/Virtualizer';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Low-level virtualization hooks, scroll primitives, and custom Layout subclassing for large collections.';
+export const tags = ['virtualizer', 'windowing', 'layout', 'scroll', 'hooks'];
+
+# useVirtualizer & Custom Layouts
+
+<PageDescription>Manages windowed rendering, scroll observation, dynamic item measurement, and custom geometry via `Layout` subclasses for large collections.</PageDescription>
+
+```tsx render
+"use client";
+import {useMemo, useRef} from 'react';
+import {
+  ListLayout,
+  useVirtualizerState,
+  type LayoutInfo,
+  type ReusableView
+} from 'react-stately/useVirtualizerState';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {ScrollView, useVirtualizerItem} from 'react-aria/Virtualizer';
+import {layoutInfoToStyle} from 'react-aria/Virtualizer';
+import {useLocale} from 'react-aria/I18nProvider';
+import type {Node} from '@react-types/shared';
+
+interface LogEntry {
+  id: number;
+  level: 'INFO' | 'WARN' | 'DEBUG';
+  message: string;
+}
+
+const levels: LogEntry['level'][] = ['INFO', 'DEBUG', 'INFO', 'WARN'];
+const entries: LogEntry[] = Array.from({length: 5000}, (_, i) => ({
+  id: i,
+  level: levels[i % levels.length],
+  message: `Worker #${(i % 12) + 1} processed batch job ${10000 + i}`
+}));
+
+function VirtualRow({
+  view
+}: {
+  view: ReusableView<Node<LogEntry>, React.ReactNode>;
+}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {direction} = useLocale();
+  let layoutInfo = view.layoutInfo as LayoutInfo;
+
+  useVirtualizerItem({
+    layoutInfo,
+    virtualizer: view.virtualizer,
+    ref
+  });
+
+  return (
+    <div
+      role="presentation"
+      ref={ref}
+      style={layoutInfoToStyle(layoutInfo, direction)}>
+      {view.rendered}
+    </div>
+  );
+}
+
+function Example() {
+  let scrollRef = useRef<HTMLDivElement>(null);
+  let listState = useListState({
+    items: entries,
+    children: item => <Item key={item.id}>{item.message}</Item>
+  });
+
+  let layout = useMemo(() => new ListLayout<LogEntry>({rowSize: 36, gap: 4, padding: 8}), []);
+
+  let state = useVirtualizerState<Node<LogEntry>, React.ReactNode>({
+    layout,
+    collection: listState.collection,
+    renderView: (_type, node) => {
+      let entry = node?.value;
+      if (!entry) return null;
+      return (
+        <div className="demo-virtual-row">
+          <span className="demo-muted">#{entry.id + 1}</span>
+          <span
+            className="demo-badge"
+            data-active={entry.level === 'INFO' || undefined}
+            data-variant={entry.level === 'WARN' ? 'invalid' : undefined}>
+            {entry.level}
+          </span>
+          <span>{entry.message}</span>
+        </div>
+      );
+    },
+    onVisibleRectChange(rect) {
+      if (scrollRef.current) {
+        scrollRef.current.scrollLeft = rect.x;
+        scrollRef.current.scrollTop = rect.y;
+      }
+    }
+  });
+
+  return (
+    <div className="demo-stack" data-wide>
+      <div className="demo-between demo-muted">
+        <span>5,000 log entries</span>
+        <span>
+          Mounted DOM nodes: <strong>{state.visibleViews.length}</strong>
+        </span>
+      </div>
+      <ScrollView
+        ref={scrollRef}
+        contentSize={state.contentSize}
+        onVisibleRectChange={state.setVisibleRect}
+        onScrollStart={state.startScrolling}
+        onScrollEnd={state.endScrolling}
+        scrollDirection="vertical"
+        className="demo-virtual-viewport"
+        style={{height: 260, overflow: 'auto'}}>
+        {state.visibleViews.map(view => (
+          <VirtualRow key={view.key} view={view} />
+        ))}
+      </ScrollView>
+    </div>
+  );
+}
+```
+
+Try scrolling rapidly through all 5,000 log entries and watch the mounted DOM node count stay small.
+
+## Wiring low-level virtualization
+
+The virtualization stack separates layout geometry, view recycling, scroll observation, and per-item measurement into four layers. Give `ScrollView` a constrained height (or pass `allowsWindowScrolling` to virtualize against the window), and pass `direction` from [useLocale](../useLocale) to `layoutInfoToStyle` so horizontal positions mirror cleanly in RTL locales.
+
+<StaticTable
+  headers={['Layer', 'Responsibility']}
+  codeColumns={[0]}
+  rows={[
+    ['Layout', 'Computes item rects in update(), answers visibility queries in getVisibleLayoutInfos(rect), and reports total scrollable size.'],
+    ['useVirtualizerState', 'Owns the Virtualizer instance, caches rendered views, recycles ReusableViews, and applies overscan around the viewport.'],
+    ['ScrollView / useScrollView', 'Tracks viewport size and scroll position, pauses pointer events during active scrolling, and sizes the inner content box.'],
+    ['VirtualizerItem / useVirtualizerItem', 'Positions each mounted view with CSS containment and measures DOM height when estimatedSize is true.']
+  ]}
+/>
+
+## Writing a custom Layout
+
+Extend the abstract `Layout` class to compute arbitrary 2D geometry while keeping React Aria's overscan, recycling, and focus persistence. Every subclass implements three core methods—`getLayoutInfo(key)`, `getContentSize()`, and `getVisibleLayoutInfos(rect)`—and always includes persisted keys via `this.virtualizer.isPersistedKey(key)` so focused or dragged items stay mounted when scrolled out of view.
+
+```tsx render wide
+"use client";
+import {Virtualizer, Layout, LayoutInfo, Rect, Size} from 'react-aria-components/Virtualizer';
+import type {InvalidationContext} from 'react-stately/useVirtualizerState';
+import {GridList, GridListItem} from 'vanilla-starter/GridList';
+import type {Key, Node} from '@react-types/shared';
+
+interface BentoLayoutOptions {
+  gap?: number;
+  padding?: number;
+  heroHeight?: number;
+  cardHeight?: number;
+}
+
+class BentoLayout<T extends object> extends Layout<Node<T>, BentoLayoutOptions> {
+  private layoutInfos = new Map<Key, LayoutInfo>();
+  private contentSize = new Size();
+
+  shouldInvalidateLayoutOptions(
+    newOptions: BentoLayoutOptions = {},
+    oldOptions: BentoLayoutOptions = {}
+  ): boolean {
+    return (
+      newOptions.gap !== oldOptions.gap ||
+      newOptions.padding !== oldOptions.padding ||
+      newOptions.heroHeight !== oldOptions.heroHeight ||
+      newOptions.cardHeight !== oldOptions.cardHeight
+    );
+  }
+
+  update(invalidationContext: InvalidationContext<BentoLayoutOptions>): void {
+    let {
+      gap = 10,
+      padding = 10,
+      heroHeight = 96,
+      cardHeight = 76
+    } = invalidationContext.layoutOptions || {};
+    let width = this.virtualizer!.size.width;
+    this.layoutInfos.clear();
+
+    if (width === 0) {
+      this.contentSize = new Size(0, 0);
+      return;
+    }
+
+    let innerWidth = Math.max(0, width - padding * 2);
+    let colWidth = Math.max(0, (innerWidth - gap) / 2);
+    let y = padding;
+    let index = 0;
+
+    for (let node of this.virtualizer!.collection) {
+      let slot = index % 3;
+      if (slot === 0) {
+        // Full-width featured card
+        let rect = new Rect(padding, y, innerWidth, heroHeight);
+        this.layoutInfos.set(node.key, new LayoutInfo(node.type, node.key, rect));
+        y += heroHeight + gap;
+      } else {
+        // Two-column paired cards
+        let col = slot - 1;
+        let x = padding + col * (colWidth + gap);
+        let rect = new Rect(x, y, colWidth, cardHeight);
+        this.layoutInfos.set(node.key, new LayoutInfo(node.type, node.key, rect));
+        if (col === 1) {
+          y += cardHeight + gap;
+        }
+      }
+      index++;
+    }
+
+    // Account for an unfinished 2-column row at the end.
+    if (index % 3 === 2) {
+      y += cardHeight + gap;
+    }
+
+    let totalHeight = index > 0 ? y - gap + padding : 0;
+    this.contentSize = new Size(width, totalHeight);
+  }
+
+  getVisibleLayoutInfos(rect: Rect): LayoutInfo[] {
+    let result: LayoutInfo[] = [];
+    for (let info of this.layoutInfos.values()) {
+      if (info.rect.intersects(rect) || this.virtualizer!.isPersistedKey(info.key)) {
+        result.push(info);
+      }
+    }
+    return result;
+  }
+
+  getLayoutInfo(key: Key): LayoutInfo | null {
+    return this.layoutInfos.get(key) ?? null;
+  }
+
+  getContentSize(): Size {
+    return this.contentSize;
+  }
+}
+
+interface CardItem {
+  id: number;
+  title: string;
+  tag: string;
+  featured: boolean;
+}
+
+const cards: CardItem[] = Array.from({length: 600}, (_, i) => ({
+  id: i,
+  title: i % 3 === 0 ? `Featured Highlight #${Math.floor(i / 3) + 1}` : `Card #${i + 1}`,
+  tag: i % 3 === 0 ? 'Hero' : i % 3 === 1 ? 'Left' : 'Right',
+  featured: i % 3 === 0
+}));
+
+<Virtualizer
+  layout={BentoLayout}
+  layoutOptions={{gap: 10, padding: 10, heroHeight: 88, cardHeight: 68}}>
+  <GridList
+    layout="grid"
+    aria-label="Bento virtualized cards"
+    selectionMode="multiple"
+    items={cards}
+    className="demo-virtual-viewport"
+    style={{height: 320, overflow: 'auto'}}>
+    {item => (
+      <GridListItem textValue={item.title} className="demo-bento-tile">
+        <div className="demo-between">
+          <span className="demo-title">{item.title}</span>
+          <span className="demo-badge" data-active={item.featured || undefined}>
+            {item.tag} · Item {item.id + 1} of 600
+          </span>
+        </div>
+      </GridListItem>
+    )}
+  </GridList>
+</Virtualizer>
+```
+
+Try scrolling or selecting cards across this 600-item custom bento grid powered by a `Layout` subclass.
+
+For variable item heights, mark `layoutInfo.estimatedSize = true` and implement `updateItemSize` so `useVirtualizerItem` can report measured DOM heights back to your layout. Override `shouldInvalidate` when positions depend on scroll offset (such as sticky headers with `layoutInfo.isSticky = true`), and override `shouldInvalidateLayoutOptions` when callers pass inline option objects.
+
+```tsx
+updateItemSize(key: Key, size: Size): boolean {
+  let info = this.layoutInfos.get(key);
+  if (!info || info.rect.height === size.height) return false;
+  info.rect.height = size.height;
+  info.estimatedSize = false;
+  return true;
+}
+
+shouldInvalidate(newRect: Rect, oldRect: Rect): boolean {
+  return newRect.width !== oldRect.width || newRect.y !== oldRect.y;
+}
+```
+
+## Pairing with selection hooks
+
+Pass your `Layout` instance as `layoutDelegate` to `ListKeyboardDelegate` and set `isVirtualized: true` on [useSelectableCollection](../useSelectableCollection) so <Keyboard>PageUp</Keyboard>, <Keyboard>PageDown</Keyboard>, and 2D grid keyboard navigation can resolve geometry for items that are not currently mounted in the DOM.
+
+```tsx
+let keyboardDelegate = useMemo(
+  () => new ListKeyboardDelegate({collection, disabledKeys, ref, layoutDelegate: layout}),
+  [collection, disabledKeys, layout]
+);
+let {collectionProps} = useSelectableCollection({
+  ref,
+  selectionManager,
+  keyboardDelegate,
+  isVirtualized: true
+});
+```
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useVirtualizerState, links: statelyDocs.links},
+    {function: scrollViewDocs.exports.useScrollView, links: scrollViewDocs.links},
+    {function: itemDocs.exports.useVirtualizerItem, links: itemDocs.links},
+    {function: virtualizerItemDocs.exports.layoutInfoToStyle, links: virtualizerItemDocs.links},
+  ]}
+/>
+
+### Virtualizer
+
+<PropTable component={virtualizerDocs.exports.Virtualizer} links={virtualizerDocs.links} />
+
+### ScrollView
+
+<PropTable component={scrollViewDocs.exports.ScrollView} links={scrollViewDocs.links} />
+
+### VirtualizerItem
+
+<PropTable component={virtualizerItemDocs.exports.VirtualizerItem} links={virtualizerItemDocs.links} />
+
+### VirtualizerState
+
+<InterfaceType {...statelyDocs.exports.VirtualizerState} links={statelyDocs.links} />
+
+### VirtualizerItemOptions
+
+<InterfaceType {...itemDocs.exports.VirtualizerItemOptions} links={itemDocs.links} />
+
+### InvalidationContext
+
+<InterfaceType {...statelyDocs.exports.InvalidationContext} links={statelyDocs.links} />
+
+### Layout
+
+<ClassAPI class={statelyDocs.exports.Layout} links={statelyDocs.links} />
+
+### LayoutInfo
+
+<ClassAPI class={statelyDocs.exports.LayoutInfo} links={statelyDocs.links} />
+
+### Rect
+
+<ClassAPI class={statelyDocs.exports.Rect} links={statelyDocs.links} />
+
+### Size
+
+<ClassAPI class={statelyDocs.exports.Size} links={statelyDocs.links} />
+
+### Point
+
+<ClassAPI class={statelyDocs.exports.Point} links={statelyDocs.links} />

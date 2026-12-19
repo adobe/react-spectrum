@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/tag';
 import statelyDocs from 'docs:@react-stately/list';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TagGroupAnatomy2.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TagGroupAnatomy2.svg
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a tag group component.';
 export const isSubpage = true;
+export const tags = ['tag group', 'tags', 'chips', 'removable', 'hooks'];
 
 # useTagGroup
 
@@ -40,6 +42,60 @@ import {Tag, TagGroup} from 'hooks-starter/TagGroup';
   <Tag id="edm">EDM</Tag>
 </TagGroup>
 ```
+
+## Behavior
+
+`useTagGroup` and `useTag` model tags as a focusable ARIA `grid` with single or multiple selection, item actions, and optional keyboard or button removal.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard> / <Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Moves focus between tags in reading order across wrapped rows.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last tag.'],
+    [<><Keyboard>Backspace</Keyboard> / <Keyboard>Delete</Keyboard></>, <>Calls <code>onRemove</code> with all selected tags (if the focused tag is selected) or the focused tag alone.</>],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, <>Toggles selection or triggers <code>onAction</code> when configured.</>],
+    ['Remove button press', <>Calls <code>onRemove</code> for that tag via <code>removeButtonProps</code> when <code>allowsRemoving</code> is true.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <span {...labelProps}>Music genres</span>
+  <div {...gridProps} ref={gridRef}>
+    {[...state.collection].map(item => (
+      <div {...rowProps} ref={tagRef} key={item.key}>
+        <div {...gridCellProps}>
+          {item.rendered}
+          {allowsRemoving && <button {...removeButtonProps}>×</button>}
+        </div>
+      </div>
+    ))}
+  </div>
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Like `useGridListItem`, each tag must apply `rowProps` to the outer element and `gridCellProps` to an inner element (commonly styled with `display: contents`) wrapping the label and remove button. Pass `onRemove` to `useTagGroup` rather than `useTag` so `useTag` automatically enables `allowsRemoving`, keyboard deletion, and `removeButtonProps`.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Label`, `TagList`, `Tag`, `Button`, and `Text`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TagGroupContext', 'react-aria-components/TagGroup', <>Tag group props such as <code>onRemove</code></>],
+    ['TagListContext', 'react-aria-components/TagGroup', <><code>{'{...gridProps, ref}'}</code> from <code>useTagGroup</code></>],
+    ['ListStateContext', 'react-aria-components/ListBox', <><code>state</code> from <code>useListState</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>{'{...labelProps, elementType: \'span\'}'}</code></>],
+    ['ButtonContext', 'react-aria-components/Button', <><code>{'{slots: {remove: removeButtonProps}}'}</code> from <code>useTag</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{'{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'}</code></>]
+  ]}
+/>
 
 ## API
 

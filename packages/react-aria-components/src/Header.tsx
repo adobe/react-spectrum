@@ -11,8 +11,7 @@
  */
 
 import {ContextValue, dom, DOMRenderProps, useContextProps} from './utils';
-import {createLeafComponent} from 'react-aria/CollectionBuilder';
-import {HeaderNode} from 'react-aria/private/collections/BaseCollection';
+import {createLeafComponent, HeaderNode} from 'react-aria/CollectionBuilder';
 import React, {createContext, ForwardedRef, HTMLAttributes} from 'react';
 
 export interface HeaderProps

@@ -1,0 +1,192 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useScrollWheel';
+import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Events';
+export const group = 'Interactions';
+export const description = 'Handles non-passive scroll wheel events on an element while preventing page scrolling.';
+export const tags = ['scroll', 'wheel', 'trackpad', 'scrub', 'non-passive', 'interactions'];
+
+# useScrollWheel
+
+<PageDescription>Attaches a non-passive `wheel` event listener to an element so custom controls can respond to mouse wheel and trackpad scrolling without scrolling the page.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useScrollWheel} from 'react-aria/useScrollWheel';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {mergeProps} from 'react-aria/mergeProps';
+
+const DURATION = 60; // seconds
+
+function formatTime(seconds: number) {
+  let mins = Math.floor(seconds / 60);
+  let secs = Math.floor(seconds % 60);
+  let tenths = Math.floor((seconds % 1) * 10);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+function Example() {
+  let [time, setTime] = React.useState(18.5);
+  let [isFocused, setFocused] = React.useState(false);
+  let [lastDelta, setLastDelta] = React.useState({deltaX: 0, deltaY: 0});
+  let trackRef = React.useRef<HTMLDivElement>(null);
+
+  let clamp = (v: number) => Math.min(DURATION, Math.max(0, Math.round(v * 10) / 10));
+
+  /*- begin focus -*/
+  useScrollWheel(
+    {
+      isDisabled: !isFocused,
+      onScroll: ({deltaX, deltaY}) => {
+        let delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+        setTime(t => clamp(t + delta * 0.02));
+        setLastDelta({deltaX: Math.round(deltaX), deltaY: Math.round(deltaY)});
+      }
+    },
+    trackRef
+  );
+  /*- end focus -*/
+
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let {keyboardProps} = useKeyboard({
+    allowRepeats: true,
+    shortcuts: {
+      ArrowRight: () => setTime(t => clamp(t + 1)),
+      ArrowLeft: () => setTime(t => clamp(t - 1)),
+      Home: () => setTime(0),
+      End: () => setTime(DURATION)
+    }
+  });
+
+  let percent = (time / DURATION) * 100;
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-between">
+        <span className="demo-title">Clip scrubber</span>
+        <span className="demo-badge">
+          {formatTime(time)} / {formatTime(DURATION)}
+        </span>
+      </div>
+
+      <div
+        {...mergeProps(focusProps, keyboardProps)}
+        ref={trackRef}
+        role="slider"
+        tabIndex={0}
+        aria-label="Clip timeline"
+        aria-valuemin={0}
+        aria-valuemax={DURATION}
+        aria-valuenow={time}
+        aria-valuetext={formatTime(time)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        className="demo-scrubber"
+        style={{cursor: 'default'}}
+        data-dragging={isFocused || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <div
+          aria-hidden="true"
+          className="demo-scrubber-fill"
+          data-dragging={isFocused || undefined}
+          style={{width: `${percent}%`}} />
+        {['00:00', '00:15', '00:30', '00:45', '01:00'].map(mark => (
+          <span key={mark} aria-hidden="true" className="demo-muted">
+            {mark}
+          </span>
+        ))}
+      </div>
+
+      <div className="demo-status demo-between">
+        <span>{isFocused ? 'Scroll wheel or use ← / → to scrub' : 'Click or focus the timeline to enable wheel scrubbing'}</span>
+        <span className="demo-badge">
+          Δx {lastDelta.deltaX}, Δy {lastDelta.deltaY}
+        </span>
+      </div>
+    </div>
+  );
+}
+```
+
+Click or tab into the timeline, then scroll with a mouse wheel or trackpad (or press Left/Right Arrow) to scrub.
+
+## Only intercepting when active
+
+`useScrollWheel` attaches a native non-passive `wheel` listener so it can call `preventDefault()` and stop page scrolling—something React's passive `onWheel` prop cannot do. Always disable it while the control is unfocused or inactive so passing the pointer over it never traps normal page scrolling.
+
+```tsx
+let [isFocused, setFocused] = useState(false);
+let ref = useRef<HTMLDivElement>(null);
+
+useScrollWheel(
+  {
+    isDisabled: !isFocused,
+    onScroll: ({deltaX, deltaY}) => {
+      if (Math.abs(deltaY) > Math.abs(deltaX)) {
+        setValue(v => v + deltaY);
+      }
+    }
+  },
+  ref
+);
+```
+
+Comparing `deltaY` and `deltaX` filters out diagonal trackpad noise on single-axis controls, and passing `isDisabled` detaches the listener completely so page and container scrolling behave normally.
+
+## Providing a keyboard alternative
+
+Wheel input isn't available on touch screens or for keyboard-only users, so pair `useScrollWheel` with [useKeyboard](useKeyboard), [useMove](useMove), or [useSpinButton](useSpinButton) and combine their props with `mergeProps`.
+
+```tsx
+let {focusProps} = useFocusRing();
+let {keyboardProps} = useKeyboard({
+  allowRepeats: true,
+  shortcuts: {
+    ArrowRight: () => setValue(v => v + 1),
+    ArrowLeft: () => setValue(v => v - 1)
+  }
+});
+
+<div
+  {...mergeProps(focusProps, keyboardProps)}
+  ref={ref}
+  role="slider"
+  tabIndex={0}
+  onFocus={() => setFocused(true)}
+  onBlur={() => setFocused(false)} />
+```
+
+Wheel events with `ctrlKey` pressed (browser pinch-to-zoom) are ignored automatically so users can still zoom the page. For editable numeric inputs, [useNumberField](NumberField/useNumberField) already combines `useScrollWheel` with spinbutton controls.
+
+## Examples
+
+<ExampleList tag="useScrollWheel" pages={props.pages} />
+
+## API
+
+<FunctionAPI function={docs.exports.useScrollWheel} links={docs.links} />
+
+### ScrollWheelProps
+
+<InterfaceType {...docs.exports.ScrollWheelProps} links={docs.links} />
+
+### ScrollEvent
+
+<InterfaceType {...typesDocs.exports.ScrollEvent} />

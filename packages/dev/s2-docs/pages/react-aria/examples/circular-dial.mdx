@@ -1,0 +1,194 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'circular dial',
+  'rotary knob',
+  'radial slider',
+  'useMove',
+  'useKeyboard',
+  'useScrollWheel',
+  'useFocusRing',
+  'useHover',
+  'useLabel',
+  'VisuallyHidden',
+  'useControlledState',
+  'useNumberFormatter',
+  'behaviors'
+];
+export const description = 'Accessible rotary dial slider supporting bounded 270° arcs, bipolar center origins, and continuous 360° wrapping.';
+
+# Circular Dial Slider
+
+<PageDescription>A reusable rotary dial slider supporting bounded 270° arcs, bipolar center fills, and continuous 360° wrap-around rotation, built by composing [useMove](../useMove), [useKeyboard](../useKeyboard), [useScrollWheel](../useScrollWheel), and a visually hidden native range input.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/circular-dial/CircularDial.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/circular-dial/CircularDial.css']} type="vanilla" expanded
+"use client";
+import React, {useState} from 'react';
+import {Button} from 'vanilla-starter/Button';
+import {Meter} from 'vanilla-starter/Meter';
+import {ArrowUp, RotateCcw} from 'lucide-react';
+import {CircularDial} from './circular-dial/CircularDial';
+
+const DEFAULT_GAIN = 0;
+const DEFAULT_PAN = 0;
+const DEFAULT_ROTATION = 45;
+const GAIN_FORMAT: Intl.NumberFormatOptions = {
+  signDisplay: 'exceptZero',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1
+};
+
+export default function StudioDialControls() {
+  let [gain, setGain] = useState(DEFAULT_GAIN);
+  let [pan, setPan] = useState(DEFAULT_PAN);
+  let [rotation, setRotation] = useState(DEFAULT_ROTATION);
+
+  let isDefault =
+    gain === DEFAULT_GAIN &&
+    pan === DEFAULT_PAN &&
+    rotation === DEFAULT_ROTATION;
+
+  let resetAll = () => {
+    setGain(DEFAULT_GAIN);
+    setPan(DEFAULT_PAN);
+    setRotation(DEFAULT_ROTATION);
+  };
+
+  // Compute stereo meter levels from Gain (-24..+12 dB) and Pan (-50..+50).
+  let normalizedGain = (gain + 24) / 36;
+  let leftFactor = pan > 0 ? 1 - pan / 50 : 1;
+  let rightFactor = pan < 0 ? 1 + pan / 50 : 1;
+  let leftLevel = Math.round(normalizedGain * leftFactor * 100);
+  let rightLevel = Math.round(normalizedGain * rightFactor * 100);
+
+  return (
+    <div className="studio-deck" role="region" aria-label="Studio dial controls">
+      <div className="studio-deck-header">
+        <div className="studio-deck-heading">
+          <span className="studio-deck-led" aria-hidden="true" />
+          <span className="studio-deck-title">Studio Channel Strip</span>
+          <span className="studio-deck-subtitle">CH 01</span>
+        </div>
+        <Button
+          variant="secondary"
+          isDisabled={isDefault}
+          onPress={resetAll}>
+          <RotateCcw size={14} aria-hidden="true" />
+          <span>Reset</span>
+        </Button>
+      </div>
+
+      <div className="studio-dial-grid">
+        <div className="studio-dial-slot inset">
+          <span className="studio-dial-badge">270° Arc</span>
+          <CircularDial
+            label="Gain"
+            value={gain}
+            defaultValue={DEFAULT_GAIN}
+            onChange={setGain}
+            minValue={-24}
+            maxValue={12}
+            step={0.5}
+            formatOptions={GAIN_FORMAT}
+            unit=" dB" />
+        </div>
+
+        <div className="studio-dial-slot inset">
+          <span className="studio-dial-badge">Bipolar</span>
+          <CircularDial
+            label="Pan"
+            value={pan}
+            defaultValue={DEFAULT_PAN}
+            onChange={setPan}
+            minValue={-50}
+            maxValue={50}
+            step={1}
+            origin={0}
+            formatValue={(v) => (v === 0 ? 'Center' : v < 0 ? `${Math.abs(v)}L` : `${v}R`)} />
+        </div>
+
+        <div className="studio-dial-slot inset">
+          <span className="studio-dial-badge">360° Wrap</span>
+          <CircularDial
+            label="Rotation"
+            value={rotation}
+            defaultValue={DEFAULT_ROTATION}
+            onChange={setRotation}
+            minValue={0}
+            maxValue={360}
+            step={1}
+            isCircular
+            unit="°" />
+        </div>
+      </div>
+
+      <div className="studio-preview-bar">
+        <div className="studio-meters" aria-hidden="true">
+          <Meter label="L" value={leftLevel} />
+          <Meter label="R" value={rightLevel} />
+          {/*<div className="studio-meter-row">
+            <span className="studio-meter-channel">L</span>
+            <div className="studio-meter-track">
+              <div
+                className="studio-meter-fill"
+                data-hot={leftLevel > 82 || undefined}
+                style={{width: `${leftLevel}%`}} />
+            </div>
+          </div>
+          <div className="studio-meter-row">
+            <span className="studio-meter-channel">R</span>
+            <div className="studio-meter-track">
+              <div
+                className="studio-meter-fill"
+                data-hot={rightLevel > 82 || undefined}
+                style={{width: `${rightLevel}%`}} />
+            </div>
+          </div> */}
+        </div>
+
+        <div className="studio-rotation-preview">
+          <div className="studio-compass" aria-hidden="true">
+            <div
+              className="studio-compass-card"
+              style={{transform: `rotate(${rotation}deg)`}}>
+              <ArrowUp size={15} />
+            </div>
+          </div>
+          <div className="studio-rotation-readout">
+            <span className="studio-rotation-title">Angle</span>
+            <span className="studio-rotation-deg">{rotation}°</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="studio-deck-footer">
+        Drag around dial · Scroll while focused · Arrows (Shift ×10) · PageUp/Down · Home/End · Double-click to reset
+      </div>
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useMove',
+    'react-aria/useKeyboard',
+    'react-aria/useScrollWheel',
+    'react-aria/useHover',
+    'react-aria/useFocusRing',
+    'react-aria/useLabel',
+    'react-aria/VisuallyHidden',
+    'react-aria/useControlledState',
+    'react-aria/useNumberFormatter'
+  ]} />

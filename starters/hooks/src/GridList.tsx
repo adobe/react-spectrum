@@ -6,10 +6,16 @@ import {useObjectRef} from 'react-aria/useObjectRef';
 import {useListState, type ListProps, type ListState} from 'react-stately/useListState';
 import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {Collection} from 'react-aria-components/Collection';
-import {ItemNode} from 'react-aria/private/collections/BaseCollection';
+import {ItemNode} from 'react-aria/CollectionBuilder';
 import type {Collection as ICollection, Key, Node} from '@react-types/shared';
-import {createContext, Fragment, useContext, useRef} from 'react';
-import type {ForwardedRef, ReactNode} from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useRef,
+  type ForwardedRef,
+  type ReactNode
+} from 'react';
 import {Text} from 'react-aria-components/Text';
 import {Checkbox} from './Checkbox';
 import './Checkbox.css';

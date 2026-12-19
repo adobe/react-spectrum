@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/menu';
 import Anatomy from '../MenuAnatomy.svg';
 import menuStatelyDocs from 'docs:@react-stately/menu';
@@ -19,6 +20,7 @@ import treeStatelyDocs from 'docs:@react-stately/tree';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a menu component.';
 export const isSubpage = true;
+export const tags = ['menu', 'dropdown', 'actions', 'hooks'];
 
 # useMenu
 
@@ -34,6 +36,64 @@ import {MenuButton, MenuItem} from 'hooks-starter/Menu';
   <MenuItem id="paste">Paste</MenuItem>
 </MenuButton>
 ```
+
+## Behavior
+
+`useMenuTrigger` and `useMenu` coordinate a trigger button and popup menu of actions or selectable items with keyboard navigation and typeahead.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, <>On the trigger, opens the menu and focuses the first item (last for <Keyboard>ArrowUp</Keyboard>); <Keyboard>Alt</Keyboard>+<Keyboard>ArrowDown</Keyboard>/<Keyboard>ArrowUp</Keyboard> also opens when <code>trigger="longPress"</code>.</>],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus through enabled menu items, wrapping at the ends by default.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard> / Pointer</>, <>Runs <code>onAction</code> or updates selection, then closes the menu unless <code>shouldCloseOnSelect</code> is false.</>],
+    [<><Keyboard>Escape</Keyboard> / <Keyboard>Tab</Keyboard> / Outside press</>, 'Dismisses the popover and restores focus to the trigger button.'],
+    ['Type-to-select', 'Typing characters moves focus to the next matching menu item.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<>
+  <button {...menuTriggerProps} ref={triggerRef}>Actions</button>
+  {triggerState.isOpen && (
+    <Popover triggerRef={triggerRef} state={triggerState}>
+      <ul {...menuProps} ref={menuRef}>
+        {/* Optional section from useMenuSection */}
+        <li {...itemProps}>
+          <span {...headingProps}>Edit</span>
+          <ul {...groupProps}>
+            <li {...menuItemProps} ref={itemRef}>
+              <span {...labelProps}>Copy</span>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </Popover>
+  )}
+</>
+```
+
+Spread `menuProps` returned by `useMenuTrigger` into `useMenu` so `id`, `aria-labelledby`, and `autoFocus` stay linked between the trigger and menu. Pass `onClose` to `useMenu` (or provide `OverlayTriggerStateContext` on the popover) so activating an item closes the menu when `shouldCloseOnSelect` is enabled.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Button`, `Popover`, `Menu`, `MenuItem`, and `MenuSection`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ButtonContext', 'react-aria-components/Button', <><code>{'{...menuTriggerProps, ref: triggerRef, isPressed: state.isOpen}'}</code></>],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', <><code>state</code> from <code>useMenuTriggerState</code></>],
+    ['RootMenuTriggerStateContext', 'react-aria-components/Menu', <><code>state</code> from <code>useMenuTriggerState</code></>],
+    ['PopoverContext', 'react-aria-components/Popover', <><code>{'{trigger: \'MenuTrigger\', triggerRef}'}</code></>],
+    ['MenuContext', 'react-aria-components/Menu', <><code>{'{...menuProps, ref: menuRef}'}</code></>],
+    ['MenuStateContext', 'react-aria-components/Menu', <><code>state</code> from <code>useTreeState</code></>],
+    ['HeaderContext', 'react-aria-components/Header', <><code>headingProps</code> from <code>useMenuSection</code></>]
+  ]}
+/>
 
 ## API
 

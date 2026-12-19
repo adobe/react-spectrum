@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,68 +9,106 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/i18n';
 
-export const section = 'Utilities';
+export const section = 'Hooks';
+export const group = 'Internationalization';
 export const description = 'Provides locale-sensitive string matching for filtering and searching.';
+export const tags = ['useFilter', 'filter', 'search', 'i18n', 'locale', 'diacritics', 'collator', 'substring'];
 
 # useFilter
 
 <PageDescription>{docs.exports.useFilter.description}</PageDescription>
 
-## Introduction
-
-`useFilter` provides functions for filtering or searching based on substring matches. The builtin JavaScript
-string methods `startsWith`, `endsWith`, and `includes` could be used for this, but do not implement locale
-sensitive matching. `useFilter` provides options to allow ignoring case, diacritics, and Unicode normalization forms,
-which are implemented according to locale-specific rules. It automatically uses the current locale set by the application,
-either via the default browser language or via the [I18nProvider](I18nProvider).
-
-## Example
-
-The following example implements a filterable list using a `contains` matching strategy that ignores both case
-and diacritics.
-
 ```tsx render
-'use client';
+"use client";
 import React from 'react';
 import {useFilter} from 'react-aria/useFilter';
+import {SearchField} from 'vanilla-starter/SearchField';
+
+const COMPOSERS = [
+  'Wolfgang Amadeus Mozart',
+  'Johann Sebastian Bach',
+  'Ludwig van Beethoven',
+  'Claude Debussy',
+  'George Frideric Handel',
+  'Frédéric Chopin',
+  'Johannes Brahms',
+  'Pyotr Ilyich Tchaikovsky',
+  'Antonín Dvořák',
+  'Felix Mendelssohn',
+  'Béla Bartók',
+  'Niccolò Paganini'
+];
 
 function Example() {
-  const composers = [
-    'Wolfgang Amadeus Mozart',
-    'Johann Sebastian Bach',
-    'Ludwig van Beethoven',
-    'Claude Debussy',
-    'George Frideric Handel',
-    'Frédéric Chopin',
-    'Johannes Brahms',
-    'Pyotr Ilyich Tchaikovsky',
-    'Antonín Dvořák',
-    'Felix Mendelssohn',
-    'Béla Bartók',
-    'Niccolò Paganini'
-  ];
-
+  /*- begin focus -*/
   let {contains} = useFilter({
     sensitivity: 'base'
   });
+  /*- end focus -*/
 
   let [value, setValue] = React.useState('');
-  let matchedComposers = composers.filter(composer => contains(composer, value));
+  let matched = COMPOSERS.filter(composer => contains(composer, value));
 
   return (
-    <>
-      <label htmlFor="search-input">Filter: </label>
-      <input type="search" id="search-input" value={value} onChange={e => setValue(e.target.value)} />
-      <ul style={{height: 300}}>
-        {matchedComposers.map((composer, i) =>
-          <li key={i}>{composer}</li>)
-        }
+    <div className="demo-stack">
+      <SearchField
+        label="Filter composers"
+        placeholder='Try "dvorak" or "bartok"...'
+        value={value}
+        onChange={setValue}
+      />
+      <ul className="demo-list" data-scrollable>
+        {matched.length > 0 ? (
+          matched.map(composer => (
+            <li key={composer} className="demo-item">{composer}</li>
+          ))
+        ) : (
+          <li className="demo-item" data-locked>No matching composers</li>
+        )}
       </ul>
-    </>
+      <div className="demo-status">
+        Showing {matched.length} of {COMPOSERS.length} composers
+      </div>
+    </div>
   );
+}
+```
+
+Try typing `"dvorak"`, `"bartok"`, or `"chopin"` without accents to see `useFilter` match `"Antonín Dvořák"`, `"Béla Bartók"`, and `"Frédéric Chopin"` regardless of case or diacritics.
+
+## Matching strategies
+
+Built-in JavaScript methods like `includes`, `startsWith`, and `endsWith` perform raw code-unit comparisons and miss accented characters or different Unicode normalization forms. `useFilter` returns locale-aware `contains`, `startsWith`, and `endsWith` functions backed by [`useCollator`](useCollator) and the active [`I18nProvider`](I18nProvider) locale, normalizing strings to NFC before comparing.
+
+Pass any `Intl.CollatorOptions` to tune how strict matching should be:
+
+<StaticTable
+  headers={['sensitivity', 'Ignores case', 'Ignores accents', 'Example ("bartok" vs "Bartók")']}
+  rows={[
+    [<code>'base'</code>, 'Yes', 'Yes', 'Matches'],
+    [<code>'accent'</code>, 'Yes', 'No', 'Does not match (accent differs)'],
+    [<code>'case'</code>, 'No', 'Yes', 'Does not match (case differs)'],
+    [<code>'variant'</code>, 'No', 'No', 'Matches only when both case and accents match']
+  ]}
+/>
+
+```tsx
+import {useFilter} from 'react-aria/useFilter';
+
+function SearchList({items, query}: {items: string[]; query: string}) {
+  let {startsWith, contains, endsWith} = useFilter({sensitivity: 'base'});
+
+  let prefixMatches = items.filter(item => startsWith(item, query));
+  let anywhereMatches = items.filter(item => contains(item, query));
+  let suffixMatches = items.filter(item => endsWith(item, query));
+
+  return {prefixMatches, anywhereMatches, suffixMatches};
 }
 ```
 

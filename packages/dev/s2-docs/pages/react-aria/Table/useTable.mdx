@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/table';
 import statelyDocs from 'docs:@react-stately/table';
 import Anatomy from '../TableAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '../TableAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a table component.';
 export const isSubpage = true;
+export const tags = ['table', 'data grid', 'sorting', 'column resizing', 'hooks'];
 
 # useTable
 
@@ -41,6 +43,56 @@ import {Table, TableHeader, TableBody, Column, Row, Cell} from 'hooks-starter/Ta
   </TableBody>
 </Table>
 ```
+
+## Behavior
+
+`useTable` builds on [useGrid](../useGrid) to coordinate two-dimensional keyboard navigation, column sorting, row selection, and column resizing across dedicated element hooks.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus between rows, cells, and column headers across the table grid.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard> / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, <>Moves to the first or last cell in a row (add <Keyboard>Cmd</Keyboard>/<Keyboard>Ctrl</Keyboard> for the first or last row) or scrolls by one visible page.</>],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, <>Toggles row selection, triggers <code>onRowAction</code>, or sorts a sortable column header.</>],
+    [<><Keyboard>Shift</Keyboard> + Arrow / <Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard></>, 'Extends range selection or selects all rows in multiple-selection mode.'],
+    [<Keyboard>Escape</Keyboard>, <>Clears row selection unless <code>escapeKeyBehavior</code> is <code>"none"</code>.</>],
+    ['Type-to-select', 'Typing characters focuses the next row matching the typed prefix.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<table {...gridProps} ref={tableRef}>
+  <thead {...headerRowGroupProps}>
+    <tr {...headerRowProps} ref={headerRowRef}>
+      <th {...columnHeaderProps} ref={columnRef}>{column.rendered}</th>
+    </tr>
+  </thead>
+  <tbody {...bodyRowGroupProps}>
+    <tr {...rowProps} ref={rowRef}>
+      <td {...gridCellProps} ref={cellRef}>{cell.rendered}</td>
+    </tr>
+  </tbody>
+</table>
+```
+
+Set `isRowHeader` on at least one `<Column>` so each row exposes an accessible name for screen readers and typeahead (otherwise the first column is used as a fallback, which may be a selection checkbox column). When `showSelectionCheckboxes` is enabled on `useTableState`, check `column.props.isSelectionCell` and `cell.props.isSelectionCell` to render `useTableSelectAllCheckbox` and `useTableSelectionCheckbox`.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Checkbox`, `Button`, and `ColumnResizer`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TableContext', 'react-aria-components/Table', <><code>{'{...gridProps, ref}'}</code> from <code>useTable</code></>],
+    ['TableStateContext', 'react-aria-components/Table', <><code>state</code> from <code>useTableState</code></>],
+    ['TableColumnResizeStateContext', 'react-aria-components/Table', <><code>layoutState</code> from <code>useTableColumnResizeState</code></>],
+    ['CheckboxContext', 'react-aria-components/Checkbox', <><code>{'{slots: {selection: checkboxProps}}'}</code> from <code>useTableSelectionCheckbox</code> or <code>useTableSelectAllCheckbox</code></>]
+  ]}
+/>
 
 ## API
 

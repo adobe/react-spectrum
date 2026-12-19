@@ -28,10 +28,7 @@ import {
   getLastItem,
   getNthItem
 } from 'react-stately/private/collections/getChildNodes';
-import {
-  IGridCollection as GridCollection,
-  GridNode
-} from 'react-stately/private/grid/GridCollection';
+import {IGridCollection as GridCollection, GridNode} from 'react-stately/useGridState';
 
 export interface GridKeyboardDelegateOptions<C> {
   collection: C;

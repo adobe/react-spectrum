@@ -15,8 +15,8 @@ export {
   useFormValidationState,
   DEFAULT_VALIDATION_RESULT,
   VALID_VALIDITY_STATE,
-  privateValidationStateProp,
   mergeValidation
-} from 'react-stately/private/form/useFormValidationState';
+} from 'react-stately/useFormValidationState';
+export {privateValidationStateProp} from 'react-stately/private/form/useFormValidationState';
 
-export type {FormValidationState} from 'react-stately/private/form/useFormValidationState';
+export type {FormValidationState} from 'react-stately/useFormValidationState';

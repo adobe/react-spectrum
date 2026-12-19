@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/tooltip';
 import statelyDocs from 'docs:@react-stately/tooltip';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TooltipAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TooltipAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a tooltip component.';
 export const isSubpage = true;
+export const tags = ['tooltip', 'hover', 'focus', 'overlay', 'hooks'];
 
 # useTooltipTrigger
 
@@ -37,6 +39,52 @@ import {TooltipTrigger} from 'hooks-starter/Tooltip';
   </TooltipTrigger>
 </div>
 ```
+
+## Behavior
+
+`useTooltipTriggerState`, `useTooltipTrigger`, and `useTooltip` coordinate a shared global warmup/cooldown timer, hover and focus events, and `aria-describedby` so only one tooltip appears at a time.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Hover', <>Opens after the warmup <code>delay</code> (1500 ms default); once warmed up, moving to another tooltip opens it immediately and sets <code>state.shouldSkipAnimation</code>.</>],
+    ['Pointer over tooltip', <>Keeps the tooltip open while hovering it (via <code>useTooltip</code>) and retains warmup for <code>closeDelay</code> (500 ms default) after leaving.</>],
+    ['Keyboard focus', <>Opens immediately on keyboard-visible focus; set <code>trigger="focus"</code> to disable hover activation.</>],
+    [<><Keyboard>Escape</Keyboard> / Press / Blur</>, <>Closes immediately on <Keyboard>Escape</Keyboard>, blur, or trigger press (unless <code>shouldCloseOnPress</code> is false).</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<>
+  <FocusableProvider {...triggerProps} ref={triggerRef}>
+    {children}
+  </FocusableProvider>
+  {state.isOpen && (
+    <Overlay>
+      <div {...mergeProps(overlayProps, tooltipProps)} ref={tooltipRef}>
+        {tooltip}
+      </div>
+    </Overlay>
+  )}
+</>
+```
+
+Wrap the focusable trigger child in `FocusableProvider` (or use [useFocusable](../useFocusable)) so `triggerProps` and `triggerRef` reach the underlying DOM node. Pass `tooltipProps` from `useTooltipTrigger` into `useTooltip(tooltipProps, state)` so hovering the tooltip keeps it open, and use [usePopover](../Popover/usePopover) instead if the overlay needs interactive elements.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Tooltip`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TooltipTriggerStateContext', 'react-aria-components/Tooltip', <><code>state</code> from <code>useTooltipTriggerState</code></>],
+    ['TooltipContext', 'react-aria-components/Tooltip', <><code>{'{...tooltipProps, triggerRef}'}</code> from <code>useTooltipTrigger</code></>]
+  ]}
+/>
 
 ## API
 

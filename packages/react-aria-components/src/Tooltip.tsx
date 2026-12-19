@@ -34,7 +34,7 @@ import {
   useRenderProps
 } from './utils';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {FocusableProvider} from 'react-aria/private/interactions/useFocusable';
+import {FocusableProvider} from 'react-aria/useFocusable';
 import {mergeProps} from 'react-aria/mergeProps';
 import {OverlayArrowContext} from './OverlayArrow';
 import {OverlayContainer} from 'react-aria/private/overlays/useModal';
@@ -54,7 +54,7 @@ import {
   TooltipTriggerState,
   useTooltipTriggerState
 } from 'react-stately/useTooltipTriggerState';
-import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
 import {useTooltip, useTooltipTrigger} from 'react-aria/useTooltipTrigger';
 
 export interface TooltipTriggerComponentProps extends TooltipTriggerProps {

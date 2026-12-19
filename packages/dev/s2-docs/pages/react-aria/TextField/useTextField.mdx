@@ -11,12 +11,14 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/textfield';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TextFieldAnatomy.svg';
 
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a text field.';
 export const isSubpage = true;
+export const tags = ['textfield', 'input', 'textarea', 'form', 'validation', 'hooks'];
 
 # useTextField
 
@@ -28,6 +30,41 @@ import {TextField} from 'hooks-starter/TextField';
 
 <TextField label="Email" />
 ```
+
+## Behavior
+
+`useTextField` manages controlled or uncontrolled text state internally (no separate React Stately hook needed) and wires accessible labeling, focus events, form reset, and [useFormValidation](../useFormValidation) onto a native `<input>` or `<textarea>`. Set `inputElementType: 'textarea'` to omit `<input>`-only attributes and narrow `inputProps` for multiline fields.
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>{label}</label>
+  <input {...inputProps} ref={inputRef} />
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Match the `ref` type to `inputElementType`, and pass `label` (or `aria-label` / `aria-labelledby`) so [useField](../useField) generates accessible IDs. Merge focus hooks like [useFocus](../useFocus) with `inputProps` via [mergeProps](../mergeProps).
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to compose React Aria Components such as `Label`, `Input`, `TextArea`, and `FieldError` with your hook:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TextFieldContext', 'react-aria-components/TextField', <>Field props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>labelProps</code></>],
+    ['InputContext', 'react-aria-components/Input', <><code>{`{...inputProps, ref}`}</code></>],
+    ['TextAreaContext', 'react-aria-components/TextArea', <><code>{`{...inputProps, ref}`}</code> (when <code>inputElementType="textarea"</code>)</>],
+    ['GroupContext', 'react-aria-components/Group', <><code>{`{role: 'presentation', isInvalid, isDisabled}`}</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{`{slots: {description: descriptionProps, errorMessage: errorMessageProps}}`}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <>Validation result from <code>useTextField</code></>]
+  ]}
+/>
 
 ## API
 

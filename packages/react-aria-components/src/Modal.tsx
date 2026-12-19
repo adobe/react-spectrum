@@ -50,11 +50,11 @@ import React, {
   useState
 } from 'react';
 import {runAfterKeyboard} from 'react-aria/private/utils/runAfterKeyboard';
-import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
 import {useIsSSR} from 'react-aria/SSRProvider';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useObjectRef} from 'react-aria/useObjectRef';
-import {useViewportSize} from 'react-aria/private/utils/useViewportSize';
+import {useViewportSize} from 'react-aria/useViewportSize';
 
 export interface ModalOverlayProps
   extends

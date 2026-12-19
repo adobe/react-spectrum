@@ -59,20 +59,20 @@ export {useObjectRef} from 'react-aria/useObjectRef';
 export {useUpdateEffect} from 'react-aria/private/utils/useUpdateEffect';
 export {useUpdateLayoutEffect} from 'react-aria/private/utils/useUpdateLayoutEffect';
 export {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
-export {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+export {useResizeObserver} from 'react-aria/useResizeObserver';
 export {useSyncRef} from 'react-aria/private/utils/useSyncRef';
 export {getScrollParent} from 'react-aria/private/utils/getScrollParent';
 export {getScrollParents} from 'react-aria/private/utils/getScrollParents';
 export {isScrollable} from 'react-aria/private/utils/isScrollable';
-export {useViewportSize} from 'react-aria/private/utils/useViewportSize';
-export {useDescription} from 'react-aria/private/utils/useDescription';
+export {useViewportSize} from 'react-aria/useViewportSize';
+export {useDescription} from 'react-aria/useDescription';
 export {useEvent} from 'react-aria/private/utils/useEvent';
 export {useValueEffect} from 'react-aria/private/utils/useValueEffect';
 export {scrollIntoView, scrollIntoViewport} from 'react-aria/private/utils/scrollIntoView';
 export {isVirtualClick, isVirtualPointerEvent} from 'react-aria/private/utils/isVirtualEvent';
 export {useEffectEvent} from 'react-aria/private/utils/useEffectEvent';
 export {useDeepMemo} from 'react-aria/private/utils/useDeepMemo';
-export {useFormReset} from 'react-aria/private/utils/useFormReset';
+export {useFormReset} from 'react-aria/useFormValidation';
 export {useLoadMore} from 'react-aria/private/utils/useLoadMore';
 export {
   useLoadMoreSentinel,
@@ -80,8 +80,9 @@ export {
 } from 'react-aria/private/utils/useLoadMoreSentinel';
 export {inertValue} from 'react-aria/private/utils/inertValue';
 export {isCtrlKeyPressed, willOpenKeyboard} from 'react-aria/private/utils/keyboard';
-export {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+export {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
 export {isFocusable, isTabbable} from 'react-aria/private/utils/isFocusable';
 export {getNonce} from 'react-aria/private/utils/getNonce';
 export type {LoadMoreSentinelProps} from 'react-aria/private/utils/useLoadMoreSentinel';
-export {clamp, snapValueToStep} from 'react-stately/private/utils/number';
+export {clamp} from 'react-stately/clamp';
+export {snapValueToStep} from 'react-stately/snapValueToStep';

@@ -10,11 +10,17 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/interactions';
 import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
 import {InterfaceType} from '../../src/types';
-export const section = 'Interactions';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Events';
+export const group = 'Interactions';
 export const description = 'Handles press interactions across mouse, touch, and keyboard.';
+export const tags = ['press', 'click', 'tap', 'button', 'pointer', 'touch', 'keyboard', 'interactions'];
 
 # usePress
 
@@ -24,62 +30,123 @@ export const description = 'Handles press interactions across mouse, touch, and 
 "use client";
 import React from 'react';
 import {usePress} from 'react-aria/usePress';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Sparkles} from 'lucide-react';
 
 function Example() {
   let [events, setEvents] = React.useState<string[]>([]);
+  let [count, setCount] = React.useState(0);
+
+  /*- begin focus -*/
   let {pressProps, isPressed} = usePress({
     onPressStart: e => setEvents(
-      events => [...events, `press start with ${e.pointerType}`]
+      events => [`press start with ${e.pointerType}`, ...events].slice(0, 6)
     ),
     onPressEnd: e => setEvents(
-      events => [...events, `press end with ${e.pointerType}`]
+      events => [`press end with ${e.pointerType}`, ...events].slice(0, 6)
     ),
-    onPress: e => setEvents(
-      events => [...events, `press with ${e.pointerType}`]
-    )
+    onPress: e => {
+      setCount(c => c + 1);
+      setEvents(
+        events => [`press with ${e.pointerType}`, ...events].slice(0, 6)
+      );
+    }
   });
+  let {focusProps, isFocusVisible} = useFocusRing();
+  /*- end focus -*/
 
   return (
-    <>
+    <div className="demo-stack">
       <div
-        {...pressProps}
-        style={{
-          background: isPressed ? 'darkgreen' : 'green',
-          color: 'white',
-          display: 'inline-block',
-          padding: '8px 12px',
-          borderRadius: 8,
-          cursor: 'pointer'
-        }}
+        {...mergeProps(pressProps, focusProps)}
         role="button"
-        tabIndex={0}>
-        Press me!
+        tabIndex={0}
+        className="demo-action-tile demo-between"
+        data-pressed={isPressed || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <div className="demo-row">
+          <span aria-hidden="true" className="demo-avatar">
+            <Sparkles size={16} />
+          </span>
+          <div className="demo-field">
+            <span className="demo-title">Publish snapshot</span>
+            <span className="demo-muted">
+              {count === 0 ? 'Ready to publish' : `Published ${count}×`}
+            </span>
+          </div>
+        </div>
+        <span className="demo-badge" data-active={isPressed || undefined}>
+          {isPressed ? 'pressed' : 'idle'}
+        </span>
       </div>
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+      <ul className="demo-log" aria-label="Press events">
+        {events.length === 0 ? (
+          <li className="demo-muted">Press the tile to see press lifecycle events.</li>
+        ) : (
+          events.map((e, i) => <li key={i}>{e}</li>)
+        )}
       </ul>
-    </>
+    </div>
   );
 }
 ```
 
-## Features
+*Click, tap, or press <Keyboard>Enter</Keyboard>/<Keyboard>Space</Keyboard> on the tile—try dragging your pointer off before releasing to cancel the press.*
 
-`usePress` returns the current press state, which can be used to adjust the visual appearance of the target. If the pointer is released over the target, then an `onPress` event is fired.
+## Pointer, touch, and keyboard behavior
 
-* Handles mouse and touch events
-* Handles <Keyboard>Enter</Keyboard> or <Keyboard>Space</Keyboard> key presses
-* Handles screen reader virtual clicks
-* Normalizes focus behavior on mouse and touch interactions across browsers
-* Disables text selection while the press interaction is active
-* Cancels press interactions on scroll
-* Normalizes many cross browser inconsistencies
+`usePress` normalizes activation across input devices and browser quirks so a single `onPress` callback works reliably everywhere. See our [button interactions blog post](blog/building-a-button-part-1) for the full cross-browser breakdown.
 
-Read our [blog post](blog/building-a-button-part-1) learn more.
+<StaticTable
+  headers={['Input', 'Behavior']}
+  rows={[
+    [
+      'Mouse',
+      'Fires onPressStart on primary pointer down and onPress only when released over the target. Leaving and re-entering resumes the press unless shouldCancelOnPointerExit is set.'
+    ],
+    [
+      'Touch',
+      'Ignores emulated mouse events, disables text selection while pressed, and normalizes focus across mobile browsers.'
+    ],
+    [
+      'Keyboard',
+      <>
+        Activates on <Keyboard>Enter</Keyboard> and <Keyboard>Space</Keyboard> (preventing page scroll on <Keyboard>Space</Keyboard>) while tracking held press state.
+      </>
+    ],
+    [
+      'Screen reader',
+      'Handles virtual clicks from VoiceOver, TalkBack, NVDA, and JAWS with pointerType set to "virtual".'
+    ],
+    [
+      'Scroll cancellation',
+      'Cancels an active press automatically if an ancestor container scrolls during a touch or pointer gesture.'
+    ]
+  ]}
+/>
+
+## Disabling, focus, and press lifecycle
+
+Use `onPressStart`, `onPressEnd`, and `onPressChange` to react to intermediate press states, `isDisabled` to suppress all press events cleanly, and `preventFocusOnPress` on controls (like rich-text toolbar buttons) that should not steal focus from another element.
+
+```tsx
+let {pressProps, isPressed} = usePress({
+  isDisabled,
+  preventFocusOnPress: true,
+  onPressStart: (e) => console.log('start', e.pointerType),
+  onPressEnd: (e) => console.log('end', e.pointerType),
+  onPressChange: (pressed) => setActive(pressed),
+  onPress: () => applyFormatting()
+});
+```
+
+## Things to keep in mind
+
+* **Don't attach `onClick` alongside `pressProps`** — Passing a separate `onClick` overwrites `usePress`'s handler and breaks touch normalization and virtual clicks; put activation logic in `onPress`.
+* **Supply `role` and `tabIndex` on non-native elements** — `usePress` handles interaction events rather than semantics, so custom elements like `<div>` or `<span>` still need an interactive role, `tabIndex={0}`, and an accessible label.
+* **Combine with `mergeProps`** — When pairing `usePress` with [useHover](useHover), [useFocusRing](useFocusRing), or [useLongPress](useLongPress), combine their props using [mergeProps](mergeProps) so overlapping event handlers are chained instead of overwritten.
+* **Prefer `useButton` for standard buttons** — For standard button semantics, ARIA attributes, and native form behavior, use [useButton](Button/useButton), which builds on `usePress` internally.
 
 ## API
 

@@ -1,0 +1,289 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = ['react-aria', 'example', 'seat map', 'spatial navigation', 'KeyboardDelegate', 'useSelectableCollection', 'DOMLayoutDelegate', 'selection', 'useHover', 'useNumberFormatter', 'LiveAnnouncer'];
+export const description = 'Interactive concert hall seat selector with custom 2D spatial keyboard navigation, multi-seat selection, typeahead, and screen reader announcements.';
+
+# Interactive Seat Map
+
+<PageDescription>A concert hall seat selector built with a custom 2D spatial `KeyboardDelegate`, `DOMLayoutDelegate`, `useSelectableCollection`, hover previews, localized currency formatting, and live screen reader announcements.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/seat-map/SeatMap.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/seat-map/SpatialKeyboardDelegate.ts', 'packages/dev/s2-docs/pages/react-aria/examples/seat-map/SeatMap.css']} type="vanilla" expanded
+"use client";
+import React, {useState} from 'react';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {useNumberFormatter} from 'react-aria/useNumberFormatter';
+import {Button} from 'vanilla-starter/Button';
+import {Accessibility, Check, X} from 'lucide-react';
+import type {Key} from '@react-types/shared';
+import {SeatMap, type SeatData, type SeatSectionConfig, type SeatTier} from './seat-map/SeatMap';
+
+const ACCESSIBLE_SEATS = new Set(['E5', 'E6', 'F1', 'F9']);
+const RESERVED_SEATS = new Set<Key>([
+  'A2', 'A3', 'B6', 'B7', 'C3', 'C4', 'C8',
+  'D2', 'D7', 'D8', 'E4', 'F4', 'F5', 'G3', 'G9', 'G10'
+]);
+
+function getViewQuality(tier: SeatTier, index: number, total: number, accessible: boolean): string {
+  if (accessible) {
+    return 'Step-free aisle access · Companion space';
+  }
+  let distFromCenter = Math.abs(index - (total - 1) / 2) / Math.max((total - 1) / 2, 1);
+  let isCenter = distFromCenter < 0.45;
+  if (tier === 'vip') {
+    return isCenter ? 'Center stage view · Prime acoustics' : 'Front orchestra · Close stage view';
+  }
+  if (tier === 'standard') {
+    return isCenter ? 'Center orchestra · Balanced sound' : 'Main orchestra · Clear sightline';
+  }
+  return isCenter ? 'Elevated center · Panoramic stage view' : 'Upper balcony · Full hall view';
+}
+
+function buildSection(
+  id: SeatTier,
+  name: string,
+  price: number,
+  rows: Array<{row: string; left: string[]; right?: string[]; aisleGap?: number}>
+): SeatSectionConfig {
+  return {
+    id,
+    name,
+    price,
+    rows: rows.map(row => {
+      let right = row.right ?? [];
+      let total = row.left.length + right.length;
+      let toSeat = (seatId: string, slotIndex: number): SeatData => {
+        let accessible = ACCESSIBLE_SEATS.has(seatId);
+        return {
+          id: seatId,
+          row: row.row,
+          section: name,
+          tier: id,
+          price,
+          viewQuality: getViewQuality(id, slotIndex, total, accessible),
+          accessible
+        };
+      };
+      return {
+        row: row.row,
+        left: row.left.map((seatId, i) => toSeat(seatId, i)),
+        right: right.map((seatId, i) => toSeat(seatId, row.left.length + i)),
+        aisleGap: row.aisleGap
+      };
+    })
+  };
+}
+
+const SECTIONS: SeatSectionConfig[] = [
+  buildSection('vip', 'Orchestra VIP', 120, [
+    {row: 'A', left: ['A1', 'A2', 'A3'], right: ['A4', 'A5', 'A6'], aisleGap: 28},
+    {row: 'B', left: ['B1', 'B2', 'B3', 'B4'], right: ['B5', 'B6', 'B7', 'B8'], aisleGap: 24}
+  ]),
+  buildSection('standard', 'Main Orchestra', 75, [
+    {row: 'C', left: ['C1', 'C2', 'C3', 'C4'], right: ['C5', 'C6', 'C7', 'C8'], aisleGap: 24},
+    {row: 'D', left: ['D1', 'D2', 'D3', 'D4', 'D5'], right: ['D6', 'D7', 'D8', 'D9', 'D10'], aisleGap: 20},
+    {row: 'E', left: ['E1', 'E2', 'E3', 'E4', 'E5'], right: ['E6', 'E7', 'E8', 'E9', 'E10'], aisleGap: 20}
+  ]),
+  buildSection('balcony', 'Balcony', 45, [
+    {row: 'F', left: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9']},
+    {row: 'G', left: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10', 'G11']}
+  ])
+];
+
+const ALL_SEATS = SECTIONS.flatMap(section =>
+  section.rows.flatMap(row => [...row.left, ...(row.right ?? [])])
+);
+
+export default function ConcertHallSeatMap() {
+  let [selectedKeys, setSelectedKeys] = useState<Set<Key>>(() => new Set(['B4', 'B5']));
+  let [hoveredSeat, setHoveredSeat] = useState<SeatData | null>(null);
+  let [focusedSeat, setFocusedSeat] = useState<SeatData | null>(null);
+  let [confirmation, setConfirmation] = useState<string | null>(null);
+
+  let currency = useNumberFormatter({
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0
+  });
+
+  let selectedSeats = ALL_SEATS.filter(seat => selectedKeys.has(seat.id));
+  let total = selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
+  let inspectedSeat = hoveredSeat ?? focusedSeat;
+  let inspectedReserved = inspectedSeat != null && RESERVED_SEATS.has(inspectedSeat.id);
+
+  let handleSelectionChange = (keys: Set<Key>) => {
+    setSelectedKeys(keys);
+    setConfirmation(null);
+  };
+
+  let handleRemoveSeat = (seat: SeatData) => {
+    let next = new Set(selectedKeys);
+    next.delete(seat.id);
+    setSelectedKeys(next);
+    setConfirmation(null);
+    let nextTotal = total - seat.price;
+    announce(
+      next.size === 0
+        ? 'Selection cleared. 0 seats selected.'
+        : `Removed seat ${seat.id}. ${next.size} selected, total ${currency.format(nextTotal)}.`,
+      'polite'
+    );
+  };
+
+  let handleClear = () => {
+    setSelectedKeys(new Set());
+    setConfirmation(null);
+    announce('Selection cleared. 0 seats selected.', 'polite');
+  };
+
+  let handleReserve = () => {
+    if (selectedSeats.length === 0) {
+      return;
+    }
+    let seatList = selectedSeats.map(s => s.id).join(', ');
+    let message = `Reserved ${selectedSeats.length} ${selectedSeats.length === 1 ? 'seat' : 'seats'} (${seatList}) for ${currency.format(total)}.`;
+    setConfirmation(message);
+    announce(message, 'polite');
+  };
+
+  return (
+    <div className="seat-map">
+      <div className="seat-map-header">
+        <div className="seat-map-venue">
+          <h3 className="seat-map-title">Grand Concert Hall</h3>
+          <span className="seat-map-subtitle">Autumn Symphony · Sat, Nov 14 · 8:00 PM</span>
+        </div>
+      </div>
+
+      <div className="seat-map-inspector" data-confirmed={(confirmation && !inspectedSeat) || undefined}>
+        {inspectedSeat ? (
+          <>
+            <span className="seat-map-inspector-seat">{inspectedSeat.id}</span>
+            <span className="seat-map-inspector-tier">{inspectedSeat.section}</span>
+            {inspectedSeat.accessible && (
+              <span className="seat-map-inspector-badge">
+                <Accessibility size={11} aria-hidden="true" />
+                Accessible
+              </span>
+            )}
+            <span className="seat-map-inspector-view">{inspectedSeat.viewQuality}</span>
+            <span
+              className="seat-map-inspector-price"
+              data-reserved={inspectedReserved || undefined}>
+              {inspectedReserved ? 'Reserved' : currency.format(inspectedSeat.price)}
+            </span>
+          </>
+        ) : confirmation ? (
+          <>
+            <Check size={15} aria-hidden="true" />
+            <span>{confirmation}</span>
+          </>
+        ) : (
+          <span className="seat-map-inspector-hint">
+            Use arrow keys across rows and aisles, Shift for ranges, or type a seat ID (e.g. B4) to jump.
+          </span>
+        )}
+      </div>
+
+      <SeatMap
+        sections={SECTIONS}
+        disabledKeys={RESERVED_SEATS}
+        selectedKeys={selectedKeys}
+        onSelectionChange={handleSelectionChange}
+        onHoverSeat={setHoveredSeat}
+        onFocusSeat={setFocusedSeat}
+        aria-label="Concert hall seating chart" />
+
+      <div className="seat-map-legend" aria-hidden="true">
+        <span className="seat-map-legend-item">
+          <span className="seat-map-swatch" data-kind="vip" />
+          VIP ({currency.format(120)})
+        </span>
+        <span className="seat-map-legend-item">
+          <span className="seat-map-swatch" />
+          Standard ({currency.format(75)})
+        </span>
+        <span className="seat-map-legend-item">
+          <span className="seat-map-swatch" data-kind="balcony" />
+          Balcony ({currency.format(45)})
+        </span>
+        <span className="seat-map-legend-item">
+          <span className="seat-map-swatch" data-kind="accessible">
+            <Accessibility size={10} />
+          </span>
+          Accessible
+        </span>
+        <span className="seat-map-legend-item">
+          <span className="seat-map-swatch" data-kind="selected" />
+          Selected
+        </span>
+        <span className="seat-map-legend-item">
+          <span className="seat-map-swatch" data-kind="reserved" />
+          Reserved
+        </span>
+      </div>
+
+      <div className="seat-map-footer">
+        <div className="seat-map-selected-list">
+          {selectedSeats.length === 0 ? (
+            <span className="seat-map-empty">No seats selected</span>
+          ) : (
+            selectedSeats.map(seat => (
+              <span key={seat.id} className="seat-chip">
+                <span>{seat.id}</span>
+                <span className="seat-chip-price">{currency.format(seat.price)}</span>
+                <button
+                  type="button"
+                  className="seat-chip-remove"
+                  aria-label={`Remove seat ${seat.id}`}
+                  onClick={() => handleRemoveSeat(seat)}>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </span>
+            ))
+          )}
+        </div>
+
+        <div className="seat-map-checkout">
+          <div className="seat-map-total">
+            <span className="seat-map-total-amount">{currency.format(total)}</span>
+            <span className="seat-map-total-count">
+              {selectedSeats.length} {selectedSeats.length === 1 ? 'seat' : 'seats'}
+            </span>
+          </div>
+          <Button
+            variant="quiet"
+            isDisabled={selectedSeats.length === 0}
+            onPress={handleClear}>
+            Clear
+          </Button>
+          <Button
+            variant="primary"
+            isDisabled={selectedSeats.length === 0}
+            onPress={handleReserve}>
+            Reserve
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/KeyboardDelegate',
+    'react-aria/useSelectableCollection',
+    'react-aria/useHover',
+    'react-aria/useFocusRing',
+    'react-aria/useNumberFormatter',
+    'react-aria/LiveAnnouncer'
+  ]} />

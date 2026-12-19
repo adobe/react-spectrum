@@ -10,10 +10,13 @@ import {
 } from '@react-types/shared';
 import {
   BaseCollection,
+  CollectionBuilder,
   CollectionNode,
+  createBranchComponent,
+  createLeafComponent,
   FilterableNode,
   LoaderNode
-} from 'react-aria/private/collections/BaseCollection';
+} from 'react-aria/CollectionBuilder';
 import {buildHeaderRows} from 'react-stately/private/table/TableCollection';
 import {ButtonContext} from './Button';
 import {CheckboxContext, CheckboxFieldContext} from './Checkbox';
@@ -33,11 +36,6 @@ import {
   useRenderProps
 } from './utils';
 import {Collection} from 'react-aria/Collection';
-import {
-  CollectionBuilder,
-  createBranchComponent,
-  createLeafComponent
-} from 'react-aria/CollectionBuilder';
 import {
   CollectionProps,
   CollectionRendererContext,
@@ -74,7 +72,7 @@ import {
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {FocusScope} from 'react-aria/FocusScope';
 import {getParentElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {GridNode} from 'react-stately/useGridState';
 import {inertValue} from 'react-aria/private/utils/inertValue';
 import intlMessages from '../intl/*.json';
 import {isScrollable} from 'react-aria/private/utils/isScrollable';
@@ -123,7 +121,7 @@ import {useLocale} from 'react-aria/I18nProvider';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
 import {useMultipleSelectionState} from 'react-stately/useMultipleSelectionState';
 import {useObjectRef} from 'react-aria/useObjectRef';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {
   useTable,
   useTableCell,

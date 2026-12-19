@@ -17,7 +17,7 @@ import {
   useSliderThumb
 } from 'react-aria/useSlider';
 
-import {clamp, snapValueToStep} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {
   ClassNameOrFunction,
   ContextValue,
@@ -58,6 +58,7 @@ import React, {
   useState
 } from 'react';
 import {SliderState, useSliderState} from 'react-stately/useSliderState';
+import {snapValueToStep} from 'react-stately/snapValueToStep';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';

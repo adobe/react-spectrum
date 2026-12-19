@@ -6,13 +6,12 @@ import {
   useTooltipTrigger,
   type TooltipTriggerProps as AriaTooltipTriggerProps
 } from 'react-aria/useTooltipTrigger';
-import {FocusableProvider} from 'react-aria/private/interactions/useFocusable';
+import {FocusableProvider} from 'react-aria/useFocusable';
 import {
   useTooltipTriggerState,
   type TooltipTriggerState
 } from 'react-stately/useTooltipTriggerState';
-import {useRef} from 'react';
-import type {ReactElement, ReactNode} from 'react';
+import {useRef, type ReactElement, type ReactNode} from 'react';
 import './Button.css';
 import './Tooltip.css';
 

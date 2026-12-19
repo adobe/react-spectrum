@@ -9,13 +9,18 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPIGroup} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/dnd';
 import statelyDocs from 'docs:@react-stately/dnd';
 
-export const section = 'Interactions';
+export const section = 'Drag and Drop';
+export const group = 'Interactions';
 export const description = 'Provides the behavior and accessibility implementation for dropping items onto a collection.';
+export const tags = ['drop', 'collection', 'dnd', 'drag and drop', 'reorder', 'useDroppableCollectionState', 'useDroppableItem', 'useDropIndicator', 'ListDropTargetDelegate', 'interactions'];
 
 # useDroppableCollection
 
@@ -24,26 +29,44 @@ export const description = 'Provides the behavior and accessibility implementati
 ```tsx render
 "use client";
 import React from 'react';
-import {useListBox, useOption} from 'react-aria/useListBox';
-import {useListState} from 'react-stately/useListState';
+import {useListBox, useOption, type AriaListBoxProps} from 'react-aria/useListBox';
+import {useListState, type ListState} from 'react-stately/useListState';
+import {useListData} from 'react-stately/useListData';
 import {Item} from 'react-stately/Item';
 import type {Node} from '@react-types/shared';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {mergeProps} from 'react-aria/mergeProps';
-import {useDroppableCollectionState} from 'react-stately/useDroppableCollectionState';
-import {useDroppableCollection, useDroppableItem, useDropIndicator} from 'react-aria/useDroppableCollection';
+import {useDroppableCollectionState, type DroppableCollectionState} from 'react-stately/useDroppableCollectionState';
+import {
+  useDroppableCollection,
+  useDroppableItem,
+  useDropIndicator,
+  type DropIndicatorProps,
+  type DroppableCollectionInsertDropEvent,
+  type DroppableCollectionOnItemDropEvent,
+  type TextDropItem
+} from 'react-aria/useDroppableCollection';
 import {useDrag} from 'react-aria/useDrag';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
 import {ListDropTargetDelegate} from 'react-aria/ListDropTargetDelegate';
-import 'vanilla-starter/theme.css';
 
-function ListBox(props: Parameters<typeof useListState>[0] & Parameters<typeof useListBox>[0] & {label?: React.ReactNode, onItemDrop?: Parameters<typeof useDroppableCollection>[0]['onItemDrop']}) {
-  // Set up the list box as normal. See the useListBox docs for details.
+interface FileItem {
+  id: string;
+  name: string;
+  isFolder?: boolean;
+}
+
+interface DroppableListBoxProps extends AriaListBoxProps<FileItem> {
+  onItemDrop?: (e: DroppableCollectionOnItemDropEvent) => void;
+  onInsert?: (e: DroppableCollectionInsertDropEvent) => void;
+}
+
+function ListBox(props: DroppableListBoxProps) {
   let state = useListState(props);
   let ref = React.useRef<HTMLUListElement>(null);
   let {listBoxProps} = useListBox(props, state, ref);
 
-  // Set up the drop state and keyboard/drop target delegates.
+  /*- begin focus -*/
   let dropState = useDroppableCollectionState({
     ...props,
     collection: state.collection,
@@ -54,6 +77,7 @@ function ListBox(props: Parameters<typeof useListState>[0] & Parameters<typeof u
     keyboardDelegate: new ListKeyboardDelegate(state.collection, state.disabledKeys, ref),
     dropTargetDelegate: new ListDropTargetDelegate(state.collection, ref)
   }, dropState, ref);
+  /*- end focus -*/
 
   let isDropTarget = dropState.isDropTarget({type: 'root'});
 
@@ -61,7 +85,8 @@ function ListBox(props: Parameters<typeof useListState>[0] & Parameters<typeof u
     <ul
       {...mergeProps(listBoxProps, collectionProps)}
       ref={ref}
-      style={{padding: 0, margin: 0, listStyle: 'none', width: 220, borderRadius: 8, color: 'var(--text-color)', border: `1px solid ${isDropTarget ? 'var(--focus-ring-color)' : 'var(--gray-300)'}`}}>
+      className="demo-list"
+      style={isDropTarget ? {borderColor: 'var(--focus-ring-color)'} : undefined}>
       <DropIndicator target={{type: 'root'}} dropState={dropState} />
       {[...state.collection].map(item => (
         <Option key={item.key} item={item} state={state} dropState={dropState} />
@@ -70,16 +95,21 @@ function ListBox(props: Parameters<typeof useListState>[0] & Parameters<typeof u
   );
 }
 
-function Option({item, state, dropState}: {item: Node<unknown>, state: ReturnType<typeof useListState>, dropState: ReturnType<typeof useDroppableCollectionState>}) {
+function Option({item, state, dropState}: {
+  item: Node<FileItem>,
+  state: ListState<FileItem>,
+  dropState: DroppableCollectionState
+}) {
   let ref = React.useRef<HTMLLIElement>(null);
-  let {optionProps} = useOption({key: item.key}, state, ref);
+  let {optionProps, isSelected} = useOption({key: item.key}, state, ref);
   let {isFocusVisible, focusProps} = useFocusRing();
-  // Register the item as a drop target.
+  /*- begin focus -*/
   let {dropProps, isDropTarget} = useDroppableItem(
     {target: {type: 'item', key: item.key, dropPosition: 'on'}},
     dropState,
     ref
   );
+  /*- end focus -*/
 
   return (
     <>
@@ -87,25 +117,25 @@ function Option({item, state, dropState}: {item: Node<unknown>, state: ReturnTyp
       <li
         {...mergeProps(optionProps, dropProps, focusProps)}
         ref={ref}
-        style={{
-          padding: '8px 12px',
-          outline: isFocusVisible ? '2px solid var(--focus-ring-color)' : 'none',
-          outlineOffset: -2,
-          background: isDropTarget ? 'var(--highlight-background)' : 'transparent',
-          color: isDropTarget ? 'var(--highlight-foreground)' : 'var(--text-color)'
-        }}>
-        {item.rendered}
+        className="demo-item"
+        data-selected={isDropTarget || undefined}
+        data-soft-selected={(isSelected && !isDropTarget) || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <span>{item.rendered}</span>
+        {item.value?.isFolder && <span className="demo-item-meta">Folder</span>}
       </li>
-      {state.collection.getKeyAfter(item.key) == null &&
-        <DropIndicator target={{type: 'item', key: item.key, dropPosition: 'after'}} dropState={dropState} />}
+      {state.collection.getKeyAfter(item.key) == null && (
+        <DropIndicator target={{type: 'item', key: item.key, dropPosition: 'after'}} dropState={dropState} />
+      )}
     </>
   );
 }
 
-function DropIndicator(props: Parameters<typeof useDropIndicator>[0] & {dropState: ReturnType<typeof useDroppableCollectionState>}) {
-  // Drop indicators must use role="option" inside a listbox to keep the ARIA tree valid.
+function DropIndicator(props: DropIndicatorProps & {dropState: DroppableCollectionState}) {
   let ref = React.useRef<HTMLLIElement>(null);
+  /*- begin focus -*/
   let {dropIndicatorProps, isHidden, isDropTarget} = useDropIndicator(props, props.dropState, ref);
+  /*- end focus -*/
   if (isHidden) {
     return null;
   }
@@ -115,7 +145,7 @@ function DropIndicator(props: Parameters<typeof useDropIndicator>[0] & {dropStat
       {...dropIndicatorProps}
       role="option"
       ref={ref}
-      style={{width: '100%', height: 2, margin: '-1px 0', outline: 'none', background: isDropTarget ? 'var(--focus-ring-color)' : 'transparent'}} />
+      style={{height: 2, margin: '-1px 0', background: isDropTarget ? 'var(--focus-ring-color)' : 'transparent'}} />
   );
 }
 
@@ -129,24 +159,259 @@ function Draggable() {
       {...dragProps}
       role="button"
       tabIndex={0}
-      style={{padding: '8px 12px', borderRadius: 8, cursor: 'grab', width: 'fit-content', color: 'var(--text-color)', border: '1px solid var(--gray-300)', opacity: isDragging ? 0.5 : 1}}>
-      budget.xls
+      className="demo-card"
+      data-dimmed={isDragging || undefined}>
+      <span className="demo-title">budget.xls</span>
+      <span className="demo-muted">Drag into list</span>
     </div>
   );
 }
 
-<div style={{display: 'flex', gap: 16, alignItems: 'start'}}>
-  <Draggable />
-  <ListBox
-    aria-label="Files"
-    selectionMode="single"
-    onItemDrop={e => alert(`Dropped on ${e.target.key}`)}>
-    <Item key="documents">Documents</Item>
-    <Item key="proposal">proposal.doc</Item>
-    <Item key="presentation">presentation.ppt</Item>
-  </ListBox>
-</div>
+function Example() {
+  let list = useListData<FileItem>({
+    initialItems: [
+      {id: 'documents', name: 'Documents', isFolder: true},
+      {id: 'proposal', name: 'proposal.doc'},
+      {id: 'presentation', name: 'presentation.ppt'}
+    ]
+  });
+  let [status, setStatus] = React.useState('Drag budget.xls onto an item or between rows.');
+  let nextId = React.useRef(1);
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-split">
+        <Draggable />
+        <ListBox
+          aria-label="Files"
+          selectionMode="single"
+          items={list.items}
+          onItemDrop={async e => {
+            let item = e.items.find((i): i is TextDropItem => i.kind === 'text');
+            let name = item ? await item.getText('text/plain') : 'item';
+            let targetName = list.getItem(e.target.key)?.name ?? e.target.key;
+            setStatus(`Dropped ${name} on ${targetName}`);
+          }}
+          onInsert={async e => {
+            let texts = await Promise.all(
+              e.items
+                .filter((i): i is TextDropItem => i.kind === 'text')
+                .map(i => i.getText('text/plain'))
+            );
+            let added = texts.map(name => ({id: `added-${nextId.current++}`, name}));
+            if (e.target.dropPosition === 'before') {
+              list.insertBefore(e.target.key, ...added);
+            } else if (e.target.dropPosition === 'after') {
+              list.insertAfter(e.target.key, ...added);
+            }
+            setStatus(`Inserted ${texts.join(', ')} ${e.target.dropPosition} ${list.getItem(e.target.key)?.name}`);
+          }}>
+          {item => <Item>{item.name}</Item>}
+        </ListBox>
+      </div>
+      <div className="demo-status">{status}</div>
+    </div>
+  );
+}
+
+<Example />
 ```
+
+*Drag `budget.xls` onto an item to drop on it, or hover between rows to insert it—or press Enter to drag with the keyboard and arrow keys to move between drop positions.*
+
+## Drop targets and indicators
+
+`ListDropTargetDelegate` maps pointer coordinates to drop positions, `useDroppableItem` registers each item as an `'on'` drop target, and `useDropIndicator` renders accessible indicators between items and on the collection root. `useDroppableCollectionState` automatically enables only the drop positions backed by a handler you provide (see the [drag and drop guide](dnd)).
+
+<StaticTable
+  headers={['Target', 'Position', 'Enabled by']}
+  rows={[
+    [<code>{`{type: 'root'}`}</code>, 'Collection as a whole (including when empty).', <code>onRootDrop</code>],
+    [<code>{`{type: 'item', key, dropPosition: 'on'}`}</code>, 'Directly onto an existing item, such as a folder.', <><code>onItemDrop</code> (filtered with <code>shouldAcceptItemDrop</code>)</>],
+    [<code>{`{type: 'item', key, dropPosition: 'before'}`}</code>, 'Inserted or reordered before a specific item.', <><code>onInsert</code> or <code>onReorder</code></>],
+    [<code>{`{type: 'item', key, dropPosition: 'after'}`}</code>, 'Inserted or reordered after the last item.', <><code>onInsert</code> or <code>onReorder</code></>]
+  ]}
+/>
+
+## Reordering items
+
+Combine `useDroppableCollection` with [`useDraggableCollection`](useDraggableCollection) on the same list and pass `onReorder` to reorder items within the collection—using `useListData`'s `moveBefore` and `moveAfter` helpers.
+
+```tsx render
+"use client";
+import React from 'react';
+import {useListBox, useOption} from 'react-aria/useListBox';
+import {useListState, type ListState} from 'react-stately/useListState';
+import {useListData} from 'react-stately/useListData';
+import {Item} from 'react-stately/Item';
+import type {Key, Node} from '@react-types/shared';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {useDraggableCollectionState, type DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
+import {useDraggableCollection, useDraggableItem} from 'react-aria/useDraggableCollection';
+import {useDroppableCollectionState, type DroppableCollectionState} from 'react-stately/useDroppableCollectionState';
+import {
+  useDroppableCollection,
+  useDroppableItem,
+  useDropIndicator,
+  type DropIndicatorProps
+} from 'react-aria/useDroppableCollection';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {ListDropTargetDelegate} from 'react-aria/ListDropTargetDelegate';
+
+interface Task {
+  id: string;
+  name: string;
+}
+
+function ReorderableList() {
+  let list = useListData<Task>({
+    initialItems: [
+      {id: 'design', name: 'Finalize icon specs'},
+      {id: 'review', name: 'Review keyboard navigation'},
+      {id: 'docs', name: 'Publish release notes'},
+      {id: 'ship', name: 'Tag v1.0 release'}
+    ]
+  });
+
+  let state = useListState({
+    items: list.items,
+    selectionMode: 'multiple',
+    children: item => <Item>{item.name}</Item>
+  });
+  let ref = React.useRef<HTMLUListElement>(null);
+  let {listBoxProps} = useListBox({'aria-label': 'Tasks', shouldSelectOnPressUp: true}, state, ref);
+
+  let dragState = useDraggableCollectionState({
+    collection: state.collection,
+    selectionManager: state.selectionManager,
+    getItems: keys => [...keys].map(key => ({
+      'text/plain': state.collection.getItem(key)?.textValue ?? ''
+    }))
+  });
+  useDraggableCollection({}, dragState, ref);
+
+  /*- begin focus -*/
+  let onReorder = (e: {keys: Set<Key>, target: {key: Key, dropPosition: string}}) => {
+    if (e.target.dropPosition === 'before') {
+      list.moveBefore(e.target.key, e.keys);
+    } else if (e.target.dropPosition === 'after') {
+      list.moveAfter(e.target.key, e.keys);
+    }
+  };
+
+  let dropState = useDroppableCollectionState({
+    collection: state.collection,
+    selectionManager: state.selectionManager,
+    onReorder
+  });
+  let {collectionProps} = useDroppableCollection({
+    keyboardDelegate: new ListKeyboardDelegate(state.collection, state.disabledKeys, ref),
+    dropTargetDelegate: new ListDropTargetDelegate(state.collection, ref),
+    onReorder
+  }, dropState, ref);
+  /*- end focus -*/
+
+  return (
+    <div className="demo-stack">
+      <ul {...mergeProps(listBoxProps, collectionProps)} ref={ref} className="demo-list">
+        {[...state.collection].map(item => (
+          <ReorderableOption
+            key={item.key}
+            item={item}
+            state={state}
+            dragState={dragState}
+            dropState={dropState} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ReorderableOption({item, state, dragState, dropState}: {
+  item: Node<Task>,
+  state: ListState<Task>,
+  dragState: DraggableCollectionState,
+  dropState: DroppableCollectionState
+}) {
+  let ref = React.useRef<HTMLLIElement>(null);
+  let {optionProps, isSelected} = useOption({key: item.key}, state, ref);
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let {dragProps} = useDraggableItem({key: item.key}, dragState);
+  let {dropProps} = useDroppableItem({target: {type: 'item', key: item.key, dropPosition: 'on'}}, dropState, ref);
+
+  return (
+    <>
+      <ReorderDropIndicator target={{type: 'item', key: item.key, dropPosition: 'before'}} dropState={dropState} />
+      <li
+        {...mergeProps(optionProps, dragProps, dropProps, focusProps)}
+        ref={ref}
+        className="demo-item"
+        data-selected={isSelected || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <span>{item.rendered}</span>
+        <span className="demo-item-meta" aria-hidden="true">≡</span>
+      </li>
+      {state.collection.getKeyAfter(item.key) == null && (
+        <ReorderDropIndicator target={{type: 'item', key: item.key, dropPosition: 'after'}} dropState={dropState} />
+      )}
+    </>
+  );
+}
+
+function ReorderDropIndicator(props: DropIndicatorProps & {dropState: DroppableCollectionState}) {
+  let ref = React.useRef<HTMLLIElement>(null);
+  let {dropIndicatorProps, isHidden, isDropTarget} = useDropIndicator(props, props.dropState, ref);
+  if (isHidden) {
+    return null;
+  }
+
+  return (
+    <li
+      {...dropIndicatorProps}
+      role="option"
+      ref={ref}
+      style={{height: 2, margin: '-1px 0', background: isDropTarget ? 'var(--focus-ring-color)' : 'transparent'}} />
+  );
+}
+
+<ReorderableList />
+```
+
+*Drag items up or down to reorder them, or press Enter on a focused item, move with ArrowUp/ArrowDown, and press Enter to place it.*
+
+## Filtering accepted drops
+
+Restrict drops by MIME/custom type with `acceptedDragTypes`, allow `'on'` drops only on specific rows (such as folders) with `shouldAcceptItemDrop`, and handle drops onto the collection itself with `onRootDrop`.
+
+```tsx
+let dropOptions = {
+  acceptedDragTypes: ['text/plain', 'image/png'],
+  shouldAcceptItemDrop: (target, types) =>
+    Boolean(list.getItem(target.key)?.isFolder) && types.has('text/plain'),
+  async onRootDrop(e) {
+    let texts = await Promise.all(
+      e.items
+        .filter((i): i is TextDropItem => i.kind === 'text')
+        .map(i => i.getText('text/plain'))
+    );
+    list.append(...texts.map(name => ({id: crypto.randomUUID(), name})));
+  }
+};
+```
+
+Pass the same drop handlers and filters to both `useDroppableCollectionState` and `useDroppableCollection` so hover validation and drop execution stay in sync.
+
+## Things to keep in mind
+
+* **Match the indicator's ARIA role to the collection** — Give `DropIndicator` `role="option"` inside a `listbox` (or `role="row"` inside a `grid` or `table`), and return `null` when `isHidden` is `true`.
+* **Render `after` only on the last item** — Each item renders a `'before'` indicator, and only the last item (`state.collection.getKeyAfter(item.key) == null`) renders an `'after'` indicator to avoid duplicate targets.
+* **Keep delegates aligned with layout** — Pass matching `orientation`, `direction`, or `layout` options to `ListKeyboardDelegate` and `ListDropTargetDelegate` for horizontal lists and grids.
+* **Omit unused drop handlers** — `useDroppableCollectionState` enables `'root'`, `'on'`, `'before'`, and `'after'` positions based on whether `onRootDrop`, `onItemDrop`, `onInsert`, or `onReorder` are provided.
+
+## Examples
+
+<ExampleList tag="useDroppableCollection" pages={props.pages} />
 
 ## API
 

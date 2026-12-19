@@ -18,7 +18,7 @@ import Meta, {ToolbarExample as ToolbarExampleStory} from '../stories/Toolbar.st
 import {pointerMap} from '@react-spectrum/test-utils-internal';
 
 import React, {createRef} from 'react';
-import {setInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {setInteractionModality} from 'react-aria/useFocusVisible';
 import {Text} from '../src/Text';
 import {Toolbar, ToolbarContext} from '../src/Toolbar';
 import userEvent from '@testing-library/user-event';

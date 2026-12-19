@@ -1,0 +1,173 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
+import docs from 'docs:react-aria/usePreviewTrigger';
+import statelyDocs from 'docs:react-stately/useTooltipTriggerState';
+import Anatomy from '../PreviewTriggerAnatomy.svg';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Provides the behavior and accessibility implementation for a non-modal preview overlay triggered by hover, focus, or long press.';
+export const tags = ['preview', 'popover', 'hover', 'tooltip', 'overlay', 'hooks'];
+
+# usePreviewTrigger
+
+<PageDescription>{docs.exports.usePreviewTrigger.description}</PageDescription>
+
+```tsx render files={["starters/hooks/src/PreviewTrigger.tsx", "starters/hooks/src/Popover.css", "starters/hooks/src/Link.css", "starters/hooks/src/Button.css"]}
+"use client";
+import {useState} from 'react';
+import {PreviewPopover, PreviewTrigger} from 'hooks-starter/PreviewTrigger';
+import {Link} from 'hooks-starter/Link';
+import {Button} from 'hooks-starter/Button';
+
+interface Profile {
+  handle: string;
+  name: string;
+  bio: string;
+  avatar: string;
+}
+
+function ProfilePreview({profile}: {profile: Profile}) {
+  let [following, setFollowing] = useState(false);
+
+  return (
+    <PreviewTrigger>
+      <Link href={`#${profile.handle}`}>@{profile.handle}</Link>
+      <PreviewPopover style={{width: 280}}>
+        <div style={{display: 'flex', gap: 8, alignItems: 'center'}}>
+          <img
+            alt=""
+            src={profile.avatar}
+            style={{width: 40, height: 40, borderRadius: '50%'}} />
+          <div style={{minWidth: 0}}>
+            <div style={{fontWeight: 600, fontSize: 'var(--font-size)'}}>{profile.name}</div>
+            <div style={{fontSize: 'var(--font-size-sm)'}}>@{profile.handle}</div>
+          </div>
+          <Button
+            variant={following ? 'primary' : 'secondary'}
+            onPress={() => setFollowing(v => !v)}>
+            {following ? 'Following' : 'Follow'}
+          </Button>
+        </div>
+        <div style={{fontSize: 'var(--font-size)', marginTop: 12}}>{profile.bio}</div>
+      </PreviewPopover>
+    </PreviewTrigger>
+  );
+}
+
+const maya: Profile = {
+  handle: 'mayachen',
+  name: 'Maya Chen',
+  bio: 'UI engineer, accessibility advocate, and component library enthusiast.',
+  avatar:
+    'https://images.unsplash.com/photo-1494790108377-be9c29b29330?ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&ixlib=rb-1.2.1&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80'
+};
+
+const charles: Profile = {
+  handle: 'cwebb',
+  name: 'Charles Webb',
+  bio: 'Design systems, docs, and developer experience.',
+  avatar:
+    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?ixlib=rb-1.2.1&ixid=eyJhcHBfaWQiOjEyMDd9&auto=format&fit=facearea&facepad=2.25&w=256&h=256&q=80'
+};
+
+<p style={{maxWidth: 480}}>
+  Just shipped a new release with help from <ProfilePreview profile={maya} /> and{' '}
+  <ProfilePreview profile={charles} />. Hover, focus, or long-press a mention to inspect their
+  profile.
+</p>
+```
+
+Try hovering, tabbing to, or long-pressing a mention above, then move into the card to toggle Follow or press <Keyboard>Escape</Keyboard> to dismiss.
+
+## Behavior
+
+`usePreviewTrigger` combines [useTooltipTrigger](../Tooltip/useTooltipTrigger)'s shared warmup and cooldown timing with an interactive [usePopover](../Popover/usePopover) overlay. Unlike a tooltip, the preview can contain buttons or links and stays open while focus is inside or while the pointer travels into the card.
+
+<StaticTable
+  headers={['Interaction', 'Behavior']}
+  rows={[
+    ['Hover', 'Opens after delay (or immediately during warmup). A safe-area bridge keeps the preview open while moving diagonally into the popover.'],
+    ['Keyboard focus', 'Opens after the warmup delay when focus is keyboard-visible, so tabbing quickly past links does not open previews unexpectedly.'],
+    [<><Keyboard>Tab</Keyboard> (while open)</>, 'Moves focus directly from the trigger to the first tabbable control inside the preview.'],
+    ['Touch long press', 'Opens immediately on touch devices and moves focus to the popover so touch screen readers enter the preview.'],
+    [<Keyboard>Escape</Keyboard>, 'Closes immediately and restores focus to the trigger without reopening on focus.'],
+    ['Blur / pointer exit', 'Closes after closeDelay once the pointer leaves the safe area and focus leaves both trigger and popover.']
+  ]}
+/>
+
+Shorter delays (600 ms open, 200 ms close) feel more responsive than the tooltip defaults (1500 ms / 500 ms), and `triggerProps.style` prevents iOS from showing its native callout menu on long press.
+
+## DOM structure
+
+```tsx
+<FocusableProvider {...triggerProps} ref={triggerRef}>
+  <Link href="...">{trigger}</Link>
+  {state.isOpen && (
+    <Popover {...popoverProps} ref={popoverRef}>
+      {content}
+    </Popover>
+  )}
+</FocusableProvider>
+```
+
+Wrap the trigger in `FocusableProvider` so `triggerProps` and `triggerRef` reach the focusable element without extra wrappers, and configure the overlay with `isNonModal: true` so users can interact with controls inside the preview. `useTooltipTriggerState` coordinates shared warmup and cooldown timers across adjacent triggers so moving between them skips delays and animations.
+
+## Composing with React Aria Components
+
+Because `usePreviewTrigger` shares warmup state via `useTooltipTriggerState` while [Popover](../Popover) expects an `OverlayTriggerState`, wrap the tooltip state in a memoized adapter and pass it alongside `popoverProps` through `Provider` (see [Contexts](../customization#contexts)). Wrap children in `FocusableProvider` to forward `triggerProps` and `triggerRef` to the nearest focusable child (`Link` or `Button`) without extra wrapper elements.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', 'Memoized OverlayTriggerState adapter wrapping TooltipTriggerState so Popover syncs with warmup and cooldown timers.'],
+    ['PopoverContext', 'react-aria-components/Popover', "{trigger: 'PreviewTrigger', triggerRef, ref: popoverRef, isNonModal: true, shouldSkipAnimation: state.shouldSkipAnimation, ...popoverProps} — keeps the preview interactive and skips animations when moving between adjacent triggers."]
+  ]}
+/>
+
+## API
+
+<Anatomy />
+
+```tsx
+<PreviewTrigger>
+  <Link />
+  <Popover />
+</PreviewTrigger>
+```
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useTooltipTriggerState, links: statelyDocs.links},
+    {function: docs.exports.usePreviewTrigger, links: docs.links},
+  ]}
+/>
+
+### TooltipTriggerProps
+
+<InterfaceType {...statelyDocs.exports.TooltipTriggerProps} links={statelyDocs.links} />
+
+### TooltipTriggerState
+
+<InterfaceType {...statelyDocs.exports.TooltipTriggerState} links={statelyDocs.links} />
+
+### AriaPreviewTriggerProps
+
+<InterfaceType {...docs.exports.AriaPreviewTriggerProps} links={docs.links} />
+
+### PreviewTriggerTriggerAria
+
+<InterfaceType {...docs.exports.PreviewTriggerTriggerAria} links={docs.links} grouped={false} />

@@ -1,0 +1,163 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useInteractOutside';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Events';
+export const group = 'Interactions';
+export const description = 'Detects pointer interactions that start and complete outside a target element.';
+export const tags = ['click outside', 'dismiss', 'outside click', 'overlay', 'popover', 'pointer', 'interactions'];
+
+# useInteractOutside
+
+<PageDescription>Detects pointer interactions that start and complete outside a target element, commonly used to dismiss overlays or commit inline edits.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useInteractOutside} from 'react-aria/useInteractOutside';
+import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
+import {Edit, Check} from 'lucide-react';
+
+function Example() {
+  let [isEditing, setEditing] = React.useState(false);
+  let [note, setNote] = React.useState('Review Q3 roadmap milestones');
+  let [draft, setDraft] = React.useState(note);
+  let [outsideCount, setOutsideCount] = React.useState(0);
+  let cardRef = React.useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  useInteractOutside({
+    ref: cardRef,
+    isDisabled: !isEditing,
+    onInteractOutside: () => {
+      setNote(draft.trim() || note);
+      setEditing(false);
+      setOutsideCount(c => c + 1);
+    }
+  });
+  /*- end focus -*/
+
+  return (
+    <div className="demo-stack">
+      <div
+        ref={cardRef}
+        className="demo-card"
+        data-active={isEditing || undefined}>
+        <div className="demo-between">
+          <span className="demo-title">Project note</span>
+          {isEditing ? (
+            <Button
+              variant="quiet"
+              onPress={() => {
+                setNote(draft.trim() || note);
+                setEditing(false);
+              }}>
+              <Check size={14} />
+              <span>Done</span>
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDraft(note);
+                setEditing(true);
+              }}>
+              <Edit size={14} />
+              <span>Edit</span>
+            </Button>
+          )}
+        </div>
+        {isEditing ? (
+          <TextField
+            aria-label="Project note"
+            autoFocus
+            value={draft}
+            onChange={setDraft} />
+        ) : (
+          <div style={{minHeight: 32, display: 'flex', alignItems: 'center'}}>{note}</div>
+        )}
+      </div>
+      <div className="demo-status">
+        {isEditing
+          ? 'Click or tap outside the card to save and close.'
+          : `Saved via outside interaction: ${outsideCount}`}
+      </div>
+    </div>
+  );
+}
+```
+
+Click Edit to start editing, then click or tap outside the card to commit your changes—dragging from inside the card to outside won't close it.
+
+## Ignoring clicks on triggers or portals
+
+Outside detection runs in the document capture phase before a separate toggle button's click handler, so clicking a trigger outside the panel would close and immediately reopen it. Guard your callback by checking whether the event target lives inside the trigger, or mark portaled surfaces like toasts with `data-react-aria-top-layer` so clicks inside them are ignored automatically.
+
+```tsx
+let panelRef = useRef<HTMLDivElement>(null);
+let triggerRef = useRef<HTMLButtonElement>(null);
+
+useInteractOutside({
+  ref: panelRef,
+  isDisabled: !isOpen,
+  onInteractOutside: (e) => {
+    if (triggerRef.current?.contains(e.target as Node)) {
+      return;
+    }
+    setOpen(false);
+  }
+});
+```
+
+If outside clicks should not also activate elements behind a dismissed surface, call `e.stopPropagation()` inside both `onInteractOutsideStart` and `onInteractOutside`.
+
+## Disabling outside detection
+
+Pass `isDisabled` whenever the surface is hidden or closed so the hook detaches its document listeners completely instead of running hit-testing on every click.
+
+```tsx
+let [isOpen, setOpen] = useState(false);
+let [hasNestedModal, setHasNestedModal] = useState(false);
+
+useInteractOutside({
+  ref: panelRef,
+  isDisabled: !isOpen || hasNestedModal,
+  onInteractOutsideStart: () => setClosing(true),
+  onInteractOutside: () => setOpen(false)
+});
+```
+
+Disabling the hook while a nested overlay is open also keeps clicks inside a portaled child (such as a select menu or date picker) from dismissing the parent surface.
+
+## Things to keep in mind
+
+* **Both press and release must be outside** — Only primary pointer interactions that start on `pointerdown` and finish on `click` outside the ref fire the callback, so dragging from inside to outside, right-clicks, and middle-clicks are ignored.
+* **Shadow DOM and portals** — Containment is checked against the DOM tree via `event.composedPath()`, so open Shadow DOM children inside the ref count as inside, while React portals outside the DOM subtree count as outside unless marked with `data-react-aria-top-layer`.
+* **`onInteractOutsideStart` requires `onInteractOutside`** — The start callback fires on `pointerdown` only when `onInteractOutside` is also provided.
+* **Pair with overlay hooks for dialogs and popovers** — For surfaces that also need Escape dismissal, focus management, or nested overlay stacking, prefer [usePopover](Popover/usePopover) or [useModalOverlay](Modal/useModalOverlay).
+
+## Examples
+
+<ExampleList tag="useInteractOutside" pages={props.pages} />
+
+## API
+
+<FunctionAPI function={docs.exports.useInteractOutside} links={docs.links} />
+
+### InteractOutsideProps
+
+<InterfaceType {...docs.exports.InteractOutsideProps} />

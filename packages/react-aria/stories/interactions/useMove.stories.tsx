@@ -13,7 +13,7 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex */
 
 import {action} from 'storybook/actions';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {Flex} from '@adobe/react-spectrum/Flex';
 import React, {JSX, useRef, useState} from 'react';
 import {StoryObj} from '@storybook/react';

@@ -1,0 +1,38 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = ['react-aria', 'example', 'image cropper', 'crop', 'use2DSlider', 'useMove', 'useKeyboard', 'NumberField', 'useResizeObserver', 'useFocusRing', 'VisuallyHidden', 'LiveAnnouncer'];
+export const description = 'An accessible image cropper with draggable selection, 2D slider corner handles, aspect ratio presets, and numeric coordinate fields.';
+
+# Image Cropper
+
+<PageDescription>An accessible image cropper with a draggable crop region, 2D slider corner handles and 1D edge handles for desktop and mobile screen readers, aspect ratio presets, responsive bounds tracking, and locale-aware numeric coordinate fields.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/image-cropper/ImageCropper.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/image-cropper/ImageCropper.css']} type="vanilla" expanded
+"use client";
+import {ImageCropper} from './image-cropper/ImageCropper';
+
+<ImageCropper
+  src="https://images.unsplash.com/19/nomad.JPG?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wzNDA4NDh8MHwxfHNlYXJjaHwyNHx8QWR2ZW50dXJlfGVufDB8fHx8MTc1NzA3MzE4N3ww&ixlib=rb-4.1.0&q=80&w=1080"
+  alt="Climber standing on rock overlooking a mountain valley" />
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/Slider/use2DSlider',
+    'react-aria/useMove',
+    'react-aria/useKeyboard',
+    'react-aria/NumberField',
+    'react-aria/useResizeObserver',
+    'react-aria/useFocusRing',
+    'react-aria/VisuallyHidden',
+    'react-aria/LiveAnnouncer'
+  ]} />

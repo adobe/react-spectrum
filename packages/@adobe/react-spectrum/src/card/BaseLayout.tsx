@@ -13,7 +13,7 @@
 
 import {Direction, Key, KeyboardDelegate, Node} from '@react-types/shared';
 import {getChildNodes, getFirstItem} from 'react-stately/private/collections/getChildNodes';
-import {GridCollection} from 'react-stately/private/grid/GridCollection';
+import {GridCollection} from 'react-stately/useGridState';
 import {
   InvalidationContext,
   Layout,

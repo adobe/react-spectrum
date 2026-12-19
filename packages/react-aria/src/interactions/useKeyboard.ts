@@ -79,8 +79,12 @@ export function useKeyboard(props: KeyboardProps): KeyboardResult {
       // implement shortcut handler on keyup, what should the map be called? or should it be another syntax on shortcuts?
       e.continuePropagation();
     });
-    onKeyDown = props.onKeyDown ? chain(props.onKeyDown, shortcutOnKeyDown) : shortcutOnKeyDown;
-    onKeyUp = props.onKeyUp ? chain(props.onKeyUp, shortcutOnKeyUp) : shortcutOnKeyUp;
+    onKeyDown = props.onKeyDown
+      ? chain(createEventHandler(props.onKeyDown), shortcutOnKeyDown)
+      : shortcutOnKeyDown;
+    onKeyUp = props.onKeyUp
+      ? chain(createEventHandler(props.onKeyUp), shortcutOnKeyUp)
+      : shortcutOnKeyUp;
   } else {
     onKeyDown = createEventHandler(props.onKeyDown);
     onKeyUp = createEventHandler(props.onKeyUp);

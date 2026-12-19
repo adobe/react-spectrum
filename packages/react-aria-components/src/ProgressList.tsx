@@ -30,8 +30,7 @@ import {
   useRenderProps
 } from './utils';
 import {Collection} from 'react-aria/Collection';
-import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
-import {CollectionNode} from 'react-aria/private/collections/BaseCollection';
+import {CollectionBuilder, CollectionNode, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {CollectionProps, CollectionRendererContext} from './Collection';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import intlMessages from '../intl/*.json';

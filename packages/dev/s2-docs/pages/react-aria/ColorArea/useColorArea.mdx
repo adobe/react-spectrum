@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/color';
 import statelyDocs from 'docs:@react-stately/color';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorAreaAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorAreaAnatomy.svg
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a color area.';
 export const isSubpage = true;
+export const tags = ['color area', 'color picker', '2d slider', 'gradient', 'hooks'];
 
 # useColorArea
 
@@ -29,6 +31,47 @@ import {ColorArea} from 'hooks-starter/ColorArea';
 
 <ColorArea defaultValue="hsl(30, 100%, 50%)" xChannel="saturation" yChannel="lightness" />
 ```
+
+## Behavior
+
+`useColorArea` manages a 2D color gradient for adjusting two channels (`xChannel` and `yChannel`) via pointer dragging and two visually hidden `<input type="range">` elements for accessible keyboard and screen reader control.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Pointer press / drag', 'Updates both X and Y channels continuously across the gradient and fires onChangeEnd on release.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, <>Steps the X channel by <code>xChannelStep</code> (hold <Keyboard>Shift</Keyboard> for <code>xChannelPageStep</code>; flipped in RTL).</>],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Steps the Y channel by <code>yChannelStep</code> (hold <Keyboard>Shift</Keyboard> for <code>yChannelPageStep</code>).</>],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, <>Steps the Y channel by <code>yChannelPageStep</code>.</>],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, <>Steps the X channel by <code>xChannelPageStep</code> (flipped in RTL).</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...colorAreaProps} ref={containerRef}>
+  <div {...thumbProps}>
+    <input ref={inputXRef} {...xInputProps} />
+    <input ref={inputYRef} {...yInputProps} />
+  </div>
+</div>
+```
+
+Preserve `colorAreaProps.style` (generated gradient and `touchAction: 'none'`) and `thumbProps.style` (percentage positioning) when merging custom styles. Both `<input>` elements already include [VisuallyHidden](../VisuallyHidden) styles via `xInputProps` and `yInputProps`.
+
+## Composing with React Aria Components
+
+Provide or consume these contexts (see [Contexts](../customization#contexts)) to integrate with React Aria Components such as [ColorPicker](../ColorPicker):
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ColorAreaStateContext', 'react-aria-components/ColorArea', 'state'],
+    ['ColorAreaContext', 'react-aria-components/ColorArea', 'Consumed via useContextProps inside ColorPicker']
+  ]}
+/>
 
 ## API
 

@@ -1,0 +1,436 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import listStateDocs from 'docs:react-stately/useListState';
+import singleListStateDocs from 'docs:react-stately/useSingleSelectListState';
+import listDocs from 'docs:react-aria/useSelectableList';
+import itemDocs from 'docs:react-aria/useSelectableList';
+
+export const section = 'Collections & Selection';
+export const group = 'Interactions';
+export const description = 'Manages state, keyboard navigation, typeahead, and selection for custom vertical or horizontal list components.';
+export const tags = ['selection', 'list', 'collection', 'useListState', 'useSingleSelectListState', 'useSelectableItem', 'roving tabindex', 'virtual focus', 'typeahead'];
+
+# useSelectableList
+
+<PageDescription>Manages list collection state, keyboard navigation, typeahead, and selection for custom vertical or horizontal lists using `useListState`, `useSingleSelectListState`, `useSelectableList`, and `useSelectableItem`.</PageDescription>
+
+```tsx render
+"use client";
+import React, {useRef} from 'react';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {Section} from 'react-stately/Section';
+import {useSelectableList, useSelectableItem} from 'react-aria/useSelectableList';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+
+interface ChannelGroup {
+  id: string;
+  name: string;
+  channels: {id: string; label: string; detail: string}[];
+}
+
+const GROUPS: ChannelGroup[] = [
+  {
+    id: 'product',
+    name: 'Product',
+    channels: [
+      {id: 'releases', label: 'Releases', detail: 'Ship notes and rollouts'},
+      {id: 'design-reviews', label: 'Design reviews', detail: 'Weekly critiques'},
+      {id: 'incidents', label: 'Incidents', detail: 'High-priority alerts'}
+    ]
+  },
+  {
+    id: 'account',
+    name: 'Account',
+    channels: [
+      {id: 'mentions', label: 'Mentions', detail: 'Direct @mentions'},
+      {id: 'security', label: 'Security', detail: 'Required — cannot mute'}
+    ]
+  }
+];
+
+function ChannelList() {
+  /*- begin focus -*/
+  let state = useListState({
+    items: GROUPS,
+    selectionMode: 'multiple',
+    defaultSelectedKeys: ['releases', 'mentions'],
+    disabledKeys: ['security'],
+    children: group => (
+      <Section key={group.id} title={group.name} items={group.channels}>
+        {channel => <Item key={channel.id} textValue={channel.label}>{channel.label}</Item>}
+      </Section>
+    )
+  });
+
+  let ref = useRef<HTMLUListElement>(null);
+  let {listProps} = useSelectableList({
+    ref,
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    selectionManager: state.selectionManager
+  });
+  /*- end focus -*/
+
+  let selectedCount = state.selectionManager.rawSelection === 'all'
+    ? 'All'
+    : state.selectionManager.selectedKeys.size;
+
+  return (
+    <div className="demo-stack">
+      <ul
+        {...listProps}
+        ref={ref}
+        role="listbox"
+        aria-label="Notification channels"
+        aria-multiselectable="true"
+        className="demo-list">
+        {[...state.collection].map(section => (
+          <li key={section.key} role="presentation">
+            <div className="demo-section-header">{section.rendered}</div>
+            <ul role="group" aria-label={String(section.rendered)} className="demo-sublist">
+              {[...section.childNodes].map(item => (
+                <ChannelRow key={item.key} item={item} state={state} />
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <div className="demo-status">
+        <span><strong>Subscribed:</strong> {selectedCount}</span>
+      </div>
+    </div>
+  );
+}
+
+function ChannelRow({
+  item,
+  state
+}: {
+  item: Node<any>;
+  state: ReturnType<typeof useListState<any>>;
+}) {
+  let ref = useRef<HTMLLIElement>(null);
+  let {itemProps, isSelected, isDisabled} = useSelectableItem({
+    key: item.key,
+    ref,
+    selectionManager: state.selectionManager
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let channel = item.value as {id: string; label: string; detail: string};
+
+  return (
+    <li
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={isDisabled || undefined}
+      className="demo-item"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span>{channel.label}</span>
+      <span className="demo-item-meta">{channel.detail}</span>
+    </li>
+  );
+}
+
+<ChannelList />
+```
+
+*Click channels to toggle them, use ArrowUp / ArrowDown across sections, press Cmd/Ctrl + A to select all, or type a channel name to jump.*
+
+## List state and automatic focus recovery
+
+`useListState` builds an immutable `ListCollection` from static or dynamic `<Item>` and `<Section>` children, creates a `SelectionManager` for you, and automatically moves `focusedKey` to the next remaining item if the currently focused item is removed from the list. `useSelectableList` wraps [`useSelectableCollection`](useSelectableCollection) with a memoized `ListKeyboardDelegate` and search-configured `useCollator`, so vertical and horizontal lists get arrow navigation, page jumps, and typeahead out of the box.
+
+```tsx
+let state = useListState({
+  items: channels,
+  selectionMode: 'multiple',
+  defaultSelectedKeys: ['releases'],
+  disabledKeys: ['security'],
+  children: item => <Item key={item.id} textValue={item.label}>{item.label}</Item>
+});
+
+let {listProps} = useSelectableList({
+  ref: listRef,
+  collection: state.collection,
+  disabledKeys: state.disabledKeys,
+  selectionManager: state.selectionManager,
+  orientation: 'horizontal' // defaults to 'vertical'
+});
+```
+
+## Single selection with useSingleSelectListState
+
+When your list always selects a single item (such as a custom picker, sidebar nav, or segmented list), use `useSingleSelectListState` instead of `useListState`. It exposes `selectedKey`, `setSelectedKey`, and the resolved `selectedItem` node directly instead of a `Set` of keys.
+
+```tsx
+import {useSingleSelectListState} from 'react-stately/useSingleSelectListState';
+import {Item} from 'react-stately/Item';
+
+let state = useSingleSelectListState({
+  items: views,
+  defaultSelectedKey: 'board',
+  onSelectionChange: key => console.log('Active view:', key),
+  children: view => <Item key={view.id}>{view.name}</Item>
+});
+
+// Direct single-value accessors alongside state.collection and state.selectionManager
+let activeName = state.selectedItem?.textValue;
+```
+
+`useSingleSelectListState` always sets `selectionMode: 'single'` and `disallowEmptySelection: true`. If users should be able to deselect the active item, use `useListState` with `selectionMode="single"` instead.
+
+## Virtual focus for search and comboboxes
+
+When real DOM focus needs to stay inside a text input—such as a command filter or combobox—pass `shouldUseVirtualFocus: true` to both `useSelectableList` and `useSelectableItem`. Items omit `tabIndex` and prevent mouse-down focus theft, while the input forwards arrow keys to `listProps.onKeyDown` and points `aria-activedescendant` at the focused option's `id`.
+
+```tsx render
+"use client";
+import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {useListState} from 'react-stately/useListState';
+import {Item} from 'react-stately/Item';
+import {useSelectableList, useSelectableItem} from 'react-aria/useSelectableList';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+
+interface Command {
+  id: string;
+  label: string;
+  shortcut: string;
+}
+
+const COMMANDS: Command[] = [
+  {id: 'new-file', label: 'New file', shortcut: '⌘N'},
+  {id: 'open-settings', label: 'Open settings', shortcut: '⌘,'},
+  {id: 'toggle-theme', label: 'Toggle theme', shortcut: '⌘⇧T'},
+  {id: 'format-doc', label: 'Format document', shortcut: '⇧⌥F'},
+  {id: 'run-tests', label: 'Run tests', shortcut: '⌘⇧R'},
+  {id: 'clear-cache', label: 'Clear cache', shortcut: '⌘⇧K'}
+];
+
+function QuickCommandFilter() {
+  let [query, setQuery] = useState('');
+  let [lastRun, setLastRun] = useState<string | null>(null);
+  let listId = useId();
+  let listRef = useRef<HTMLUListElement>(null);
+  let {isFocusVisible, focusProps} = useFocusRing({isTextInput: true});
+
+  let filtered = useMemo(
+    () => COMMANDS.filter(cmd => cmd.label.toLowerCase().includes(query.trim().toLowerCase())),
+    [query]
+  );
+
+  let state = useListState<Command>({
+    items: filtered,
+    selectionMode: 'none',
+    children: item => <Item key={item.id} textValue={item.label}>{item.label}</Item>
+  });
+
+  let {listProps} = useSelectableList({
+    ref: listRef,
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    selectionManager: state.selectionManager,
+    shouldUseVirtualFocus: true,
+    shouldFocusWrap: true,
+    disallowTypeAhead: true,
+    disallowSelectAll: true
+  });
+
+  useEffect(() => {
+    if (state.selectionManager.isFocused && state.selectionManager.focusedKey == null) {
+      state.selectionManager.setFocusedKey(state.collection.getFirstKey());
+    }
+  }, [state.collection, state.selectionManager]);
+
+  let runCommand = (cmd: Command) => setLastRun(cmd.label);
+
+  let focusedKey = state.selectionManager.isFocused ? state.selectionManager.focusedKey : null;
+  let activeDescendant = focusedKey != null ? `${listId}-${focusedKey}` : undefined;
+
+  let onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') {
+      state.selectionManager.setFocused(true);
+      listProps.onKeyDown?.(e);
+    } else if (e.key === 'Enter') {
+      let item = focusedKey != null ? state.collection.getItem(focusedKey) : null;
+      if (item?.value) {
+        e.preventDefault();
+        runCommand(item.value);
+      }
+    } else if (e.key === 'Escape' && query) {
+      e.preventDefault();
+      setQuery('');
+    }
+  };
+
+  return (
+    <div className="demo-stack">
+      <input
+        {...mergeProps(focusProps, {
+          onFocus: () => {
+            state.selectionManager.setFocused(true);
+            if (state.selectionManager.focusedKey == null) {
+              state.selectionManager.setFocusedKey(state.collection.getFirstKey());
+            }
+          },
+          onBlur: () => state.selectionManager.setFocused(false)
+        })}
+        type="text"
+        role="combobox"
+        aria-label="Filter commands"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-activedescendant={activeDescendant}
+        value={query}
+        placeholder="Filter commands..."
+        onChange={e => setQuery(e.target.value)}
+        onKeyDown={onInputKeyDown}
+        className="demo-input"
+        data-focus-visible={isFocusVisible || undefined}
+      />
+      <ul
+        {...listProps}
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label="Commands"
+        className="demo-list"
+        data-scrollable>
+        {state.collection.size > 0 ? (
+          [...state.collection].map(item => (
+            <CommandOption
+              key={item.key}
+              id={`${listId}-${item.key}`}
+              item={item}
+              state={state}
+              onRun={runCommand}
+            />
+          ))
+        ) : (
+          <li className="demo-muted" style={{padding: '8px 10px'}}>
+            No matching commands
+          </li>
+        )}
+      </ul>
+      <div className="demo-status">
+        <span><strong>Last run:</strong> {lastRun ?? 'None'}</span>
+      </div>
+    </div>
+  );
+}
+
+function CommandOption({
+  id,
+  item,
+  state,
+  onRun
+}: {
+  id: string;
+  item: Node<Command>;
+  state: ReturnType<typeof useListState<Command>>;
+  onRun: (cmd: Command) => void;
+}) {
+  let ref = useRef<HTMLLIElement>(null);
+  let cmd = item.value!;
+  let {itemProps, isFocused} = useSelectableItem({
+    id,
+    key: item.key,
+    ref,
+    selectionManager: state.selectionManager,
+    shouldUseVirtualFocus: true,
+    onAction: () => onRun(cmd)
+  });
+
+  return (
+    <li
+      {...itemProps}
+      ref={ref}
+      role="option"
+      className="demo-item"
+      data-focused={isFocused || undefined}>
+      <span>{cmd.label}</span>
+      <kbd className="demo-item-meta">{cmd.shortcut}</kbd>
+    </li>
+  );
+}
+
+<QuickCommandFilter />
+```
+
+*Focus the input and type to filter, then use ArrowUp / ArrowDown and Enter to run a command without leaving the field.*
+
+## Virtualized lists
+
+When rendering a list inside a [Virtualizer](Virtualizer/useVirtualizer), pass the virtualizer's `Layout` instance (such as `ListLayout`) as `layoutDelegate` to both `useListState` and `useSelectableList`, and set `isVirtualized: true`. This keeps `PageUp`/`PageDown` navigation and `Shift` range selection accurate even when target items are not currently mounted in the DOM.
+
+```tsx
+let layout = useMemo(() => new ListLayout({rowHeight: 40}), []);
+let state = useListState({items, selectionMode: 'multiple', layoutDelegate: layout, children});
+let {listProps} = useSelectableList({
+  ref,
+  collection: state.collection,
+  disabledKeys: state.disabledKeys,
+  selectionManager: state.selectionManager,
+  layoutDelegate: layout,
+  isVirtualized: true
+});
+```
+
+Need a 2D grid, custom `KeyboardDelegate`, or direct `SelectionManager` control? Drop down to [`useSelectableCollection`](useSelectableCollection). For a standard listbox with full ARIA role wiring built in, see [`useListBox`](ListBox/useListBox).
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: listStateDocs.exports.useListState, links: listStateDocs.links},
+    {function: singleListStateDocs.exports.useSingleSelectListState, links: singleListStateDocs.links},
+    {function: listDocs.exports.useSelectableList, links: listDocs.links},
+    {function: itemDocs.exports.useSelectableItem, links: itemDocs.links}
+  ]}
+/>
+
+### ListProps
+
+<InterfaceType {...listStateDocs.exports.ListProps} links={listStateDocs.links} />
+
+### ListState
+
+<InterfaceType {...listStateDocs.exports.ListState} links={listStateDocs.links} grouped={false} />
+
+### SingleSelectListProps
+
+<InterfaceType {...singleListStateDocs.exports.SingleSelectListProps} links={singleListStateDocs.links} />
+
+### SingleSelectListState
+
+<InterfaceType {...singleListStateDocs.exports.SingleSelectListState} links={singleListStateDocs.links} grouped={false} />
+
+### AriaSelectableListOptions
+
+<InterfaceType {...listDocs.exports.AriaSelectableListOptions} links={listDocs.links} />
+
+### SelectableListAria
+
+<InterfaceType {...listDocs.exports.SelectableListAria} links={listDocs.links} grouped={false} />

@@ -14,7 +14,7 @@ import {classNames} from '../utils/classNames';
 
 import {DOMRefValue, ItemProps, Key} from '@react-types/shared';
 import {FocusScope} from 'react-aria/FocusScope';
-import {getInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {getInteractionModality} from 'react-aria/useFocusVisible';
 import helpStyles from '@adobe/spectrum-css-temp/components/contextualhelp/vars.css';
 import {isFocusWithin, nodeContains} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {Popover} from '../overlays/Popover';

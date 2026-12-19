@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,197 +9,128 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
-import {GroupedPropTable} from '../../src/PropTable';
-import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/focus';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
-export const section = 'Interactions';
+export const section = 'Focus';
+export const group = 'Interactions';
 export const description = 'Manages focus within a group of elements, supporting features like focus containment and restoration.';
+export const tags = ['focus', 'focus scope', 'focus trap', 'focus manager', 'containment', 'restore focus', 'overlays', 'interactions'];
 
 # FocusScope
 
 <PageDescription>{docs.exports.FocusScope.description}</PageDescription>
 
-## Introduction
-
-`FocusScope` is a utility component that can be used to manage focus for its descendants.
-When the `contain` prop is set, focus is contained within the scope. This is useful when
-implementing overlays like modal dialogs, which should not allow focus to escape them while open.
-In addition, the `restoreFocus` prop can be used to restore focus back to the previously focused
-element when the focus scope unmounts, for example, back to a button which opened a dialog.
-A FocusScope can also optionally auto focus the first focusable element within it on mount
-when the `autoFocus` prop is set.
-
-The <TypeLink links={docs.links} type={docs.exports.useFocusManager} /> hook can also be used
-in combination with a FocusScope to programmatically move focus within the scope. For example,
-arrow key navigation could be implemented by handling keyboard events and using a focus manager
-to move focus to the next and previous elements.
-
-## Example
-
-A basic example of a focus scope that contains focus within it is below. Clicking the "Open"
-button mounts a FocusScope, which auto focuses the first input inside it. Once open, you can
-press the <Keyboard>Tab</Keyboard> key to move within the scope, but focus is contained inside. Clicking the "Close"
-button unmounts the focus scope, which restores focus back to the button.
-
-For a full example of building a modal dialog, see [useDialog](Modal/useModalOverlay.html#usedialog).
-
 ```tsx render
-'use client';
+"use client";
 import React from 'react';
-import {FocusScope} from '@react-aria/focus';
+import {FocusScope} from 'react-aria/FocusScope';
+import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
 
 function Example() {
   let [isOpen, setOpen] = React.useState(false);
-  return (
-    <>
-      <button onClick={() => setOpen(true)}>Open</button>
-      {isOpen &&
-        <FocusScope contain restoreFocus autoFocus>
-          <label htmlFor="first-input">First Input</label>
-          <input id="first-input" />
-          <label htmlFor="second-input">Second Input</label>
-          <input id="second-input" />
-          <button onClick={() => setOpen(false)}>Close</button>
-        </FocusScope>
-      }
-    </>
-  );
-}
-```
-
-## Restoring focus
-
-By default, setting `restoreFocus` restores focus to the element that was focused when the `FocusScope` mounted.
-You can also pass a `ref` to restore focus to a specific element instead, or pass a function to determine
-where focus should go when the scope unmounts.
-
-### Restoring focus to a ref
-
-Pass a React `ref` to `restoreFocus` to move focus to a specific element when the `FocusScope` unmounts.
-If the ref is empty or its element is no longer in the DOM, focus falls back to the default target.
-
-```tsx render
-'use client';
-import React, {useRef, useState} from 'react';
-import {FocusScope} from '@react-aria/focus';
-
-function Example() {
-  let [isOpen, setOpen] = useState(false);
-  let inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'start'}}>
-      <label>
-        Search <input ref={inputRef} />
-      </label>
-      <button onClick={() => setOpen(true)}>Open filters</button>
+    <div className="demo-stack" data-centered>
+      <Button onPress={() => setOpen(true)}>
+        Rename project
+      </Button>
       {isOpen && (
-        /*- begin highlight -*/
-        <FocusScope contain autoFocus restoreFocus={inputRef}>
-        {/*- end highlight -*/}
-          <div style={{display: 'flex', gap: 8, alignItems: 'center'}}>
-            <label>
-              <input type="checkbox" /> In stock
-            </label>
-            <button onClick={() => setOpen(false)}>Apply</button>
-          </div>
-        </FocusScope>
+        <div className="demo-backdrop">
+          {/*- begin focus -*/}
+          <FocusScope contain restoreFocus autoFocus>
+            <div
+              role="dialog"
+              aria-label="Rename project"
+              className="demo-card"
+              data-active
+              style={{width: '100%', maxWidth: 360}}>
+              <div className="demo-between">
+                <span className="demo-title">Rename project</span>
+                <span className="demo-badge" data-active>Focus contained</span>
+              </div>
+              <TextField label="Project name" defaultValue="Design system" />
+              <TextField label="Slug" defaultValue="design-system" />
+              <div className="demo-row">
+                <Button onPress={() => setOpen(false)}>
+                  Save
+                </Button>
+                <Button variant="secondary" onPress={() => setOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </FocusScope>
+          {/*- end focus -*/}
+        </div>
       )}
     </div>
   );
 }
 ```
 
-### Dynamic focus restoration
+*Click Rename project, press Tab to cycle focus inside the card, then close it to restore focus back to the trigger button.*
 
-Pass a function to `restoreFocus` to choose the target dynamically when the `FocusScope` unmounts.
-The function receives an object with:
+## Containment, auto-focus, and restoration
 
-* `defaultTarget` — the element `FocusScope` is about to restore focus to, or `null` if it is no longer in the DOM.
-* `modality` — the current interaction modality (`'keyboard'`, `'pointer'`, `'virtual'`, or `null`).
+`FocusScope` manages three common overlay focus behaviors that can be enabled independently or combined.
 
-The function can return a focusable element to focus, `true` or `null` to use the default target,
-or `false` to skip restoring focus.
+<StaticTable
+  headers={['Prop', 'Behavior']}
+  codeColumns={[0]}
+  rows={[
+    ['contain', 'Keeps Tab and Shift+Tab focus cycling inside the scope while mounted.'],
+    ['autoFocus', 'Focuses the first tabbable descendant when the scope mounts.'],
+    ['restoreFocus', 'Returns focus on unmount to the previously focused element, a target ref, or an element returned by a callback.']
+  ]}
+/>
 
-In this example, canceling the confirmation restores focus back to the item's "Delete" button (`defaultTarget`).
-Confirming removes that button from the DOM, so `defaultTarget` is `null` and focus falls back to the "Reset items" button.
+When `FocusScope`s are nested—for example, a confirmation dialog opened from inside a drawer—only the innermost active scope contains focus, and unmounting it cleanly hands containment back to its parent. For full modal dialogs with backdrop dismissal, scroll locking, and ARIA hiding, use [Modal](Modal) or [useModalOverlay](Modal/useModalOverlay).
 
-```tsx render
-'use client';
-import React, {useRef, useState} from 'react';
-import {FocusScope} from '@react-aria/focus';
+You can also customize where `restoreFocus` sends focus on unmount by passing a ref or a callback receiving `{defaultTarget, modality}`:
 
-function Example() {
-  let [items, setItems] = useState(['Draft.txt', 'Notes.txt', 'Report.txt']);
-  let [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  let fallbackRef = useRef<HTMLButtonElement>(null);
+```tsx
+// Restore focus to a specific element when the scope unmounts:
+<FocusScope contain autoFocus restoreFocus={searchInputRef}>
+  {children}
+</FocusScope>
 
-  return (
-    <div style={{display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'start'}}>
-      <button
-        ref={fallbackRef}
-        onClick={() => setItems(['Draft.txt', 'Notes.txt', 'Report.txt'])}>
-        Reset items
-      </button>
-      <ul style={{margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4}}>
-        {items.map(item => (
-          <li key={item} style={{display: 'flex', gap: 8, alignItems: 'center'}}>
-            <span>{item}</span>
-            <button onClick={() => setPendingDelete(item)}>Delete</button>
-          </li>
-        ))}
-      </ul>
-      {pendingDelete && (
-        <FocusScope
-          contain
-          autoFocus
-          /*- begin highlight -*/
-          restoreFocus={({defaultTarget}) => defaultTarget ?? fallbackRef.current}>
-          {/*- end highlight -*/}
-          <div style={{display: 'flex', gap: 8, alignItems: 'center', border: '1px solid gray', padding: 8}}>
-            <span>Delete {pendingDelete}?</span>
-            <button onClick={() => setPendingDelete(null)}>Cancel</button>
-            <button
-              onClick={() => {
-                setItems(items => items.filter(i => i !== pendingDelete));
-                setPendingDelete(null);
-              }}>
-              Confirm
-            </button>
-          </div>
-        </FocusScope>
-      )}
-    </div>
-  );
-}
+// Fall back to another element if the original trigger was removed from the DOM:
+<FocusScope
+  contain
+  autoFocus
+  restoreFocus={({defaultTarget}) => defaultTarget ?? fallbackRef.current}>
+  {children}
+</FocusScope>
 ```
 
-## useFocusManager Example
+## Programmatic focus with useFocusManager
 
-This example shows how to use `useFocusManager` to programmatically move focus within a
-`FocusScope`. It implements a basic toolbar component, which allows using the left and
-right arrow keys to move focus to the previous and next buttons. The `wrap` option is
-used to make focus wrap around when it reaches the first or last button.
+Call `useFocusManager` from any descendant inside a `FocusScope` to move focus programmatically in response to keyboard shortcuts like arrow keys.
 
 ```tsx render
-'use client';
-import {FocusScope} from '@react-aria/focus';
-import {useFocusManager} from '@react-aria/focus';
+"use client";
+import React from 'react';
+import {FocusScope, useFocusManager} from 'react-aria/FocusScope';
+import {Button} from 'vanilla-starter/Button';
 
-function Toolbar(props) {
+function Toolbar({children}: {children: React.ReactNode}) {
   return (
-    <div role="toolbar">
-      <FocusScope>
-        {props.children}
-      </FocusScope>
+    <div role="toolbar" aria-label="Edit actions" className="demo-surface">
+      <div className="demo-row">
+        <FocusScope>{children}</FocusScope>
+      </div>
     </div>
   );
 }
 
-function ToolbarButton(props) {
+function ToolbarButton({children}: {children: React.ReactNode}) {
+  /*- begin focus -*/
   let focusManager = useFocusManager();
-  let onKeyDown = (e) => {
+  let onKeyDown = (e: React.KeyboardEvent) => {
     switch (e.key) {
       case 'ArrowRight':
         focusManager?.focusNext({wrap: true});
@@ -209,20 +140,41 @@ function ToolbarButton(props) {
         break;
     }
   };
+  /*- end focus -*/
 
   return (
-    <button
-      onKeyDown={onKeyDown}>
-      {props.children}
-    </button>
+    <Button variant="secondary" onKeyDown={onKeyDown}>
+      {children}
+    </Button>
   );
 }
 
-<Toolbar>
-  <ToolbarButton>Cut</ToolbarButton>
-  <ToolbarButton>Copy</ToolbarButton>
-  <ToolbarButton>Paste</ToolbarButton>
-</Toolbar>
+function Example() {
+  return (
+    <Toolbar>
+      <ToolbarButton>Cut</ToolbarButton>
+      <ToolbarButton>Copy</ToolbarButton>
+      <ToolbarButton>Paste</ToolbarButton>
+      <ToolbarButton>Undo</ToolbarButton>
+    </Toolbar>
+  );
+}
+```
+
+*Focus any button in the toolbar and press Left or Right Arrow to move focus across the group with wrapping.*
+
+All four methods (`focusNext`, `focusPrevious`, `focusFirst`, and `focusLast`) accept options to restrict candidates to tabbable elements, wrap around scope boundaries, or filter nodes with an `accept` predicate.
+
+```tsx
+let focusManager = useFocusManager();
+
+focusManager?.focusNext({
+  tabbable: true,
+  wrap: true,
+  accept: node => !node.hasAttribute('data-skip')
+});
+focusManager?.focusFirst({tabbable: true});
+focusManager?.focusLast({tabbable: true});
 ```
 
 ## API

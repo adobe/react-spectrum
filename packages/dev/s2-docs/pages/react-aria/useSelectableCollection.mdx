@@ -1,0 +1,511 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import collectionDocs from 'docs:react-aria/useSelectableCollection';
+import itemDocs from 'docs:react-aria/useSelectableCollection';
+import stateDocs from 'docs:react-stately/useMultipleSelectionState';
+import managerDocs from 'docs:react-stately/useMultipleSelectionState';
+import delegateDocs from 'docs:react-aria/ListKeyboardDelegate';
+import layoutDocs from 'docs:react-aria/useSelectableCollection';
+
+export const section = 'Collections & Selection';
+export const group = 'Interactions';
+export const description = 'Handles selection state, keyboard navigation, roving focus, typeahead, and pointer selection for custom collections.';
+export const tags = ['selection', 'collection', 'roving tabindex', 'keyboard navigation', 'useMultipleSelectionState', 'SelectionManager', 'useSelectableItem', 'ListKeyboardDelegate', 'DOMLayoutDelegate', 'range selection', 'disabledKeys'];
+
+# useSelectableCollection
+
+<PageDescription>Manages selection state, keyboard navigation, roving focus, typeahead, and pointer selection for custom collections using `useMultipleSelectionState`, `SelectionManager`, `useSelectableCollection`, and `useSelectableItem`.</PageDescription>
+
+```tsx render
+"use client";
+import React, {useMemo, useRef} from 'react';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {useCollator} from 'react-aria/useCollator';
+import {useLocale} from 'react-aria/I18nProvider';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Node} from '@react-types/shared';
+
+interface TileItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+const TILES: TileItem[] = [
+  {id: 'calendar', label: 'Calendar', icon: '📅'},
+  {id: 'analytics', label: 'Analytics', icon: '📊'},
+  {id: 'messages', label: 'Messages', icon: '💬'},
+  {id: 'photos', label: 'Photos', icon: '🖼️'},
+  {id: 'documents', label: 'Documents', icon: '📄'},
+  {id: 'music', label: 'Music', icon: '🎵'},
+  {id: 'cloud', label: 'Cloud', icon: '☁️'},
+  {id: 'billing', label: 'Billing', icon: '💳'}
+];
+
+function TilePicker() {
+  let collection = useMemo(
+    () =>
+      new ListCollection<TileItem>(
+        TILES.map(
+          (tile, index): Node<TileItem> => ({
+            type: 'item',
+            key: tile.id,
+            value: tile,
+            level: 0,
+            hasChildNodes: false,
+            childNodes: [],
+            rendered: tile.label,
+            textValue: tile.label,
+            index
+          })
+        )
+      ),
+    []
+  );
+
+  /*- begin focus -*/
+  let selectionState = useMultipleSelectionState({
+    selectionMode: 'multiple',
+    defaultSelectedKeys: ['calendar', 'photos'],
+    disabledKeys: ['billing']
+  });
+  let manager = useMemo(
+    () => new SelectionManager(collection, selectionState),
+    [collection, selectionState]
+  );
+
+  let ref = useRef<HTMLDivElement>(null);
+  let {direction} = useLocale();
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection,
+        disabledKeys: manager.disabledKeys,
+        ref,
+        layout: 'grid',
+        orientation: 'vertical',
+        direction,
+        collator
+      }),
+    [collection, manager.disabledKeys, direction, collator]
+  );
+
+  let {collectionProps} = useSelectableCollection({
+    ref,
+    selectionManager: manager,
+    keyboardDelegate
+  });
+  /*- end focus -*/
+
+  let selectedLabels = [...manager.selectedKeys]
+    .map(key => collection.getItem(key)?.textValue)
+    .filter(Boolean);
+
+  return (
+    <div className="demo-stack">
+      <div
+        {...collectionProps}
+        ref={ref}
+        role="listbox"
+        aria-label="Workspace apps"
+        aria-multiselectable="true"
+        className="demo-grid">
+        {[...collection].map(item => (
+          <Tile key={item.key} item={item} manager={manager} />
+        ))}
+      </div>
+      <div className="demo-status">
+        <span>
+          <strong>Selected ({selectedLabels.length}):</strong>{' '}
+          {selectedLabels.length > 0 ? selectedLabels.join(', ') : 'None'}
+        </span>
+        <code>rawSelection: {manager.rawSelection === 'all' ? "'all'" : `Set(${manager.selectedKeys.size})`}</code>
+      </div>
+    </div>
+  );
+}
+
+function Tile({item, manager}: {item: Node<TileItem>, manager: SelectionManager}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected, isDisabled} = useSelectableItem({
+    selectionManager: manager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let tile = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={isDisabled || undefined}
+      className="demo-tile"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span aria-hidden="true" className="demo-tile-icon">{tile.icon}</span>
+      <span>{tile.label}</span>
+    </div>
+  );
+}
+
+<TilePicker />
+```
+
+*Click a tile or tab into the grid, then use arrow keys to move, Shift + arrows to extend selection, Cmd/Ctrl + A to select all, or type to jump.*
+
+## Keyboard and pointer interactions
+
+`useSelectableCollection` and `useSelectableItem` handle roving `tabIndex`, keyboard navigation, typeahead (via [`useTypeSelect`](useTypeSelect)), pointer and range selection, item actions, and scroll-into-view for any custom `Collection` and [`KeyboardDelegate`](KeyboardDelegate). For standard 1D vertical or horizontal lists with `<Item>` children, prefer [`useSelectableList`](useSelectableList) with `useListState`.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus via the keyboardDelegate (wrapping when shouldFocusWrap is true). Replaces selection when selectOnFocus is active.'],
+    [<><Keyboard>Shift</Keyboard> + Arrow / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Extends the selected range in multiple selection mode.'],
+    [<><Keyboard>Alt</Keyboard> (macOS) / <Keyboard>Ctrl</Keyboard> (Windows/Linux) + Arrow</>, 'Moves focus without changing selection when selectOnFocus is active.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to the first or last item. Add Cmd/Ctrl for global jumps in 2D collections, or Shift to extend selection.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus by one visible page using the delegate and LayoutDelegate.'],
+    [<><Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard></>, 'Selects all items in multiple selection mode unless disallowSelectAll is true.'],
+    [<Keyboard>Escape</Keyboard>, 'Clears selection when escapeKeyBehavior is "clearSelection" and disallowEmptySelection is false.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Handled by useSelectableItem: Space selects; Enter triggers onAction (or selects if there is no action).'],
+    ['Printable characters', 'Jumps focus via built-in typeahead unless disallowTypeAhead is true.'],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Treats the collection as a single tab stop unless allowsTabNavigation is true.']
+  ]}
+/>
+
+## Selection modes, ranges, and Select All
+
+`useMultipleSelectionState` manages controlled or uncontrolled `selectedKeys` alongside focus state, while `SelectionManager` pairs that state with a `Collection` for collection-aware operations (`select`, `toggleSelection`, `replaceSelection`, `extendSelection`, `toggleSelectAll`, `clearSelection`).
+
+Set `selectionMode` to `'single'` or `'multiple'`, and choose `selectionBehavior` (`'toggle'` or `'replace'`) to control whether plain clicks toggle items or replace the current selection. Selecting all stores the `'all'` sentinel in `rawSelection` instead of enumerating every key, so large collections avoid up-front work while `selectedKeys` expands on demand.
+
+```tsx
+let selectionState = useMultipleSelectionState({
+  selectionMode: 'multiple',
+  selectionBehavior: 'replace',
+  defaultSelectedKeys: ['calendar']
+});
+let manager = useMemo(
+  () => new SelectionManager(collection, selectionState),
+  [collection, selectionState]
+);
+
+manager.select('photos');           // follows selectionMode and selectionBehavior
+manager.extendSelection('music');   // extends contiguous range from the anchor key
+manager.toggleSelectAll();          // sets rawSelection to 'all' (or clears it)
+```
+
+## Skipping disabled items and keeping a selection
+
+Keys listed in `disabledKeys` cannot be selected—including during range extension and Select All. Setting `disabledBehavior="selection"` blocks selection while keeping those items focusable (unlike the default `'all'`, which disables all interaction). Enable `disallowEmptySelection` when at least one item must remain selected.
+
+```tsx render
+"use client";
+import React, {useMemo, useRef, useState} from 'react';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {useCollator} from 'react-aria/useCollator';
+import {useLocale} from 'react-aria/I18nProvider';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import type {Node} from '@react-types/shared';
+
+interface Member {
+  id: string;
+  name: string;
+  role: string;
+}
+
+const MEMBERS: Member[] = [
+  {id: 'maya', name: 'Maya Chen', role: 'Owner'},
+  {id: 'sam', name: 'Sam Rivera', role: 'Admin'},
+  {id: 'priya', name: 'Priya Patel', role: 'Editor'},
+  {id: 'liam', name: 'Liam Brooks', role: 'Viewer'}
+];
+
+function TeamMembers() {
+  let ref = useRef<HTMLDivElement>(null);
+  let [disallowEmpty, setDisallowEmpty] = useState(true);
+
+  let collection = useMemo(
+    () =>
+      new ListCollection<Member>(
+        MEMBERS.map(
+          (member, index): Node<Member> => ({
+            type: 'item',
+            key: member.id,
+            value: member,
+            level: 0,
+            hasChildNodes: false,
+            childNodes: [],
+            rendered: member.name,
+            textValue: member.name,
+            index
+          })
+        )
+      ),
+    []
+  );
+
+  /*- begin focus -*/
+  let selectionState = useMultipleSelectionState({
+    selectionMode: 'multiple',
+    defaultSelectedKeys: ['sam'],
+    disabledKeys: ['maya'],
+    disabledBehavior: 'selection',
+    disallowEmptySelection: disallowEmpty
+  });
+
+  let manager = useMemo(
+    () => new SelectionManager(collection, selectionState),
+    [collection, selectionState]
+  );
+
+  let {direction} = useLocale();
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection,
+        disabledKeys: manager.disabledKeys,
+        disabledBehavior: manager.disabledBehavior,
+        ref,
+        direction,
+        collator
+      }),
+    [collection, manager.disabledKeys, manager.disabledBehavior, direction, collator]
+  );
+
+  let {collectionProps} = useSelectableCollection({
+    ref,
+    selectionManager: manager,
+    keyboardDelegate
+  });
+  /*- end focus -*/
+
+  let selectedNames = [...manager.selectedKeys]
+    .map(key => collection.getItem(key)?.value?.name)
+    .filter(Boolean);
+  let focusedName = manager.focusedKey != null
+    ? collection.getItem(manager.focusedKey)?.value?.name
+    : null;
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-between">
+        <div className="demo-row">
+          <Button
+            variant="secondary"
+            isDisabled={manager.isSelectAll}
+            onPress={() => manager.selectAll()}>
+            Select all
+          </Button>
+          <Button
+            variant="secondary"
+            isDisabled={manager.isEmpty}
+            onPress={() => manager.clearSelection()}>
+            Clear
+          </Button>
+        </div>
+        <Checkbox
+          isSelected={disallowEmpty}
+          onChange={setDisallowEmpty}>
+          <code>disallowEmptySelection</code>
+        </Checkbox>
+      </div>
+
+      <div
+        {...collectionProps}
+        ref={ref}
+        role="listbox"
+        aria-label="Team members"
+        aria-multiselectable="true"
+        className="demo-list">
+        {[...collection].map(item => (
+          <MemberRow key={item.key} item={item} manager={manager} />
+        ))}
+      </div>
+
+      <div className="demo-status">
+        <span style={{flexBasis: '100%'}}><strong>Selected:</strong> {selectedNames.join(', ') || 'None'}</span>
+        <span><strong>Focused:</strong> {focusedName || 'None'}</span>
+      </div>
+    </div>
+  );
+}
+
+function MemberRow({item, manager}: {item: Node<Member>, manager: SelectionManager}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected, allowsSelection} = useSelectableItem({
+    selectionManager: manager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let member = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-selected={isSelected}
+      aria-disabled={!allowsSelection || undefined}
+      className="demo-item"
+      data-soft-selected={isSelected || undefined}
+      data-locked={!allowsSelection || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      <span className="demo-row">
+        <span
+          aria-hidden="true"
+          className="demo-check"
+          data-selected={isSelected || undefined}
+          data-disabled={!allowsSelection || undefined}>
+          {isSelected ? '✓' : allowsSelection ? '' : '–'}
+        </span>
+        <span>{member.name}</span>
+      </span>
+      <span className="demo-item-meta">
+        {allowsSelection ? member.role : `${member.role} · locked`}
+      </span>
+    </div>
+  );
+}
+
+<TeamMembers />
+```
+
+*Focus Maya Chen, press Select all to see her skipped, or toggle `disallowEmptySelection` before pressing Clear.*
+
+## Filtering, scroll containers, and virtualization
+
+### Filtering without losing selection
+
+When filtering a collection—such as during search or autocomplete—derive a manager for the visible items with `manager.withCollection(filteredCollection)`. It preserves the original `fullCollection` so expanding `rawSelection === 'all'` still includes matching items that are temporarily hidden.
+
+```tsx
+let filteredManager = useMemo(
+  () => manager.withCollection(filteredCollection),
+  [manager, filteredCollection]
+);
+```
+
+### Scroll containers and press-up selection
+
+When the scrollable wrapper is a different element from the collection container `ref`, pass `scrollRef` so scroll restoration and scroll-into-view target the right container. For menus or draggable rows where selecting on pointer down would fire too early, pass `shouldSelectOnPressUp` (and `allowsDifferentPressOrigin` for menu drag-to-select) to `useSelectableItem`.
+
+```tsx
+let {collectionProps} = useSelectableCollection({ref: gridRef, scrollRef, selectionManager: manager, keyboardDelegate});
+let {itemProps} = useSelectableItem({key: item.key, ref: itemRef, selectionManager: manager, shouldSelectOnPressUp: true, allowsDifferentPressOrigin: true});
+```
+
+### Virtualized collections
+
+When rendering items inside a [Virtualizer](Virtualizer/useVirtualizer), pass `isVirtualized: true` and provide your Virtualizer `Layout` instance as `layoutDelegate` to both `ListKeyboardDelegate` and `SelectionManager` so `PageUp`/`PageDown`, grid row lookups, and `Shift` range selection work for unmounted items.
+
+```tsx
+let layout = useMemo(() => new ListLayout({rowHeight: 40}), []);
+let manager = useMemo(() => new SelectionManager(collection, selectionState, {layoutDelegate: layout}), [collection, selectionState, layout]);
+let keyboardDelegate = useMemo(() => new ListKeyboardDelegate({collection, ref, collator, layoutDelegate: layout}), [collection, collator, layout]);
+let {collectionProps} = useSelectableCollection({ref, selectionManager: manager, keyboardDelegate, isVirtualized: true});
+```
+
+## Things to keep in mind
+
+* **Keep `data-key` and `data-collection` intact** — `useSelectableCollection` and `useSelectableItem` write these attributes so `DOMLayoutDelegate` and scroll-into-view can locate items in the DOM.
+* **Supply your own ARIA roles and states** — Add container attributes (`role="listbox"`, `aria-label`, `aria-multiselectable`) and item attributes (`role="option"`, `aria-selected`, `aria-disabled`) to match your widget pattern.
+* **Combine props with `mergeProps`** — Merge `itemProps` with `useFocusRing().focusProps` or drag/hover hooks so focus and press handlers chain instead of overwriting each other.
+* **Pass a `collator` for typeahead** — `ListKeyboardDelegate` returns `null` from `getKeyForSearch` unless constructed with `useCollator({usage: 'search', sensitivity: 'base'})`.
+
+## Examples
+
+<ExampleList tag="useSelectableCollection" pages={props.pages} />
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: stateDocs.exports.useMultipleSelectionState, links: stateDocs.links},
+    {function: collectionDocs.exports.useSelectableCollection, links: collectionDocs.links},
+    {function: itemDocs.exports.useSelectableItem, links: itemDocs.links}
+  ]}
+/>
+
+### MultipleSelectionStateProps
+
+<InterfaceType {...stateDocs.exports.MultipleSelectionStateProps} links={stateDocs.links} />
+
+### MultipleSelectionState
+
+<InterfaceType {...stateDocs.exports.MultipleSelectionState} links={stateDocs.links} grouped={false} />
+
+### FocusState
+
+<InterfaceType {...stateDocs.exports.FocusState} links={stateDocs.links} grouped={false} />
+
+### MultipleSelectionManager
+
+<InterfaceType {...stateDocs.exports.MultipleSelectionManager} links={stateDocs.links} grouped={false} />
+
+### SelectionManager
+
+<ClassAPI class={managerDocs.exports.SelectionManager} links={managerDocs.links} />
+
+### AriaSelectableCollectionOptions
+
+<InterfaceType {...collectionDocs.exports.AriaSelectableCollectionOptions} links={collectionDocs.links} />
+
+### SelectableCollectionAria
+
+<InterfaceType {...collectionDocs.exports.SelectableCollectionAria} links={collectionDocs.links} grouped={false} />
+
+### SelectableItemOptions
+
+<InterfaceType {...itemDocs.exports.SelectableItemOptions} links={itemDocs.links} />
+
+### SelectableItemStates
+
+<InterfaceType {...itemDocs.exports.SelectableItemStates} links={itemDocs.links} grouped={false} />
+
+### SelectableItemAria
+
+<InterfaceType {...itemDocs.exports.SelectableItemAria} links={itemDocs.links} grouped={false} />
+
+### ListKeyboardDelegate
+
+Accepts either an options object `{collection, ref, collator?, layout?, orientation?, direction?, disabledKeys?, disabledBehavior?, layoutDelegate?}` or the legacy positional signature `(collection, disabledKeys, ref, collator?)`.
+
+<ClassAPI class={delegateDocs.exports.ListKeyboardDelegate} links={delegateDocs.links} />
+
+### DOMLayoutDelegate
+
+Constructed with `new DOMLayoutDelegate(ref)` where `ref` points to the collection container element.
+
+<ClassAPI class={layoutDocs.exports.DOMLayoutDelegate} links={layoutDocs.links} />

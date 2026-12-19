@@ -1970,6 +1970,59 @@ function remarkRemoveImportsExports() {
 function remarkDocsComponentsToMarkdown() {
   return (tree, file) => {
     const relatedTypes = new Set();
+    const includedFiles = new Set();
+
+    const extractFilesFromMeta = meta => {
+      if (!meta) {
+        return [];
+      }
+      const filesMatch = meta.match(/files=\{(\[[^\]]+\])\}/);
+      if (!filesMatch) {
+        return [];
+      }
+      try {
+        const parsed = JSON.parse(filesMatch[1]);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        const parsed = parseExpression(filesMatch[1], file);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    };
+
+    const buildReferencedFileNodes = (filePaths, dedupeSet = null) => {
+      const nodes = [];
+      for (const fp of filePaths) {
+        if (typeof fp !== 'string' || (dedupeSet && dedupeSet.has(fp))) {
+          continue;
+        }
+        const absPath = path.join(REPO_ROOT, fp);
+        if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) {
+          continue;
+        }
+        includedFiles.add(fp);
+        let contents = fs.readFileSync(absPath, 'utf8');
+        contents = contents.replace(/^['"]use client['"];\r?\n/, '');
+        contents = contents
+          .split('\n')
+          .filter(l => !/^\s*(?:\/\/\/-|\/\*-)\s*(begin|end)/i.test(l))
+          .join('\n')
+          .trimEnd();
+        const ext = path.extname(fp).slice(1);
+
+        nodes.push({
+          type: 'heading',
+          depth: 3,
+          children: [{type: 'text', value: path.basename(fp)}]
+        });
+        nodes.push({
+          type: 'code',
+          lang: ext || undefined,
+          meta: '',
+          value: contents
+        });
+      }
+      return nodes;
+    };
 
     // For the Style Macro page, inject the shared "Value sets" section above the first H2
     // so aliases (baseSpacing, baseColors, etc.) are defined before any table references them.
@@ -2338,29 +2391,7 @@ function remarkDocsComponentsToMarkdown() {
               }
             }
 
-            fileList.forEach(fp => {
-              const absPath = path.join(REPO_ROOT, fp);
-              if (!fs.existsSync(absPath)) {
-                return;
-              }
-              const contents = fs.readFileSync(absPath, 'utf8');
-              const ext = path.extname(fp).slice(1);
-
-              // ### {filename}
-              newNodes.push({
-                type: 'heading',
-                depth: 3,
-                children: [{type: 'text', value: path.basename(fp)}]
-              });
-
-              // ```{lang}\n{contents}\n```
-              newNodes.push({
-                type: 'code',
-                lang: ext || undefined,
-                meta: '',
-                value: contents
-              });
-            });
+            newNodes.push(...buildReferencedFileNodes(fileList));
           });
         }
 
@@ -2446,29 +2477,7 @@ function remarkDocsComponentsToMarkdown() {
 
               // Add referenced files for this specific example
               if (meta.files && Array.isArray(meta.files)) {
-                meta.files.forEach(fp => {
-                  const absPath = path.join(REPO_ROOT, fp);
-                  if (!fs.existsSync(absPath)) {
-                    return;
-                  }
-                  const contents = fs.readFileSync(absPath, 'utf8');
-                  const ext = path.extname(fp).slice(1);
-
-                  // ### {filename}
-                  newNodes.push({
-                    type: 'heading',
-                    depth: 3,
-                    children: [{type: 'text', value: path.basename(fp)}]
-                  });
-
-                  // ```{lang}\n{contents}\n```
-                  newNodes.push({
-                    type: 'code',
-                    lang: ext || undefined,
-                    meta: '',
-                    value: contents
-                  });
-                });
+                newNodes.push(...buildReferencedFileNodes(meta.files));
               }
             });
           } else {
@@ -2525,29 +2534,7 @@ function remarkDocsComponentsToMarkdown() {
               });
 
               // Add referenced files
-              allFiles.forEach(fp => {
-                const absPath = path.join(REPO_ROOT, fp);
-                if (!fs.existsSync(absPath)) {
-                  return;
-                }
-                const contents = fs.readFileSync(absPath, 'utf8');
-                const ext = path.extname(fp).slice(1);
-
-                // ### {filename}
-                newNodes.push({
-                  type: 'heading',
-                  depth: 3,
-                  children: [{type: 'text', value: path.basename(fp)}]
-                });
-
-                // ```{lang}\n{contents}\n```
-                newNodes.push({
-                  type: 'code',
-                  lang: ext || undefined,
-                  meta: '',
-                  value: contents
-                });
-              });
+              newNodes.push(...buildReferencedFileNodes([...allFiles]));
             }
           }
         }
@@ -2780,8 +2767,76 @@ function remarkDocsComponentsToMarkdown() {
         return;
       }
 
-      // Remove components we can't render as markdown.
-      if (['Anatomy'].includes(name)) {
+      // Remove ComponentList and SectionCardGrid cards (and their empty preceding heading).
+      if (name === 'ComponentList' || name === 'SectionCardGrid') {
+        parent.children.splice(index, 1);
+        const prev = index > 0 ? parent.children[index - 1] : null;
+        const next = parent.children[index] || null;
+        if (
+          prev &&
+          prev.type === 'heading' &&
+          prev.depth === 2 &&
+          (!next || (next.type === 'heading' && next.depth <= 2))
+        ) {
+          parent.children.splice(index - 1, 1);
+          return index - 1;
+        }
+        return index;
+      }
+
+      // Expand <ExampleApp dir="..." defaultSelected="..." /> into its source files.
+      if (name === 'ExampleApp') {
+        const dirAttr = node.attributes?.find(a => a.name === 'dir');
+        const defaultAttr = node.attributes?.find(a => a.name === 'defaultSelected');
+        const readAttr = attr => {
+          if (!attr) {
+            return '';
+          }
+          if (attr.value?.type === 'mdxJsxAttributeValueExpression') {
+            return attr.value.value.replace(/['"`]/g, '').trim();
+          }
+          return typeof attr.value === 'string' ? attr.value.trim() : '';
+        };
+        const dirRel = readAttr(dirAttr);
+        const defaultSelected = readAttr(defaultAttr);
+        const absDir = dirRel ? path.join(REPO_ROOT, dirRel) : '';
+        if (absDir && fs.existsSync(absDir) && fs.statSync(absDir).isDirectory()) {
+          const entries = fs
+            .readdirSync(absDir, {withFileTypes: true})
+            .filter(d => {
+              if (!d.isFile()) {
+                return false;
+              }
+              const ext = path.extname(d.name);
+              if (ext === '.ts' || ext === '.tsx' || ext === '.css') {
+                return true;
+              }
+              if (ext === '.json') {
+                return fs.statSync(path.join(absDir, d.name)).size <= 20 * 1024;
+              }
+              return false;
+            })
+            .map(d => d.name)
+            .sort((a, b) => {
+              if (a === defaultSelected) {
+                return -1;
+              }
+              if (b === defaultSelected) {
+                return 1;
+              }
+              return a.localeCompare(b);
+            })
+            .map(name => path.posix.join(dirRel, name));
+          const fileNodes = buildReferencedFileNodes(entries, includedFiles);
+          parent.children.splice(index, 1, ...fileNodes);
+          return index + fileNodes.length;
+        }
+        parent.children.splice(index, 1);
+        return index;
+      }
+
+      // Remove top-level live demo <App /> elements and components we can't render as markdown.
+      if (['Anatomy'].includes(name) || (name === 'App' && parent === tree)) {
         parent.children.splice(index, 1);
         return index;
       }
@@ -3274,8 +3329,10 @@ function remarkDocsComponentsToMarkdown() {
       }
     });
 
-    // Clean up code block language specifiers (e.g. "tsx render" -> "tsx").
-    visit(tree, 'code', node => {
+    // Clean up code block language specifiers (e.g. "tsx render" -> "tsx")
+    // and inline any referenced `files={[...]}` from standalone code blocks.
+    visit(tree, 'code', (node, index, parent) => {
+      const referencedFiles = extractFilesFromMeta(node.meta);
       if (node.meta) {
         node.meta = '';
       }
@@ -3288,6 +3345,14 @@ function remarkDocsComponentsToMarkdown() {
         .filter(l => !/^\s*\/\/\/-\s*(begin|end)/i.test(l))
         .map(l => l.replace(/\/\*\s*PROPS\s*\*\//gi, ''))
         .join('\n');
+
+      if (referencedFiles.length > 0 && parent && typeof index === 'number') {
+        const fileNodes = buildReferencedFileNodes(referencedFiles, includedFiles);
+        if (fileNodes.length > 0) {
+          parent.children.splice(index + 1, 0, ...fileNodes);
+          return index + 1 + fileNodes.length;
+        }
+      }
     });
 
     // Transform relative links to use .md extension.

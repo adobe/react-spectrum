@@ -1,0 +1,148 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
+import docs from 'docs:react-aria/useTree';
+import statelyDocs from 'docs:react-stately/useTreeState';
+import Anatomy from '../TreeAnatomy.svg';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Provides the behavior and accessibility implementation for a hierarchical treegrid component.';
+export const tags = ['tree', 'treegrid', 'hierarchy', 'hooks'];
+
+# useTree
+
+<PageDescription>{docs.exports.useTree.description}</PageDescription>
+
+```tsx render files={["starters/hooks/src/Tree.tsx", "starters/hooks/src/Tree.css", "starters/hooks/src/Checkbox.tsx", "starters/hooks/src/Checkbox.css"]}
+"use client";
+import {Tree, TreeItem} from 'hooks-starter/Tree';
+
+<Tree
+  aria-label="Project files"
+  selectionMode="multiple"
+  defaultExpandedKeys={['documents', 'project']}>
+  <TreeItem key="documents" title="Documents">
+    <TreeItem key="project" title="Project">
+      <TreeItem key="report">Weekly Report.md</TreeItem>
+      <TreeItem key="budget">Budget.xlsx</TreeItem>
+    </TreeItem>
+    <TreeItem key="notes">Meeting Notes.txt</TreeItem>
+  </TreeItem>
+  <TreeItem key="photos" title="Photos">
+    <TreeItem key="vacation">Vacation.jpg</TreeItem>
+    <TreeItem key="portrait">Portrait.png</TreeItem>
+  </TreeItem>
+  <TreeItem key="readme">README.md</TreeItem>
+</Tree>
+```
+
+Try clicking a chevron or pressing <Keyboard>ArrowRight</Keyboard> and <Keyboard>ArrowLeft</Keyboard> to expand and collapse folders, or click rows and checkboxes to select them.
+
+## Behavior
+
+`useTree` and `useTreeItem` implement a single-column ARIA [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) built on [useGridList](../GridList/useGridList) and `useTreeState`. Unlike a plain `tree` role, rows can contain interactive controls such as checkboxes or action buttons while the tree remains a single tab stop.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, 'Moves focus to the next or previous visible row in depth-first order.'],
+    [<Keyboard>ArrowRight</Keyboard>, 'Expands a collapsed parent row (or collapses in RTL). On an already expanded row with arrow navigation, moves focus into interactive controls inside the row.'],
+    [<Keyboard>ArrowLeft</Keyboard>, 'Collapses an expanded parent row (or expands in RTL). On a collapsed or leaf row, moves focus to its parent row.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last visible row.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Toggles selection or triggers row actions. When selection is disabled and no action is set, activating a parent row toggles expansion.'],
+    ['Type-to-select', 'Typing characters moves focus to the next visible row matching the typed prefix.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...gridProps} ref={treeRef}>
+  <div {...rowProps} ref={rowRef}>
+    <div {...gridCellProps}>
+      <input {...checkboxProps} />
+      <button {...expandButtonProps} ref={expandButtonRef} />
+      <span>{title}</span>
+    </div>
+  </div>
+</div>
+```
+
+Render visible rows as a flat list by iterating `state.collection.getKeys()`. `useTreeItem` provides the ARIA hierarchy attributes (`aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded`), while CSS indents each row using `rowProps['aria-level']`.
+
+Because `useTreeState`'s collection exposes `childNodes` without a `getChildren` method, attach `getChildren` (as in the example above) before passing state into `useTree` and `useTreeItem`. Always pass `aria-label` or `aria-labelledby` to `useTree`, and set `hasChildItems: true` for lazily loaded folders so expand controls remain available before children load.
+
+## Composing with React Aria Components
+
+Pass tree state and row slot props through `Provider` (see [Contexts](../customization#contexts)) to reuse styled [Button](../Button) and [Checkbox](../Checkbox) components inside each row without prop drilling. Include `[DEFAULT_SLOT]: {}` on slotted contexts so unslotted controls in the row stay unaffected, and configure `selectionMode` and `disabledKeys` on `useTreeState`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TreeStateContext', 'react-aria-components/Tree', 'TreeState returned by useTreeState (with getChildren attached).'],
+    ['ButtonContext', 'react-aria-components/Button', 'slots: {[DEFAULT_SLOT]: {}, chevron: {...expandButtonProps, ref: expandButtonRef}} for the row expand button.'],
+    ['CheckboxContext', 'react-aria-components', 'slots: {[DEFAULT_SLOT]: {}, selection: checkboxProps} from useGridListSelectionCheckbox for row selection.'],
+    ['CheckboxFieldContext', 'react-aria-components', 'slots: {[DEFAULT_SLOT]: {}, selection: checkboxProps} for CheckboxField-based selection checkboxes.']
+  ]}
+/>
+
+## API
+
+<Anatomy />
+
+```tsx
+<Tree>
+  <TreeItem>
+    <TreeItemContent>
+      <Button slot="chevron" />
+      <Checkbox slot="selection" />
+    </TreeItemContent>
+    {/* nested TreeItem elements */}
+  </TreeItem>
+</Tree>
+```
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useTreeState, links: statelyDocs.links},
+    {function: docs.exports.useTree, links: docs.links},
+    {function: docs.exports.useTreeItem, links: docs.links},
+  ]}
+/>
+
+### TreeProps
+
+<InterfaceType {...statelyDocs.exports.TreeProps} links={statelyDocs.links} />
+
+### TreeState
+
+<InterfaceType {...statelyDocs.exports.TreeState} links={statelyDocs.links} />
+
+### AriaTreeOptions
+
+<InterfaceType {...docs.exports.AriaTreeOptions} links={docs.links} />
+
+### TreeAria
+
+<InterfaceType {...docs.exports.TreeAria} links={docs.links} grouped={false} />
+
+### AriaTreeItemOptions
+
+<InterfaceType {...docs.exports.AriaTreeItemOptions} links={docs.links} />
+
+### TreeItemAria
+
+<InterfaceType {...docs.exports.TreeItemAria} links={docs.links} grouped={false} />

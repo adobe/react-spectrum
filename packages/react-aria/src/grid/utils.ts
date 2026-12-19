@@ -10,9 +10,8 @@
  * governing permissions and limitations under the License.
  */
 
-import type {IGridCollection as GridCollection} from 'react-stately/private/grid/GridCollection';
+import type {IGridCollection as GridCollection, GridState} from 'react-stately/useGridState';
 
-import type {GridState} from 'react-stately/private/grid/useGridState';
 import type {Key, KeyboardDelegate} from '@react-types/shared';
 
 interface GridMapShared {

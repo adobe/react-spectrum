@@ -56,7 +56,7 @@ import React, {
 import {TextContext} from './Text';
 import {useFilter} from 'react-aria/useFilter';
 import {useListFormatter} from 'react-aria/useListFormatter';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 
 type SelectionMode = 'single' | 'multiple';
 

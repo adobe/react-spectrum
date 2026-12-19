@@ -1,0 +1,467 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = ['react-aria', 'example', 'split pane', 'resizable', 'useMove', 'useKeyboard', 'useLandmark', 'useResizeObserver', 'behaviors'];
+export const description = 'Resizable multi-pane workbench with keyboard splitters and F6 landmark navigation.';
+
+# Resizable Split Pane
+
+<PageDescription>A multi-pane workbench with accessible drag and keyboard resizing, collapsible panes, and <Keyboard>F6</Keyboard> landmark navigation built by composing [useMove](../useMove), [useKeyboard](../useKeyboard), [useLandmark](../useLandmark), and [useResizeObserver](../useResizeObserver).</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/split-pane/SplitPane.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/split-pane/SplitPane.css']} type="vanilla" expanded
+"use client";
+import React, {useId, useRef, useState} from 'react';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {announce} from 'react-aria/LiveAnnouncer';
+import {FileCode2, FileText, FolderOpen, PanelLeft, PanelRight, RotateCcw} from 'lucide-react';
+import {Button} from 'vanilla-starter/Button';
+import {ToggleButton} from 'vanilla-starter/ToggleButton';
+import {SplitPane, SplitPanePanel, Splitter} from './split-pane/SplitPane';
+
+///- begin collapse -///
+interface WorkspaceFile {
+  id: string;
+  name: string;
+  path: string;
+  language: string;
+  lines: string[];
+  outline: Array<{label: string; line: number}>;
+}
+
+const FILES: WorkspaceFile[] = [
+  {
+    id: 'splitter',
+    name: 'useSplitter.ts',
+    path: 'src/useSplitter.ts',
+    language: 'TypeScript',
+    lines: [
+      "import {useMove} from 'react-aria/useMove';",
+      "import {useKeyboard} from 'react-aria/useKeyboard';",
+      "import {useHover} from 'react-aria/useHover';",
+      "import {useFocusRing} from 'react-aria/useFocusRing';",
+      "import {mergeProps} from 'react-aria/mergeProps';",
+      '',
+      'export function useSplitter(onDelta: (dx: number) => void) {',
+      '  let {moveProps} = useMove({',
+      '    onMove(e) {',
+      "      let step = e.pointerType === 'keyboard' && e.shiftKey ? 40 : 12;",
+      "      onDelta(e.pointerType === 'keyboard' ? e.deltaX * step : e.deltaX);",
+      '    }',
+      '  });',
+      '  let {keyboardProps} = useKeyboard({shortcuts: {Home, End, Enter}});',
+      '  let {hoverProps, isHovered} = useHover({});',
+      '  let {focusProps, isFocusVisible} = useFocusRing();',
+      '',
+      '  return {',
+      '    splitterProps: mergeProps(moveProps, keyboardProps, hoverProps, focusProps),',
+      '    isHovered,',
+      '    isFocusVisible',
+      '  };',
+      '}'
+    ],
+    outline: [
+      {label: 'useSplitter()', line: 7},
+      {label: 'useMove()', line: 8},
+      {label: 'useKeyboard()', line: 14},
+      {label: 'useFocusRing()', line: 16}
+    ]
+  },
+  {
+    id: 'tokens',
+    name: 'tokens.css',
+    path: 'src/tokens.css',
+    language: 'CSS',
+    lines: [
+      ':root {',
+      '  --surface-chrome: var(--background-color);',
+      '  --surface-editor: var(--field-background);',
+      '  --splitter-line: var(--gray-300);',
+      '  --splitter-active: var(--highlight-background);',
+      '  --ring-focus: var(--focus-ring-color);',
+      '}',
+      '',
+      '.split-divider[data-dragging] {',
+      '  background: var(--highlight-overlay);',
+      '}',
+      '',
+      '.split-pane[data-focus-visible] {',
+      '  outline: 2px solid var(--ring-focus);',
+      '  outline-offset: -2px;',
+      '}'
+    ],
+    outline: [
+      {label: ':root', line: 1},
+      {label: '[data-dragging]', line: 9},
+      {label: '[data-focus-visible]', line: 13}
+    ]
+  },
+  {
+    id: 'shortcuts',
+    name: 'shortcuts.md',
+    path: 'src/shortcuts.md',
+    language: 'Markdown',
+    lines: [
+      '# Workbench Shortcuts',
+      '',
+      '## Splitters',
+      '- Drag divider horizontally with mouse or touch',
+      '- Left / Right: nudge pane by 12px',
+      '- Shift + Left / Right: resize by 40px',
+      '- Home / End: snap pane to min or max',
+      '- Enter or double-click: collapse or expand',
+      '',
+      '## Landmarks',
+      '- F6: jump to next pane landmark',
+      '- Shift + F6: jump to previous pane',
+      '- Alt + F6: focus the main editor pane'
+    ],
+    outline: [
+      {label: '# Workbench Shortcuts', line: 1},
+      {label: '## Splitters', line: 3},
+      {label: '## Landmarks', line: 10}
+    ]
+  }
+];
+///- end collapse -///
+
+const DIVIDER_WIDTH = 9;
+const DEFAULT_SIDEBAR_RATIO = 0.24;
+const DEFAULT_INSPECTOR_RATIO = 0.28;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+export default function SplitPaneWorkbench() {
+  let [containerWidth, setContainerWidth] = useState(780);
+  let [sidebarRatio, setSidebarRatio] = useState(DEFAULT_SIDEBAR_RATIO);
+  let [inspectorRatio, setInspectorRatio] = useState(DEFAULT_INSPECTOR_RATIO);
+  let lastSidebarRatio = useRef(DEFAULT_SIDEBAR_RATIO);
+  let lastInspectorRatio = useRef(DEFAULT_INSPECTOR_RATIO);
+
+  let [activeFileId, setActiveFileId] = useState(FILES[0].id);
+  let [highlightedLine, setHighlightedLine] = useState<number | null>(7);
+
+  let explorerId = useId();
+  let inspectorId = useId();
+
+  let available = Math.max(containerWidth - DIVIDER_WIDTH * 2, 0);
+  let minEditor = Math.min(180, Math.floor(available * 0.36));
+  let minSidebar = Math.min(130, Math.floor(available * 0.24));
+  let minInspector = Math.min(150, Math.floor(available * 0.26));
+
+  let sidebarPx = sidebarRatio === 0
+    ? 0
+    : clamp(Math.round(sidebarRatio * available), minSidebar, Math.max(minSidebar, available - minEditor));
+  let remainingForInspector = Math.max(0, available - minEditor - sidebarPx);
+  let inspectorPx = inspectorRatio === 0
+    ? 0
+    : remainingForInspector < minInspector
+      ? remainingForInspector
+      : clamp(Math.round(inspectorRatio * available), minInspector, remainingForInspector);
+  let editorPx = Math.max(0, available - sidebarPx - inspectorPx);
+
+  let maxSidebarPx = Math.max(minSidebar, available - minEditor - inspectorPx);
+  let maxInspectorPx = Math.max(minInspector, available - minEditor - sidebarPx);
+
+  let sidebarPct = available > 0 ? Math.round((sidebarPx / available) * 100) : 0;
+  let inspectorPct = available > 0 ? Math.round((inspectorPx / available) * 100) : 0;
+  let editorPct = available > 0 ? Math.max(0, 100 - sidebarPct - inspectorPct) : 0;
+  let maxSidebarPct = available > 0 ? Math.round((maxSidebarPx / available) * 100) : 100;
+  let maxInspectorPct = available > 0 ? Math.round((maxInspectorPx / available) * 100) : 100;
+
+  let setSidebarWidth = (nextPx: number) => {
+    if (available <= 0) {
+      return;
+    }
+    if (nextPx <= 0) {
+      if (sidebarRatio > 0) {
+        lastSidebarRatio.current = sidebarRatio;
+      }
+      setSidebarRatio(0);
+    } else {
+      let nextRatio = clamp(nextPx, minSidebar, maxSidebarPx) / available;
+      lastSidebarRatio.current = nextRatio;
+      setSidebarRatio(nextRatio);
+    }
+  };
+
+  let setInspectorWidth = (nextPx: number) => {
+    if (available <= 0) {
+      return;
+    }
+    if (nextPx <= 0) {
+      if (inspectorRatio > 0) {
+        lastInspectorRatio.current = inspectorRatio;
+      }
+      setInspectorRatio(0);
+    } else {
+      let nextRatio = clamp(nextPx, minInspector, maxInspectorPx) / available;
+      lastInspectorRatio.current = nextRatio;
+      setInspectorRatio(nextRatio);
+    }
+  };
+
+  let toggleSidebar = () => {
+    if (sidebarRatio > 0) {
+      lastSidebarRatio.current = sidebarRatio;
+      setSidebarRatio(0);
+      announce('File explorer collapsed', 'polite');
+    } else {
+      setSidebarRatio(lastSidebarRatio.current || DEFAULT_SIDEBAR_RATIO);
+      announce('File explorer expanded', 'polite');
+    }
+  };
+
+  let toggleInspector = () => {
+    if (inspectorRatio > 0) {
+      lastInspectorRatio.current = inspectorRatio;
+      setInspectorRatio(0);
+      announce('Inspector collapsed', 'polite');
+    } else {
+      setInspectorRatio(lastInspectorRatio.current || DEFAULT_INSPECTOR_RATIO);
+      announce('Inspector expanded', 'polite');
+    }
+  };
+
+  let resetLayout = () => {
+    lastSidebarRatio.current = DEFAULT_SIDEBAR_RATIO;
+    lastInspectorRatio.current = DEFAULT_INSPECTOR_RATIO;
+    setSidebarRatio(DEFAULT_SIDEBAR_RATIO);
+    setInspectorRatio(DEFAULT_INSPECTOR_RATIO);
+    announce('Layout reset to default widths', 'polite');
+  };
+
+  let activeFile = FILES.find((file) => file.id === activeFileId) ?? FILES[0];
+  let metrics = [
+    {name: 'Explorer', width: sidebarPx, percent: sidebarPct},
+    {name: 'Editor', width: editorPx, percent: editorPct},
+    {name: 'Inspector', width: inspectorPx, percent: inspectorPct}
+  ];
+
+  return (
+    <div className="split-workbench">
+      <div className="split-titlebar">
+        <div className="split-titlebar-left">
+          <div className="split-traffic-lights" aria-hidden="true">
+            <span className="split-traffic-dot" />
+            <span className="split-traffic-dot" />
+            <span className="split-traffic-dot" />
+          </div>
+          <span className="split-title">
+            workbench <span className="split-title-muted">— {activeFile.path}</span>
+          </span>
+        </div>
+        <div className="split-titlebar-actions">
+          <ToggleButton
+            className="split-icon-button"
+            aria-label={sidebarPx > 0 ? 'Collapse file explorer' : 'Expand file explorer'}
+            isSelected={sidebarPx > 0}
+            onChange={toggleSidebar}>
+            <PanelLeft size={14} />
+          </ToggleButton>
+          <ToggleButton
+            className="split-icon-button"
+            aria-label={inspectorPx > 0 ? 'Collapse inspector' : 'Expand inspector'}
+            isSelected={inspectorPx > 0}
+            onChange={toggleInspector}>
+            <PanelRight size={14} />
+          </ToggleButton>
+        </div>
+      </div>
+
+      <SplitPane onResize={setContainerWidth}>
+        <SplitPanePanel
+          id={explorerId}
+          role="navigation"
+          aria-label="File explorer"
+          width={sidebarPx}
+          className="split-pane-sidebar">
+          <div className="split-pane-header">
+            <span className="split-pane-heading">Explorer</span>
+            <span className="split-landmark-badge">nav</span>
+          </div>
+          <div className="split-pane-content">
+            <div className="split-folder-row">
+              <FolderOpen size={14} aria-hidden="true" />
+              <span>src</span>
+            </div>
+            <ul className="split-file-list">
+              {FILES.map((file) => {
+                let isSelected = file.id === activeFile.id;
+                let Icon = file.language === 'Markdown' ? FileText : FileCode2;
+                return (
+                  <li key={file.id}>
+                    <FocusButton
+                      className="split-file-button"
+                      aria-current={isSelected ? 'page' : undefined}
+                      data-selected={isSelected || undefined}
+                      onClick={() => {
+                        setActiveFileId(file.id);
+                        setHighlightedLine(null);
+                      }}>
+                      <Icon size={14} className="split-file-icon" aria-hidden="true" />
+                      <span className="split-file-name">{file.name}</span>
+                    </FocusButton>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </SplitPanePanel>
+
+        <Splitter
+          aria-label="Resize file explorer"
+          aria-controls={explorerId}
+          paneLabel="File explorer"
+          value={sidebarPx}
+          percent={sidebarPct}
+          maxPercent={maxSidebarPct}
+          min={minSidebar}
+          max={maxSidebarPx}
+          direction={1}
+          onChange={setSidebarWidth}
+          onToggleCollapse={toggleSidebar} />
+
+        <SplitPanePanel
+          role="main"
+          aria-label="Code editor"
+          className="split-pane-editor">
+          <div className="split-pane-header">
+            <span className="split-editor-tab">
+              <span>{activeFile.name}</span>
+              <span className="split-editor-lang">{activeFile.language}</span>
+            </span>
+            <span className="split-landmark-badge">main</span>
+          </div>
+          <div className="split-code-view">
+            {activeFile.lines.map((line, index) => {
+              let lineNumber = index + 1;
+              return (
+                <div
+                  key={lineNumber}
+                  className="split-code-line"
+                  data-highlighted={highlightedLine === lineNumber || undefined}
+                  onClick={() => setHighlightedLine(lineNumber)}>
+                  <span className="split-line-number">{lineNumber}</span>
+                  <span className="split-line-text">{line || ' '}</span>
+                </div>
+              );
+            })}
+          </div>
+        </SplitPanePanel>
+
+        <Splitter
+          aria-label="Resize inspector"
+          aria-controls={inspectorId}
+          paneLabel="Inspector"
+          value={inspectorPx}
+          percent={inspectorPct}
+          maxPercent={maxInspectorPct}
+          min={minInspector}
+          max={maxInspectorPx}
+          direction={-1}
+          onChange={setInspectorWidth}
+          onToggleCollapse={toggleInspector} />
+
+        <SplitPanePanel
+          id={inspectorId}
+          role="region"
+          aria-label="Inspector"
+          width={inspectorPx}
+          className="split-pane-inspector">
+          <div className="split-pane-header">
+            <span className="split-pane-heading">Inspector</span>
+            <span className="split-landmark-badge">region</span>
+          </div>
+          <div className="split-pane-content split-inspector-content">
+            <div>
+              <h3 className="split-section-title">Pane widths</h3>
+              <div className="split-metrics-list">
+                {metrics.map((metric) => (
+                  <div key={metric.name} className="split-metric-row">
+                    <div className="split-metric-header">
+                      <span className="split-metric-name">{metric.name}</span>
+                      <span className="split-metric-value">
+                        {metric.width === 0 ? 'Collapsed' : `${metric.width}px (${metric.percent}%)`}
+                      </span>
+                    </div>
+                    <div className="split-metric-bar-track" aria-hidden="true">
+                      <div
+                        className="split-metric-bar-fill"
+                        style={{width: `${metric.percent}%`}} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="split-section-title">Outline</h3>
+              <ul className="split-outline-list">
+                {activeFile.outline.map((item) => (
+                  <li key={`${item.label}-${item.line}`}>
+                    <FocusButton
+                      className="split-outline-button"
+                      data-selected={highlightedLine === item.line || undefined}
+                      onClick={() => setHighlightedLine(item.line)}>
+                      <span className="split-outline-label">{item.label}</span>
+                      <span className="split-outline-line">L{item.line}</span>
+                    </FocusButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <Button variant="secondary" onPress={resetLayout}>
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>Reset layout</span>
+            </Button>
+          </div>
+        </SplitPanePanel>
+      </SplitPane>
+
+      <div className="split-statusbar">
+        <div className="split-status-group">
+          <span>{activeFile.language}</span>
+          <span>{activeFile.lines.length} lines</span>
+        </div>
+        <div className="split-status-group">
+          <span><kbd className="split-kbd">F6</kbd> switch pane</span>
+          <span><kbd className="split-kbd">Enter</kbd> collapse</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FocusButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  let {focusProps, isFocusVisible} = useFocusRing();
+  return (
+    <button
+      {...mergeProps(props, focusProps)}
+      type="button"
+      data-focus-visible={isFocusVisible || undefined} />
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useMove',
+    'react-aria/useKeyboard',
+    'react-aria/useHover',
+    'react-aria/useFocusRing',
+    'react-aria/useLandmark',
+    'react-aria/useResizeObserver',
+    'react-aria/LiveAnnouncer'
+  ]} />

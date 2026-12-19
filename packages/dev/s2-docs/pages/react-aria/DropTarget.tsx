@@ -34,7 +34,7 @@ export function DropTarget() {
     }
   });
 
-  let message: ReactNode = <div key="drop here">'Drop here'</div>;
+  let message: ReactNode = <div key="drop here">Drop here</div>;
   if (dropped) {
     message = dropped.map((d, index) => {
       let m: ReactNode = d.message;

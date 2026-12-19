@@ -12,34 +12,39 @@ export default Layout;
 import docs from 'docs:@react-aria/ssr';
 import {FunctionAPI} from '../../src/FunctionAPI';
 
-export const section = 'Utilities';
+export const section = 'DOM & Layout';
+export const group = 'Utilities';
 export const description = 'Returns whether the app is currently in server-side rendering or hydration.';
+export const tags = ['useIsSSR', 'ssr', 'server-side rendering', 'hydration', 'client', 'utilities'];
 
 # useIsSSR
 
 <PageDescription>{docs.exports.useIsSSR.description}</PageDescription>
 
-## Introduction
+## Deferring browser-only rendering
 
-`useIsSSR` returns `true` during server rendering and hydration, and updates to `false`
-immediately after hydration. This can be used to ensure that the server rendered HTML
-and initially hydrated DOM match, but trigger an additional render after hydration to
-run browser-specific code. For example, it could be used to run media queries or feature
-detection for browser-specific APIs that affect rendering but cannot be run server side.
-
-In React 16 and 17, this hook must be used in combination with the [SSRProvider](SSRProvider) component
-wrapping your application.
-
-## Example
+`useIsSSR` returns `true` during server-side rendering and the initial client hydration pass, then switches to `false` once hydration completes. This lets you render a consistent fallback on the server and safely mount browser-only UI—such as portals, `window` measurements, or feature detection—on the client without hydration warnings.
 
 ```tsx
-import {useIsSSR} from 'react-aria';
+import {createPortal} from 'react-dom';
+import {useIsSSR} from 'react-aria/SSRProvider';
 
-function MyComponent() {
+function ClientOnlyPortal({children}: {children: React.ReactNode}) {
   let isSSR = useIsSSR();
-  return <span>{isSSR ? 'Server' : 'Client'}</span>;
+
+  if (isSSR) {
+    return null;
+  }
+
+  return createPortal(children, document.body);
 }
 ```
+
+## Avoiding hydration mismatches
+
+Checking `typeof window !== 'undefined'` directly during render evaluates to `false` on the server and `true` during the first client hydration pass, producing different markup and causing React hydration errors. Because `useIsSSR` stays `true` through hydration—using `React.useSyncExternalStore` in React 18+ or [`SSRProvider`](SSRProvider) context in React 16 and 17—the initial client tree matches the server HTML before triggering a client-only update.
+
+In React 16 and 17, wrap your application in [`SSRProvider`](SSRProvider) so `useIsSSR` can track hydration state. In React 18 and newer, `useIsSSR` works without `SSRProvider`.
 
 ## API
 

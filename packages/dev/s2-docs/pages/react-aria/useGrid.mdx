@@ -1,0 +1,401 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import gridDocs from 'docs:react-aria/useGrid';
+import delegateDocs from 'docs:react-aria/GridKeyboardDelegate';
+import stateDocs from 'docs:react-stately/useGridState';
+import collectionDocs from 'docs:react-stately/useGridState';
+
+export const section = 'Collections & Selection';
+export const group = 'Interactions';
+export const description = 'Provides 2D keyboard navigation, focus management, and selection for interactive grid components.';
+export const tags = ['grid', '2d navigation', 'matrix', 'row', 'cell', 'selection', 'useGrid', 'GridKeyboardDelegate', 'useGridState', 'GridCollection'];
+
+# useGrid
+
+<PageDescription>Provides 2D keyboard navigation, focus management, and selection for interactive grid components.</PageDescription>
+
+```tsx render
+"use client";
+import React, {useMemo, useRef, useState} from 'react';
+import {useGrid, useGridRow, useGridCell, useGridSelectionCheckbox} from 'react-aria/useGrid';
+import {GridKeyboardDelegate} from 'react-aria/GridKeyboardDelegate';
+import {useGridState, type GridState, GridCollection, type GridNode} from 'react-stately/useGridState';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import {useCollator} from 'react-aria/useCollator';
+import {useLocale} from 'react-aria/I18nProvider';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Key} from '@react-types/shared';
+
+interface SlotCell {
+  kind: 'checkbox' | 'slot';
+  label: string;
+}
+
+const DAYS = ['Mon', 'Tue', 'Wed'];
+const TIMES = ['9:00 AM', '10:30 AM', '1:00 PM', '3:00 PM'];
+
+function ScheduleGrid() {
+  let [booked, setBooked] = useState<Set<Key>>(() => new Set(['9:00 AM-Mon', '1:00 PM-Wed']));
+  let ref = useRef<HTMLDivElement>(null);
+
+  let collection = useMemo(
+    () =>
+      new GridCollection<SlotCell>({
+        columnCount: DAYS.length + 1,
+        items: TIMES.map((time, rowIndex) => ({
+          key: time,
+          type: 'item',
+          index: rowIndex,
+          textValue: time,
+          childNodes: [
+            {
+              key: `${time}-select`,
+              type: 'cell',
+              value: {kind: 'checkbox', label: time},
+              level: 1,
+              index: 0,
+              hasChildNodes: false,
+              childNodes: [],
+              rendered: time,
+              textValue: time
+            },
+            ...DAYS.map((day, colIndex) => ({
+              key: `${time}-${day}`,
+              type: 'cell',
+              value: {kind: 'slot' as const, label: `${day} ${time}`},
+              level: 1,
+              index: colIndex + 1,
+              hasChildNodes: false,
+              childNodes: [],
+              rendered: day,
+              textValue: `${day} ${time}`
+            }))
+          ]
+        }))
+      }),
+    []
+  );
+
+  let state = useGridState({
+    collection,
+    selectionMode: 'multiple',
+    focusMode: 'cell'
+  });
+
+  let {direction} = useLocale();
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new GridKeyboardDelegate({
+        collection: state.collection,
+        disabledKeys: state.disabledKeys,
+        ref,
+        direction,
+        collator,
+        focusMode: 'cell'
+      }),
+    [state.collection, state.disabledKeys, direction, collator]
+  );
+
+  let {gridProps} = useGrid(
+    {
+      'aria-label': 'Weekly room booking schedule',
+      focusMode: 'cell',
+      keyboardDelegate,
+      onCellAction(key) {
+        if (String(key).endsWith('-select')) {
+          return;
+        }
+        setBooked(prev => {
+          let next = new Set(prev);
+          if (next.has(key)) {
+            next.delete(key);
+          } else {
+            next.add(key);
+          }
+          return next;
+        });
+      }
+    },
+    state,
+    ref
+  );
+
+  let selectedRows = [...state.selectionManager.selectedKeys];
+
+  return (
+    <div className="demo-stack">
+      <div {...gridProps} ref={ref} className="demo-list" style={{fontSize: 'var(--font-size-sm)'}}>
+        <div
+          role="row"
+          className="demo-muted"
+          style={{display: 'grid', gridTemplateColumns: '124px repeat(3, 1fr)', gap: 4, fontWeight: 600, padding: '2px 4px'}}>
+          <div role="columnheader">Time slot</div>
+          {DAYS.map(day => (
+            <div key={day} role="columnheader" style={{textAlign: 'center'}}>
+              {day}
+            </div>
+          ))}
+        </div>
+        {[...state.collection].map(row => (
+          <ScheduleRow key={row.key} row={row} state={state} booked={booked} />
+        ))}
+      </div>
+      <div className="demo-status">
+        <span><strong>Selected rows:</strong> {selectedRows.length > 0 ? selectedRows.join(', ') : 'None'}</span>
+        <span><strong>Booked slots:</strong> {booked.size}</span>
+      </div>
+    </div>
+  );
+}
+
+function ScheduleRow({
+  row,
+  state,
+  booked
+}: {
+  row: GridNode<SlotCell>;
+  state: GridState<SlotCell, GridCollection<SlotCell>>;
+  booked: Set<Key>;
+}) {
+  let rowRef = useRef<HTMLDivElement>(null);
+  let {rowProps, isSelected} = useGridRow({node: row}, state, rowRef);
+
+  return (
+    <div
+      {...rowProps}
+      ref={rowRef}
+      className="demo-grid-row"
+      data-selected={isSelected || undefined}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '124px repeat(3, 1fr)',
+        gap: 4,
+        padding: 2,
+        borderRadius: 'var(--radius-sm)',
+        background: isSelected ? 'var(--highlight-overlay)' : undefined
+      }}>
+      {[...row.childNodes].map(cell => (
+        <ScheduleCell
+          key={cell.key}
+          cell={cell}
+          rowKey={row.key}
+          state={state}
+          isBooked={booked.has(cell.key)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ScheduleCell({
+  cell,
+  rowKey,
+  state,
+  isBooked
+}: {
+  cell: GridNode<SlotCell>;
+  rowKey: Key;
+  state: GridState<SlotCell, GridCollection<SlotCell>>;
+  isBooked: boolean;
+}) {
+  let cellRef = useRef<HTMLDivElement>(null);
+  let {gridCellProps} = useGridCell({node: cell}, state, cellRef);
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let data = cell.value!;
+
+  if (data.kind === 'checkbox') {
+    return (
+      <div {...gridCellProps} ref={cellRef} className="demo-row demo-grid-cell" data-room>
+        <RowCheckbox rowKey={rowKey} state={state} />
+        <span>{data.label}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      {...mergeProps(gridCellProps, focusProps)}
+      ref={cellRef}
+      className="demo-grid-cell"
+      data-booked={isBooked || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      {isBooked ? 'Booked' : 'Open'}
+    </div>
+  );
+}
+
+function RowCheckbox({
+  rowKey,
+  state
+}: {
+  rowKey: Key;
+  state: GridState<SlotCell, GridCollection<SlotCell>>;
+}) {
+  let inputRef = useRef<HTMLInputElement>(null);
+  let {checkboxProps} = useGridSelectionCheckbox({key: rowKey}, state);
+  return <Checkbox {...checkboxProps} inputRef={inputRef} />
+}
+
+<ScheduleGrid />
+```
+
+Use arrow keys and Home/End to move in 2D, press Enter or click a cell to toggle a booking, or check a row to select it.
+
+## Keyboard navigation
+
+The `useGrid` family implements the [WAI-ARIA Grid Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) on top of [`useSelectableCollection`](useSelectableCollection), adding 2D arrow movement, screen-reader selection announcements, `colSpan` indexing, and virtualized row/column counts. For data tables with sortable headers and column resizing, use [`useTable`](Table/useTable) instead.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Moves focus vertically by row or same column, accounting for colSpan and skipping disabled rows.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Steps through focusable children in a cell, then moves to the adjacent cell (mirrored in RTL).'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to the first or last cell in the current row, or the first or last row in row focus mode.'],
+    [<><Keyboard>Cmd</Keyboard>/<Keyboard>Ctrl</Keyboard> + <Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to the first cell in the first row or the last cell in the last row.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves vertically by one visible page using the layout delegate.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, 'Space toggles row selection (or activates a focused control); Enter runs row or cell actions.']
+  ]}
+/>
+
+## Row focus vs. cell focus
+
+Set `focusMode` to `'row'` (default) to focus whole rows first and enter cells with left or right arrows, or `'cell'` to move directly between cells in 2D. Pass the same `focusMode` and `state` object across `useGridState`, `useGrid`, `useGridRow`, `useGridCell`, and `useGridSelectionCheckbox`, and call `useGrid` before rendering rows so shared grid options are registered.
+
+```tsx
+let collection = new GridCollection({
+  columnCount: 2,
+  items: rows.map((row, index) => ({
+    key: row.id,
+    type: 'item', // Required so navigation and selection recognize rows.
+    index,
+    textValue: row.name,
+    childNodes: row.cells
+  }))
+});
+
+let state = useGridState({collection, selectionMode: 'multiple', focusMode: 'row'});
+let {gridProps} = useGrid({'aria-label': 'Team schedule', focusMode: 'row'}, state, gridRef);
+let {rowProps} = useGridRow({node: row}, state, rowRef);
+let {gridCellProps} = useGridCell({node: cell}, state, cellRef);
+let {checkboxProps} = useGridSelectionCheckbox({key: row.key}, state);
+```
+
+Row selection lives at the row level—`useGridSelectionCheckbox` always toggles selection when passed to `useCheckbox` and `useToggleState`, and `useGridState` automatically moves focus to a neighboring row if the focused row is removed. Always provide an `aria-label` or `aria-labelledby` on `useGrid`, and use `onCellAction` for cell-level activation.
+
+## Interactive controls inside cells
+
+By default, focusing a cell moves focus to its first focusable child (such as a button or checkbox) and arrow keys step between controls before leaving the cell. When child widgets need arrow keys themselves, switch to `keyboardNavigationBehavior: 'tab'`, and set `shouldSelectOnPressUp` when selecting on pointer down would interfere with buttons or dragging.
+
+```tsx
+let keyboardDelegate = useMemo(
+  () => new GridKeyboardDelegate({collection: state.collection, disabledKeys: state.disabledKeys, ref: gridRef, direction, collator}),
+  [state.collection, state.disabledKeys, direction, collator]
+);
+
+let {gridProps} = useGrid(
+  {'aria-label': 'Files', keyboardDelegate, keyboardNavigationBehavior: 'tab', shouldSelectOnPressUp: true},
+  state,
+  gridRef
+);
+
+let {rowProps, isDisabled} = useGridRow({node: row}, state, rowRef);
+let {gridCellProps} = useGridCell({node: cell, focusMode: 'child'}, state, cellRef);
+```
+
+Always pass `ref` (or legacy `layout`) to `GridKeyboardDelegate`—even alongside a custom `layoutDelegate` when `isVirtualized: true`—and pass `collator` from `useCollator` to enable typeahead. Pass `disabledKeys` to `useGridState` to disable rows, and reflect `isDisabled` on any interactive controls inside those cells.
+
+## Examples
+
+<ExampleList tag="useGrid" pages={props.pages} />
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: stateDocs.exports.useGridState, links: stateDocs.links},
+    {function: gridDocs.exports.useGrid, links: gridDocs.links},
+    {function: gridDocs.exports.useGridRow, links: gridDocs.links},
+    {function: gridDocs.exports.useGridCell, links: gridDocs.links},
+    {function: gridDocs.exports.useGridSelectionCheckbox, links: gridDocs.links}
+  ]}
+/>
+
+### GridStateOptions
+
+<InterfaceType {...stateDocs.exports.GridStateOptions} links={stateDocs.links} />
+
+### GridState
+
+<InterfaceType {...stateDocs.exports.GridState} links={stateDocs.links} grouped={false} />
+
+### GridProps
+
+<InterfaceType {...gridDocs.exports.GridProps} links={gridDocs.links} />
+
+### GridAria
+
+<InterfaceType {...gridDocs.exports.GridAria} links={gridDocs.links} grouped={false} />
+
+### GridRowProps
+
+<InterfaceType {...gridDocs.exports.GridRowProps} links={gridDocs.links} />
+
+### GridRowAria
+
+<InterfaceType {...gridDocs.exports.GridRowAria} links={gridDocs.links} grouped={false} />
+
+### GridCellProps
+
+<InterfaceType {...gridDocs.exports.GridCellProps} links={gridDocs.links} />
+
+### GridCellAria
+
+<InterfaceType {...gridDocs.exports.GridCellAria} links={gridDocs.links} grouped={false} />
+
+### AriaGridSelectionCheckboxProps
+
+<InterfaceType {...gridDocs.exports.AriaGridSelectionCheckboxProps} links={gridDocs.links} grouped={false} />
+
+### GridSelectionCheckboxAria
+
+<InterfaceType {...gridDocs.exports.GridSelectionCheckboxAria} links={gridDocs.links} grouped={false} />
+
+### GridKeyboardDelegateOptions
+
+<InterfaceType {...delegateDocs.exports.GridKeyboardDelegateOptions} links={delegateDocs.links} />
+
+### GridKeyboardDelegate
+
+<ClassAPI class={delegateDocs.exports.GridKeyboardDelegate} links={delegateDocs.links} />
+
+### GridCollection
+
+<ClassAPI class={collectionDocs.exports.GridCollection} links={collectionDocs.links} />
+
+### IGridCollection
+
+<InterfaceType {...collectionDocs.exports.IGridCollection} links={collectionDocs.links} grouped={false} />
+
+### GridRow
+
+<InterfaceType {...collectionDocs.exports.GridRow} links={collectionDocs.links} grouped={false} />
+
+### GridNode
+
+<InterfaceType {...collectionDocs.exports.GridNode} links={collectionDocs.links} grouped={false} />

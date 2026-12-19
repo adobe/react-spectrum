@@ -1,26 +1,46 @@
 import {Collection, DropTarget, Key, KeyboardDelegate, Node} from '@react-types/shared';
+import {getChildNodes} from 'react-stately/private/collections/getChildNodes';
 
 export function navigate(
   keyboardDelegate: KeyboardDelegate,
   collection: Collection<Node<unknown>>,
   target: DropTarget | null | undefined,
-  direction: 'left' | 'right' | 'up' | 'down',
+  direction: 'left' | 'right' | 'up' | 'down' | 'next' | 'previous',
   rtl = false,
-  wrap = false
+  wrap = false,
+  isValidTargetNode = (node: Node<unknown>) => node.type === 'item'
 ): DropTarget | null {
   switch (direction) {
     case 'left':
       return rtl
-        ? nextDropTarget(keyboardDelegate, collection, target, wrap, 'left')
-        : previousDropTarget(keyboardDelegate, collection, target, wrap, 'left');
+        ? nextDropTarget(keyboardDelegate, collection, target, wrap, 'left', isValidTargetNode)
+        : previousDropTarget(keyboardDelegate, collection, target, wrap, 'left', isValidTargetNode);
     case 'right':
       return rtl
-        ? previousDropTarget(keyboardDelegate, collection, target, wrap, 'right')
-        : nextDropTarget(keyboardDelegate, collection, target, wrap, 'right');
+        ? previousDropTarget(keyboardDelegate, collection, target, wrap, 'right', isValidTargetNode)
+        : nextDropTarget(keyboardDelegate, collection, target, wrap, 'right', isValidTargetNode);
     case 'up':
-      return previousDropTarget(keyboardDelegate, collection, target, wrap);
+      return previousDropTarget(
+        keyboardDelegate,
+        collection,
+        target,
+        wrap,
+        'up',
+        isValidTargetNode
+      );
     case 'down':
-      return nextDropTarget(keyboardDelegate, collection, target, wrap);
+      return nextDropTarget(keyboardDelegate, collection, target, wrap, 'down', isValidTargetNode);
+    case 'previous':
+      return previousDropTarget(
+        keyboardDelegate,
+        collection,
+        target,
+        wrap,
+        null,
+        isValidTargetNode
+      );
+    case 'next':
+      return nextDropTarget(keyboardDelegate, collection, target, wrap, null, isValidTargetNode);
   }
 }
 
@@ -29,7 +49,8 @@ function nextDropTarget(
   collection: Collection<Node<unknown>>,
   target: DropTarget | null | undefined,
   wrap = false,
-  horizontal: 'left' | 'right' | null = null
+  direction: 'left' | 'right' | 'up' | 'down' | null = null,
+  isValidTargetNode = (node: Node<unknown>) => node.type === 'item'
 ): DropTarget | null {
   if (!target) {
     return {
@@ -51,16 +72,21 @@ function nextDropTarget(
   }
 
   if (target.type === 'item') {
-    let nextKey: Key | null | undefined = null;
-    if (horizontal) {
-      nextKey =
-        horizontal === 'right'
-          ? keyboardDelegate.getKeyRightOf?.(target.key, {includeDisabled: true})
-          : keyboardDelegate.getKeyLeftOf?.(target.key, {includeDisabled: true});
-    } else {
+    let nextCollectionKey = getNextItem(collection, target.key, 'next', isValidTargetNode);
+    let nextKey: Key | null | undefined = nextCollectionKey;
+    if (direction === 'right') {
+      nextKey = keyboardDelegate.getKeyRightOf?.(target.key, {includeDisabled: true});
+    } else if (direction === 'left') {
+      nextKey = keyboardDelegate.getKeyLeftOf?.(target.key, {includeDisabled: true});
+    } else if (direction === 'down') {
       nextKey = keyboardDelegate.getKeyBelow?.(target.key, {includeDisabled: true});
+    } else if (direction === 'up') {
+      nextKey = keyboardDelegate.getKeyAbove?.(target.key, {includeDisabled: true});
     }
-    let nextCollectionKey = getNextItem(collection, target.key, key => collection.getKeyAfter(key));
+
+    if (nextKey === target.key) {
+      nextKey = null;
+    }
 
     // If the keyboard delegate did not move to the next key in the collection,
     // jump to that key with the same drop position. Otherwise, try the other
@@ -105,7 +131,7 @@ function nextDropTarget(
         let targetNode = collection.getItem(target.key);
         let nextItemInSameLevel =
           targetNode?.nextKey != null ? collection.getItem(targetNode.nextKey) : null;
-        while (nextItemInSameLevel != null && nextItemInSameLevel.type !== 'item') {
+        while (nextItemInSameLevel != null && !isValidTargetNode(nextItemInSameLevel)) {
           nextItemInSameLevel =
             nextItemInSameLevel.nextKey != null
               ? collection.getItem(nextItemInSameLevel.nextKey)
@@ -117,7 +143,7 @@ function nextDropTarget(
           let parentNode = collection.getItem(targetNode.parentKey);
           const nextNode =
             parentNode?.nextKey != null ? collection.getItem(parentNode.nextKey) : null;
-          if (nextNode?.type === 'item') {
+          if (nextNode && isValidTargetNode(nextNode)) {
             return {
               type: 'item',
               key: nextNode.key,
@@ -125,11 +151,19 @@ function nextDropTarget(
             };
           }
 
-          if (parentNode?.type === 'item') {
+          if (parentNode && isValidTargetNode(parentNode)) {
             return {
               type: 'item',
               key: parentNode.key,
               dropPosition: 'after'
+            };
+          }
+
+          if (nextKey != null) {
+            return {
+              type: 'item',
+              key: nextKey,
+              dropPosition: 'before'
             };
           }
         }
@@ -159,7 +193,8 @@ function previousDropTarget(
   collection: Collection<Node<unknown>>,
   target: DropTarget | null | undefined,
   wrap = false,
-  horizontal: 'left' | 'right' | null = null
+  direction: 'left' | 'right' | 'up' | 'down' | null = null,
+  isValidTargetNode = (node: Node<unknown>) => node.type === 'item'
 ): DropTarget | null {
   // Start after the last root-level item.
   if (!target || (wrap && target.type === 'root')) {
@@ -168,7 +203,7 @@ function previousDropTarget(
     let lastKey = keyboardDelegate.getLastKey?.();
     while (lastKey != null) {
       let node = collection.getItem(lastKey);
-      if (node?.type !== 'item') {
+      if (node && !isValidTargetNode(node)) {
         break;
       }
       prevKey = lastKey;
@@ -187,18 +222,21 @@ function previousDropTarget(
   }
 
   if (target.type === 'item') {
-    let prevKey: Key | null | undefined = null;
-    if (horizontal) {
-      prevKey =
-        horizontal === 'left'
-          ? keyboardDelegate.getKeyLeftOf?.(target.key, {includeDisabled: true})
-          : keyboardDelegate.getKeyRightOf?.(target.key, {includeDisabled: true});
-    } else {
+    let prevCollectionKey = getNextItem(collection, target.key, 'previous', isValidTargetNode);
+    let prevKey: Key | null | undefined = prevCollectionKey;
+    if (direction === 'left') {
+      prevKey = keyboardDelegate.getKeyLeftOf?.(target.key, {includeDisabled: true});
+    } else if (direction === 'right') {
+      prevKey = keyboardDelegate.getKeyRightOf?.(target.key, {includeDisabled: true});
+    } else if (direction === 'up') {
       prevKey = keyboardDelegate.getKeyAbove?.(target.key, {includeDisabled: true});
+    } else if (direction === 'down') {
+      prevKey = keyboardDelegate.getKeyBelow?.(target.key, {includeDisabled: true});
     }
-    let prevCollectionKey = getNextItem(collection, target.key, key =>
-      collection.getKeyBefore(key)
-    );
+
+    if (prevKey === target.key) {
+      prevKey = null;
+    }
 
     // If the keyboard delegate did not move to the next key in the collection,
     // jump to that key with the same drop position. Otherwise, try the other
@@ -216,7 +254,7 @@ function previousDropTarget(
         // Move after the last child of the previous item.
         let targetNode = collection.getItem(target.key);
         if (targetNode && targetNode.prevKey != null) {
-          let lastChild = getLastChild(collection, targetNode.prevKey);
+          let lastChild = getLastChild(collection, targetNode.prevKey, isValidTargetNode);
           if (lastChild) {
             return lastChild;
           }
@@ -243,7 +281,7 @@ function previousDropTarget(
       }
       case 'after': {
         // Move after the last child of this item.
-        let lastChild = getLastChild(collection, target.key);
+        let lastChild = getLastChild(collection, target.key, isValidTargetNode);
         if (lastChild) {
           return lastChild;
         }
@@ -266,22 +304,27 @@ function previousDropTarget(
   return null;
 }
 
-function getLastChild(collection: Collection<Node<unknown>>, key: Key): DropTarget | null {
+function getLastChild(
+  collection: Collection<Node<unknown>>,
+  key: Key,
+  isValidTargetNode: (node: Node<unknown>) => boolean
+): DropTarget | null {
   // getChildNodes still returns child tree items even when the item is collapsed.
   // Checking if the next item has a greater level is a silly way to determine if the item is expanded.
   let targetNode = collection.getItem(key);
-  let nextKey = getNextItem(collection, key, key => collection.getKeyAfter(key));
+  let nextKey = getNextItem(collection, key, 'next', isValidTargetNode);
   let nextNode = nextKey != null ? collection.getItem(nextKey) : null;
   if (targetNode && nextNode && nextNode.level > targetNode.level) {
     let lastChild: Node<unknown> | null = null;
     if ('lastChildKey' in targetNode) {
       lastChild =
         targetNode.lastChildKey != null ? collection.getItem(targetNode.lastChildKey) : null;
-      while (lastChild && lastChild.type !== 'item' && lastChild.prevKey != null) {
+      while (lastChild && !isValidTargetNode(lastChild) && lastChild.prevKey != null) {
         lastChild = collection.getItem(lastChild.prevKey)!;
       }
     } else {
-      lastChild = Array.from(targetNode.childNodes).findLast(item => item.type === 'item') || null;
+      lastChild =
+        Array.from(targetNode.childNodes).findLast(item => isValidTargetNode(item)) || null;
     }
 
     if (lastChild) {
@@ -296,17 +339,101 @@ function getLastChild(collection: Collection<Node<unknown>>, key: Key): DropTarg
   return null;
 }
 
-// Find the next or previous item in a collection, skipping over other types of nodes (e.g. content).
+function findFirstValidDescendant(
+  collection: Collection<Node<unknown>>,
+  node: Node<unknown>,
+  isValidTargetNode: (node: Node<unknown>) => boolean
+): Key | null {
+  if (!node.hasChildNodes) {
+    return null;
+  }
+
+  for (let child of getChildNodes(node, collection)) {
+    if (isValidTargetNode(child)) {
+      return child.key;
+    }
+
+    let descendant = findFirstValidDescendant(collection, child, isValidTargetNode);
+    if (descendant != null) {
+      return descendant;
+    }
+  }
+
+  return null;
+}
+
+function findLastValidDescendant(
+  collection: Collection<Node<unknown>>,
+  node: Node<unknown>,
+  isValidTargetNode: (node: Node<unknown>) => boolean
+): Key | null {
+  if (!node.hasChildNodes) {
+    return null;
+  }
+
+  let children = Array.from(getChildNodes(node, collection));
+  for (let i = children.length - 1; i >= 0; i--) {
+    let child = children[i];
+    if (isValidTargetNode(child)) {
+      return child.key;
+    }
+
+    let descendant = findLastValidDescendant(collection, child, isValidTargetNode);
+    if (descendant != null) {
+      return descendant;
+    }
+  }
+
+  return null;
+}
+
+// Find the next or previous valid target node in a collection, skipping over other types of nodes (e.g. content).
 function getNextItem(
   collection: Collection<Node<unknown>>,
   key: Key,
-  getNextKey: (key: Key) => Key | null
+  direction: 'next' | 'previous',
+  isValidTargetNode: (node: Node<unknown>) => boolean
 ): Key | null {
-  let nextCollectionKey = getNextKey(key);
+  let getAdjacentKey =
+    direction === 'next'
+      ? (k: Key) => collection.getKeyAfter(k)
+      : (k: Key) => collection.getKeyBefore(k);
+
+  let nextCollectionKey = getAdjacentKey(key);
   let nextCollectionNode = nextCollectionKey != null ? collection.getItem(nextCollectionKey) : null;
-  while (nextCollectionNode && nextCollectionNode.type !== 'item') {
-    nextCollectionKey = getNextKey(nextCollectionNode.key);
+  while (nextCollectionNode && !isValidTargetNode(nextCollectionNode)) {
+    nextCollectionKey = getAdjacentKey(nextCollectionNode.key);
     nextCollectionNode = nextCollectionKey != null ? collection.getItem(nextCollectionKey) : null;
   }
-  return nextCollectionKey;
+
+  if (nextCollectionKey != null) {
+    return nextCollectionKey;
+  }
+
+  // In collections like GridCollection, getKeyAfter/getKeyBefore on child nodes (e.g. cells)
+  // stops at the row boundary. Walk up through non-valid parent containers to find the next
+  // valid node in sibling containers.
+  let findDescendant = direction === 'next' ? findFirstValidDescendant : findLastValidDescendant;
+  let node = collection.getItem(key);
+  let parent = node?.parentKey != null ? collection.getItem(node.parentKey) : null;
+  while (parent && !isValidTargetNode(parent)) {
+    let siblingKey = direction === 'next' ? parent.nextKey : parent.prevKey;
+    while (siblingKey != null) {
+      let sibling = collection.getItem(siblingKey);
+      if (!sibling || sibling.parentKey !== parent.parentKey) {
+        break;
+      }
+      if (isValidTargetNode(sibling)) {
+        return sibling.key;
+      }
+      let descendant = findDescendant(collection, sibling, isValidTargetNode);
+      if (descendant != null) {
+        return descendant;
+      }
+      siblingKey = direction === 'next' ? sibling.nextKey : sibling.prevKey;
+    }
+    parent = parent.parentKey != null ? collection.getItem(parent.parentKey) : null;
+  }
+
+  return null;
 }

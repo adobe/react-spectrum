@@ -21,7 +21,7 @@ export {
   useModal
 } from 'react-aria/private/overlays/useModal';
 export {DismissButton, Overlay} from 'react-aria/Overlay';
-export {ariaHideOutside} from 'react-aria/private/overlays/ariaHideOutside';
+export {ariaHideOutside} from 'react-aria/ariaHideOutside';
 export {usePopover} from 'react-aria/usePopover';
 export {useModalOverlay} from 'react-aria/useModalOverlay';
 export {useOverlayFocusContain} from 'react-aria/private/overlays/Overlay';

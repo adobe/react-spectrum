@@ -21,7 +21,18 @@ import {
 import {DataTransfer, DragEvent} from './mocks';
 import {Draggable} from './examples';
 import {DroppableGridExample} from '../../stories/dnd/DroppableGrid';
+import {GridCollection, useGridState} from 'react-stately/useGridState';
+import {GridKeyboardDelegate} from '../../src/grid/GridKeyboardDelegate';
+import {mergeProps} from '../../src/utils/mergeProps';
 import React from 'react';
+import {useButton} from '../../src/button/useButton';
+import {useDrag} from '../../src/dnd/useDrag';
+import {useDroppableCollection} from '../../src/dnd/useDroppableCollection';
+import {useDroppableCollectionState} from 'react-stately/useDroppableCollectionState';
+import {useDroppableItem} from '../../src/dnd/useDroppableItem';
+import {useGrid} from '../../src/grid/useGrid';
+import {useGridCell} from '../../src/grid/useGridCell';
+import {useGridRow} from '../../src/grid/useGridRow';
 import userEvent from '@testing-library/user-event';
 
 describe('useDroppableCollection', () => {
@@ -1080,6 +1091,203 @@ describe('useDroppableCollection', () => {
       act(() => jest.runAllTimers());
 
       expect(document.activeElement).toHaveAttribute('aria-label', 'Drop on Three');
+    });
+
+    it('should support dropping on cells in a 2D calendar-like grid', async () => {
+      function CalendarEventButton({id}) {
+        let ref = React.useRef(null);
+        let {dragButtonProps} = useDrag({
+          hasDragButton: true,
+          getAllowedDropOperations: () => ['move'],
+          getItems: () => [{'text/plain': id}]
+        });
+        let {buttonProps} = useButton(dragButtonProps, ref);
+        return (
+          <button {...buttonProps} ref={ref}>
+            Drag {id}
+          </button>
+        );
+      }
+
+      function CalendarCell({cell, state, dropState}) {
+        let ref = React.useRef(null);
+        let {gridCellProps} = useGridCell({node: cell, focusMode: 'cell'}, state, ref);
+        let target = React.useMemo(
+          () => ({type: 'item', key: cell.key, dropPosition: 'on'}),
+          [cell.key]
+        );
+        let {dropProps, isDropTarget} = useDroppableItem({target}, dropState, ref);
+        return (
+          <div
+            {...mergeProps(gridCellProps, dropProps)}
+            ref={ref}
+            data-key={cell.key}
+            data-drop-target={isDropTarget || undefined}>
+            <span>{cell.textValue}</span>
+            {cell.value?.eventId && <CalendarEventButton id={cell.value.eventId} />}
+          </div>
+        );
+      }
+
+      function CalendarRow({row, state, dropState}) {
+        let ref = React.useRef(null);
+        let {rowProps} = useGridRow({node: row}, state, ref);
+        return (
+          <div {...rowProps} ref={ref}>
+            {[...row.childNodes].map(cell => (
+              <CalendarCell key={cell.key} cell={cell} state={state} dropState={dropState} />
+            ))}
+          </div>
+        );
+      }
+
+      function CalendarGrid({onItemDrop}) {
+        let gridRef = React.useRef(null);
+        let collection = React.useMemo(
+          () =>
+            new GridCollection({
+              columnCount: 3,
+              items: [0, 1].map(week => ({
+                key: `week-${week}`,
+                type: 'item',
+                index: week,
+                textValue: `Week ${week + 1}`,
+                childNodes: [0, 1, 2].map(col => {
+                  let day = week * 3 + col + 1;
+                  return {
+                    key: `day-${day}`,
+                    type: 'cell',
+                    value: {
+                      eventId: day === 1 || day === 3 || day === 6 ? `event-${day}` : null
+                    },
+                    level: 1,
+                    index: col,
+                    hasChildNodes: false,
+                    childNodes: [],
+                    rendered: `Day ${day}`,
+                    textValue: `Day ${day}`
+                  };
+                })
+              }))
+            }),
+          []
+        );
+
+        let state = useGridState({
+          collection,
+          focusMode: 'cell',
+          selectionMode: 'none'
+        });
+
+        let {gridProps} = useGrid(
+          {
+            focusMode: 'cell',
+            keyboardNavigationBehavior: 'tab',
+            'aria-label': 'Calendar'
+          },
+          state,
+          gridRef
+        );
+
+        let dropState = useDroppableCollectionState({
+          collection: state.collection,
+          selectionManager: state.selectionManager,
+          onItemDrop
+        });
+
+        let {collectionProps} = useDroppableCollection(
+          {
+            keyboardDelegate: new GridKeyboardDelegate({
+              collection: state.collection,
+              disabledKeys: state.disabledKeys,
+              ref: gridRef,
+              direction: 'ltr',
+              focusMode: 'cell'
+            }),
+            dropTargetDelegate: {getDropTargetFromPoint: () => null},
+            onItemDrop,
+            isValidTargetNode: node => node.type === 'cell'
+          },
+          dropState,
+          gridRef
+        );
+
+        return (
+          <div {...mergeProps(gridProps, collectionProps)} ref={gridRef}>
+            {[...state.collection].map(row => (
+              <CalendarRow key={row.key} row={row} state={state} dropState={dropState} />
+            ))}
+          </div>
+        );
+      }
+
+      let onItemDrop = jest.fn();
+      let tree = render(<CalendarGrid onItemDrop={onItemDrop} />);
+      let grid = tree.getByRole('grid');
+      let cells = within(grid).getAllByRole('gridcell');
+      expect(cells).toHaveLength(6);
+
+      // Start dragging from an event inside Day 1: initial drop target moves to next day (Day 2), not next week (Day 4).
+      await user.tab();
+      expect(document.activeElement).toBe(cells[0]);
+      await user.tab();
+      expect(document.activeElement).toBe(tree.getByRole('button', {name: 'Drag event-1'}));
+
+      await pressKey('Enter');
+      act(() => jest.runAllTimers());
+      expect(document.activeElement).toBe(cells[1]);
+      expect(cells[1]).toHaveAttribute('data-drop-target', 'true');
+
+      // ArrowDown moves down a week (Day 2 -> Day 5), ArrowLeft moves left (Day 5 -> Day 4).
+      await pressKey('ArrowDown');
+      expect(document.activeElement).toBe(cells[4]);
+      await pressKey('ArrowLeft');
+      expect(document.activeElement).toBe(cells[3]);
+
+      // Home moves to first cell (Day 1) and End moves to last cell (Day 6).
+      await pressKey('Home');
+      expect(document.activeElement).toBe(cells[0]);
+      await pressKey('End');
+      expect(document.activeElement).toBe(cells[5]);
+
+      // Drop on Day 6.
+      await pressKey('Enter');
+      act(() => jest.runAllTimers());
+      expect(onItemDrop).toHaveBeenCalledTimes(1);
+      expect(onItemDrop).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          target: {type: 'item', key: 'day-6', dropPosition: 'on'}
+        })
+      );
+
+      // Starting drag from end of week 1 (Day 3) crosses into week 2 (Day 4).
+      await pressKey('ArrowUp');
+      expect(document.activeElement).toBe(cells[2]);
+      await user.tab();
+      expect(document.activeElement).toBe(tree.getByRole('button', {name: 'Drag event-3'}));
+
+      await pressKey('Enter');
+      act(() => jest.runAllTimers());
+      expect(document.activeElement).toBe(cells[3]);
+
+      await pressKey('Escape');
+      act(() => jest.runAllTimers());
+      expect(document.activeElement).toBe(tree.getByRole('button', {name: 'Drag event-3'}));
+
+      // Starting drag from the last cell (Day 6) falls back to Day 6.
+      await user.tab({shift: true});
+      expect(document.activeElement).toBe(cells[2]);
+      await pressKey('ArrowDown');
+      expect(document.activeElement).toBe(cells[5]);
+      await user.tab();
+      expect(document.activeElement).toBe(tree.getByRole('button', {name: 'Drag event-6'}));
+
+      await pressKey('Enter');
+      act(() => jest.runAllTimers());
+      expect(document.activeElement).toBe(cells[5]);
+
+      await pressKey('Escape');
+      act(() => jest.runAllTimers());
     });
   });
 

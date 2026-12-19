@@ -10,27 +10,21 @@
  * governing permissions and limitations under the License.
  */
 
-export {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
+export {
+  useSelectableCollection,
+  useSelectableItem,
+  DOMLayoutDelegate
+} from 'react-aria/useSelectableCollection';
 
-export {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
-export {useSelectableList} from 'react-aria/private/selection/useSelectableList';
+export {useSelectableList} from 'react-aria/useSelectableList';
 export {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
-export {DOMLayoutDelegate} from 'react-aria/private/selection/DOMLayoutDelegate';
-export {useTypeSelect} from 'react-aria/private/selection/useTypeSelect';
+export {useTypeSelect} from 'react-aria/useTypeSelect';
 export type {
   AriaSelectableCollectionOptions,
-  SelectableCollectionAria
-} from 'react-aria/private/selection/useSelectableCollection';
-export type {
-  AriaSelectableListOptions,
-  SelectableListAria
-} from 'react-aria/private/selection/useSelectableList';
-export type {
+  SelectableCollectionAria,
   SelectableItemOptions,
   SelectableItemStates,
   SelectableItemAria
-} from 'react-aria/private/selection/useSelectableItem';
-export type {
-  AriaTypeSelectOptions,
-  TypeSelectAria
-} from 'react-aria/private/selection/useTypeSelect';
+} from 'react-aria/useSelectableCollection';
+export type {AriaSelectableListOptions, SelectableListAria} from 'react-aria/useSelectableList';
+export type {AriaTypeSelectOptions, TypeSelectAria} from 'react-aria/useTypeSelect';

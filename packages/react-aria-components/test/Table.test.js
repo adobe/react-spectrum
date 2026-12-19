@@ -47,7 +47,7 @@ import {Label} from '../src/Label';
 import {Modal} from '../src/Modal';
 import React, {useMemo, useState} from 'react';
 import {resizingTests} from 'react-aria/test/table/tableResizingTests.tsx';
-import {setInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {setInteractionModality} from 'react-aria/useFocusVisible';
 import * as stories from '../stories/Table.stories';
 import {TableLayout} from '../src/TableLayout';
 import {Tag, TagGroup, TagList} from '../src/TagGroup';

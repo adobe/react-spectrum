@@ -1,0 +1,227 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useOverlayPosition';
+
+export const section = 'Overlays';
+export const group = 'Interactions';
+export const description = 'Positions floating overlays such as popovers and menus relative to a trigger element with automatic flipping and viewport clamping.';
+export const tags = ['position', 'popover', 'floating', 'anchor', 'placement', 'flip', 'arrow', 'viewport', 'collision', 'overlay'];
+
+# useOverlayPosition
+
+<PageDescription>{docs.exports.useOverlayPosition.description}</PageDescription>
+
+```tsx render
+"use client";
+import React, {useRef, useState} from 'react';
+import {useOverlayPosition, type Placement} from 'react-aria/useOverlayPosition';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay} from 'react-aria/Overlay';
+import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
+import {Info, Sparkles} from 'lucide-react';
+
+const PLACEMENTS: Placement[] = ['top', 'bottom', 'left', 'right'];
+
+function Example() {
+  let [isOpen, setOpen] = useState(false);
+  let [preferredPlacement, setPreferredPlacement] = useState<Placement>('bottom');
+  let [shouldFlip, setShouldFlip] = useState(true);
+
+  let targetRef = useRef<HTMLDivElement>(null);
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let arrowRef = useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  let {overlayProps: positionProps, arrowProps, placement} = useOverlayPosition({
+    targetRef,
+    overlayRef,
+    arrowRef,
+    placement: preferredPlacement,
+    offset: 10,
+    containerPadding: 12,
+    arrowBoundaryOffset: 10,
+    shouldFlip,
+    isOpen,
+    onClose: () => setOpen(false)
+  });
+  /*- end focus -*/
+
+  let {overlayProps: dismissProps} = useOverlay(
+    {
+      isOpen,
+      onClose: () => setOpen(false),
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !targetRef.current?.contains(el)
+    },
+    overlayRef
+  );
+
+  return (
+    <div className="demo-stack" data-centered>
+      <div className="demo-row">
+        <SegmentedControl
+          aria-label="Preferred placement"
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={[preferredPlacement]}
+          onSelectionChange={keys => {
+            let next = [...keys][0] as Placement | undefined;
+            if (next) {
+              setPreferredPlacement(next);
+            }
+          }}>
+          {PLACEMENTS.map(p => (
+            <SegmentedControlItem key={p} id={p}>{p}</SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <Checkbox isSelected={shouldFlip} onChange={setShouldFlip}>
+          Flip on collision
+        </Checkbox>
+      </div>
+
+      <div ref={targetRef}>
+        <Button style={{minWidth: 148}} onPress={() => setOpen(open => !open)}>
+          <Info size={16} />
+          <span>{isOpen ? 'Hide info card' : 'Show info card'}</span>
+        </Button>
+      </div>
+
+      {isOpen && (
+        <Overlay>
+          <div
+            {...dismissProps}
+            {...positionProps}
+            ref={overlayRef}
+            role="dialog"
+            aria-label="Build details"
+            className="demo-popover"
+            style={positionProps.style}>
+            <div
+              {...arrowProps}
+              ref={arrowRef}
+              className="demo-arrow"
+              data-placement={placement ?? undefined}
+              style={arrowProps.style}
+            />
+            <div className="demo-between">
+              <span className="demo-row demo-title">
+                <Sparkles size={14} />
+                Floating card
+              </span>
+              <span className="demo-badge">
+                {placement ?? preferredPlacement}
+              </span>
+            </div>
+            <div className="demo-muted">
+              Requested <code>{preferredPlacement}</code>; resolved to <code>{placement ?? preferredPlacement}</code>. Resize the window or scroll near an edge to watch automatic flipping and arrow clamping.
+            </div>
+          </div>
+        </Overlay>
+      )}
+    </div>
+  );
+}
+```
+
+Choose a placement, open the info card, and resize or scroll the page to watch automatic flipping and arrow clamping.
+
+## Flipping, offsets, and max height
+
+`useOverlayPosition` anchors an overlay to a target element, resolving logical placements like `bottom start` for RTL locales, flipping when viewport space runs out, and computing a `maxHeight` so overflowing content stays on screen. Render the overlay inside `<Overlay>` and merge `overlayProps.style` so positioning is never clipped or overwritten.
+
+```tsx
+let {overlayProps} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  placement: 'bottom start',
+  offset: 8,
+  crossOffset: 0,
+  shouldFlip: true,
+  containerPadding: 12,
+  maxHeight: 320,
+  isOpen,
+  onClose
+});
+
+<div {...overlayProps} ref={overlayRef} style={{...overlayProps.style, overflow: 'auto'}}>
+  {children}
+</div>
+```
+
+When an ancestor container scrolls, `onClose` is called automatically (pass `onClose: null` to stay open). Apply CSS animation transforms to an inner element rather than `overlayRef`, using the returned `triggerAnchorPoint` as the transform origin, or use [usePopover](Popover/usePopover) when you want positioning, dismissal, and focus management wired together.
+
+## Positioning an arrow
+
+Pass `arrowRef` (or a numeric `arrowSize`) and `arrowBoundaryOffset` so the arrow stays clamped inside the overlay's corners. Always orient the arrow from the returned `placement` rather than your requested prop, since collision flipping can invert the side.
+
+```tsx
+let {overlayProps, arrowProps, placement} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  arrowRef,
+  arrowSize: 12,
+  arrowBoundaryOffset: 8,
+  placement: 'bottom',
+  offset: 10,
+  isOpen
+});
+
+let rotation = {top: 0, bottom: 180, left: -90, right: 90}[placement ?? 'bottom'] ?? 0;
+
+<div {...overlayProps} ref={overlayRef}>
+  <div {...arrowProps} ref={arrowRef} style={{...arrowProps.style, position: 'absolute'}}>
+    <svg width={12} height={12} viewBox="0 0 12 12" style={{transform: `rotate(${rotation}deg)`}}>
+      <path d="M0 0 L6 6 L12 0" />
+    </svg>
+  </div>
+  {children}
+</div>
+```
+
+## Updating position dynamically
+
+Target resizes, overlay resizes, window resizes, and mobile virtual keyboards are tracked automatically. Call the returned `updatePosition()` callback when overlay content changes asynchronously or the target moves without resizing.
+
+```tsx
+let {overlayProps, updatePosition} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  scrollRef,
+  isOpen
+});
+
+useEffect(() => {
+  if (isOpen) {
+    updatePosition();
+  }
+}, [isOpen, items.length, updatePosition]);
+```
+
+Passing `isOpen` keeps resize and scroll listeners inactive while closed, and passing `scrollRef` keeps the focused item anchored when a scrollable overlay changes height.
+
+## API
+
+<FunctionAPI function={docs.exports.useOverlayPosition} links={docs.links} />
+
+### AriaPositionProps
+
+<InterfaceType {...docs.exports.AriaPositionProps} links={docs.links} />
+
+### PositionAria
+
+<InterfaceType {...docs.exports.PositionAria} links={docs.links} grouped={false} />

@@ -15,7 +15,7 @@ import {ActionBar} from '../../src/actionbar/ActionBar';
 import {Example} from './Example';
 import {Meta, StoryObj} from '@storybook/react';
 import React from 'react';
-import {useViewportSize} from 'react-aria/private/utils/useViewportSize';
+import {useViewportSize} from 'react-aria/useViewportSize';
 
 export default {
   title: 'ActionBar',

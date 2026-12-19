@@ -1,0 +1,310 @@
+.gradient-editor {
+  --checker-light: var(--field-background);
+  --checker-dark: var(--gray-200);
+  --checker-pattern: repeating-conic-gradient(
+      var(--checker-dark) 0% 25%,
+      var(--checker-light) 0% 50%
+    )
+    50% / 14px 14px;
+
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-lg);
+  background: var(--overlay-background);
+  border: 1px solid var(--overlay-border);
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+  color: var(--text-color);
+}
+
+.gradient-preview {
+  position: relative;
+  width: 100%;
+  height: 164px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--checker-pattern);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  .gradient-preview {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  }
+}
+
+.gradient-preview-fill {
+  position: absolute;
+  inset: 0;
+}
+
+.gradient-slider-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.gradient-slider-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.gradient-slider-title {
+  font-size: var(--font-size);
+  font-weight: 600;
+  color: var(--field-text-color);
+}
+
+.gradient-slider-hint {
+  font-size: var(--font-size-sm);
+  color: var(--text-color-placeholder);
+}
+
+.gradient-slider {
+  padding: var(--spacing-1) 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gradient-bar {
+  position: relative;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  background: var(--checker-pattern);
+  cursor: crosshair;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
+  box-sizing: border-box;
+}
+
+@media (prefers-color-scheme: dark) {
+  .gradient-bar {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+  }
+}
+
+.gradient-bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.gradient-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.gradient-stop {
+  position: absolute;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  cursor: grab;
+  z-index: 1;
+  outline: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &[data-hovered] {
+    z-index: 2;
+
+    .gradient-stop-swatch {
+      scale: 1.08;
+    }
+  }
+
+  &[data-selected] {
+    z-index: 2;
+
+    .gradient-stop-swatch {
+      scale: 1.3;
+    }
+  }
+
+  &[data-open] {
+    z-index: 3;
+  }
+
+  &[data-dragging] {
+    cursor: grabbing;
+    z-index: 4;
+
+    .gradient-stop-swatch {
+      scale: 1.2;
+    }
+  }
+}
+
+.gradient-stop-swatch {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--checker-pattern);
+  border: 2.5px solid #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.32),
+    0 2px 5px rgb(0 0 0 / 0.3);
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: scale 120ms ease;
+  --focus-ring-color: black;
+}
+
+.gradient-stop[data-selected] .gradient-stop-swatch,
+.gradient-stop[data-open] .gradient-stop-swatch {
+  box-shadow:
+    0 0 0 2px var(--focus-ring-color),
+    0 3px 8px rgb(0 0 0 / 0.35);
+
+  &::after {
+    content: '';
+    display: block;
+    position: absolute;
+    inset: calc(50% - 3px);
+    width: 6px;
+    border-radius: 6px;
+    background: white;
+  }
+}
+
+.gradient-stop-color {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.react-aria-Popover.gradient-color-popover {
+  padding: var(--spacing-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  width: 224px;
+  max-height: inherit;
+  overflow: auto;
+}
+
+.gradient-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.gradient-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.gradient-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.gradient-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  height: var(--spacing-8);
+  padding: 0 var(--spacing-2);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+  transition: border-color 150ms ease;
+
+  &[data-hovered] {
+    border-color: var(--border-color-hover);
+  }
+
+  &[data-focus-within] {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -1px;
+    border-color: var(--focus-ring-color);
+  }
+}
+
+.gradient-field-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-color-placeholder);
+  user-select: none;
+}
+
+.gradient-field-input {
+  width: 3.5ch;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--field-text-color);
+  font:
+    var(--font-size-sm) ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+}
+
+.gradient-field-unit {
+  font-size: var(--font-size-sm);
+  color: var(--text-color-placeholder);
+  user-select: none;
+}
+
+.gradient-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-4);
+  border-radius: var(--radius);
+
+  .react-aria-Button.react-aria-Button {
+    border-radius: var(--radius);
+  }
+}
+
+.gradient-css-output {
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--field-text-color);
+  font:
+    var(--font-size-sm) ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  line-height: 1.4;
+  word-break: break-word;
+  user-select: all;
+}
+
+@media (forced-colors: active) {
+  .gradient-stop-swatch {
+    border-color: ButtonText;
+    forced-color-adjust: none;
+  }
+
+  .gradient-stop[data-selected] .gradient-stop-swatch,
+  .gradient-stop[data-open] .gradient-stop-swatch {
+    border-color: Highlight;
+  }
+}

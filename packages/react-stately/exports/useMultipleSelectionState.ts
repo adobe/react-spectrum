@@ -12,6 +12,7 @@
 
 export type {MultipleSelectionStateProps} from '../src/selection/useMultipleSelectionState';
 export {useMultipleSelectionState} from '../src/selection/useMultipleSelectionState';
+export {SelectionManager} from '../src/selection/SelectionManager';
 export {
   type MultipleSelectionManager,
   type MultipleSelectionState,

@@ -1,0 +1,215 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {ClassAPI} from '../../../src/ClassAPI';
+import {StaticTable} from '../../../src/StaticTable';
+import docs from 'docs:react-aria/useTokenField';
+import statelyDocs from 'docs:react-stately/useTokenFieldState';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Provides the behavior and accessibility implementation for an inline text field with non-editable tokens.';
+export const tags = ['token', 'mention', 'tag', 'input', 'contenteditable', 'hooks'];
+
+# useTokenField
+
+<PageDescription>{docs.exports.useTokenField.description}</PageDescription>
+
+```tsx render files={["starters/hooks/src/TokenField.tsx", "starters/hooks/src/TokenField.css", "starters/hooks/src/Form.css"]}
+"use client";
+import {useRef, useState} from 'react';
+import {Token, TokenField, TokenFieldValue} from 'hooks-starter/TokenField';
+import {Button} from 'hooks-starter/Button';
+
+const initialValue = new TokenFieldValue([
+  {type: 'text', text: 'Assign '},
+  {type: 'token', text: '@maya'},
+  {type: 'text', text: ' to review '},
+  {type: 'token', text: '#release-notes'},
+  {type: 'text', text: ' '}
+]);
+
+const suggestions = ['@alex', '@charles', '#urgent', '#docs'];
+
+function Example() {
+  let inputRef = useRef<HTMLDivElement>(null);
+  let [value, setValue] = useState(initialValue);
+
+  let insertToken = (text: string) => {
+    setValue(v =>
+      v.replaceRangeWithSegments(
+        v.selectedRange.start,
+        v.selectedRange.end,
+        [
+          {type: 'token', text},
+          {type: 'text', text: ' '}
+        ],
+        false
+      )
+    );
+    inputRef.current?.focus();
+  };
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 420}}>
+      <TokenField
+        inputRef={inputRef}
+        label="Message"
+        description="Type text, press Backspace to delete tokens, or insert a quick token below."
+        allowsNewlines
+        value={value}
+        onChange={setValue}>
+        {segment => <Token>{segment.text}</Token>}
+      </TokenField>
+      <div style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
+        {suggestions.map(token => (
+          <Button key={token} variant="secondary" onPress={() => insertToken(token)}>
+            + {token}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+```
+
+Try typing text, pressing <Keyboard>Backspace</Keyboard> next to a token, dragging a selection across text and tokens, or clicking a button below to insert at the caret.
+
+## Behavior
+
+`useTokenField` intercepts keyboard, input, drag, and clipboard events on a `contentEditable` container so users can edit text and navigate or delete non-editable tokens seamlessly.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves the caret through text grapheme by grapheme and steps atomically across tokens, announcing token text via a live region.'],
+    [<><Keyboard>Shift</Keyboard> + Arrows</>, 'Extends or collapses selection across text and tokens, updating isSelected on any intersected token.'],
+    [<><Keyboard>Backspace</Keyboard> / <Keyboard>Delete</Keyboard></>, 'Deletes characters or removes an adjacent token atomically when the caret is next to it.'],
+    [<Keyboard>Enter</Keyboard>, 'Calls onSubmit when allowsNewlines is false, or inserts a newline when allowsNewlines is true.'],
+    [<><Keyboard>Mod+Z</Keyboard> / <Keyboard>Mod+Shift+Z</Keyboard></>, 'Undoes or redoes edits using the history built into TokenFieldValue.'],
+    ['Copy / Cut / Paste', 'Serializes both plain text and structured token segments so pasting preserves tokens.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div contentEditable suppressContentEditableWarning {...tokenFieldProps} ref={fieldRef}>
+  <CompositionRenderBlocker isComposing={state.isComposing}>
+    {state.value.segments.map((seg, i) =>
+      seg.type === 'token' ? (
+        <span key={i} data-react-aria-token>
+          {'\u200b'}
+          <span {...tokenProps} ref={tokenRef}>{seg.text}</span>
+          {'\u200b'}
+        </span>
+      ) : seg.text
+    )}
+    {state.value.segments.at(-1)?.text.endsWith('\n') && <br />}
+  </CompositionRenderBlocker>
+</div>
+```
+
+Direct child nodes inside the `contentEditable` element must match `state.value.segments` in exact order, with each token wrapped in leading and trailing zero-width spaces so caret placement stays outside non-editable chips. Wire each token with `useToken` (which sets `contentEditable={false}` and tracks selection) and pause re-renders while `state.isComposing` is true so IME input is not disrupted.
+
+Preserve `tokenFieldProps.style` and `tokenProps.style` when adding custom styles, render the trailing `<br />` when `allowsNewlines` is enabled so empty trailing lines stay editable, and use `tokenFieldPositionToDOMRange` (to anchor popovers to the caret) or `setTokenFieldSelection` to synchronize DOM selection programmatically.
+
+## Composing with React Aria Components
+
+Pass `labelProps` and `descriptionProps` through `Provider` (see [Contexts](../customization#contexts)) to reuse React Aria's `Label` and `Text` components around the editable container.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['LabelContext', 'react-aria-components/Label', "{...labelProps, elementType: 'span'} — renders a span label linked via aria-labelledby since the editable area is a contentEditable div."],
+    ['TextContext', 'react-aria-components/Text', 'slots: {description: descriptionProps} — wires <Text slot="description"> via aria-describedby.']
+  ]}
+/>
+
+## Working with TokenFieldValue
+
+`useTokenField` translates every edit into an immutable `TokenFieldValue` update instead of letting the browser mutate the DOM freely. Each value holds interleaved text and token segments along with the current selection and linked-list undo history.
+
+```tsx
+let value = new TokenFieldValue([
+  {type: 'text', text: 'Assign '},
+  {type: 'token', text: '@maya'}
+]);
+
+// Insert a token and trailing space at the current selection (without undo coalescing)
+state.setValue(v =>
+  v.replaceRangeWithSegments(v.selectedRange.start, v.selectedRange.end, [
+    {type: 'token', text: '#urgent'},
+    {type: 'text', text: ' '}
+  ], false)
+);
+
+// Replace a range with plain text, remove it with '', or step through history
+let cleared = value.replaceRange(start, end, '');
+let undone = value.undo();
+```
+
+To auto-convert typed patterns like `@mentions` or `#tags` into tokens as the user types, subclass `TokenFieldValue` and override `tokenize` and `createFieldValue`.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useTokenFieldState, links: statelyDocs.links},
+    {function: docs.exports.useTokenField, links: docs.links},
+    {function: docs.exports.useToken, links: docs.links},
+    {function: docs.exports.tokenFieldPositionToDOMRange, links: docs.links},
+    {function: docs.exports.setTokenFieldSelection, links: docs.links},
+  ]}
+/>
+
+### TokenFieldProps
+
+<InterfaceType {...statelyDocs.exports.TokenFieldProps} links={statelyDocs.links} />
+
+### TokenFieldState
+
+<InterfaceType {...statelyDocs.exports.TokenFieldState} links={statelyDocs.links} />
+
+### AriaTokenFieldProps
+
+<InterfaceType {...docs.exports.AriaTokenFieldProps} links={docs.links} />
+
+### TokenFieldAria
+
+<InterfaceType {...docs.exports.TokenFieldAria} links={docs.links} grouped={false} />
+
+### TokenAria
+
+<InterfaceType {...docs.exports.TokenAria} links={docs.links} grouped={false} />
+
+### TokenFieldValue
+
+<ClassAPI class={statelyDocs.exports.TokenFieldValue} links={statelyDocs.links} />
+
+### SelectedRange
+
+<ClassAPI class={statelyDocs.exports.SelectedRange} links={statelyDocs.links} />
+
+### TokenSegment
+
+<InterfaceType {...statelyDocs.exports.TokenSegment} links={statelyDocs.links} />
+
+### TextSegment
+
+<InterfaceType {...statelyDocs.exports.TextSegment} links={statelyDocs.links} />
+
+### Position
+
+<InterfaceType {...statelyDocs.exports.Position} links={statelyDocs.links} />

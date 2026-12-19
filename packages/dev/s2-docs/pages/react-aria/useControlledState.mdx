@@ -1,0 +1,139 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import 'vanilla-starter/utilities.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-stately/useControlledState';
+
+export const section = 'Composition & State';
+export const group = 'Utilities';
+export const description = 'Manages component state that can be either controlled or uncontrolled.';
+export const tags = ['useControlledState', 'controlled', 'uncontrolled', 'state', 'defaultValue', 'onChange'];
+
+# useControlledState
+
+<PageDescription>Manages state for components that support both controlled (<code>value</code> + <code>onChange</code>) and uncontrolled (<code>defaultValue</code>) usage.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useControlledState} from 'react-stately/useControlledState';
+import {Button} from 'vanilla-starter/Button';
+import {Minus, Plus} from 'lucide-react';
+
+interface StepperProps {
+  label: string;
+  value?: number;
+  defaultValue?: number;
+  onChange?: (value: number) => void;
+  min?: number;
+  max?: number;
+}
+
+function Stepper({label, value, defaultValue = 0, onChange, min = 0, max = 10}: StepperProps) {
+  /*- begin focus -*/
+  let [count, setCount] = useControlledState(value, defaultValue, onChange);
+  /*- end focus -*/
+
+  return (
+    <div className="demo-card">
+      <span className="demo-title">{label}</span>
+      <div className="demo-row">
+        <div className="demo-stepper">
+          <Button
+            className="demo-stepper-btn"
+            variant="secondary"
+            isDisabled={count <= min}
+            onPress={() => setCount(c => Math.max(min, c - 1))}
+            aria-label={`Decrease ${label}`}>
+            <Minus size={16} />
+          </Button>
+          <span className="demo-stepper-value inset">{count}</span>
+          <Button
+            className="demo-stepper-btn"
+            variant="secondary"
+            isDisabled={count >= max}
+            onPress={() => setCount(c => Math.min(max, c + 1))}
+            aria-label={`Increase ${label}`}>
+            <Plus size={16} />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Example() {
+  let [guests, setGuests] = React.useState(3);
+
+  return (
+    <div className="demo-stack" data-wide>
+      <div className="demo-split">
+        <Stepper label="Uncontrolled (defaultValue=2)" defaultValue={2} />
+        <Stepper label="Controlled (value + onChange)" value={guests} onChange={setGuests} />
+      </div>
+      <div className="demo-status demo-between">
+        <span>Parent state: <strong>{guests}</strong></span>
+        <Button variant="secondary" onPress={() => setGuests(1)}>
+          Reset to 1
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+<Example />
+```
+
+Try stepping both counters or clicking Reset to 1 to compare uncontrolled and controlled behavior.
+
+## Supporting controlled and uncontrolled props
+
+`useControlledState` works like React's `useState`, but switches between external (`value` + `onChange`) and internal (`defaultValue`) state depending on whether `value` is `undefined`. Pass a non-`undefined` fallback for `defaultValue` so TypeScript infers a defined state type.
+
+```tsx
+import {useControlledState} from 'react-stately/useControlledState';
+
+function Counter(props: {value?: number; defaultValue?: number; onChange?: (v: number) => void}) {
+  let [count, setCount] = useControlledState(props.value, props.defaultValue ?? 0, props.onChange);
+
+  return (
+    <button onClick={() => setCount(prev => prev + 1)}>
+      Count: {count}
+    </button>
+  );
+}
+```
+
+Updates are compared with `Object.is`, so setting the current value again skips re-rendering and does not re-fire `onChange`. Functional updaters always receive the latest pending value—even across multiple calls in one event—and reset automatically if a controlled parent rejects an update.
+
+## Passing extra arguments to onChange
+
+Any additional arguments passed to the setter are forwarded straight to `onChange`, making it easy to include metadata like the interaction source alongside the next value.
+
+```tsx
+let [tab, setTab] = useControlledState(props.value, props.defaultValue ?? 'overview', props.onChange);
+
+// Calls props.onChange?.('billing', {source: 'keyboard'})
+setTab('billing', {source: 'keyboard'});
+```
+
+Keep `value` consistently defined or consistently `undefined` for the lifetime of a component instance (switching between controlled and uncontrolled logs a development warning), and wrap function values in an object since bare functions passed to the setter are treated as updater callbacks.
+
+## Examples
+
+<ExampleList tag="useControlledState" pages={props.pages} />
+
+## API
+
+<FunctionAPI function={docs.exports.useControlledState} links={docs.links} />

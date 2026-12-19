@@ -1,0 +1,106 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-aria/useDescription';
+
+export const section = 'Accessibility & Forms';
+export const group = 'Utilities';
+export const description = 'Associates a hidden screen-reader description with an element via a deduplicated aria-describedby node.';
+export const tags = ['useDescription', 'aria-describedby', 'description', 'screen reader', 'accessibility'];
+
+# useDescription
+
+<PageDescription>Creates a hidden, deduplicated DOM description node and returns an <code>aria-describedby</code> prop to attach to an element.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useDescription} from 'react-aria/useDescription';
+
+function getStrengthHint(value: string) {
+  if (!value) {
+    return 'Enter at least 8 characters including a number.';
+  }
+  if (value.length < 8) {
+    return `${8 - value.length} more characters required.`;
+  }
+  if (!/\d/.test(value)) {
+    return 'Add at least one number to strengthen the passphrase.';
+  }
+  return 'Passphrase meets all requirements.';
+}
+
+function Example() {
+  let [value, setValue] = React.useState('');
+  let hint = getStrengthHint(value);
+  /*- begin focus -*/
+  let descriptionProps = useDescription(hint);
+  /*- end focus -*/
+
+  return (
+    <div className="demo-stack">
+      <label className="demo-field">
+        <span className="demo-title">Passphrase</span>
+        <input
+          {...descriptionProps}
+          type="password"
+          value={value}
+          onChange={e => setValue(e.target.value)}
+          placeholder="Type a passphrase..."
+          className="demo-input"
+        />
+      </label>
+      <div className="demo-status">
+        <div>
+          <strong>aria-describedby:</strong>{' '}
+          <code>{descriptionProps['aria-describedby'] ?? 'undefined'}</code>
+        </div>
+        <div>
+          <strong>Hidden node text:</strong> {hint}
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+Type into the passphrase field to watch the hidden description text and generated `aria-describedby` ID update.
+
+## Attaching dynamic descriptions
+
+`useDescription` mounts a single hidden DOM node in `document.body` inside a layout effect (keeping SSR hydration safe) and returns an `aria-describedby` prop pointing to it. Identical description strings share one reference-counted node across all consumers—avoiding duplicate DOM nodes in large lists—and the node is removed automatically once the last consumer unmounts or passes an empty string.
+
+```tsx
+function DeleteButton({itemName, onDelete}: {itemName: string, onDelete: () => void}) {
+  let ref = useRef<HTMLButtonElement>(null);
+  let {buttonProps} = useButton({onPress: onDelete}, ref);
+  let descriptionProps = useDescription(`Permanently deletes ${itemName}.`);
+
+  return (
+    <button {...mergeProps(buttonProps, descriptionProps)} ref={ref}>
+      Delete
+    </button>
+  );
+}
+```
+
+Combine `descriptionProps` with other ARIA hooks using [`mergeProps`](mergeProps) so existing `aria-describedby` references are preserved instead of overwritten. Hooks like [`useLongPress`](useLongPress) and [`useDrag`](useDrag) already call `useDescription` internally for their accessibility descriptions, so you do not need to wire it again when using them.
+
+## When to use useDescription vs. useField
+
+Use `useDescription` for supplemental screen-reader-only instructions that should stay hidden from visual layout, since its generated node uses `display: none`. When help text or error messages should be visible on screen—such as beneath a form input—use [`useField`](useField) (or link a visible element with `aria-describedby`) instead.
+
+## API
+
+<FunctionAPI function={docs.exports.useDescription} links={docs.links} />

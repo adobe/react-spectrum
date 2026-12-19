@@ -41,7 +41,7 @@ import {useField} from '../label/useField';
 import {useFocusable} from '../interactions/useFocusable';
 import {useFormReset} from '../utils/useFormReset';
 import {useFormValidation} from '../form/useFormValidation';
-import {useFormValidationState} from 'react-stately/private/form/useFormValidationState';
+import {useFormValidationState} from 'react-stately/useFormValidationState';
 
 /**
  * A map of HTML element names and their interface types.

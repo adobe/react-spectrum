@@ -1,0 +1,153 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = ['react-aria', 'example', 'spreadsheet', 'grid', 'useGrid', 'useClipboard', 'useInteractOutside', 'useKeyboard', 'inline edit', 'tsv'];
+export const description = 'An editable spreadsheet grid with 2D keyboard navigation, inline editing, live formula totals, and OS clipboard copy/paste.';
+
+# Spreadsheet Grid
+
+<PageDescription>An editable spreadsheet grid with 2D cell-level keyboard navigation, inline editing, live formula totals, and Excel/Sheets-compatible OS clipboard copy and paste.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/spreadsheet/Spreadsheet.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/spreadsheet/Spreadsheet.css']} type="vanilla" expanded
+"use client";
+import React, {useState} from 'react';
+import {
+  Spreadsheet,
+  type SpreadsheetColumn,
+  type SpreadsheetRowData,
+  type SpreadsheetSummaryRow
+} from './spreadsheet/Spreadsheet';
+
+interface BudgetRow extends SpreadsheetRowData {
+  id: string;
+  item: string;
+  q1: number;
+  q2: number;
+  q3: number;
+}
+
+const currency = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0
+});
+
+function formatCurrency(value: string | number) {
+  return currency.format(Number(value));
+}
+
+function parseCurrency(input: string): number | null {
+  let cleaned = input.replace(/[$,\s]/g, '');
+  if (cleaned === '') {
+    return 0;
+  }
+  let parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? Math.round(parsed) : null;
+}
+
+const COLUMNS: SpreadsheetColumn<BudgetRow>[] = [
+  {
+    key: 'item',
+    label: 'Item',
+    width: 'minmax(175px, 1.8fr)',
+    parse: input => input.trim() || null
+  },
+  {
+    key: 'q1',
+    label: 'Q1',
+    numeric: true,
+    format: formatCurrency,
+    parse: parseCurrency,
+    emptyValue: 0
+  },
+  {
+    key: 'q2',
+    label: 'Q2',
+    numeric: true,
+    format: formatCurrency,
+    parse: parseCurrency,
+    emptyValue: 0
+  },
+  {
+    key: 'q3',
+    label: 'Q3',
+    numeric: true,
+    format: formatCurrency,
+    parse: parseCurrency,
+    emptyValue: 0
+  },
+  {
+    key: 'total',
+    label: 'Total',
+    numeric: true,
+    getValue: row => row.q1 + row.q2 + row.q3,
+    getFormula: (_row, rowIndex) => `=SUM(B${rowIndex + 1}:D${rowIndex + 1})`,
+    format: formatCurrency
+  }
+];
+
+const INITIAL_ROWS: BudgetRow[] = [
+  {id: 'row-1', item: 'Cloud Infrastructure', q1: 42500, q2: 46800, q3: 51200},
+  {id: 'row-2', item: 'Design Systems', q1: 28400, q2: 31000, q3: 34600},
+  {id: 'row-3', item: 'Developer Tooling', q1: 19800, q2: 22500, q3: 24900},
+  {id: 'row-4', item: 'Security & Audits', q1: 15000, q2: 16200, q3: 18500},
+  {id: 'row-5', item: 'Customer Research', q1: 11200, q2: 12400, q3: 14100}
+];
+
+const SUMMARY_ROW: SpreadsheetSummaryRow<BudgetRow> = {
+  id: 'grand-total',
+  rowHeader: 'Σ',
+  getValue(col, rows) {
+    if (col.key === 'item') {
+      return 'Grand Total';
+    }
+    if (col.key === 'total') {
+      return rows.reduce((sum, r) => sum + r.q1 + r.q2 + r.q3, 0);
+    }
+    return rows.reduce((sum, r) => sum + Number(r[col.key]), 0);
+  },
+  getFormula(col, rows) {
+    if (col.key === 'item') {
+      return undefined;
+    }
+    return `=SUM(${col.letter}1:${col.letter}${rows.length})`;
+  },
+  isHighlighted: col => col.key === 'total'
+};
+
+export default function BudgetSpreadsheet() {
+  let [rows, setRows] = useState(INITIAL_ROWS);
+
+  return (
+    <Spreadsheet
+      title="Quarterly Budget"
+      badge="FY26 Plan"
+      aria-label="Quarterly product budget spreadsheet"
+      columns={COLUMNS}
+      rows={rows}
+      onChange={setRows}
+      onReset={() => setRows(INITIAL_ROWS)}
+      summaryRow={SUMMARY_ROW}
+    />
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useGrid',
+    'react-aria/useClipboard',
+    'react-aria/useInteractOutside',
+    'react-aria/useKeyboard',
+    'react-aria/useFocusRing',
+    'react-aria/LiveAnnouncer'
+  ]} />

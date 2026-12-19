@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/overlays';
 import dialogDocs from 'docs:@react-aria/dialog';
 import statelyDocs from 'docs:@react-stately/overlays';
@@ -20,6 +21,7 @@ import 'hooks-starter/theme.css';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a modal overlay and dialog.';
 export const isSubpage = true;
+export const tags = ['modal', 'dialog', 'overlay', 'focus containment', 'hooks'];
 
 # useModalOverlay
 
@@ -38,6 +40,58 @@ import {Dialog, ModalTrigger} from 'hooks-starter/Modal';
     </Dialog>}
 </ModalTrigger>
 ```
+
+## Behavior
+
+`useModalOverlay` coordinates modal stacking, background scroll locking, assistive technology isolation, and focus containment inside `<Overlay>`.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<Keyboard>Escape</Keyboard>, <>Closes the topmost open modal and restores focus to the trigger unless <code>isKeyboardDismissDisabled</code> is true.</>],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift</Keyboard>+<Keyboard>Tab</Keyboard></>, 'Cycles focus within the modal dialog via FocusScope containment.'],
+    ['Underlay press', <>Dismisses the modal only when <code>isDismissable</code> is true.</>],
+    ['Background isolation', <>Locks document scroll and marks outside DOM content inert via <code>ariaHideOutside</code> while open.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<>
+  <button {...triggerProps} ref={triggerRef}>Open dialog</button>
+  {state.isOpen && (
+    <Overlay>
+      <div {...underlayProps}>
+        <div {...modalProps} ref={modalRef}>
+          <div {...mergeProps(overlayProps, dialogProps)} ref={dialogRef}>
+            <h3 {...titleProps}>Enter your name</h3>
+            {children}
+          </div>
+        </div>
+      </div>
+    </Overlay>
+  )}
+</>
+```
+
+Mount the modal only while `state.isOpen` is true (or while an exit animation runs), wrap both `underlayProps` and `modalProps` in `<Overlay>`, and pass `isEntering` during entry animations so `ariaHideOutside` defers until ready. Forward `overlayProps` from `useOverlayTrigger` onto the inner dialog element so `aria-controls` stays linked to the trigger.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Button`, `Modal`, `Dialog`, and `Heading`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ButtonContext', 'react-aria-components/Button', <><code>{'{...triggerProps, ref: triggerRef}'}</code> or <code>{'{slots: {close: {onPress: state.close}}}'}</code></>],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', <><code>state</code> from <code>useOverlayTriggerState</code></>],
+    ['ModalContext', 'react-aria-components/Modal', <>Modal overlay props such as <code>isDismissable</code></>],
+    ['DialogContext', 'react-aria-components/Dialog', <><code>overlayProps</code> from <code>useOverlayTrigger</code></>],
+    ['HeadingContext', 'react-aria-components/Heading', <><code>{'{slots: {title: titleProps}}'}</code> from <code>useDialog</code></>]
+  ]}
+/>
 
 ## useDialog
 

@@ -1,0 +1,65 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-aria/mergeRefs';
+
+export const section = 'Composition & State';
+export const group = 'Utilities';
+export const description = 'Merges multiple callback or object refs into a single ref, with React 19 cleanup support.';
+export const tags = ['mergeRefs', 'ref', 'callback ref', 'forwardRef', 'cleanup'];
+
+# mergeRefs
+
+<PageDescription>{docs.exports.mergeRefs.description}</PageDescription>
+
+## Combining a local ref with a forwarded ref
+
+`mergeRefs` accepts any mix of object refs, callback refs, `null`, and `undefined`, keeping all of them synchronized with the same DOM node. When only one truthy ref is passed, it returns that ref directly without wrapping.
+
+```tsx
+import React from 'react';
+import {mergeRefs} from 'react-aria/mergeRefs';
+
+function AutoSelectInput({ref, ...props}: React.ComponentProps<'input'>) {
+  let localRef = React.useRef<HTMLInputElement>(null);
+
+  return (
+    <input
+      {...props}
+      ref={mergeRefs(localRef, ref)}
+      onFocus={() => localRef.current?.select()}
+    />
+  );
+}
+```
+
+## React 19 ref cleanup functions
+
+When any merged callback ref returns a cleanup function, `mergeRefs` returns a combined cleanup that runs each teardown callback and resets the remaining refs to `null` on unmount. Wrap `mergeRefs` in `useMemo` when merging callback refs with side effects so React does not re-run them on every render.
+
+```tsx
+let observeRef = React.useCallback((node: HTMLDivElement | null) => {
+  if (!node) return;
+  let observer = new IntersectionObserver(onIntersect);
+  observer.observe(node);
+  return () => observer.disconnect();
+}, [onIntersect]);
+
+let mergedRef = React.useMemo(() => mergeRefs(observeRef, ref), [observeRef, ref]);
+return <div ref={mergedRef} />;
+```
+
+When a React Aria hook requires a `RefObject` with a `.current` property (such as `useButton` or `useTextField`), use [`useObjectRef`](useObjectRef) instead of `mergeRefs`.
+
+## API
+
+<FunctionAPI function={docs.exports.mergeRefs} links={docs.links} />

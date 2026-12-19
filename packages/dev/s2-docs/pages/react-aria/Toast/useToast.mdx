@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/toast';
 import statelyDocs from 'docs:@react-stately/toast';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ToastAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ToastAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a toast notification.';
 export const isSubpage = true;
+export const tags = ['toast', 'notification', 'alert', 'landmark', 'queue', 'hooks'];
 
 # useToast
 
@@ -33,6 +35,49 @@ import {ToastProvider, Button} from 'hooks-starter/Toast';
   )}
 </ToastProvider>
 ```
+
+## Behavior
+
+`useToastRegion` registers a landmark container via [useLandmark](../useLandmark) that pauses auto-dismiss timers on hover or focus within and restores focus on dismiss, while `useToast` wires each notification's `alertdialog`, `alert` content, close button, and timer lifecycle. Own queue state locally with `useToastState` or subscribe to a module-level `ToastQueue` with `useToastQueue`.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>F6</Keyboard> / <Keyboard>Shift+F6</Keyboard></>, 'Moves keyboard focus into or out of the toast landmark region.'],
+    ['Hover / focus within region', 'Pauses all auto-dismiss timers while reading or interacting; resumes on leave or blur.'],
+    ['Dismissing a focused toast', 'Moves focus to the next or previous toast, or restores prior focus outside the region when the last toast closes.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...regionProps} ref={regionRef}>
+  <div {...toastProps} ref={toastRef}>
+    <div {...contentProps}>
+      <div {...titleProps}>{title}</div>
+      <div {...descriptionProps}>{description}</div>
+    </div>
+    <button {...closeButtonProps} ref={closeRef}>×</button>
+  </div>
+</div>
+```
+
+Only mount the region while `state.visibleToasts.length > 0` so an empty landmark is not registered in the <Keyboard>F6</Keyboard> cycle, and wire `closeButtonProps` through [useButton](../Button/useButton). Spread `contentProps` (`role="alert"`) onto the inner content wrapper rather than the outer `toastProps` container so screen reader announcements do not interfere with the close button.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `Text` and `Button`:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['UNSTABLE_ToastStateContext', 'react-aria-components/Toast', 'state'],
+    ['TextContext', 'react-aria-components/Text', '{slots: {title: titleProps, description: descriptionProps}}'],
+    ['ButtonContext', 'react-aria-components/Button', '{slots: {close: closeButtonProps}}']
+  ]}
+/>
 
 ## API
 

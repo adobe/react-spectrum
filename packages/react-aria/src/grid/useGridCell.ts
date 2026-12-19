@@ -22,12 +22,8 @@ import {
 import {getFocusableTreeWalker} from '../focus/FocusScope';
 import {getOwnerDocument} from '../utils/domHelpers';
 import {getScrollParent} from '../utils/getScrollParent';
-import {
-  IGridCollection as GridCollection,
-  GridNode
-} from 'react-stately/private/grid/GridCollection';
+import {IGridCollection as GridCollection, GridNode, GridState} from 'react-stately/useGridState';
 import {gridMap} from './utils';
-import {GridState} from 'react-stately/private/grid/useGridState';
 import {isFocusVisible} from '../interactions/useFocusVisible';
 import {mergeProps} from '../utils/mergeProps';
 import {KeyboardEvent as ReactKeyboardEvent, useRef} from 'react';

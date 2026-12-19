@@ -1,0 +1,474 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import sharedDocs from 'docs:@react-types/shared/src/collections.d.ts';
+import listDelegateDocs from 'docs:react-aria/ListKeyboardDelegate';
+import gridDelegateDocs from 'docs:react-aria/GridKeyboardDelegate';
+import domLayoutDocs from 'docs:react-aria/useSelectableCollection';
+
+export const section = 'Collections & Selection';
+export const group = 'Interactions';
+export const description = 'Reference for KeyboardDelegate and LayoutDelegate—pre-built delegates and how to build custom spatial keyboard navigation and layout geometry.';
+export const tags = ['KeyboardDelegate', 'LayoutDelegate', 'ListKeyboardDelegate', 'GridKeyboardDelegate', 'DOMLayoutDelegate', 'keyboard navigation', 'spatial navigation', 'selection', 'custom delegate', 'RTL'];
+
+# Keyboard and Layout Delegates
+
+<PageDescription>`KeyboardDelegate` and `LayoutDelegate` decouple spatial keyboard navigation and item geometry from selection and focus management, allowing `useSelectableCollection` to power lists, grids, tables, virtualized views, or custom spatial layouts like seat maps and canvases.</PageDescription>
+
+```tsx render
+"use client";
+import React, {useMemo, useRef} from 'react';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import {useSelectableCollection, useSelectableItem, DOMLayoutDelegate} from 'react-aria/useSelectableCollection';
+import {useCollator} from 'react-aria/useCollator';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import type {Collection, Key, KeyboardDelegate, LayoutDelegate, Node} from '@react-types/shared';
+
+interface Seat {
+  id: string;
+  row: string;
+  price: number;
+}
+
+interface RowLayout {
+  row: string;
+  price: number;
+  aisleGap: number;
+  left: string[];
+  right: string[];
+}
+
+const SEAT_ROWS: RowLayout[] = [
+  {row: 'A', price: 95, aisleGap: 28, left: ['A1', 'A2'], right: ['A3', 'A4']},
+  {row: 'B', price: 80, aisleGap: 20, left: ['B1', 'B2', 'B3'], right: ['B4', 'B5', 'B6']},
+  {row: 'C', price: 65, aisleGap: 28, left: ['C1', 'C2', 'C3'], right: ['C4', 'C5', 'C6']},
+  {row: 'D', price: 50, aisleGap: 0, left: ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'], right: []}
+];
+
+const SEATS: Seat[] = SEAT_ROWS.flatMap(r =>
+  [...r.left, ...r.right].map(id => ({id, row: r.row, price: r.price}))
+);
+
+/*- begin focus -*/
+class SpatialKeyboardDelegate<T> implements KeyboardDelegate {
+  constructor(
+    private collection: Collection<Node<T>>,
+    private disabledKeys: Set<Key>,
+    private layoutDelegate: LayoutDelegate,
+    private collator: Intl.Collator
+  ) {}
+
+  private findNearest(
+    fromKey: Key,
+    direction: 'up' | 'down' | 'left' | 'right',
+    includeDisabled = false
+  ): Key | null {
+    let origin = this.layoutDelegate.getItemRect(fromKey);
+    if (!origin) {
+      return null;
+    }
+
+    let ox = origin.x + origin.width / 2;
+    let oy = origin.y + origin.height / 2;
+    let bestKey: Key | null = null;
+    let bestScore = Infinity;
+
+    for (let key of this.collection.getKeys()) {
+      if (key === fromKey || (!includeDisabled && this.disabledKeys.has(key))) {
+        continue;
+      }
+
+      let rect = this.layoutDelegate.getItemRect(key);
+      if (!rect) {
+        continue;
+      }
+
+      let dx = rect.x + rect.width / 2 - ox;
+      let dy = rect.y + rect.height / 2 - oy;
+      let primary = 0;
+      let cross = 0;
+
+      if (direction === 'up' && dy < -4) {
+        primary = -dy;
+        cross = Math.abs(dx);
+      } else if (direction === 'down' && dy > 4) {
+        primary = dy;
+        cross = Math.abs(dx);
+      } else if (direction === 'left' && dx < -4 && Math.abs(dy) <= origin.height * 0.75) {
+        primary = -dx;
+        cross = Math.abs(dy);
+      } else if (direction === 'right' && dx > 4 && Math.abs(dy) <= origin.height * 0.75) {
+        primary = dx;
+        cross = Math.abs(dy);
+      } else {
+        continue;
+      }
+
+      // Weight cross-axis offset higher so straight-line moves stay aligned across staggered rows and the aisle.
+      let score = primary + cross * 2.5;
+      if (score < bestScore) {
+        bestScore = score;
+        bestKey = key;
+      }
+    }
+
+    return bestKey;
+  }
+
+  getKeyAbove(key: Key, options?: {includeDisabled?: boolean}): Key | null {
+    return this.findNearest(key, 'up', options?.includeDisabled);
+  }
+
+  getKeyBelow(key: Key, options?: {includeDisabled?: boolean}): Key | null {
+    return this.findNearest(key, 'down', options?.includeDisabled);
+  }
+
+  getKeyLeftOf(key: Key, options?: {includeDisabled?: boolean}): Key | null {
+    return this.findNearest(key, 'left', options?.includeDisabled);
+  }
+
+  getKeyRightOf(key: Key, options?: {includeDisabled?: boolean}): Key | null {
+    return this.findNearest(key, 'right', options?.includeDisabled);
+  }
+
+  getFirstKey(): Key | null {
+    let key = this.collection.getFirstKey();
+    while (key != null && this.disabledKeys.has(key)) {
+      key = this.collection.getKeyAfter(key);
+    }
+    return key;
+  }
+
+  getLastKey(): Key | null {
+    let key = this.collection.getLastKey();
+    while (key != null && this.disabledKeys.has(key)) {
+      key = this.collection.getKeyBefore(key);
+    }
+    return key;
+  }
+
+  getKeyForSearch(search: string, fromKey?: Key | null): Key | null {
+    let key = fromKey != null ? this.collection.getKeyAfter(fromKey) : this.getFirstKey();
+    while (key != null) {
+      let item = this.collection.getItem(key);
+      if (item && !this.disabledKeys.has(key)) {
+        let prefix = item.textValue.slice(0, search.length);
+        if (this.collator.compare(prefix, search) === 0) {
+          return key;
+        }
+      }
+      key = this.collection.getKeyAfter(key);
+    }
+    return null;
+  }
+}
+/*- end focus -*/
+
+function SeatMap() {
+  let collection = useMemo(
+    () =>
+      new ListCollection<Seat>(
+        SEATS.map(
+          (seat, index): Node<Seat> => ({
+            type: 'item',
+            key: seat.id,
+            value: seat,
+            level: 0,
+            hasChildNodes: false,
+            childNodes: [],
+            rendered: seat.id,
+            textValue: seat.id,
+            index
+          })
+        )
+      ),
+    []
+  );
+
+  let selectionState = useMultipleSelectionState({
+    selectionMode: 'multiple',
+    defaultSelectedKeys: ['B3', 'B4'],
+    disabledKeys: ['A2', 'B5', 'C2', 'D5']
+  });
+
+  let manager = useMemo(
+    () => new SelectionManager(collection, selectionState),
+    [collection, selectionState]
+  );
+
+  let ref = useRef<HTMLDivElement>(null);
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let layoutDelegate = useMemo(() => new DOMLayoutDelegate(ref), []);
+  let keyboardDelegate = useMemo(
+    () => new SpatialKeyboardDelegate(collection, manager.disabledKeys, layoutDelegate, collator),
+    [collection, manager.disabledKeys, layoutDelegate, collator]
+  );
+
+  let {collectionProps} = useSelectableCollection({
+    ref,
+    selectionManager: manager,
+    keyboardDelegate
+  });
+
+  let selectedSeats = [...manager.selectedKeys]
+    .map(key => collection.getItem(key)?.value)
+    .filter((seat): seat is Seat => seat != null);
+  let total = selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
+
+  return (
+    <div className="demo-stack">
+      <div
+        {...collectionProps}
+        ref={ref}
+        role="listbox"
+        aria-label="Theater seating chart"
+        aria-multiselectable="true"
+        className="demo-seat-rows">
+        <div aria-hidden="true" className="demo-stage">
+          Stage
+        </div>
+
+        {SEAT_ROWS.map(row => (
+          <div key={row.row} className="demo-between">
+            <span aria-hidden="true" className="demo-muted" style={{width: 16, textAlign: 'center'}}>
+              {row.row}
+            </span>
+
+            <div className="demo-seat-row" style={{flex: 1}}>
+              {row.left.map(id => (
+                <SeatButton key={id} item={collection.getItem(id)!} manager={manager} />
+              ))}
+              {row.aisleGap > 0 && (
+                <div className="demo-seat-aisle" style={{width: row.aisleGap}} aria-hidden="true" />
+              )}
+              {row.right.map(id => (
+                <SeatButton key={id} item={collection.getItem(id)!} manager={manager} />
+              ))}
+            </div>
+
+            <span aria-hidden="true" className="demo-muted" style={{width: 30, textAlign: 'right'}}>
+              ${row.price}
+            </span>
+          </div>
+        ))}
+
+        <div aria-hidden="true" className="demo-row demo-muted" style={{justifyContent: 'center'}}>
+          <span>Available</span>
+          <span>·</span>
+          <span>Selected</span>
+          <span>·</span>
+          <span style={{textDecoration: 'line-through'}}>Unavailable</span>
+        </div>
+      </div>
+
+      <div className="demo-status demo-between">
+        <span>
+          <strong>Seats ({selectedSeats.length}):</strong>{' '}
+          {selectedSeats.length > 0 ? selectedSeats.map(s => s.id).join(', ') : 'None'}
+        </span>
+        <strong>${total}</strong>
+      </div>
+    </div>
+  );
+}
+
+function SeatButton({item, manager}: {item: Node<Seat>, manager: SelectionManager}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {itemProps, isSelected, isDisabled} = useSelectableItem({
+    selectionManager: manager,
+    key: item.key,
+    ref
+  });
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let seat = item.value!;
+
+  return (
+    <div
+      {...mergeProps(itemProps, focusProps)}
+      ref={ref}
+      role="option"
+      aria-label={`Seat ${seat.id}, $${seat.price}${isDisabled ? ', unavailable' : ''}`}
+      aria-selected={isSelected}
+      aria-disabled={isDisabled || undefined}
+      className="demo-seat"
+      data-selected={isSelected || undefined}
+      data-disabled={isDisabled || undefined}
+      data-focus-visible={isFocusVisible || undefined}>
+      {seat.id}
+    </div>
+  );
+}
+
+<SeatMap />
+```
+
+*Click seats or tab into the chart, use all four arrow keys to move across staggered rows and the aisle, press Space to toggle, or type a seat label like B4 to jump.*
+
+## Pre-built delegates
+
+Most collections can use one of the built-in keyboard and layout delegates directly instead of writing spatial lookup logic from scratch.
+
+<StaticTable
+  headers={['Delegate', 'Import', 'Use for']}
+  rows={[
+    [
+      <code>ListKeyboardDelegate</code>,
+      <code>react-aria/ListKeyboardDelegate</code>,
+      '1D stacks (vertical or horizontal) and aligned 2D CSS grids (layout: "grid"). Mirrors Left and Right in RTL via direction, detects flex-direction: column-reverse, skips disabled items when disabledBehavior is "all", uses LayoutDelegate for PageUp/PageDown and grid rows, and supports typeahead when passed a collator.'
+    ],
+    [
+      <code>GridKeyboardDelegate</code>,
+      <code>react-aria/GridKeyboardDelegate</code>,
+      '2D row and cell collections built with GridCollection. Supports row and cell focus modes, preserves column position across colSpan cells, mirrors Left and Right in RTL, and handles Cmd/Ctrl + Home/End global jumps.'
+    ],
+    [
+      <code>DOMLayoutDelegate</code>,
+      <code>react-aria/useSelectableCollection</code>,
+      'Default LayoutDelegate for non-virtualized collections. Measures item rectangles relative to the container scroll position by querying [data-collection] and [data-key] attributes in the DOM.'
+    ],
+    [
+      <>Virtualizer <code>Layout</code> subclasses</>,
+      <Link href="Virtualizer/useVirtualizer">react-stately/useVirtualizerState</Link>,
+      'ListLayout, GridLayout, TableLayout, WaterfallLayout, or custom Layout subclasses implement LayoutDelegate from precomputed geometry so PageUp/PageDown, grid navigation, and Shift ranges work for unmounted items.'
+    ]
+  ]}
+/>
+
+For responsive 2D grids with uniform column alignment, configure `ListKeyboardDelegate` with `layout: 'grid'`, locale `direction`, and a search `collator`:
+
+```tsx
+let {direction} = useLocale();
+let collator = useCollator({usage: 'search', sensitivity: 'base'});
+let keyboardDelegate = useMemo(
+  () => new ListKeyboardDelegate({
+    collection,
+    ref,
+    layout: 'grid',
+    orientation: 'vertical',
+    direction,
+    disabledKeys: manager.disabledKeys,
+    collator
+  }),
+  [collection, direction, manager.disabledKeys, collator]
+);
+```
+
+## Writing a custom KeyboardDelegate
+
+Implement `KeyboardDelegate` directly when your layout does not match a linear list or aligned grid—such as staggered seat maps, radial menus, timelines, node canvases, or collections with custom wrapping and section traversal.
+
+Every method on `KeyboardDelegate` is optional. Omitting horizontal methods (`getKeyLeftOf` and `getKeyRightOf`) tells [`useSelectableCollection`](useSelectableCollection) and [`useDroppableCollection`](useDroppableCollection) that horizontal arrow keys are not used by the collection. When implementing directional methods, check `options?.includeDisabled` (used by keyboard drag-and-drop) alongside your `disabledBehavior`, and inspect the `global` flag in `getFirstKey` and `getLastKey` to distinguish row-level Home/End jumps from Cmd/Ctrl + Home/End.
+
+```tsx
+class CustomKeyboardDelegate<T> implements KeyboardDelegate {
+  constructor(
+    private collection: Collection<Node<T>>,
+    private disabledKeys: Set<Key>,
+    private layoutDelegate: LayoutDelegate,
+    private collator?: Intl.Collator
+  ) {}
+
+  getKeyBelow(key: Key, options?: {includeDisabled?: boolean}): Key | null { /* ... */ }
+  getKeyAbove(key: Key, options?: {includeDisabled?: boolean}): Key | null { /* ... */ }
+  // Omit getKeyLeftOf / getKeyRightOf for strictly vertical collections.
+  getKeyLeftOf?(key: Key, options?: {includeDisabled?: boolean}): Key | null { /* ... */ }
+  getKeyRightOf?(key: Key, options?: {includeDisabled?: boolean}): Key | null { /* ... */ }
+
+  getFirstKey(key?: Key | null, global?: boolean): Key | null { /* ... */ }
+  getLastKey(key?: Key | null, global?: boolean): Key | null { /* ... */ }
+  getKeyPageAbove(key: Key): Key | null { /* ... */ }
+  getKeyPageBelow(key: Key): Key | null { /* ... */ }
+
+  getKeyForSearch(search: string, fromKey?: Key | null): Key | null {
+    if (!this.collator) return null;
+    /* ... */
+  }
+}
+```
+
+## Writing a custom LayoutDelegate
+
+`LayoutDelegate` supplies item and viewport geometry to both `KeyboardDelegate` (for PageUp/PageDown and grid column alignment) and `SelectionManager` (for `getKeyRange(from, to)` during Shift range selection).
+
+By default, `DOMLayoutDelegate` queries rendered `[data-collection]` and `[data-key]` elements inside the container. Implement a custom `LayoutDelegate` when items are virtualized, positioned from precomputed coordinates, or need custom range geometry—such as selecting a rectangular 2D block of cells on Shift-click instead of linear document order.
+
+```tsx
+class GridBlockLayoutDelegate implements LayoutDelegate {
+  constructor(private columns: number, private cellSize: number, private keys: Key[], private scrollRef: React.RefObject<HTMLElement | null>) {}
+
+  getItemRect(key: Key) {
+    let i = this.keys.indexOf(key);
+    if (i === -1) return null;
+    return {x: (i % this.columns) * this.cellSize, y: Math.floor(i / this.columns) * this.cellSize, width: this.cellSize, height: this.cellSize};
+  }
+
+  getVisibleRect() {
+    let el = this.scrollRef.current;
+    return {x: el?.scrollLeft ?? 0, y: el?.scrollTop ?? 0, width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0};
+  }
+
+  getContentSize() {
+    let rows = Math.ceil(this.keys.length / this.columns);
+    return {width: this.columns * this.cellSize, height: rows * this.cellSize};
+  }
+
+  getKeyRange(from: Key, to: Key): Key[] {
+    let a = this.keys.indexOf(from), b = this.keys.indexOf(to);
+    if (a === -1 || b === -1) return [];
+    let [r1, r2] = [Math.floor(a / this.columns), Math.floor(b / this.columns)].sort((x, y) => x - y);
+    let [c1, c2] = [a % this.columns, b % this.columns].sort((x, y) => x - y);
+    return this.keys.filter((_, i) => {
+      let r = Math.floor(i / this.columns), c = i % this.columns;
+      return r >= r1 && r <= r2 && c >= c1 && c <= c2;
+    });
+  }
+}
+```
+
+## Examples
+
+<ExampleList tag="KeyboardDelegate" pages={props.pages} />
+
+## API
+
+### KeyboardDelegate
+
+<InterfaceType {...sharedDocs.exports.KeyboardDelegate} links={sharedDocs.links} grouped={false} />
+
+### LayoutDelegate
+
+<InterfaceType {...sharedDocs.exports.LayoutDelegate} links={sharedDocs.links} grouped={false} />
+
+### ListKeyboardDelegate
+
+Accepts either an options object `{collection, ref, collator?, layout?, orientation?, direction?, disabledKeys?, disabledBehavior?, layoutDelegate?}` or the legacy positional signature `(collection, disabledKeys, ref, collator?)`.
+
+<ClassAPI class={listDelegateDocs.exports.ListKeyboardDelegate} links={listDelegateDocs.links} />
+
+### GridKeyboardDelegateOptions
+
+<InterfaceType {...gridDelegateDocs.exports.GridKeyboardDelegateOptions} links={gridDelegateDocs.links} />
+
+### GridKeyboardDelegate
+
+<ClassAPI class={gridDelegateDocs.exports.GridKeyboardDelegate} links={gridDelegateDocs.links} />
+
+### DOMLayoutDelegate
+
+Constructed with `new DOMLayoutDelegate(ref)` where `ref` points to the collection container element.
+
+<ClassAPI class={domLayoutDocs.exports.DOMLayoutDelegate} links={domLayoutDocs.links} />

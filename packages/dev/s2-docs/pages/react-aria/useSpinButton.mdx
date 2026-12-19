@@ -1,0 +1,174 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useSpinButton';
+import 'vanilla-starter/theme.css';
+import 'vanilla-starter/utilities.css';
+import './behaviors.css';
+
+export const section = 'Events';
+export const group = 'Interactions';
+export const description = 'Provides ARIA spinbutton semantics, keyboard stepping, press-and-hold repeat, and screen reader announcements.';
+export const tags = ['spinbutton', 'stepper', 'number', 'increment', 'decrement', 'keyboard', 'interactions'];
+
+# useSpinButton
+
+<PageDescription>Provides the ARIA `spinbutton` role, keyboard stepping, press-and-hold increment/decrement button behavior, and assistive technology announcements for numeric or stepped controls.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useSpinButton} from 'react-aria/useSpinButton';
+import {useButton} from 'react-aria/useButton';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Minus, Plus} from 'lucide-react';
+
+const MIN = 50;
+const MAX = 85;
+const PAGE_STEP = 5;
+
+function Example() {
+  let [temp, setTemp] = React.useState(68);
+  let clamp = (v: number) => Math.min(MAX, Math.max(MIN, v));
+  let textValue = `${temp}°F`;
+
+  /*- begin focus -*/
+  let {spinButtonProps, incrementButtonProps, decrementButtonProps} = useSpinButton({
+    value: temp,
+    textValue,
+    minValue: MIN,
+    maxValue: MAX,
+    onIncrement: () => setTemp(v => clamp(v + 1)),
+    onDecrement: () => setTemp(v => clamp(v - 1)),
+    onIncrementPage: () => setTemp(v => clamp(v + PAGE_STEP)),
+    onDecrementPage: () => setTemp(v => clamp(v - PAGE_STEP)),
+    onDecrementToMin: () => setTemp(MIN),
+    onIncrementToMax: () => setTemp(MAX)
+  });
+  /*- end focus -*/
+
+  let decRef = React.useRef<HTMLButtonElement>(null);
+  let incRef = React.useRef<HTMLButtonElement>(null);
+  let {buttonProps: decProps, isPressed: isDecPressed} = useButton(
+    {...decrementButtonProps, isDisabled: temp <= MIN, 'aria-label': 'Decrease temperature'},
+    decRef
+  );
+  let {buttonProps: incProps, isPressed: isIncPressed} = useButton(
+    {...incrementButtonProps, isDisabled: temp >= MAX, 'aria-label': 'Increase temperature'},
+    incRef
+  );
+  let {isFocusVisible, focusProps} = useFocusRing();
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row">
+        <div className="demo-stepper">
+          <button
+            {...decProps}
+            ref={decRef}
+            className="demo-stepper-btn button-base"
+            data-variant="secondary"
+            data-pressed={isDecPressed || undefined}>
+            <Minus size={16} />
+          </button>
+          <div
+            {...mergeProps(spinButtonProps, focusProps)}
+            tabIndex={0}
+            aria-label="Target temperature"
+            className="demo-stepper-value inset"
+            data-focus-visible={isFocusVisible || undefined}>
+            {textValue}
+          </div>
+          <button
+            {...incProps}
+            ref={incRef}
+            className="demo-stepper-btn button-base"
+            data-variant="secondary"
+            data-pressed={isIncPressed || undefined}>
+            <Plus size={16} />
+          </button>
+        </div>
+      </div>
+      <div className="demo-status">
+        Hold buttons to repeat, or focus the value and press ↑/↓, PageUp/PageDown, Home/End.
+      </div>
+    </div>
+  );
+}
+```
+
+Focus the temperature readout to step with the keyboard, or press and hold the stepper buttons to repeat.
+
+## Keyboard shortcuts
+
+`useSpinButton` wires up standard ARIA spinbutton keyboard shortcuts with key repeat while held, and disables all shortcuts automatically when `isDisabled` or `isReadOnly` is set.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Steps by one via onIncrement / onDecrement (repeats while held).'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Steps by a page via onIncrementPage / onDecrementPage, falling back to single steps when omitted.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Jumps to bounds via onDecrementToMin / onIncrementToMax.']
+  ]}
+/>
+
+## Formatting values for screen readers
+
+Pass a human-readable `textValue` alongside the numeric `value` so assistive technologies announce units or formatted text instead of raw numbers. Whenever the value changes while the spinbutton or either stepper button is focused, `useSpinButton` announces the updated text assertively.
+
+```tsx
+let {spinButtonProps, incrementButtonProps, decrementButtonProps} = useSpinButton({
+  value: temp,
+  textValue: temp == null ? '' : `${temp}°F`,
+  minValue: -20,
+  maxValue: 120,
+  onIncrement: () => setTemp(v => Math.min(120, (v ?? 0) + 1)),
+  onDecrement: () => setTemp(v => Math.max(-20, (v ?? 0) - 1))
+});
+```
+
+The hook omits `aria-valuenow` when `value` is `undefined` or `NaN`, replaces ASCII hyphens with the Unicode minus sign (`−`) so macOS VoiceOver reads negative formatted values reliably, and substitutes a localized `"Empty"` string when `textValue` is empty so iOS VoiceOver doesn't read `"50%"`. Add your own `tabIndex={0}` (or an `<input>`) and accessible label to the spinbutton element.
+
+## Press-and-hold stepper buttons
+
+`incrementButtonProps` and `decrementButtonProps` are `AriaButtonProps` rather than raw DOM props, so pass them to [useButton](Button/useButton) (or a React Aria `<Button>`) instead of spreading them directly onto a native `<button>`.
+
+```tsx
+let decRef = useRef<HTMLButtonElement>(null);
+let incRef = useRef<HTMLButtonElement>(null);
+
+let {buttonProps: decProps} = useButton(
+  {...decrementButtonProps, isDisabled: temp <= MIN, 'aria-label': 'Decrease'},
+  decRef
+);
+let {buttonProps: incProps} = useButton(
+  {...incrementButtonProps, isDisabled: temp >= MAX, 'aria-label': 'Increase'},
+  incRef
+);
+```
+
+Holding either button repeats every 60ms after an initial delay (400ms for mouse or pen, 600ms for touch so accidental scrolls cancel cleanly) and stops automatically at `minValue` or `maxValue`—you still handle clamping in your callbacks and disabling buttons at the bounds. If you also need editable numeric input, locale formatting, and wheel support, use [useNumberField](NumberField/useNumberField).
+
+## API
+
+<FunctionAPI function={docs.exports.useSpinButton} links={docs.links} />
+
+### SpinButtonProps
+
+<InterfaceType {...docs.exports.SpinButtonProps} links={docs.links} />
+
+### SpinbuttonAria
+
+<InterfaceType {...docs.exports.SpinbuttonAria} links={docs.links} />

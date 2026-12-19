@@ -21,7 +21,7 @@ import {
   waitFor,
   within
 } from '@react-spectrum/test-utils-internal';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from '../../src/button/Button';
 import {chain} from 'react-aria/chain';
 import {ComboBox} from '../../src/combobox/ComboBox';

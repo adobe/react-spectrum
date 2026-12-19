@@ -12,9 +12,8 @@
 
 import {SeparatorProps as AriaSeparatorProps, useSeparator} from 'react-aria/useSeparator';
 
-import {BaseCollection, CollectionNode} from 'react-aria/private/collections/BaseCollection';
+import {BaseCollection, CollectionNode, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {ContextValue, dom, DOMRenderProps, SlotProps, StyleProps, useContextProps} from './utils';
-import {createLeafComponent} from 'react-aria/CollectionBuilder';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {GlobalDOMAttributes} from '@react-types/shared';
 import {mergeProps} from 'react-aria/mergeProps';

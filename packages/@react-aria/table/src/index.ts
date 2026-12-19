@@ -35,5 +35,4 @@ export type {
   AriaTableColumnResizeProps,
   TableColumnResizeAria
 } from 'react-aria/useTable';
-export type {GridAria} from 'react-aria/private/grid/useGrid';
-export type {GridRowAria, GridRowProps} from 'react-aria/private/grid/useGridRow';
+export type {GridAria, GridRowAria, GridRowProps} from 'react-aria/useGrid';

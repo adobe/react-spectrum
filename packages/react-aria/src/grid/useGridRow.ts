@@ -13,12 +13,8 @@
 import {chain} from '../utils/chain';
 
 import {DOMAttributes, FocusableElement, RefObject} from '@react-types/shared';
-import {
-  IGridCollection as GridCollection,
-  GridNode
-} from 'react-stately/private/grid/GridCollection';
+import {IGridCollection as GridCollection, GridNode, GridState} from 'react-stately/useGridState';
 import {gridMap} from './utils';
-import {GridState} from 'react-stately/private/grid/useGridState';
 import {SelectableItemStates, useSelectableItem} from '../selection/useSelectableItem';
 
 export interface GridRowProps<T> {

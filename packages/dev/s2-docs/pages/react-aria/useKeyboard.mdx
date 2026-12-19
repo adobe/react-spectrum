@@ -11,9 +11,15 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import {InterfaceType} from '../../src/types';
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/interactions';
-export const section = 'Interactions';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Events';
+export const group = 'Interactions';
 export const description = 'Handles keyboard interactions with improved event propagation behavior.';
+export const tags = ['keyboard', 'shortcuts', 'hotkeys', 'keydown', 'keyup', 'propagation', 'interactions'];
 
 # useKeyboard
 
@@ -26,58 +32,69 @@ import {useKeyboard} from 'react-aria/useKeyboard';
 
 function Example() {
   let [events, setEvents] = React.useState<string[]>([]);
+  /*- begin focus -*/
   let {keyboardProps} = useKeyboard({
-    onKeyDown: e => setEvents(
-      events => [`key down: ${e.key}`, ...events]
-    ),
-    onKeyUp: e => setEvents(
-      events => [`key up: ${e.key}`, ...events]
-    )
+    onKeyDown: e => setEvents(events => [`key down: ${e.key}`, ...events.slice(0, 19)]),
+    onKeyUp: e => setEvents(events => [`key up: ${e.key}`, ...events.slice(0, 19)])
   });
+  /*- end focus -*/
 
   return (
-    <>
-      <label htmlFor="example">Example</label>
-      <input
-        {...keyboardProps}
-        id="example" />
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+    <div className="demo-stack">
+      <div className="demo-field">
+        <label htmlFor="keyboard-example" className="demo-title">Keyboard input</label>
+        <input
+          {...keyboardProps}
+          id="keyboard-example"
+          placeholder="Type or press arrow keys…"
+          className="demo-input" />
+      </div>
+      <ul className="demo-log" aria-label="Keyboard events">
+        {events.length === 0
+          ? <li className="demo-muted">Focus the field and press any key to log events.</li>
+          : events.map((e, i) => <li key={i}>{e}</li>)}
       </ul>
-    </>
+    </div>
   );
 }
 ```
 
-## Features
+*Focus the input and press any key to see keydown and keyup events logged in real time.*
 
-`useKeyboard` handles keyboard interactions. The only difference from DOM events is that propagation
-is stopped by default if there is an event handler, unless `event.continuePropagation()` is called.
-This provides better modularity by default, so that a parent component doesn't respond to an event
-that a child already handled. If the child doesn't handle the event (e.g. it was for an unknown key),
-it can call `event.continuePropagation()` to allow parents to handle the event.
+## Event propagation
 
-### Shortcuts
+Unlike native DOM keyboard events, `useKeyboard` stops propagation automatically whenever an `onKeyDown` or `onKeyUp` handler is provided. This keeps parent components from reacting to keys that a focused child already handled. When a child does not handle a key, call `e.continuePropagation()` to let ancestor handlers run.
 
-`useKeyboard` also accepts a `shortcuts` prop, which maps shortcut strings to handler functions.
-Shortcuts combine modifiers and keys with `+` (e.g. `"Mod+s"`, `"Shift+ArrowLeft"`). Modifier names
-are case-insensitive and can appear in any order. **Mod** means Command on macOS and Control on
-other platforms. (You can also use dynamic keys to create platform-specific shortcuts.
-`[key + (isMac() ? '+Alt' : '+Control')]`)
+```tsx
+let {keyboardProps: parentProps} = useKeyboard({
+  onKeyDown: e => {
+    if (e.key === 'Escape') closePanel();
+  }
+});
+let {keyboardProps: childProps} = useKeyboard({
+  onKeyDown: e => {
+    if (e.key === 'Enter') submit();
+    else e.continuePropagation();
+  }
+});
+```
 
-When a key is pressed, the event is matched against the shortcuts map. If a handler is found, it is
-called after any `onKeyDown` handler. Handlers may return:
+## Keyboard shortcuts
 
-* Nothing — the shortcut is handled. Propagation is stopped and the default action is prevented.
-* `true` or `false` — shorthand for preventing the default action (`true`) or allowing the browser
-  default and propagation to continue (`false`).
-* An object with `shouldContinuePropagation` and/or `shouldPreventDefault` for fine-grained control.
+Pass a `shortcuts` map to match modifier and key combinations separated by `+` (such as `'Mod+s'` or `'Shift+ArrowLeft'`). Modifier names (`Mod`, `Shift`, `Alt`, `Control`, `Meta`) are case-insensitive and order-independent, and `Mod` normalizes to Command on macOS and Control on Windows and Linux.
 
-If no shortcut matches, the event is propagated to parent elements.
+Matched shortcut handlers run after `onKeyDown`, while unmatched keys continue propagating to parent elements. Key repeats and IME composition are ignored unless `allowRepeats` or `allowComposing` is set.
+
+<StaticTable
+  headers={['Return value', 'Default action', 'Propagation']}
+  codeColumns={[0]}
+  rows={[
+    ['void', 'Prevented', 'Stopped'],
+    ['true', 'Prevented', 'Stopped'],
+    ['false', 'Allowed', 'Continues to parent'],
+    ['{shouldContinuePropagation, shouldPreventDefault}', 'Controlled per flag', 'Controlled per flag']
+  ]}
+/>
 
 ```tsx render
 "use client";
@@ -86,14 +103,14 @@ import {useKeyboard} from 'react-aria/useKeyboard';
 
 function Example() {
   let [events, setEvents] = React.useState<string[]>([]);
-  let add = (message: string) => setEvents(events => [message, ...events]);
+  let add = (message: string) => setEvents(events => [message, ...events.slice(0, 19)]);
 
   let {keyboardProps: parentProps} = useKeyboard({
-    onKeyDown: () => add('parent onKeyDown')
+    onKeyDown: e => add(`parent onKeyDown: ${e.key}`)
   });
 
   let {keyboardProps: childProps} = useKeyboard({
-    /*- begin highlight -*/
+    /*- begin focus -*/
     shortcuts: {
       'Mod+s': () => add('child shortcut: Mod+s (prevents save dialog)'),
       'ArrowLeft': () => add('child shortcut: ArrowLeft (prevents default, stops propagation)'),
@@ -102,43 +119,41 @@ function Example() {
         return false;
       }
     },
-    /*- end highlight -*/
-    onKeyDown: () => add('child onKeyDown')
+    /*- end focus -*/
+    onKeyDown: e => {
+      add(`child onKeyDown: ${e.key}`);
+      e.continuePropagation();
+    }
   });
 
   return (
-    <>
-      <p>
-        Focus the text field and press <kbd>Mod</kbd>+<kbd>S</kbd>, <kbd>←</kbd>,
-        or <kbd>→</kbd>. <kbd>←</kbd> prevents the cursor from moving. <kbd>→</kbd> moves the
-        cursor and propagates to the parent. Press any other key to see unmatched events propagate.
-      </p>
-      <div
-        {...parentProps}
-        style={{
-          border: '1px solid gray',
-          padding: 16
-        }}>
-        <label htmlFor="shortcuts-example" style={{display: 'block', marginBottom: 8}}>
-          Text field
-        </label>
-        <input
-          {...childProps}
-          id="shortcuts-example"
-          defaultValue="Move the cursor with arrow keys"
-          style={{width: '100%'}} />
+    <div className="demo-stack">
+      <div {...parentProps} className="demo-card">
+        <div className="demo-field">
+          <label htmlFor="shortcuts-example" className="demo-title">
+            Shortcut sandbox
+          </label>
+          <input
+            {...childProps}
+            id="shortcuts-example"
+            defaultValue="Move the cursor with arrow keys"
+            className="demo-input" />
+        </div>
+        <div className="demo-muted">
+          Parent container logs any keys that propagate out of the input.
+        </div>
       </div>
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+      <ul className="demo-log" aria-label="Shortcut events">
+        {events.length === 0
+          ? <li className="demo-muted">Press Mod+S, ←, →, or any other key inside the input.</li>
+          : events.map((e, i) => <li key={i}>{e}</li>)}
       </ul>
-    </>
+    </div>
   );
 }
 ```
+
+*Focus the input and press Mod+S, ← (blocked), → (moves cursor and bubbles to parent), or any unmatched key.*
 
 ## API
 

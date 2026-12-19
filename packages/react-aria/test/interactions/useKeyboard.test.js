@@ -293,11 +293,15 @@ describe('useKeyboard', function () {
       });
 
       it('chains a user-provided onKeyDown and onKeyUp with shortcuts', async () => {
-        let onKeyDown = jest.fn();
-        let onKeyUp = jest.fn();
+        let onKeyDown = jest.fn(e => e.continuePropagation());
+        let onKeyUp = jest.fn(e => e.continuePropagation());
+        let onWrapperKeyDown = jest.fn();
+        let onWrapperKeyUp = jest.fn();
         let action = jest.fn(() => true);
         let tree = render(
-          <Example shortcuts={{a: action}} onKeyDown={onKeyDown} onKeyUp={onKeyUp} />
+          <div onKeyDown={onWrapperKeyDown} onKeyUp={onWrapperKeyUp}>
+            <Example shortcuts={{a: action}} onKeyDown={onKeyDown} onKeyUp={onKeyUp} />
+          </div>
         );
         let el = tree.getByTestId('example');
         act(() => el.focus());
@@ -305,6 +309,29 @@ describe('useKeyboard', function () {
         expect(action).toHaveBeenCalledTimes(1);
         expect(onKeyDown).toHaveBeenCalledTimes(1);
         expect(onKeyUp).toHaveBeenCalledTimes(1);
+        expect(onWrapperKeyDown).not.toHaveBeenCalled();
+        expect(onWrapperKeyUp).toHaveBeenCalledTimes(1);
+
+        // Unmatched key bubbles when user onKeyDown calls continuePropagation
+        await user.keyboard('b');
+        expect(onKeyDown).toHaveBeenCalledTimes(2);
+        expect(onWrapperKeyDown).toHaveBeenCalledTimes(1);
+      });
+
+      it('stops propagation when user onKeyDown with shortcuts does not call continuePropagation', async () => {
+        let onKeyDown = jest.fn();
+        let onWrapperKeyDown = jest.fn();
+        let action = jest.fn();
+        let tree = render(
+          <div onKeyDown={onWrapperKeyDown}>
+            <Example shortcuts={{a: action}} onKeyDown={onKeyDown} />
+          </div>
+        );
+        let el = tree.getByTestId('example');
+        act(() => el.focus());
+        await user.keyboard('b');
+        expect(onKeyDown).toHaveBeenCalledTimes(1);
+        expect(onWrapperKeyDown).not.toHaveBeenCalled();
       });
     });
 

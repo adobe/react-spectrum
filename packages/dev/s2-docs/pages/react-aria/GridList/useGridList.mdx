@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/gridlist';
 import statelyDocs from 'docs:@react-stately/list';
 import Anatomy from '../GridListAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '../GridListAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a list component with interactive children.';
 export const isSubpage = true;
+export const tags = ['gridlist', 'grid', 'list', 'selection', 'hooks'];
 
 # useGridList
 
@@ -80,6 +82,53 @@ import {GridList, GridListItem, Text} from 'hooks-starter/GridList';
   </GridListItem>
 </GridList>
 ```
+
+## Behavior
+
+`useGridList` implements an ARIA `grid` for lists whose items contain interactive children (checkboxes, buttons, links) while keeping the entire list a single tab stop.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Moves focus between rows (or vertically across items when <code>layout="grid"</code>).</>],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, <>Moves focus into and between focusable children in a row when <code>keyboardNavigationBehavior="arrow"</code> (default), or navigates horizontally in a grid layout.</>],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard> / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Jumps focus to the first, last, or next visible page of items.'],
+    [<Keyboard>Tab</Keyboard>, <>Moves focus out of the grid list by default, or tabs through focusable children inside rows when <code>keyboardNavigationBehavior="tab"</code>.</>],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, <>Toggles selection or triggers <code>onAction</code> according to <code>selectionMode</code> and <code>selectionBehavior</code>.</>],
+    [<><Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Escape</Keyboard></>, <>Selects all items in multiple mode, or clears selection unless <code>escapeKeyBehavior</code> is <code>"none"</code>.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...gridProps} ref={gridRef}>
+  {[...state.collection].map(item => (
+    <div {...rowProps} ref={rowRef} key={item.key}>
+      <div {...gridCellProps}>
+        <Checkbox {...checkboxProps} />
+        {item.rendered}
+      </div>
+    </div>
+  ))}
+</div>
+```
+
+Every item built with `useGridListItem` must render both the `rowProps` element (`role="row"`) and a child receiving `gridCellProps` (`role="gridcell"`, commonly styled with `display: contents` so CSS layout is unaffected). Always provide `textValue` on items with non-string children for typeahead and accessibility labels.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `GridList`, `GridListItem`, and `Checkbox`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['GridListContext', 'react-aria-components/GridList', <><code>{'{...gridProps, ref}'}</code> from <code>useGridList</code></>],
+    ['ListStateContext', 'react-aria-components/ListBox', <><code>state</code> from <code>useListState</code></>],
+    ['CheckboxContext', 'react-aria-components/Checkbox', <><code>{'{slots: {selection: checkboxProps}}'}</code> from <code>useGridListSelectionCheckbox</code></>]
+  ]}
+/>
 
 ## API
 

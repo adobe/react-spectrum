@@ -13,12 +13,7 @@
 export {
   CollectionBuilder,
   createLeafComponent,
-  createBranchComponent
-} from 'react-aria/CollectionBuilder';
-export {Collection} from 'react-aria/Collection';
-export {createHideableComponent, useIsHidden} from 'react-aria/private/collections/Hidden';
-export {useCachedChildren} from 'react-aria/private/collections/useCachedChildren';
-export {
+  createBranchComponent,
   BaseCollection,
   CollectionNode,
   ItemNode,
@@ -26,7 +21,10 @@ export {
   FilterableNode,
   LoaderNode,
   HeaderNode
-} from 'react-aria/private/collections/BaseCollection';
+} from 'react-aria/CollectionBuilder';
+export {Collection} from 'react-aria/Collection';
+export {createHideableComponent, useIsHidden} from 'react-aria/private/collections/Hidden';
+export {useCachedChildren} from 'react-aria/private/collections/useCachedChildren';
 export type {CollectionProps} from 'react-aria/Collection';
 export type {CollectionBuilderProps} from 'react-aria/CollectionBuilder';
 export type {CachedChildrenOptions} from 'react-aria/private/collections/useCachedChildren';
