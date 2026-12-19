@@ -2734,79 +2734,78 @@ if (parseInt(React.version, 10) >= 17) {
       unmount();
       cleanup();
     });
-  });
 
-  it('should not create a cycle when a scope suspends and resumes below another scope', async function () {
-    let resolve;
-    let promise = new Promise(r => {
-      resolve = r;
-    });
-    let loaded = false;
-    promise.then(() => {
-      loaded = true;
-    });
+    it('should not create a cycle when a scope suspends and resumes below another scope', async function () {
+      let resolve;
+      let promise = new Promise(r => {
+        resolve = r;
+      });
+      let loaded = false;
+      promise.then(() => {
+        loaded = true;
+      });
 
-    function Load() {
-      if (!loaded) {
-        throw promise;
+      function Load() {
+        if (!loaded) {
+          throw promise;
+        }
+        return null;
       }
-      return null;
-    }
 
-    let setLoadingExternal;
-    function App() {
-      let [isLoading, setLoading] = useState(false);
-      setLoadingExternal = setLoading;
-      let [isBOpen, setBOpen] = useState(false);
-      let [isCOpen, setCOpen] = useState(false);
-      return (
-        <>
-          <Suspense fallback={null}>
-            <FocusScope contain autoFocus>
-              {isLoading && <Load />}
-              <button onClick={() => setBOpen(true)}>Open B</button>
-            </FocusScope>
-          </Suspense>
-          {isBOpen && (
-            <FocusScope contain autoFocus>
-              <button onClick={() => resolve()}>Resume A</button>
-              <button onClick={() => setCOpen(true)}>Open C</button>
-            </FocusScope>
-          )}
-          {isCOpen && (
-            <FocusScope contain autoFocus>
-              <button>C is open</button>
-            </FocusScope>
-          )}
-        </>
-      );
-    }
+      let setLoadingExternal;
+      function App() {
+        let [isLoading, setLoading] = useState(false);
+        setLoadingExternal = setLoading;
+        let [isBOpen, setBOpen] = useState(false);
+        let [isCOpen, setCOpen] = useState(false);
+        return (
+          <>
+            <Suspense fallback={null}>
+              <FocusScope contain autoFocus>
+                {isLoading && <Load />}
+                <button onClick={() => setBOpen(true)}>Open B</button>
+              </FocusScope>
+            </Suspense>
+            {isBOpen && (
+              <FocusScope contain autoFocus>
+                <button onClick={() => resolve()}>Resume A</button>
+                <button onClick={() => setCOpen(true)}>Open C</button>
+              </FocusScope>
+            )}
+            {isCOpen && (
+              <FocusScope contain autoFocus>
+                <button>C is open</button>
+              </FocusScope>
+            )}
+          </>
+        );
+      }
 
-    let {getByRole, queryByRole} = render(<App />);
+      let {getByRole, queryByRole} = render(<App />);
 
-    await user.click(getByRole('button', {name: 'Open B'}));
+      await user.click(getByRole('button', {name: 'Open B'}));
 
-    // Suspend A outside of an event handler. Suspending in response to
-    // synchronous input logs an error, and suspending in a transition
-    // keeps the previous UI mounted so the scope never unmounts.
-    act(() => {
-      setLoadingExternal(true);
+      // Suspend A outside of an event handler. Suspending in response to
+      // synchronous input logs an error, and suspending in a transition
+      // keeps the previous UI mounted so the scope never unmounts.
+      act(() => {
+        setLoadingExternal(true);
+      });
+      expect(queryByRole('button', {name: 'Open B'})).toBeNull();
+
+      await user.click(getByRole('button', {name: 'Resume A'}));
+
+      // The Suspense retry is scheduled on a macrotask, which fake timers block.
+      jest.useRealTimers();
+      await waitFor(() => {
+        expect(getByRole('button', {name: 'Open B'})).toBeTruthy();
+      });
+      jest.useFakeTimers();
+
+      await user.click(getByRole('button', {name: 'Open C'}));
+
+      expect(getByRole('button', {name: 'C is open'})).toBeTruthy();
     });
-    expect(queryByRole('button', {name: 'Open B'})).toBeNull();
-
-    await user.click(getByRole('button', {name: 'Resume A'}));
-
-    // The Suspense retry is scheduled on a macrotask, which fake timers block.
-    jest.useRealTimers();
-    await act(async () => {
-      await new Promise(r => setTimeout(r, 50));
-    });
-    jest.useFakeTimers();
-    expect(getByRole('button', {name: 'Open B'})).toBeTruthy();
-
-    await user.click(getByRole('button', {name: 'Open C'}));
-
-    expect(getByRole('button', {name: 'C is open'})).toBeTruthy();
   });
 
   describe('Unmounting cleanup', () => {
