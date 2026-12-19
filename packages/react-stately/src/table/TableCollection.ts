@@ -106,6 +106,7 @@ export function buildHeaderRows<T>(
   let headerRows: GridNode<T>[][] = Array(maxLength)
     .fill(0)
     .map(() => []);
+  let rowLengths = Array(maxLength).fill(0);
 
   // Convert columns into rows.
   let colIndex = 0;
@@ -115,7 +116,7 @@ export function buildHeaderRows<T>(
       if (item) {
         // Fill the space up until the current column with a placeholder
         let row = headerRows[i];
-        let rowLength = row.reduce((p, c) => p + (c.colSpan ?? 1), 0);
+        let rowLength = rowLengths[i];
         if (rowLength < colIndex) {
           let placeholder: GridNode<T> = {
             type: 'placeholder',
@@ -138,6 +139,7 @@ export function buildHeaderRows<T>(
           }
 
           row.push(placeholder);
+          rowLengths[i] += placeholder.colSpan!;
         }
 
         if (row.length > 0) {
@@ -148,6 +150,7 @@ export function buildHeaderRows<T>(
         item.level = i;
         item.colIndex = colIndex;
         row.push(item);
+        rowLengths[i] += item.colSpan ?? 1;
       }
 
       i--;
@@ -159,7 +162,7 @@ export function buildHeaderRows<T>(
   // Add placeholders at the end of each row that is shorter than the maximum
   let i = 0;
   for (let row of headerRows) {
-    let rowLength = row.reduce((p, c) => p + (c.colSpan ?? 1), 0);
+    let rowLength = rowLengths[i];
     if (rowLength < columnNodes.length) {
       let placeholder: GridNode<T> = {
         type: 'placeholder',

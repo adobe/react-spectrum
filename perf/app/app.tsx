@@ -6,6 +6,16 @@
  */
 
 import {
+  AriaHideFinding,
+  DropLookupFinding,
+  GridAccessorFinding,
+  IntlCacheFinding,
+  ListMoveFinding,
+  TableHeaderFinding,
+  TextAreaFinding,
+  TreeMutationFinding
+} from './findings';
+import {
   Button,
   Cell,
   Checkbox,
@@ -36,8 +46,8 @@ import {
 import {createRoot} from 'react-dom/client';
 import {DndFixture} from './dnd';
 import {InfiniteTableFixture, ReorderFixture} from './workflows';
-import {measurement} from './measure';
 import {MeasuredTableFixture} from './measured-table';
+import {measurement} from './measure';
 import {MutationFixture, ProjectNode, TreeFixture, VariableFixture} from './advanced-collections';
 import React, {useState} from 'react';
 import {sizes} from '../scenarios.mjs';
@@ -88,17 +98,16 @@ const replacement =
         name: `New record ${i}`
       }))
     : [];
-const projects: ProjectNode[] =
-  fixture === 'tree'
-    ? Array.from({length: 20}, (_, i) => ({
-        id: `project-${i}`,
-        name: `Project ${i}`,
-        children: Array.from({length: size / 20}, (_, j) => ({
-          id: `file-${i}-${j}`,
-          name: `File ${i}-${j}`
-        }))
+const projects: ProjectNode[] = ['tree', 'tree-expanded'].includes(fixture)
+  ? Array.from({length: 20}, (_, i) => ({
+      id: `project-${i}`,
+      name: `Project ${i}`,
+      children: Array.from({length: size / 20}, (_, j) => ({
+        id: `file-${i}-${j}`,
+        name: `File ${i}-${j}`
       }))
-    : [];
+    }))
+  : [];
 
 // Mount calibration delays the update itself; other modes are injected by measure.ts.
 function withCalibration(update: () => void) {
@@ -344,6 +353,24 @@ function App() {
             <MutationFixture items={projectRecords} nextPage={nextPage} replacement={replacement} />
           ) : fixture === 'tree' ? (
             <TreeFixture items={projects} />
+          ) : fixture === 'tree-expanded' ? (
+            <TreeFixture items={projects} expanded />
+          ) : fixture === 'finding-list-move' ? (
+            <ListMoveFinding size={size} />
+          ) : fixture === 'finding-tree-mutation' ? (
+            <TreeMutationFinding size={size} />
+          ) : fixture === 'finding-grid-accessors' ? (
+            <GridAccessorFinding size={size} />
+          ) : fixture === 'finding-table-headers' ? (
+            <TableHeaderFinding size={size} />
+          ) : fixture === 'finding-aria-hide' ? (
+            <AriaHideFinding size={size} />
+          ) : fixture === 'finding-drop-lookup' ? (
+            <DropLookupFinding size={size} />
+          ) : fixture === 'finding-intl-cache' ? (
+            <IntlCacheFinding size={size} />
+          ) : fixture === 'finding-textarea' ? (
+            <TextAreaFinding size={size} />
           ) : fixture === 'table' ? (
             <TableFixture />
           ) : fixture === 'resize' ? (

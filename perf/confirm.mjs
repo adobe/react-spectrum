@@ -93,7 +93,7 @@ export function summarizeConfirmation(original, originalDir, experiments, ids) {
   let lines = [
     '# Confirmation',
     '',
-    `Original: ${originalDir} · ${original.builds.base.name} vs ${original.builds.candidate.name} · seed ${options.seed} · ${options.blocks} blocks × ${options.samples} trials · ${options.cpu}× CPU · ${options.scale}× workload`,
+    `Original: ${originalDir} · ${original.builds.base.name} vs ${original.builds.candidate.name} · seed ${options.seed} · ${options.blocks} blocks × ${options.samples} trials · ${options.cpu}× CPU · ${options.size ? `${options.size} exact items` : `${options.scale}× workload`}`,
     '',
     `${experiments.length} confirmation run${experiments.length === 1 ? '' : 's'}, fixed before starting, with seeds ${experiments.map(experiment => experiment.seed).join(', ')} and otherwise identical settings.`,
     '',

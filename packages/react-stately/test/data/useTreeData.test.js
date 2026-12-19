@@ -926,6 +926,31 @@ describe('useTreeData', function () {
     expect(result.current.items[2].children[0].key).toEqual('Sam');
   });
 
+  it('should move multiple interleaved items before the target', function () {
+    const initialItems = [
+      {
+        name: 'root',
+        children: [{name: 'A'}, {name: 'B'}, {name: 'C'}, {name: 'D'}]
+      }
+    ];
+
+    let {result} = renderHook(() => useTreeData({initialItems, getChildren, getKey}));
+    act(() => {
+      result.current.moveBefore('D', ['A', 'C']);
+    });
+    expect(result.current.items[0].children.map(item => item.key)).toEqual(['B', 'A', 'C', 'D']);
+  });
+
+  it('should move multiple interleaved items before the target at the root', function () {
+    const initialItems = [{name: 'A'}, {name: 'B'}, {name: 'C'}, {name: 'D'}];
+
+    let {result} = renderHook(() => useTreeData({initialItems, getChildren, getKey}));
+    act(() => {
+      result.current.moveBefore('D', ['A', 'C']);
+    });
+    expect(result.current.items.map(item => item.key)).toEqual(['B', 'A', 'C', 'D']);
+  });
+
   it('should move an item within its same level before the target by keys with nested items and keep tree order', function () {
     const initialItems = [...initial, {name: 'Emily'}, {name: 'Eli'}];
 

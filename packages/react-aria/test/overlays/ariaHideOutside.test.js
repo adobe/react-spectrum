@@ -311,6 +311,34 @@ describe('ariaHideOutside', function () {
     expect(() => getByTestId('test')).not.toThrow();
   });
 
+  it('should keep targets and top layers visible across a batch of added containers', async function () {
+    let {container, getByRole} = render(<button>Target</button>);
+    let target = getByRole('button');
+    let revert = ariaHideOutside([target]);
+    let parent = document.createElement('div');
+    let sibling = document.createElement('div');
+    let topLayerParent = document.createElement('div');
+    let topLayer = document.createElement('div');
+    topLayer.dataset.reactAriaTopLayer = '';
+    topLayerParent.append(topLayer);
+    parent.append(target, sibling);
+    container.append(parent, topLayerParent);
+
+    await Promise.resolve();
+
+    expect(parent).not.toHaveAttribute('aria-hidden');
+    expect(target).not.toHaveAttribute('aria-hidden');
+    expect(sibling).toHaveAttribute('aria-hidden', 'true');
+    expect(topLayerParent).not.toHaveAttribute('aria-hidden');
+    expect(topLayer).not.toHaveAttribute('aria-hidden');
+
+    revert();
+    expect(sibling).not.toHaveAttribute('aria-hidden');
+    container.append(target);
+    parent.remove();
+    topLayerParent.remove();
+  });
+
   it('should handle when a new element is added and then reparented', async function () {
     let Test = () => {
       const ref = useRef(null);

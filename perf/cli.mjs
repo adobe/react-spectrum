@@ -10,12 +10,14 @@ import {confirm} from './confirm.mjs';
 import {parseArgs} from 'node:util';
 import {run, smoke, validate} from './runner.mjs';
 import {scenarios} from './scenarios.mjs';
+import {sweep} from './sweep.mjs';
 
 const help = `React Aria local production benchmarks
 
   yarn perf build --name baseline
   yarn perf build --name candidate
   yarn perf compare --base baseline --candidate candidate
+  yarn perf sweep --base baseline --candidate candidate --scenario finding-list-move.move-half --sizes 10,100,1000,10000
   yarn perf run --build candidate
   yarn perf calibrate --build candidate
   yarn perf validate --build candidate --runs 20
@@ -29,6 +31,8 @@ Options:
   --samples 5                     Measured trials per arm/scenario/block (smoke: 1)
   --warmup 2                      Discarded trials per arm/scenario/block (smoke: 1)
   --scale 1                       Integer workload multiplier (1–10)
+  --size N                        Exact fixture size (1–1,000,000; overrides --scale)
+  --sizes N,N,...                  Exact sizes for a one-scenario complexity sweep
   --cpu 1                         CPU slowdown factor (1–20); not a device model
   --seed 2026                     Reproducible scenario order, arm order, and gaps
   --runs 20                       Runs for validate (A/A, default 20) or confirm (default 1)
@@ -57,6 +61,8 @@ try {
       samples: {type: 'string'},
       warmup: {type: 'string'},
       scale: {type: 'string', default: '1'},
+      size: {type: 'string'},
+      sizes: {type: 'string'},
       cpu: {type: 'string', default: '1'},
       seed: {type: 'string', default: '2026'},
       runs: {type: 'string'},
@@ -107,21 +113,23 @@ try {
       throw new Error('build requires --name.');
     }
     await build(values.name);
-  } else if (['run', 'compare', 'calibrate', 'validate', 'smoke'].includes(command)) {
+  } else if (['run', 'compare', 'sweep', 'calibrate', 'validate', 'smoke'].includes(command)) {
     // A smoke test checks that everything runs, so it uses the fewest trials that still
     // cover both leading arms and a reset between trials.
     let smoking = command === 'smoke';
+    let comparing = command === 'compare' || command === 'sweep';
     values.blocks ??= smoking ? '2' : '8';
     values.samples ??= smoking ? '1' : '5';
     values.warmup ??= smoking ? '1' : '2';
     let options = {
-      base: command === 'compare' ? values.base : values.build,
-      candidate: command === 'compare' ? values.candidate : undefined,
+      base: comparing ? values.base : values.build,
+      candidate: comparing ? values.candidate : undefined,
       scenario: values.scenario,
       blocks: number('blocks', 1, 100),
       samples: number('samples', 1, 100),
       warmup: number('warmup', 0, 50),
       scale: number('scale', 1, 10),
+      size: values.size === undefined ? undefined : number('size', 1, 1000000),
       cpu: number('cpu', 1, 20, false),
       seed: number('seed', 0, 2147483647),
       absoluteThreshold: number('absolute-threshold', 0, 1000, false),
@@ -132,11 +140,9 @@ try {
       delay: 0,
       delayMode: 'sync'
     };
-    if ((!options.base && !smoking) || (command === 'compare' && !options.candidate)) {
+    if ((!options.base && !smoking) || (comparing && !options.candidate)) {
       throw new Error(
-        command === 'compare'
-          ? 'compare requires --base and --candidate.'
-          : `${command} requires --build.`
+        comparing ? `${command} requires --base and --candidate.` : `${command} requires --build.`
       );
     }
     // Each block leads with one arm, so an odd count would favor one order.
@@ -145,6 +151,18 @@ try {
     }
     if (smoking) {
       await smoke(options);
+    } else if (command === 'sweep') {
+      if (!values.scenario || values.scenario.includes(',')) {
+        throw new Error('sweep requires exactly one --scenario.');
+      }
+      let sweepSizes = values.sizes
+        ?.split(',')
+        .map(value => Number(value))
+        .filter(value => Number.isInteger(value) && value >= 1 && value <= 1000000);
+      if (!sweepSizes?.length || sweepSizes.length !== values.sizes.split(',').length) {
+        throw new Error('--sizes must be comma-separated integers between 1 and 1,000,000.');
+      }
+      await sweep({...options, sizes: [...new Set(sweepSizes)].sort((a, b) => a - b)});
     } else if (command === 'validate') {
       values.runs ??= '20';
       await validate({...options, runs: number('runs', 1, 100)});

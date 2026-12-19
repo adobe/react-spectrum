@@ -453,3 +453,24 @@ test('DOM mutation counts appear beside the other supporting measurements', () =
   }));
   assert.match(report(result), /\| 12 \(30 nodes\) \|/);
 });
+
+test('deterministic work counters appear in their own report section', () => {
+  let result = completed();
+  result.samples = result.samples.map((sample, i) => ({
+    ...sample,
+    counters: {iterations: i ? 20 : 10}
+  }));
+  let text = report(result);
+  assert.match(text, /## Deterministic work counters/);
+  assert.match(text, /\| listbox\.mount \/ base \| iterations \| 10 \|/);
+  assert.match(text, /\| listbox\.mount \/ candidate \| iterations \| 20 \|/);
+});
+
+test('retained heap appears beside timing measurements when collected', () => {
+  let result = completed();
+  result.samples = result.samples.map(sample => ({
+    ...sample,
+    metrics: {...sample.metrics, retainedHeap: 2048}
+  }));
+  assert.match(report(result), /\| 2\.0 KiB \|/);
+});

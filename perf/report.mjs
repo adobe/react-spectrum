@@ -55,6 +55,7 @@ export function metrics(sample) {
     missedFrames: missedFrames(sample.frameIntervals),
     mutations: sample.mutations ?? null,
     nodesChanged: sample.nodesAdded === undefined ? null : sample.nodesAdded + sample.nodesRemoved,
+    retainedHeap: sample.retainedHeap ?? null,
     reportedInteractionMax: interactions.size ? Math.max(...interactions.values()) : null,
     reportedInteractions: interactions.size,
     longFrames: longFrames.length,
@@ -367,6 +368,7 @@ function traceSection(diagnostics) {
 }
 
 const ms = value => (value === null ? 'unavailable' : `${value.toFixed(2)} ms`);
+const bytes = value => (value === null ? '—' : `${(value / 1024).toFixed(1)} KiB`);
 
 export function report(result) {
   let lines = [
@@ -374,7 +376,7 @@ export function report(result) {
     '',
     `${result.started} · Chromium ${result.environment.browser} · React ${result.builds.base.versions.react}`,
     '',
-    `${result.environment.mode ?? 'test'} · ${result.options.cpu ?? 1}× CPU slowdown · ${result.options.scale ?? 1}× workload · ${result.environment.cpu ?? 'CPU not recorded'}`,
+    `${result.environment.mode ?? 'test'} · ${result.options.cpu ?? 1}× CPU slowdown · ${result.options.size ? `${result.options.size} exact items` : `${result.options.scale ?? 1}× workload`} · ${result.environment.cpu ?? 'CPU not recorded'}`,
     '',
     `Base: ${result.builds.base.name} (${result.builds.base.source.sha.slice(0, 10)}).${result.builds.candidate ? ` Candidate: ${result.builds.candidate.name} (${result.builds.candidate.source.sha.slice(0, 10)}).` : ''}`,
     '',
@@ -450,8 +452,8 @@ export function report(result) {
     '',
     '## Supporting measurements',
     '',
-    '| Scenario / arm | Semantic ready median | Trials with Event Timing entries | Observed interaction max* | rAF interval p95 median | Worst rAF interval | Missed frames median | DOM mutations median‡ |',
-    '|---|---:|---:|---:|---:|---:|---:|---:|'
+    '| Scenario / arm | Semantic ready median | Trials with Event Timing entries | Observed interaction max* | rAF interval p95 median | Worst rAF interval | Missed frames median | DOM mutations median‡ | Retained heap median |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|'
   );
   for (let scenario of result.scenarios) {
     for (let arm of Object.keys(result.builds)) {
@@ -476,7 +478,7 @@ export function report(result) {
             samples.map(sample => sample.metrics.ready),
             0.5
           )
-        )} | ${entries.length}/${samples.length} | ${entries.length ? ms(Math.max(...entries)) : 'none reported'} | ${p95s.length ? ms(percentile(p95s, 0.5)) : '—'} | ${frames.length ? ms(Math.max(...frames)) : '—'} | ${missed.length ? percentile(missed, 0.5) : '—'} | ${median('mutations') === null ? '—' : `${median('mutations')} (${median('nodesChanged')} nodes)`} |`
+        )} | ${entries.length}/${samples.length} | ${entries.length ? ms(Math.max(...entries)) : 'none reported'} | ${p95s.length ? ms(percentile(p95s, 0.5)) : '—'} | ${frames.length ? ms(Math.max(...frames)) : '—'} | ${missed.length ? percentile(missed, 0.5) : '—'} | ${median('mutations') === null ? '—' : `${median('mutations')} (${median('nodesChanged')} nodes)`} | ${bytes(median('retainedHeap'))} |`
       );
     }
   }
@@ -485,7 +487,35 @@ export function report(result) {
     '*Event Timing omits ordinary entries below its reporting threshold and rounds durations. These maxima describe only observed entries; missing entries are not zeros. No interaction percentile or INP is inferred from this censored sample.',
     '',
     '‡Mutation records observed from the input until the rendering opportunity, with nodes added plus removed in parentheses. Counts barely vary between trials, so a difference between arms means the DOM work changed even when times are within noise.',
-    '',
+    ''
+  );
+  let hasCounters = result.samples.some(sample => Object.keys(sample.counters ?? {}).length > 0);
+  if (hasCounters) {
+    lines.push(
+      '## Deterministic work counters',
+      '',
+      '| Scenario / arm | Counter | Median |',
+      '|---|---|---:|'
+    );
+    for (let scenario of result.scenarios) {
+      for (let arm of Object.keys(result.builds)) {
+        let samples = result.samples.filter(
+          sample => sample.scenario === scenario.id && sample.arm === arm
+        );
+        let names = [
+          ...new Set(samples.flatMap(sample => Object.keys(sample.counters ?? {})))
+        ].sort();
+        for (let name of names) {
+          let values = samples
+            .map(sample => sample.counters?.[name])
+            .filter(value => Number.isFinite(value));
+          lines.push(`| ${scenario.id} / ${arm} | ${name} | ${percentile(values, 0.5)} |`);
+        }
+      }
+    }
+    lines.push('');
+  }
+  lines.push(
     '## Long animation frames',
     '',
     '| Scenario / arm | Trials with long frames† | Longest frame | Blocking | Script | Style and layout | Forced style and layout | Top script invoker |',
