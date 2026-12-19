@@ -93,6 +93,27 @@ export const RadioGroupControlledExample: RadioGroupStory = {
   }
 };
 
+export const DisabledSelection: RadioGroupStory = {
+  render: () => (
+    <>
+      <Button>Before group</Button>
+      <RadioGroup defaultValue="cats" className={styles.radiogroup}>
+        <Label>Favorite pet</Label>
+        <Radio value="dogs" className={styles.radio}>
+          Dog
+        </Radio>
+        <Radio value="cats" className={styles.radio} isDisabled>
+          Cat (unavailable)
+        </Radio>
+        <Radio value="dragon" className={styles.radio}>
+          Dragon
+        </Radio>
+      </RadioGroup>
+      <Button>After group</Button>
+    </>
+  )
+};
+
 export const RadioGroupInDialogExample: RadioGroupStory = {
   render: props => {
     return (
