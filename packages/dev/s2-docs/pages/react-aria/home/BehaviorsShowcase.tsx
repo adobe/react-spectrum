@@ -27,6 +27,7 @@ import {
   type SeatTier
 } from '../examples/seat-map/SeatMap';
 import {Timeline, clamp, type Clip, type Track} from '../examples/timeline-editor/Timeline';
+// @ts-ignore
 import {scrollFade} from '../../../../../@react-spectrum/s2/style/style-macro' with {type: 'macro'};
 
 interface BehaviorLink {
