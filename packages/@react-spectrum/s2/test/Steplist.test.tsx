@@ -14,6 +14,7 @@ import {act, pointerMap, render, within} from '@react-spectrum/test-utils-intern
 import {Button} from '../src/Button';
 import React from 'react';
 import type {ReactNode} from 'react';
+import type {DOMRefValue} from '@react-types/shared';
 import userEvent from '@testing-library/user-event';
 import {
   Steplist,
@@ -107,7 +108,6 @@ describe('Steplist', () => {
   it('should render with default classes', () => {
     let tree = render(<SteplistExample />);
     let stepList = tree.getByRole('tablist');
-    expect(stepList.parentElement).toHaveClass('react-aria-Wizard');
     expect(stepList).toHaveClass('react-aria-WizardStepList');
     for (let step of within(stepList).getAllByRole('tab')) {
       expect(step).toHaveClass('react-aria-WizardStep');
@@ -221,7 +221,7 @@ describe('Steplist', () => {
   });
 
   it('should support refs', () => {
-    let steplistRef = React.createRef<HTMLDivElement>();
+    let steplistRef = React.createRef<DOMRefValue<HTMLDivElement>>();
     let stepListRef = React.createRef<HTMLDivElement>();
     let stepRef = React.createRef<HTMLDivElement>();
     let panelsRef = React.createRef<HTMLDivElement>();
@@ -242,7 +242,7 @@ describe('Steplist', () => {
     );
 
     expect(stepListRef.current).toBe(tree.getByRole('tablist'));
-    expect(steplistRef.current).toBe(tree.getByRole('tablist').parentElement);
+    expect(steplistRef.current?.UNSAFE_getDOMNode()).toBe(tree.getByRole('tablist').parentElement);
     expect(stepRef.current).toBe(tree.getByRole('tab'));
     expect(panelRef.current).toBe(tree.getByRole('tabpanel'));
     expect(panelsRef.current).toBe(tree.getByRole('tabpanel').parentElement);

@@ -10,19 +10,69 @@
  * governing permissions and limitations under the License.
  */
 
+import {ContextValue} from 'react-aria-components/slots';
+import {createContext, forwardRef, ReactNode} from 'react';
+import {DOMRef, DOMRefValue, GlobalDOMAttributes} from '@react-types/shared';
+import {
+  Wizard as RACWizard,
+  WizardProps as RACWizardProps,
+  WizardRenderProps as RACWizardRenderProps
+} from 'react-aria-components/Wizard';
+import {style} from '../style' with {type: 'macro'};
+import {StyleProps} from './style-utils' with {type: 'macro'};
+import {useDOMRef} from './useDOMRef';
+import {useSpectrumContextProps} from './useSpectrumContextProps';
+
+export interface SteplistProps
+  extends
+    Omit<RACWizardProps, 'className' | 'style' | 'render' | 'children' | keyof GlobalDOMAttributes>,
+    StyleProps {
+  /**
+   * The children of the component (a SteplistStepList and optional SteplistPanels). Buttons with
+   * `slot="previous"` and `slot="next"` move to the previous and next steps.
+   */
+  children?: ReactNode;
+}
+
+export type SteplistRenderProps = RACWizardRenderProps;
+
+export const SteplistContext =
+  createContext<ContextValue<Partial<SteplistProps>, DOMRefValue<HTMLDivElement>>>(null);
+
+const steplist = style({});
+
+/**
+ * A steplist is a way to break a multi-step flow into discrete steps. It is composed of a step list
+ * and optional panels. It renders the step list and panels as a tab list, where each step is a tab.
+ */
+export const Steplist = forwardRef(function Steplist(
+  props: SteplistProps,
+  ref: DOMRef<HTMLDivElement>
+) {
+  [props, ref] = useSpectrumContextProps(props, ref, SteplistContext);
+  let domRef = useDOMRef(ref);
+  let {UNSAFE_style, UNSAFE_className = ''} = props;
+
+  return (
+    <RACWizard
+      {...props}
+      ref={domRef}
+      style={UNSAFE_style}
+      className={(UNSAFE_className ?? '') + steplist}>
+      {props.children}
+    </RACWizard>
+  );
+});
+
 export {
-  Wizard as Steplist,
   WizardStepList as SteplistStepList,
   WizardStep as SteplistStep,
   WizardPanels as SteplistPanels,
   WizardPanel as SteplistPanel,
-  WizardContext as SteplistContext,
   WizardStateContext as SteplistStateContext
 } from 'react-aria-components/Wizard';
 
 export type {
-  WizardProps as SteplistProps,
-  WizardRenderProps as SteplistRenderProps,
   WizardStepListProps as SteplistStepListProps,
   WizardStepListRenderProps as SteplistStepListRenderProps,
   WizardStepProps as SteplistStepProps,
