@@ -5,6 +5,8 @@ import {Keyboard} from './home/Keyboard';
 import {AddressBar, FileTab, Window, GradientText, Card, CardTitle, CardDescription, Arrow, Finger, LearnMoreLink, Scrollable, Section} from './home/components';
 import {CodeBlockBase as CodeBlock} from '../../src/CodeBlock';
 import {ExampleApp} from './home/ExampleApp';
+import {BehaviorsShowcase} from './home/BehaviorsShowcase';
+import {CopyCommand} from './home/CopyCommand';
 import {Styles} from './home/Styles';
 import {KanbanBoard} from './home/KanbanExample';
 import {SwitchAnimation} from './home/SwitchAnimation';
@@ -43,15 +45,15 @@ export const description = 'Accessible, high quality UI components and hooks for
       <link rel="icon" href={reactAriaFavicon} />
       <title>React Aria</title>
       <meta rel="preload" as="font" href="https://use.typekit.net/af/ca4cba/0000000000000000775c55a1/31/l?primer=f592e0a4b9356877842506ce344308576437e4f677d7c9b78ca2162e6cad991a&fvd=n1&v=3" crossOrigin="" />
-      <meta name="description" content="Craft world-class accessible components with custom styles." />
-      <meta name="keywords" content="accessibility,components,react,headless,style-free" />
+      <meta name="description" content="Over 50 accessible components and 70+ composable UI hooks with custom styles, built for humans and AI agents." />
+      <meta name="keywords" content="accessibility,components,hooks,behaviors,react,headless,style-free,ai" />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:image" content={ogImage} />
       <meta property="og:title" content="React Aria" />
       <meta property="og:type" content="website" />
       <meta property="og:url" content={getCurrentPage(props.currentPage).url} />
       <meta property="og:image" content={ogImage} />
-      <meta property="og:description" content="Craft world-class accessible components with custom styles." />
+      <meta property="og:description" content="Over 50 accessible components and 70+ composable UI hooks with custom styles, built for humans and AI agents." />
       <meta property="og:locale" content="en_US" />
       <link rel="canonical" href={getCurrentPage(props.currentPage).url} />
       <script
@@ -62,7 +64,7 @@ export const description = 'Accessible, high quality UI components and hooks for
             '@type': 'WebPage',
             author: 'Adobe Inc',
             name: 'React Aria',
-            description: 'Craft world-class accessible components with custom styles.',
+            description: 'Over 50 accessible components and 70+ composable UI hooks with custom styles, built for humans and AI agents.',
             image: ogImage,
             publisher: {
               '@type': 'Organization',
@@ -80,7 +82,7 @@ export const description = 'Accessible, high quality UI components and hooks for
 
         <section className="max-w-6xl mx-auto pt-24 px-4 sm:px-8 md:px-20 pb-48 sm:pb-60">
           <h1 className="text-3xl md:text-5xl lg:text-6xl font-semibold m-0 mb-4 text-center [text-wrap:balance] [filter:drop-shadow(0_0_0.25em_var(--page-bg))] dark:filter-none"><GradientText>Craft world-class accessible components with custom styles.</GradientText></h1>
-          <p className="m-0 text-slate-800 dark:text-slate-300 text-center text-lg md:text-2xl max-w-3xl mx-auto [text-wrap:balance]">Over 50 components with built-in behavior, adaptive interactions, top-tier accessibility, and internationalization out of the box, ready for your styles.</p>
+          <p className="m-0 text-slate-800 dark:text-slate-300 text-center text-lg md:text-2xl max-w-4xl mx-auto [text-wrap:balance]">Over 50 components and 70+ composable hooks with built-in behavior, adaptive interactions, top-tier accessibility, and internationalization, ready for your styles.</p>
 
           <div className="flex flex-col md:flex-row items-center gap-4 my-10 justify-center">
             <LinkButton size="XL" staticColor="auto" href="getting-started">Get started</LinkButton>
@@ -599,6 +601,38 @@ export const description = 'Accessible, high quality UI components and hooks for
         </PaginatedCarousel>
       </Section>
 
+      <Section className="purple-gradient-background">
+        <h2><GradientText>Go </GradientText><span className="bg-clip-text bg-linear-to-b from-violet-500 to-purple-600">beyond standard</span> <GradientText>components.</GradientText></h2>
+        <p className="m-0">Real applications need more than buttons and menus. React Aria exposes the same low-level interaction, focus, selection, overlay, and virtualization hooks that power its components so you can compose custom interfaces without rebuilding accessibility from scratch.</p>
+        <LearnMoreLink href="interactions/" className="text-purple-700 dark:text-purple-400 hover:bg-purple-400/[15%]">Explore interaction hooks</LearnMoreLink>
+        <BehaviorsShowcase />
+      </Section>
+
+      <Section className="indigo-gradient-background">
+        <h2><GradientText>Built for humans</GradientText> <span className="bg-clip-text bg-linear-to-b from-indigo-500 to-blue-600">and AI agents</span><GradientText>.</GradientText></h2>
+        <p className="m-0">AI agents are great at generating JSX and CSS, but getting browser and screen reader quirks, mobile interactions, internationalization, and keyboard navigation right takes years of testing. React Aria gives agents battle-tested components and interaction hooks, structured documentation, and skills so generated UI works reliably for everyone.</p>
+        <LearnMoreLink href="ai" className="text-indigo-700 dark:text-indigo-400 hover:bg-indigo-400/[15%]">Working with AI</LearnMoreLink>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          <Card>
+            <CardTitle>Agent Skills</CardTitle>
+            <CardDescription>Install the React Aria skill to give coding agents API guidance, hook contracts, architecture guides, and 20+ runnable custom-widget examples.</CardDescription>
+            <CopyCommand command="npx skills add https://react-aria.adobe.com" />
+          </Card>
+
+          <Card>
+            <CardTitle>MCP Server</CardTitle>
+            <CardDescription>Connect the <a href="ai#mcp-server">React Aria MCP server</a> to Cursor, VS Code, Claude Code, Codex, or Gemini CLI for live documentation and API lookup.</CardDescription>
+            <CopyCommand command="npx @react-aria/mcp@latest" />
+          </Card>
+
+          <Card>
+            <CardTitle>Markdown &amp; llms.txt</CardTitle>
+            <CardDescription>Every documentation page is available as standalone <a href="ai#markdown-docs">Markdown</a> with a "Copy for LLM" button and a complete <a href="llms.txt" target="_blank">llms.txt</a> index.</CardDescription>
+          </Card>
+        </div>
+      </Section>
+
       <section className="max-w-6xl mx-auto px-8 md:px-20 pb-20">
         <h2 className="pb-8"><GradientText>Ready to get started?</GradientText></h2>
 
@@ -608,16 +642,14 @@ export const description = 'Accessible, high quality UI components and hooks for
             <CardDescription>Learn how to install and setup React Aria in your project, and build and style a component.</CardDescription>
           </a>
 
-          <SearchMenuWrapperServer currentPage={props.currentPage}>
-            <SearchMenuButton className="font-[inherit] block text-start no-underline card-shadow border-0 bg-white dark:bg-zinc-800 rounded-xl p-6 transition duration-300 card-shadow-hover hover:scale-[101%] cursor-pointer">
-              <CardTitle>View Components <ArrowRight aria-hidden className="inline w-5 h-5 mb-1 align-middle" /></CardTitle>
-              <CardDescription>See an overview of all of the components and hooks offered by React Aria.</CardDescription>
-            </SearchMenuButton>
-          </SearchMenuWrapperServer>
+          <a href="components/" className="no-underline card-shadow bg-white dark:bg-zinc-800 rounded-xl p-6 transition duration-300 card-shadow-hover hover:scale-[101%]">
+            <CardTitle>Components &amp; Hooks <ArrowRight aria-hidden className="inline w-5 h-5 mb-1 align-middle" /></CardTitle>
+            <CardDescription>Browse over 50 accessible components and 70+ composable interaction, focus, selection, and overlay hooks.</CardDescription>
+          </a>
 
           <a href="examples/" className="no-underline card-shadow bg-white dark:bg-zinc-800 rounded-xl p-6 transition duration-300 card-shadow-hover hover:scale-[101%]">
             <CardTitle>Explore Examples <ArrowRight aria-hidden className="inline w-5 h-5 mb-1 align-middle" /></CardTitle>
-            <CardDescription>Check out some fully styled examples showing what is possible with React Aria.</CardDescription>
+            <CardDescription>Check out over 20 full-app and custom-behavior examples showing what is possible with React Aria.</CardDescription>
           </a>
         </div>
       </section>

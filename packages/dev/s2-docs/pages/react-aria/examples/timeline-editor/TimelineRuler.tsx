@@ -1,28 +1,56 @@
-import React, {useRef, useMemo} from 'react';
-import {useMove, mergeProps} from 'react-aria';
+import React, {useMemo, useRef} from 'react';
+import {mergeProps} from 'react-aria/mergeProps';
+import {useMove} from 'react-aria/useMove';
+import {useScrollWheel} from 'react-aria/useScrollWheel';
 import {clamp, roundTime} from './Timeline';
 
 export interface TimelineRulerProps {
   duration: number;
+  playhead: number;
   pxPerSecond: number;
   majorStep: number;
   playheadRef?: React.RefObject<HTMLDivElement | null>;
+  isWheelScrubDisabled?: boolean;
   onScrubStart?: () => void;
   onScrubEnd?: () => void;
+  onWheelScrubStart?: () => void;
   onSeek: (time: number) => void;
 }
 
 export function TimelineRuler({
   duration,
+  playhead,
   pxPerSecond,
   majorStep,
   playheadRef,
+  isWheelScrubDisabled = false,
   onScrubStart,
   onScrubEnd,
+  onWheelScrubStart,
   onSeek
 }: TimelineRulerProps) {
   let rulerRef = useRef<HTMLDivElement>(null);
   let rawTimeRef = useRef(0);
+  let playheadValueRef = useRef(playhead);
+  playheadValueRef.current = playhead;
+
+  useScrollWheel(
+    {
+      isDisabled: isWheelScrubDisabled,
+      onScroll: ({deltaX, deltaY}) => {
+        let delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+        onWheelScrubStart?.();
+        let next = clamp(
+          roundTime(playheadValueRef.current + delta / (pxPerSecond * 2.5)),
+          0,
+          duration
+        );
+        playheadValueRef.current = next;
+        onSeek(next);
+      }
+    },
+    rulerRef
+  );
 
   let {moveProps} = useMove({
     onMoveStart() {

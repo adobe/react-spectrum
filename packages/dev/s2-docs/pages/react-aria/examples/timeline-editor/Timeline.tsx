@@ -3,8 +3,6 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useGrid} from 'react-aria/useGrid';
 import {useGridState, GridCollection} from 'react-stately/useGridState';
 import {useScrollWheel} from 'react-aria/useScrollWheel';
-import {useFocusWithin} from 'react-aria/useFocusWithin';
-import {useHover} from 'react-aria/useHover';
 import {useCollator} from 'react-aria/useCollator';
 import {useLocale} from 'react-aria/I18nProvider';
 import type {Key} from '@react-types/shared';
@@ -121,16 +119,13 @@ export function Timeline({
   renderTrackIcon
 }: TimelineProps) {
   let [isScrubbing, setIsScrubbing] = useState(false);
-  let [isTimelineFocused, setTimelineFocused] = useState(false);
+  let [isAltPressed, setAltPressed] = useState(false);
 
   let tracksRef = useRef<HTMLDivElement>(null);
   let viewportRef = useRef<HTMLDivElement>(null);
   let playheadRef = useRef<HTMLDivElement>(null);
-  let altPressedRef = useRef(false);
-  let playheadValueRef = useRef(playhead);
   let zoomValueRef = useRef(pxPerSecond);
 
-  playheadValueRef.current = playhead;
   zoomValueRef.current = pxPerSecond;
 
   let tracksById = useMemo(() => new Map(tracks.map(track => [track.id, track])), [tracks]);
@@ -254,13 +249,13 @@ export function Timeline({
     }
   }, [selectedClipId, state.selectionManager]);
 
-  // Track Alt modifier state so Alt + scroll wheel adjusts zoom.
+  // Track Alt modifier state so Alt + scroll wheel adjusts zoom without blocking native scrolling.
   useEffect(() => {
     let syncAlt = (e: KeyboardEvent) => {
-      altPressedRef.current = e.altKey;
+      setAltPressed(e.altKey);
     };
     let onBlur = () => {
-      altPressedRef.current = false;
+      setAltPressed(false);
     };
     window.addEventListener('keydown', syncAlt);
     window.addEventListener('keyup', syncAlt);
@@ -272,29 +267,12 @@ export function Timeline({
     };
   }, []);
 
-  let {focusWithinProps} = useFocusWithin({
-    onFocusWithinChange: setTimelineFocused
-  });
-  let {hoverProps, isHovered: isTimelineHovered} = useHover({});
-
   useScrollWheel(
     {
-      isDisabled: !isTimelineFocused && !isTimelineHovered,
+      isDisabled: !isAltPressed || !onZoomChange,
       onScroll: ({deltaX, deltaY}) => {
-        if (altPressedRef.current && onZoomChange) {
-          let delta = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
-          onZoomChange(clamp(Math.round(zoomValueRef.current - delta * 0.15), minZoom, maxZoom));
-        } else {
-          let delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
-          onScrubStart?.();
-          let next = clamp(
-            roundTime(playheadValueRef.current + delta / (zoomValueRef.current * 2.5)),
-            0,
-            duration
-          );
-          playheadValueRef.current = next;
-          onPlayheadChange(next);
-        }
+        let delta = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
+        onZoomChange?.(clamp(Math.round(zoomValueRef.current - delta * 0.15), minZoom, maxZoom));
       }
     },
     viewportRef
@@ -312,7 +290,7 @@ export function Timeline({
   );
 
   return (
-    <div {...focusWithinProps} className="timeline-workspace">
+    <div className="timeline-workspace">
       <div className="timeline-sidebar" aria-hidden="true">
         <div className="timeline-sidebar-corner">Tracks</div>
         {tracks.map(track => (
@@ -336,18 +314,21 @@ export function Timeline({
         ))}
       </div>
 
-      <div {...hoverProps} ref={viewportRef} className="timeline-viewport">
+      <div ref={viewportRef} className="timeline-viewport">
         <div className="timeline-canvas" style={{width: canvasWidth}}>
           <TimelineRuler
             duration={duration}
+            playhead={playhead}
             pxPerSecond={pxPerSecond}
             majorStep={majorStep}
             playheadRef={playheadRef}
+            isWheelScrubDisabled={isAltPressed}
             onScrubStart={() => {
               onScrubStart?.();
               setIsScrubbing(true);
             }}
             onScrubEnd={() => setIsScrubbing(false)}
+            onWheelScrubStart={onScrubStart}
             onSeek={onPlayheadChange}
           />
 

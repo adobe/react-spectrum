@@ -511,3 +511,49 @@
     --c: oklch(26% 0.06 150);
   }
 }
+
+.home .purple-gradient-background {
+  --a: oklch(93% 0.09 295);
+  --a-shape: ellipse 32% 28% at 28% 55%;
+  --b: oklch(94% 0.1 275);
+  --b-shape: ellipse 36% 30% at 68% 45%;
+  --c: oklch(95% 0.08 315);
+  --c-shape: ellipse 40% 25% at 50% 72%;
+  background:
+    radial-gradient(var(--a-shape), var(--a), transparent),
+    radial-gradient(var(--b-shape), var(--b), transparent),
+    radial-gradient(var(--c-shape), var(--c), transparent);
+}
+
+@media (width < 768px) {
+  .home .purple-gradient-background {
+    --a-shape: circle 320px at 25% 65%;
+    --b-shape: circle 320px at 65% 65%;
+    --c-shape: circle 320px at 50% 72%;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .home .purple-gradient-background {
+    --a: oklch(26% 0.1 295);
+    --b: oklch(25% 0.09 275);
+    --c: oklch(27% 0.09 315);
+  }
+}
+
+.home .indigo-gradient-background {
+  --a: oklch(94% 0.07 265);
+  --a-shape: ellipse 35% 30% at 30% 56%;
+  --b: oklch(95% 0.08 240);
+  --b-shape: ellipse 35% 30% at 70% 50%;
+  background:
+    radial-gradient(var(--a-shape), var(--a), transparent),
+    radial-gradient(var(--b-shape), var(--b), transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .home .indigo-gradient-background {
+    --a: oklch(25% 0.08 265);
+    --b: oklch(24% 0.08 240);
+  }
+}

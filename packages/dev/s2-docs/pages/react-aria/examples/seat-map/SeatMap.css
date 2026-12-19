@@ -282,7 +282,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  cursor: pointer;
   user-select: none;
   box-sizing: border-box;
   outline: none;
@@ -495,7 +494,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
 
   &:hover {
     background: var(--highlight-hover);

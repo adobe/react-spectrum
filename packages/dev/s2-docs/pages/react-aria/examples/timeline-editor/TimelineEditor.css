@@ -41,8 +41,6 @@
   height: var(--spacing-8);
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
-  background: var(--gray-100);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
