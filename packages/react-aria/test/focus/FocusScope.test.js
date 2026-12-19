@@ -24,7 +24,7 @@ import {enableShadowDOM} from 'react-stately/private/flags/flags';
 import {FocusScope, useFocusManager} from '../../src/focus/FocusScope';
 import {focusScopeTree} from '../../src/focus/FocusScope';
 import {Provider} from '@adobe/react-spectrum/Provider';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {Suspense, useEffect, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
 import {Example as StorybookExample} from '../../stories/focus/FocusScope.stories';
 import {UNSAFE_PortalProvider} from '../../src/overlays/PortalProvider';
@@ -2734,6 +2734,62 @@ if (parseInt(React.version, 10) >= 17) {
       unmount();
       cleanup();
     });
+  });
+
+  it('should not create a cycle when a scope suspends and resumes below another scope', async function () {
+    let resolve;
+    let promise = new Promise(r => {
+      resolve = r;
+    });
+    let loaded = false;
+    promise.then(() => {
+      loaded = true;
+    });
+
+    function Load() {
+      if (!loaded) {
+        throw promise;
+      }
+      return null;
+    }
+
+    function App() {
+      let [isLoading, setLoading] = useState(false);
+      let [isBOpen, setBOpen] = useState(false);
+      let [isCOpen, setCOpen] = useState(false);
+      return (
+        <>
+          <Suspense fallback={null}>
+            <FocusScope contain autoFocus>
+              {isLoading && <Load />}
+              <button onClick={() => setBOpen(true)}>Open B</button>
+            </FocusScope>
+          </Suspense>
+          {isBOpen && (
+            <FocusScope contain autoFocus>
+              <button onClick={() => setLoading(true)}>Suspend A</button>
+              <button onClick={() => resolve()}>Resume A</button>
+              <button onClick={() => setCOpen(true)}>Open C</button>
+            </FocusScope>
+          )}
+          {isCOpen && (
+            <FocusScope contain autoFocus>
+              <button>C is open</button>
+            </FocusScope>
+          )}
+        </>
+      );
+    }
+
+    let {getByRole} = render(<App />);
+
+    await user.click(getByRole('button', {name: 'Open B'}));
+    await user.click(getByRole('button', {name: 'Suspend A'}));
+    await user.click(getByRole('button', {name: 'Resume A'}));
+    await act(async () => {});
+    await user.click(getByRole('button', {name: 'Open C'}));
+
+    expect(getByRole('button', {name: 'C is open'})).toBeTruthy();
   });
 
   describe('Unmounting cleanup', () => {

@@ -1135,6 +1135,7 @@ class Tree {
       parentNode.removeChild(node);
       if (children.size > 0) {
         children.forEach(child => parentNode && parentNode.addChild(child));
+        node.children = new Set();
       }
     }
 
