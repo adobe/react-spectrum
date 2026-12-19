@@ -68,6 +68,7 @@ Below is a list of the ARIA patterns supported by `createTester`. See the accomp
 - [ListView](https://react-spectrum.adobe.com/ListView/testing)
 - [Menu](https://react-spectrum.adobe.com/Menu/testing)
 - [Picker](https://react-spectrum.adobe.com/Picker/testing)
+- [Popover](https://react-spectrum.adobe.com/Popover/testing)
 - [RadioGroup](https://react-spectrum.adobe.com/RadioGroup/testing)
 - [TableView](https://react-spectrum.adobe.com/TableView/testing)
 - [Tabs](https://react-spectrum.adobe.com/Tabs/testing)

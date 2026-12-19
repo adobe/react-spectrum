@@ -60,9 +60,9 @@ Skip the testers and write manual interactions for the following cases:
 
 - When testing a Menu or Dialog rendered without a trigger, or when testing interactive elements embedded inside rows or cells (e.g. an ActionMenu inside a TreeView row). The testers assume a trigger exists and do not reach into row/cell content.
 - tests that verify exact focus order, arrow key cycling, or specific modifier key behavior. Use `fireEvent.keyDown` or `userEvent.keyboard` directly so the test is actually testing the desired keyboard flow.
-- when `isOpen` or `defaultOpen` is set, `open()` will no-op but the tester's `root` must still resolve to the trigger element. Use `getByLabelText` or `getByTestId` rather than `getByRole('button')` to avoid ambiguity when multiple buttons are in the DOM.
+- when `isOpen` or `defaultOpen` is set, `open()` will no-op but the tester's `root` must still resolve to the trigger element (for `Modal` and `Popover`, `getModal()` / `getPopover()` and `close()` still work when already open). Use `getByLabelText` or `getByTestId` rather than `getByRole('button')` to avoid ambiguity when multiple buttons are in the DOM.
 - testing `isDismissible`, `isKeyboardDismissDisabled`, or outside-click behavior. Use `userEvent.click(document.body)` or `user.keyboard('[Escape]')` directly and assert the expected state afterwards.
-- when a Dialog closes via an action button (not the explicit close/dismiss button) you should instead click that button manually, then use `dialogTester.getDialog()` to assert whether the dialog is still present.
+- when a Dialog or Popover closes via an action button (not the explicit close/dismiss button) you should instead click that button manually, then use `modalTester.getModal()` or `popoverTester.getPopover()` to assert whether it is still present.
 
 ### Draggable handle components
 
@@ -87,30 +87,20 @@ The pattern name passed to `createTester` is the ARIA pattern name — not the S
 |---|---|---|
 | `'CheckboxGroup'` | CheckboxGroup | `getCheckboxGroup()`, `getCheckboxes()`, `getSelectedCheckboxes()`, `toggleCheckbox({checkbox})` |
 | `'ComboBox'` | ComboBox | `getCombobox()`, `getListbox()`, `getOptions()`, `open()`, `toggleOptionSelection({option})` |
-| `'Dialog'` | Dialog | `getTrigger()`, `getDialog()`, `open()`, `close()` — pass `overlayType: 'modal'` or `'popover'` to `createTester` |
 | `'GridList'` | ListView | `getGridlist()`, `getRows()`, `getSelectedRows()`, `toggleRowSelection({row})`, `triggerRowAction({row})` |
 | `'Menu'` | Menu | `getTrigger()`, `getMenu()`, `getOptions()`, `open()`, `toggleOptionSelection({option})`, `openSubmenu({submenuTrigger})`, `close()` |
+| `'Modal'` | Dialog, AlertDialog, CustomDialog | `getTrigger()`, `getModal()`, `open()`, `close()` |
+| `'Popover'` | Popover | `getTrigger()`, `getPopover()`, `open()`, `close()` |
 | `'RadioGroup'` | RadioGroup | `getRadioGroup()`, `getRadios()`, `getSelectedRadio()`, `triggerRadio({radio})` |
 | `'Select'` | Picker | `getTrigger()`, `getListbox()`, `getOptions()`, `toggleOptionSelection({option})` |
 | `'Table'` | TableView | `getTable()`, `getRows()`, `getFooterRows()`, `getColumns()`, `getSelectedRows()`, `toggleRowSelection({row})`, `toggleSort({column})`, `triggerRowAction({row})` |
 | `'Tabs'` | Tabs | `getTablist()`, `getTabs()`, `getTabpanels()`, `getSelectedTab()`, `triggerTab({tab})` |
 | `'Tree'` | TreeView | `getTree()`, `getRows()`, `getSelectedRows()`, `toggleRowSelection({row})`, `toggleRowExpansion({row})`, `triggerRowAction({row})` |
 
-#### Dialog `overlayType` reference
-
-Pass `overlayType` to `createTester` so the tester knows how the overlay is mounted:
-
-| S2 component | `overlayType` |
-|---|---|
-| `Dialog` | `'modal'` |
-| `AlertDialog` | `'modal'` |
-| `CustomDialog` | `'modal'` |
-| Popover-based dialogs | `'popover'` |
-
 ```ts
-let dialogTester = testUtilUser.createTester('Dialog', {root: tree.getByRole('button'), overlayType: 'modal'});
-await dialogTester.open();
-expect(dialogTester.getDialog()).toBeVisible();
+let modalTester = testUtilUser.createTester('Modal', {root: tree.getByRole('button')});
+await modalTester.open();
+expect(modalTester.getModal()).toBeVisible();
 ```
 
 ### Per-component reference
@@ -121,6 +111,7 @@ expect(dialogTester.getDialog()).toBeVisible();
 - [ListView]({{testingBase}}ListView/testing.md)
 - [Menu]({{testingBase}}Menu/testing.md)
 - [Picker]({{testingBase}}Picker/testing.md)
+- [Popover]({{testingBase}}Popover/testing.md)
 - [RadioGroup]({{testingBase}}RadioGroup/testing.md)
 - [TableView]({{testingBase}}TableView/testing.md)
 - [Tabs]({{testingBase}}Tabs/testing.md)
