@@ -1,4 +1,4 @@
-.PHONY: clean test lint build sync-starter-css check-starter-css
+.PHONY: clean test lint build sync-starter-css check-starter-css tsdiff tsdiff-skip-build tsdiff-published tsdiff-branch tsdiff-base tsdiff-compare
 
 SHELL := /bin/bash
 PATH := ./node_modules/.bin:$(PATH)
@@ -127,6 +127,24 @@ build:
 	node scripts/moveTypes.mjs
 	rm -rf types
 
+tsdiff:
+	./scripts/tsdiff.sh $(ARGS)
+
+tsdiff-skip-build:
+	./scripts/tsdiff.sh --skip-build $(ARGS)
+
+tsdiff-published:
+	./scripts/tsdiff.sh --published $(ARGS)
+
+tsdiff-branch:
+	./scripts/tsdiff.sh branch $(ARGS)
+
+tsdiff-base:
+	./scripts/tsdiff.sh base $(ARGS)
+
+tsdiff-compare:
+	./scripts/tsdiff.sh compare $(ARGS)
+
 website:
 	yarn build:docs --public-url /reactspectrum/$$(git rev-parse HEAD)/docs --dist-dir dist/$$(git rev-parse HEAD)/docs
 	cp packages/dev/docs/pages/disallow-robots.txt dist/$$(git rev-parse HEAD)/docs/robots.txt
@@ -180,10 +198,6 @@ hooks-starter: sync-starter-css
 
 s2-storybook-docs:
 	yarn build:s2-storybook-docs -o dist/production/docs/s2
-
-s2-api-diff:
-	node scripts/buildBranchAPI.js
-	node scripts/api-diff.js --skip-same --skip-style-props
 
 s2-docs:
 	DOCS_ENV=stage PUBLIC_URL=/$(BRANCH_TYPE)/$(HASH) $(MAKE) build-s2-docs

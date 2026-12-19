@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+'use strict';
+
+// Resolves and executes the platform-specific `tsdiff` binary (or a local cargo build).
+
+const fs = require('fs');
+const path = require('path');
+
+const NAME = 'tsdiff';
+const EXECUTABLE = process.platform === 'win32' ? `${NAME}.exe` : NAME;
+
+// Try both glibc and musl on Linux in case the package manager ignored `libc`.
+function candidates() {
+  const base = `${NAME}-${process.platform}-${process.arch}`;
+  if (process.platform !== 'linux') {
+    return [base];
+  }
+  return isMusl() ? [`${base}-musl`, base] : [base, `${base}-musl`];
+}
+
+function isMusl() {
+  try {
+    return fs.readdirSync('/lib').some((entry) => entry.startsWith('ld-musl-'));
+  } catch {
+    return false;
+  }
+}
+
+function resolvePublished() {
+  for (const pkg of candidates()) {
+    try {
+      return require.resolve(`${pkg}/${EXECUTABLE}`);
+    } catch {}
+  }
+  return null;
+}
+
+function resolveLocalBuild() {
+  const root = path.join(__dirname, '..');
+  for (const profile of ['release', 'debug']) {
+    const candidate = path.join(root, 'target', profile, EXECUTABLE);
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+const binPath = resolvePublished() ?? resolveLocalBuild();
+if (binPath == null) {
+  process.stderr.write(
+    `tsdiff could not find its "${candidates()[0]}" binary for ${process.platform} ${process.arch}.\n\n` +
+      'It arrives through optionalDependencies, so `--no-optional` and `--omit=optional` both skip it, ' +
+      'as does copying node_modules from a machine of a different platform; reinstalling on this machine ' +
+      'fixes those. If you are working in the react-spectrum monorepo, build it instead:\n\n' +
+      '  cd packages/dev/tsdiff && cargo build --release\n'
+  );
+  process.exit(1);
+}
+
+run();
+
+function run() {
+  const args = process.argv.slice(2);
+
+  // Prefer execve (Node 23.11+, non-Windows) to preserve signals, exit code, and TTY handling.
+  if (typeof process.execve === 'function') {
+    try {
+      process.execve(binPath, [binPath, ...args]);
+    } catch {}
+  }
+
+  const result = require('child_process').spawnSync(binPath, args, {stdio: 'inherit'});
+  if (result.error) {
+    throw result.error;
+  }
+  // Signal death has no exit code of its own; 128 + signal is what a shell reports.
+  process.exit(
+    result.signal ? 128 + require('os').constants.signals[result.signal] : result.status
+  );
+}

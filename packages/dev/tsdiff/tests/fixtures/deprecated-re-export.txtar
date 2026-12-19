@@ -1,0 +1,42 @@
+The branch deprecates @fixture/a's defaults, a const typed by Options, which
+@fixture/b re-exports. A deprecated export isn't part of the API (U26), so
+defaults is removed from both packages, while Options is unchanged in both.
+-- base/packages/a/package.json --
+{"name": "@fixture/a", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- base/packages/a/dist/types.d.ts --
+export interface Options {
+  size: number;
+}
+/** The default options. */
+export declare const defaults: Options;
+-- base/packages/b/package.json --
+{
+  "name": "@fixture/b",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/a": "^1.0.0"}
+}
+-- base/packages/b/dist/types.d.ts --
+export {defaults} from '@fixture/a';
+export type {Options} from '@fixture/a';
+-- branch/packages/a/package.json --
+{"name": "@fixture/a", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- branch/packages/a/dist/types.d.ts --
+export interface Options {
+  size: number;
+}
+/**
+ * The default options.
+ * @deprecated Use your own options.
+ */
+export declare const defaults: Options;
+-- branch/packages/b/package.json --
+{
+  "name": "@fixture/b",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/a": "^1.0.0"}
+}
+-- branch/packages/b/dist/types.d.ts --
+export {defaults} from '@fixture/a';
+export type {Options} from '@fixture/a';

@@ -1,0 +1,56 @@
+The branch adds a property to @fixture/b's Style, which @fixture/a's AProps
+uses. @fixture/b exports Style with `export *` from a file that has an import
+and no export statements, so TypeScript exports the file's declarations
+without `export` (U25). The report shows the change under @fixture/b, and
+again under Referenced types with AProps as a dependent.
+-- base/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/b": "^1.0.0"}
+}
+-- base/packages/a/dist/types.d.ts --
+import {Style} from '@fixture/b';
+export interface AProps {
+  style: Style;
+}
+-- base/packages/b/package.json --
+{"name": "@fixture/b", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- base/packages/b/dist/types.d.ts --
+export * from './style';
+-- base/packages/b/dist/style.d.ts --
+import {Theme} from './theme';
+interface Style {
+  theme: Theme;
+}
+-- base/packages/b/dist/theme.d.ts --
+export interface Theme {
+  dark: boolean;
+}
+-- branch/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/b": "^1.0.0"}
+}
+-- branch/packages/a/dist/types.d.ts --
+import {Style} from '@fixture/b';
+export interface AProps {
+  style: Style;
+}
+-- branch/packages/b/package.json --
+{"name": "@fixture/b", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- branch/packages/b/dist/types.d.ts --
+export * from './style';
+-- branch/packages/b/dist/style.d.ts --
+import {Theme} from './theme';
+interface Style {
+  theme: Theme;
+  color?: string;
+}
+-- branch/packages/b/dist/theme.d.ts --
+export interface Theme {
+  dark: boolean;
+}

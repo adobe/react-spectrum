@@ -5,9 +5,10 @@ const octokit = new Octokit({
   auth: `token ${process.env.GITHUB_TOKEN}`
 });
 
-run();
-
 let commentKey = '<!-- APIDifferComment -->';
+// GitHub rejects comment bodies longer than this.
+const MAX_COMMENT_LENGTH = 65536;
+const FENCE = '```\n';
 
 async function run() {
   let pr;
@@ -65,7 +66,7 @@ async function run() {
     let commentId = await findDifferComment(pr);
     let diffs;
     try {
-      diffs = fs.readFileSync('/tmp/dist/ts-diff.txt');
+      diffs = fs.readFileSync('/tmp/dist/ts-diff.txt', 'utf8');
     } catch (e) {
       console.log('No TS Diff output to run on.');
       return;
@@ -76,10 +77,7 @@ async function run() {
         await octokit.issues.deleteComment({
           owner: 'adobe',
           repo: 'react-spectrum',
-          comment_id: commentId,
-          body: `${commentKey}## API Changes
-${diffs}
-`
+          comment_id: commentId
         });
       }
       // create new comment
@@ -87,9 +85,7 @@ ${diffs}
         owner: 'adobe',
         repo: 'react-spectrum',
         issue_number: pr,
-        body: `${commentKey}## API Changes
-${diffs}
-`
+        body: commentBody(diffs)
       });
     } else if (commentId != null) {
       // delete existing comment, it no longer applies
@@ -100,6 +96,54 @@ ${diffs}
       });
     }
   }
+}
+
+function commentBody(diffs) {
+  let header = `${commentKey}## API Changes\n`;
+  let body = `${header}${diffs}\n`;
+  if (body.length <= MAX_COMMENT_LENGTH) {
+    return body;
+  }
+
+  let workflow = `https://app.circleci.com/pipelines/workflows/${process.env.CIRCLE_WORKFLOW_ID}`;
+  let note = `> [!WARNING]
+> These API changes are too long for a comment, so they are cut off. The full report is the \`ts-diff.txt\` artifact of the \`ts-diff\` job in [this CircleCI workflow](${workflow}).
+
+`;
+  let limit = MAX_COMMENT_LENGTH - header.length - note.length - 1;
+  return `${header}${note}${truncateReport(diffs, limit)}\n`;
+}
+
+// Cuts the report to at most `limit` characters: before a `###` or `####`
+// heading, unless that drops more than half of the space, otherwise at a line
+// break, closing any code fence left open.
+function truncateReport(report, limit) {
+  let heading = 0;
+  let line = 0;
+  let lineInFence = false;
+  let inFence = false;
+  let offset = 0;
+  for (let text of report.split('\n')) {
+    if (offset > limit) {
+      break;
+    }
+    if (!inFence && /^#{3,4} /.test(text)) {
+      heading = offset;
+    }
+    if (offset + (inFence ? FENCE.length : 0) <= limit) {
+      line = offset;
+      lineInFence = inFence;
+    }
+    if (text.startsWith('```')) {
+      inFence = !inFence;
+    }
+    offset += text.length + 1;
+  }
+
+  if (heading >= limit / 2) {
+    return report.slice(0, heading);
+  }
+  return report.slice(0, line) + (lineInFence ? FENCE : '');
 }
 
 async function findDifferComment(pr, page = 1) {
@@ -128,4 +172,10 @@ async function findDifferComment(pr, page = 1) {
     commentId = await findDifferComment(pr, page + 1);
   }
   return commentId;
+}
+
+module.exports = {commentBody};
+
+if (require.main === module) {
+  run();
 }

@@ -1,6 +1,6 @@
 # Weekly API Diff Automation
 
-Runs weekly via GitHub Actions. Compares the current `main` API surface against the last release baseline and posts a summary to Slack.
+Runs weekly via GitHub Actions. Compares the current `main` API surface against the last release baseline, and saves the diff and the week's changes to a snapshots repo.
 
 A local fallback via macOS launchd is also available (see below).
 
@@ -22,17 +22,15 @@ A local fallback via macOS launchd is also available (see below).
 ## How It Works (GitHub Actions)
 
 1. GH Actions fires every Monday at 9am PT (`cron: '0 17 * * 1'`)
-2. Builds current `main` API snapshot via `yarn build:api-branch`
-3. Builds release baseline via `yarn build:api-published` (auto-detects last Publish commit)
-4. Generates diff via `yarn compare:apis --isCI`
-5. Detects if a new release landed since the last committed diff (via `last-publish-hash.txt` in snapshots repo)
-6. Computes week-to-week delta by comparing against the most recent committed diff
-7. Commits new diff + updated hash to snapshots repo (skipped if nothing changed or diff is empty)
-8. Summarizes via GitHub Models and posts one of four Slack messages:
-   - No pending API changes vs release (release consumed everything)
-   - New release since last diff: links to full diff as fresh baseline
-   - No new changes since last diff: links to previous diff
-   - Normal: LLM summary of week-to-week delta
+2. Builds tsdiff (`cargo build --release` in `packages/dev/tsdiff`)
+3. Builds the current `main` and stages publish-ready packages into a temporary Yarn workspace via `scripts/stage-publish-workspace.mjs`, then extracts its API into `dist/branch-api` with `tsdiff get-local-api`
+4. Builds the release baseline: `scripts/build-ref-api.sh` checks out the last `react-aria-components` minor or major release (its `x.y.0` tag) in a temporary worktree, builds and stages it via `scripts/stage-publish-workspace.mjs --skip-build`, and extracts it into `dist/base-api` using the checkout's `tsdiff.json`
+5. Generates the diff with `tsdiff compare --ci`
+6. Detects whether a release landed since the last committed diff (via `last-publish-hash.txt` in the snapshots repo). A minor or major release makes this diff the new baseline, with no delta.
+7. Otherwise computes the week-to-week delta: `scripts/build-ref-api.sh` extracts last week's `main` (from `last-main-hash.txt`), and `tsdiff compare` diffs it against the current snapshot. The first run only records the hash.
+8. Commits the diff, the delta and the updated hashes to the snapshots repo (skipped if the diff is empty, or if there's neither a minor or major release nor a delta)
+
+The workflow doesn't summarize the changes or post to Slack: since [#10473](https://github.com/adobe/react-spectrum/pull/10473), a Claude routine handles the analysis.
 
 ## How It Works (Local Fallback)
 
@@ -44,8 +42,6 @@ A local fallback via macOS launchd is also available (see below).
 
 | Secret | Notes |
 |--------|-------|
-| `SLACK_TSDIFF_CHROMATIC_BOT_TOKEN` | Slack bot token |
-| `SLACK_CHANNEL_ID` | Slack channel to post to |
 | `SNAPSHOTS_REPO_TOKEN` | GitHub PAT with Contents: read+write on `react-spectrum-api-snapshots` |
 
 ## Updating the Prompt (Local Fallback)
@@ -72,7 +68,6 @@ chmod 600 ~/.secrets
 # 4. Clone snapshots repo
 git clone https://github.com/LFDanLu/react-spectrum-api-snapshots ~/dev/react-spectrum-api-snapshots
 
-# 5. Build the release baseline (one-time, ~20 min)
-cd ~/dev/react-spectrum
-yarn build:api-published
+# 5. Install Rust 1.86 or later (https://rustup.rs). Each run builds tsdiff
+#    and the release baseline itself, so there's nothing to prebuild.
 ```
