@@ -13,7 +13,17 @@
 // We must avoid a circular dependency with @react-aria/utils, and this useLayoutEffect is
 // guarded by a check that it only runs on the client side.
 // eslint-disable-next-line rsp-rules/use-layout-effect-rule
-import React, {JSX, ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {
+  JSX,
+  ReactNode,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
+import {useLayoutEffect as useClientLayoutEffect} from '../utils/useLayoutEffect';
 
 // To support SSR, the auto incrementing id counter is stored in a context. This allows
 // it to be reset on every request to ensure the client and server are consistent.
@@ -176,7 +186,7 @@ function useLegacySSRSafeId(defaultId?: string): string {
 
 function useModernSSRSafeId(defaultId?: string): string {
   let id = React.useId();
-  let [didSSR] = useState(useIsSSR());
+  let didSSR = useDidSSR();
   let prefix =
     didSSR || process.env.NODE_ENV === 'test' ? 'react-aria' : `react-aria${defaultContext.prefix}`;
   return defaultId || `${prefix}-${id}`;
@@ -199,6 +209,22 @@ function getServerSnapshot() {
 function subscribe(onStoreChange: () => void): () => void {
   // noop
   return () => {};
+}
+
+// Returns whether the component was first rendered on the server or during hydration, and keeps
+// returning that value afterward. Unlike useIsSSR, this does not re-render the component after
+// hydration: the layout effect makes the client snapshot match the server snapshot before React
+// compares them, which happens in a passive effect.
+function useDidSSR(): boolean {
+  let didSSR = useRef(false);
+  let getDidSSRSnapshot = useCallback(() => didSSR.current, []);
+  let isSSR = React['useSyncExternalStore'](subscribe, getDidSSRSnapshot, getServerSnapshot);
+  useClientLayoutEffect(() => {
+    if (isSSR) {
+      didSSR.current = true;
+    }
+  }, [isSSR]);
+  return isSSR;
 }
 
 /**
