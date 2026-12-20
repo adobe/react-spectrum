@@ -22,6 +22,8 @@ import {
   WizardProps as RACWizardProps,
   WizardRenderProps as RACWizardRenderProps,
   WizardStep as RACWizardStep,
+  WizardStepList as RACWizardStepList,
+  WizardStepListProps as RACWizardStepListProps,
   WizardStepProps as RACWizardStepProps
 } from 'react-aria-components/Wizard';
 import {style} from '../style' with {type: 'macro'};
@@ -34,7 +36,7 @@ export interface SteplistProps
     Omit<RACWizardProps, 'className' | 'style' | 'render' | 'children' | keyof GlobalDOMAttributes>,
     StyleProps {
   /**
-   * The children of the component (a SteplistStepList and optional SteplistPanels). Buttons with
+   * The children of the component (a SteplistSteps and optional SteplistPanels). Buttons with
    * `slot="previous"` and `slot="next"` move to the previous and next steps.
    */
   children?: ReactNode;
@@ -156,14 +158,42 @@ export function SteplistPanels<T extends object>(props: SteplistPanelsProps<T>) 
   );
 }
 
-export {
-  WizardStepList as SteplistStepList,
-  WizardStateContext as SteplistStateContext
-} from 'react-aria-components/Wizard';
+export interface SteplistStepsProps<T extends object>
+  extends
+    Omit<
+      RACWizardStepListProps<T>,
+      'style' | 'render' | 'onClick' | keyof GlobalDOMAttributes | 'ref'
+    >,
+    StyleProps {
+  /** The ref to the step list element. */
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * A list of steps within a Steplist. Renders the step list.
+ */
+export function SteplistSteps<T extends object>(props: SteplistStepsProps<T>) {
+  let {UNSAFE_style, UNSAFE_className = '', className, ...otherProps} = props;
+
+  return (
+    <RACWizardStepList
+      {...otherProps}
+      style={UNSAFE_style}
+      className={
+        className
+          ? renderProps =>
+              (UNSAFE_className || '') +
+              (typeof className === 'function' ? className(renderProps) : className)
+          : undefined
+      }
+    />
+  );
+}
+
+export {WizardStateContext as SteplistStateContext} from 'react-aria-components/Wizard';
 
 export type {
-  WizardStepListProps as SteplistStepListProps,
-  WizardStepListRenderProps as SteplistStepListRenderProps,
+  WizardStepListRenderProps as SteplistStepsRenderProps,
   WizardStepRenderProps as SteplistStepRenderProps,
   WizardPanelRenderProps as SteplistPanelRenderProps,
   WizardState as SteplistState

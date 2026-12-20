@@ -21,7 +21,7 @@ import {
   SteplistPanel,
   SteplistPanels,
   SteplistStep,
-  SteplistStepList
+  SteplistSteps
 } from '../src/Steplist';
 import type {SteplistProps} from '../src/Steplist';
 
@@ -40,13 +40,13 @@ function SteplistExample({
 }: SteplistProps & {stepProps?: (step: {id: string; label: string}) => any; children?: ReactNode}) {
   return (
     <Steplist {...props}>
-      <SteplistStepList aria-label="Setup">
+      <SteplistSteps aria-label="Setup">
         {steps.map(step => (
           <SteplistStep key={step.id} id={step.id} {...stepProps?.(step)}>
             {step.label}
           </SteplistStep>
         ))}
-      </SteplistStepList>
+      </SteplistSteps>
       <SteplistPanels>
         {steps.map(step => (
           <SteplistPanel key={step.id} id={step.id}>
@@ -189,7 +189,7 @@ describe('Steplist', () => {
   it('should provide the step state as render props', () => {
     let tree = render(
       <Steplist defaultSelectedKey="advanced">
-        <SteplistStepList aria-label="Setup">
+        <SteplistSteps aria-label="Setup">
           {steps.map(step => (
             <SteplistStep
               key={step.id}
@@ -206,7 +206,7 @@ describe('Steplist', () => {
               {({stepNumber}) => `${stepNumber}. ${step.label}`}
             </SteplistStep>
           ))}
-        </SteplistStepList>
+        </SteplistSteps>
       </Steplist>
     );
 
@@ -228,11 +228,11 @@ describe('Steplist', () => {
     let panelRef = React.createRef<HTMLDivElement>();
     let tree = render(
       <Steplist ref={steplistRef}>
-        <SteplistStepList ref={stepListRef} aria-label="Setup">
+        <SteplistSteps ref={stepListRef} aria-label="Setup">
           <SteplistStep id="domain" ref={stepRef}>
             Domain
           </SteplistStep>
-        </SteplistStepList>
+        </SteplistSteps>
         <SteplistPanels ref={panelsRef}>
           <SteplistPanel id="domain" ref={panelRef}>
             Domain panel

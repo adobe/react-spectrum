@@ -19,7 +19,7 @@ import {
   SteplistPanel,
   SteplistPanels,
   SteplistStep,
-  SteplistStepList
+  SteplistSteps
 } from '../src/Steplist';
 
 const steps = [
@@ -74,7 +74,7 @@ export const Example: Story = {
   },
   render: args => (
     <Steplist {...args}>
-      <SteplistStepList aria-label="Email domain setup" className={stepList}>
+      <SteplistSteps aria-label="Email domain setup" className={stepList}>
         {steps.map(item => (
           <SteplistStep key={item.id} id={item.id} className={step}>
             {({isCompleted, stepNumber}) => (
@@ -85,7 +85,7 @@ export const Example: Story = {
             )}
           </SteplistStep>
         ))}
-      </SteplistStepList>
+      </SteplistSteps>
       <SteplistPanels>
         {steps.map(item => (
           <SteplistPanel key={item.id} id={item.id}>
@@ -103,7 +103,7 @@ export const Completed: Story = {
   },
   render: args => (
     <Steplist {...args}>
-      <SteplistStepList aria-label="Email domain setup" className={stepList}>
+      <SteplistSteps aria-label="Email domain setup" className={stepList}>
         {steps.map(item => (
           <SteplistStep key={item.id} id={item.id} className={step}>
             {({isCompleted, stepNumber}) => (
@@ -114,7 +114,7 @@ export const Completed: Story = {
             )}
           </SteplistStep>
         ))}
-      </SteplistStepList>
+      </SteplistSteps>
       <SteplistPanels>
         {steps.map(item => (
           <SteplistPanel key={item.id} id={item.id}>

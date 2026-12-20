@@ -1,6 +1,6 @@
 export {
   Steplist,
-  SteplistStepList,
+  SteplistSteps,
   SteplistStep,
   SteplistPanels,
   SteplistPanel,
@@ -10,8 +10,8 @@ export {
 export type {
   SteplistProps,
   SteplistRenderProps,
-  SteplistStepListProps,
-  SteplistStepListRenderProps,
+  SteplistStepsProps,
+  SteplistStepsRenderProps,
   SteplistStepProps,
   SteplistStepRenderProps,
   SteplistPanelsProps,

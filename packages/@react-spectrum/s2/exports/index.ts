@@ -136,7 +136,7 @@ export {SkeletonCollection} from '../src/SkeletonCollection';
 export {StatusLight, StatusLightContext} from '../src/StatusLight';
 export {
   Steplist,
-  SteplistStepList,
+  SteplistSteps,
   SteplistStep,
   SteplistPanels,
   SteplistPanel,
@@ -294,8 +294,8 @@ export type {StatusLightProps} from '../src/StatusLight';
 export type {
   SteplistProps,
   SteplistRenderProps,
-  SteplistStepListProps,
-  SteplistStepListRenderProps,
+  SteplistStepsProps,
+  SteplistStepsRenderProps,
   SteplistStepProps,
   SteplistStepRenderProps,
   SteplistPanelsProps,

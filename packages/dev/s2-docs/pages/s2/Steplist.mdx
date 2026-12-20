@@ -13,18 +13,18 @@ export const description = 'Guides users through a multi-step process one step a
 
 ```tsx render docs={docs.exports.Steplist} links={docs.links} props={[]} type="s2"
 "use client";
-import {Steplist, SteplistStepList, SteplistStep, SteplistPanels, SteplistPanel} from '@react-spectrum/s2/Steplist';
+import {Steplist, SteplistSteps, SteplistStep, SteplistPanels, SteplistPanel} from '@react-spectrum/s2/Steplist';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 
 <Steplist
   /* PROPS */
   styles={style({maxWidth: 400})}
   defaultSelectedKey="dns">
-  <SteplistStepList aria-label="Create project">
+  <SteplistSteps aria-label="Create project">
     <SteplistStep id="domain">Domain details</SteplistStep>
     <SteplistStep id="dns">DNS configuration</SteplistStep>
     <SteplistStep id="review">Review</SteplistStep>
-  </SteplistStepList>
+  </SteplistSteps>
   <SteplistPanels>
     <SteplistPanel id="domain">Enter the domain and sender details.</SteplistPanel>
     <SteplistPanel id="dns">Configure the DNS records for the domain.</SteplistPanel>
@@ -35,11 +35,11 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 
 ## Content
 
-`SteplistStepList` and `SteplistPanels` follow the [Collection Components API](collections?component=Steplist), accepting both static and dynamic collections. This example shows a dynamic collection, passing a list of objects to the `items` prop, and a function to render the children.
+`SteplistSteps` and `SteplistPanels` follow the [Collection Components API](collections?component=Steplist), accepting both static and dynamic collections. This example shows a dynamic collection, passing a list of objects to the `items` prop, and a function to render the children.
 
 ```tsx render
 "use client";
-import {Steplist, SteplistStepList, SteplistStep, SteplistPanels, SteplistPanel} from '@react-spectrum/s2/Steplist';
+import {Steplist, SteplistSteps, SteplistStep, SteplistPanels, SteplistPanel} from '@react-spectrum/s2/Steplist';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 
 let steps = [
@@ -52,11 +52,11 @@ let steps = [
 <Steplist
   styles={style({maxWidth: 400})}
   defaultSelectedKey="profile">
-  <SteplistStepList
+  <SteplistSteps
     aria-label="Sign up"
     items={steps}>
     {step => <SteplistStep>{step.label}</SteplistStep>}
-  </SteplistStepList>
+  </SteplistSteps>
   <SteplistPanels
     items={steps}>
     {step => <SteplistPanel>{step.content}</SteplistPanel>}
@@ -66,7 +66,7 @@ let steps = [
 
 <InlineAlert variant="notice">
   <Heading>Accessibility</Heading>
-  <Content>Provide an `aria-label` or `aria-labelledby` on the `SteplistStepList` that describes the process, such as "Sign up". Each step announces whether it is completed, so hide visual indicators such as step numbers and checkmarks with `aria-hidden`.</Content>
+  <Content>Provide an `aria-label` or `aria-labelledby` on the `SteplistSteps` that describes the process, such as "Sign up". Each step announces whether it is completed, so hide visual indicators such as step numbers and checkmarks with `aria-hidden`.</Content>
 </InlineAlert>
 
 ## Current step
@@ -76,7 +76,7 @@ Use the `defaultSelectedKey` or `selectedKey` prop to set the current step. The 
 ```tsx render
 "use client";
 import type {Key} from '@react-spectrum/s2/Steplist';
-import {Steplist, SteplistStepList, SteplistStep, SteplistPanels, SteplistPanel} from '@react-spectrum/s2/Steplist';
+import {Steplist, SteplistSteps, SteplistStep, SteplistPanels, SteplistPanel} from '@react-spectrum/s2/Steplist';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {useState} from 'react';
 
@@ -88,11 +88,11 @@ function Example() {
       styles={style({maxWidth: 400})}
       selectedKey={step}
       onSelectionChange={setStep}>
-      <SteplistStepList aria-label="Create project">
+      <SteplistSteps aria-label="Create project">
         <SteplistStep id="domain">Domain details</SteplistStep>
         <SteplistStep id="dns">DNS configuration</SteplistStep>
         <SteplistStep id="review">Review</SteplistStep>
-      </SteplistStepList>
+      </SteplistSteps>
       <SteplistPanels>
         <SteplistPanel id="domain">Enter the domain and sender details.</SteplistPanel>
         <SteplistPanel id="dns">Configure the DNS records for the domain.</SteplistPanel>
@@ -105,11 +105,11 @@ function Example() {
 
 ## API
 
-```tsx links={{Steplist: '#steplist', SteplistStepList: '#stepliststeplist', SteplistStep: '#stepliststep', SteplistPanels: '#steplistpanels', SteplistPanel: '#steplistpanel'}}
+```tsx links={{Steplist: '#steplist', SteplistSteps: '#stepliststeps', SteplistStep: '#stepliststep', SteplistPanels: '#steplistpanels', SteplistPanel: '#steplistpanel'}}
 <Steplist>
-  <SteplistStepList>
+  <SteplistSteps>
     <SteplistStep />
-  </SteplistStepList>
+  </SteplistSteps>
   <SteplistPanels>
     <SteplistPanel />
   </SteplistPanels>
@@ -120,9 +120,9 @@ function Example() {
 
 <PropTable component={docs.exports.Steplist} links={docs.links} showDescription />
 
-### SteplistStepList
+### SteplistSteps
 
-<PropTable component={docs.exports.SteplistStepList} links={docs.links} showDescription />
+<PropTable component={docs.exports.SteplistSteps} links={docs.links} showDescription />
 
 ### SteplistStep
 
