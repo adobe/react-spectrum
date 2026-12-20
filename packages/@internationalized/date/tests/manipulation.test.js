@@ -118,6 +118,23 @@ describe('CalendarDate manipulation', function () {
       expect(date.add({years: 1})).toEqual(new CalendarDate('BC', 9, 9, 3));
     });
 
+    it('should use proleptic leap years in BC', function () {
+      // 1 BC and 5 BC are leap years (astronomical years 0 and -4), 4 BC is not.
+      expect(new CalendarDate('BC', 1, 2, 28).add({days: 1})).toEqual(
+        new CalendarDate('BC', 1, 2, 29)
+      );
+      expect(new CalendarDate('BC', 5, 2, 28).add({days: 1})).toEqual(
+        new CalendarDate('BC', 5, 2, 29)
+      );
+      expect(new CalendarDate('BC', 4, 2, 28).add({days: 1})).toEqual(
+        new CalendarDate('BC', 4, 3, 1)
+      );
+      expect(new CalendarDate('BC', 40, 12, 31).add({days: 60})).toEqual(
+        new CalendarDate('BC', 39, 3, 1)
+      );
+      expect(new CalendarDate('BC', 4, 2, 29)).toEqual(new CalendarDate('BC', 4, 2, 28));
+    });
+
     it('should add between BC and AD', function () {
       let date = new CalendarDate('BC', 1, 9, 3);
       expect(date.add({years: 1})).toEqual(new CalendarDate(1, 9, 3));
@@ -159,9 +176,9 @@ describe('CalendarDate manipulation', function () {
       });
 
       it('should contstrain when reaching begining of meiji era', function () {
-        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 1);
+        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 11, 1);
         expect(date.subtract({months: 1})).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 8)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 23)
         );
       });
 
@@ -510,14 +527,14 @@ describe('CalendarDate manipulation', function () {
       });
 
       it('should constrain when reaching the minimum supported era', function () {
-        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10);
+        let date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25);
         expect(date.subtract({months: 1})).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25)
         );
 
-        date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10);
+        date = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25);
         expect(date.subtract({years: 1})).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 10)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 25)
         );
       });
     });

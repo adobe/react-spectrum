@@ -158,3 +158,51 @@ export const SheetStacking: SheetStory = {
     );
   }
 };
+
+function ScrollPosition() {
+  let [scrollY, setScrollY] = React.useState(0);
+  React.useEffect(() => {
+    let onScroll = () => setScrollY(window.scrollY);
+    onScroll();
+    window.addEventListener('scroll', onScroll);
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return <span>window.scrollY: {Math.round(scrollY)}</span>;
+}
+
+export const SheetNativeAutoFocus: SheetStory = {
+  render: args => (
+    // A native autoFocus inside the sheet should not scroll the page behind it.
+    // window.scrollY should stay the same after the sheet opens and after it closes.
+    <div style={{width: '100%'}}>
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          display: 'flex',
+          gap: 12,
+          alignItems: 'center',
+          background: 'white'
+        }}>
+        <SheetTrigger>
+          <Button>Open sheet</Button>
+          <SheetOverlay position="bottom" {...args}>
+            <SheetBackdrop swipeAnimation="backdropAnimation" />
+            <Sheet overscrollPadding swipeAnimation="radius" style={{height: 'calc(100% - 32px)'}}>
+              <SheetContent style={{height: '100%', display: 'flex', flexDirection: 'column'}}>
+                <Heading slot="title" style={{marginTop: 0}}>
+                  Message
+                </Heading>
+                <Button slot="close">Close</Button>
+                <div style={{flex: 1}} />
+                <textarea autoFocus aria-label="Message" />
+              </SheetContent>
+            </Sheet>
+          </SheetOverlay>
+        </SheetTrigger>
+        <ScrollPosition />
+      </div>
+      <div style={{height: 3000}}>A tall page. Scroll down a little, then open the sheet.</div>
+    </div>
+  )
+};

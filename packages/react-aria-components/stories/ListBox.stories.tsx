@@ -30,6 +30,7 @@ import styles from '../example/index.css';
 import {Text} from '../src/Text';
 import {useAsyncList} from 'react-stately/useAsyncList';
 import {useListData} from 'react-stately/useListData';
+import {useTreeData} from 'react-stately/useTreeData';
 import {Virtualizer} from '../src/Virtualizer';
 import './styles.css';
 
@@ -1157,4 +1158,72 @@ export const DropOntoRoot = {
       <DroppableListBox />
     </div>
   )
+};
+
+function DraggableListBoxSectionsRender(args: ListBoxProps<any>) {
+  let tree = useTreeData({
+    initialItems: [
+      {
+        id: 'fruits',
+        name: 'Fruits',
+        children: [
+          {id: 'apple', name: 'Apple'},
+          {id: 'banana', name: 'Banana'},
+          {id: 'orange', name: 'Orange'}
+        ]
+      },
+      {
+        id: 'vegetables',
+        name: 'Vegetables',
+        children: [
+          {id: 'carrot', name: 'Carrot'},
+          {id: 'broccoli', name: 'Broccoli'},
+          {id: 'spinach', name: 'Spinach'}
+        ]
+      }
+    ]
+  });
+
+  let {dragAndDropHooks} = useDragAndDrop({
+    getItems: keys => [...keys].map(key => ({'text/plain': tree.getItem(key)?.value.name ?? ''})),
+    shouldAcceptItemDrop: () => false,
+    onMove(e) {
+      if (e.target.dropPosition === 'before') {
+        tree.moveBefore(e.target.key, e.keys);
+      } else if (e.target.dropPosition === 'after') {
+        tree.moveAfter(e.target.key, e.keys);
+      }
+    },
+    renderDropIndicator(target) {
+      return (
+        <DropIndicator
+          target={target}
+          style={({isDropTarget}) => (isDropTarget ? {outline: '1px solid slateblue'} : undefined)}
+        />
+      );
+    }
+  });
+
+  return (
+    <ListBox
+      {...args}
+      className={styles.menu}
+      aria-label="Draggable listbox with sections"
+      selectionMode="multiple"
+      dragAndDropHooks={dragAndDropHooks}
+      items={tree.items}>
+      {section => (
+        <ListBoxSection id={section.key} className={styles.group}>
+          <Header style={{fontSize: '1.2em'}}>{section.value.name}</Header>
+          <Collection items={section.children ?? []}>
+            {item => <MyListBoxItem id={item.key}>{item.value.name}</MyListBoxItem>}
+          </Collection>
+        </ListBoxSection>
+      )}
+    </ListBox>
+  );
+}
+
+export const DraggableListBoxSections: ListBoxStory = {
+  render: args => <DraggableListBoxSectionsRender {...args} />
 };

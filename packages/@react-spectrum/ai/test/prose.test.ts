@@ -12,7 +12,7 @@
 
 import {prose} from '../src/style/prose';
 
-it('emits nested language-specific font weights', () => {
+it('emits flat language-specific font weights', () => {
   let css = '';
   prose.call({
     addAsset({content}) {
@@ -20,9 +20,8 @@ it('emits nested language-specific font weights', () => {
     }
   });
 
-  expect(css).toMatch(
-    /&:lang\(ja, ko, zh, zh-Hant, zh-Hans\) \{\s+font-weight: 800;\s+&:lang\(ja, ko, zh\) \{ font-weight: 700; \}\s+\}/
-  );
+  expect(css).toMatch(/font-weight: 800;\s+&:lang\(ja, ko, zh\) \{ font-weight: 700; \}/);
+  expect(css).not.toMatch(/:lang\([^)]*\)\s*\{[^}]*:lang\(/);
   expect(css).not.toContain('undefined');
   expect(css).not.toContain('[object Object]');
 });

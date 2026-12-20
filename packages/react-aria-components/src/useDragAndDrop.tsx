@@ -22,6 +22,14 @@ import {
   useDroppableItem
 } from 'react-aria/useDroppableCollection';
 import {
+  Collection,
+  DraggableCollectionProps,
+  DroppableCollectionProps,
+  Key,
+  Node,
+  RefObject
+} from '@react-types/shared';
+import {
   DraggableCollectionOptions,
   DraggableItemProps,
   DraggableItemResult,
@@ -29,12 +37,6 @@ import {
   useDraggableCollection,
   useDraggableItem
 } from 'react-aria/useDraggableCollection';
-import {
-  DraggableCollectionProps,
-  DroppableCollectionProps,
-  Key,
-  RefObject
-} from '@react-types/shared';
 import {
   DraggableCollectionState,
   DraggableCollectionStateOptions,
@@ -46,6 +48,7 @@ import {
   DroppableCollectionStateOptions,
   useDroppableCollectionState
 } from 'react-stately/useDroppableCollectionState';
+import {getChildNodes} from 'react-stately/private/collections/getChildNodes';
 import {isVirtualDragging} from 'react-aria/private/dnd/DragManager';
 import {JSX, useMemo} from 'react';
 import {ListDropTargetDelegate} from 'react-aria/ListDropTargetDelegate';
@@ -223,4 +226,20 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
   return {
     dragAndDropHooks
   };
+}
+
+export function flattenSections<T>(collection: Collection<Node<T>>) {
+  return {
+    [Symbol.iterator]: () => flattenSectionsInner(collection, collection)
+  };
+}
+
+function* flattenSectionsInner<T>(nodes: Iterable<Node<T>>, collection: Collection<Node<T>>) {
+  for (let node of nodes) {
+    if (node.type === 'section') {
+      yield* flattenSectionsInner(getChildNodes(node, collection), collection);
+    } else {
+      yield node;
+    }
+  }
 }

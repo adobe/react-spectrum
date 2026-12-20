@@ -734,6 +734,89 @@ describe('Table', () => {
     expect(checkbox2).toBeChecked();
   });
 
+  it('should support range selection with shift+click on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[3]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+
+    // Shift-clicking another row extends the range from the same anchor row.
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[2]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[2][0])).toEqual(new Set(['1', '2']));
+
+    // The range selection should not break normal checkbox toggling.
+    await user.click(checkboxes[3]);
+    expect(new Set(onSelectionChange.mock.calls[3][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
+  it('should support range selection with shift+space on row checkboxes', async () => {
+    let onSelectionChange = jest.fn();
+    let {getAllByRole} = renderTable({
+      tableProps: {selectionMode: 'multiple', onSelectionChange}
+    });
+
+    let checkboxes = getAllByRole('checkbox');
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(checkboxes[1]);
+
+    await user.keyboard(' ');
+    expect(new Set(onSelectionChange.mock.calls[0][0])).toEqual(new Set(['1']));
+
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(document.activeElement).toBe(checkboxes[3]);
+
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+  });
+
+  it('should extend checkbox selection when selectedKeys is controlled', async () => {
+    let onSelectionChange = jest.fn();
+    function ControlledTable() {
+      // Pass the Selection object received from onSelectionChange back through
+      // selectedKeys so its range anchor is preserved between renders.
+      let [selected, setSelected] = useState(new Set());
+      return (
+        <TestTable
+          tableProps={{
+            selectionMode: 'multiple',
+            selectedKeys: selected,
+            onSelectionChange: keys => {
+              setSelected(keys);
+              onSelectionChange(keys);
+            }
+          }}
+        />
+      );
+    }
+
+    let {getAllByRole} = render(<ControlledTable />);
+    let checkboxes = getAllByRole('checkbox');
+    await user.click(checkboxes[1]);
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[3]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[1][0])).toEqual(new Set(['1', '2', '3']));
+
+    // Shift-clicking another row extends the range from the same anchor row.
+    await user.keyboard('{Shift>}');
+    await user.click(checkboxes[2]);
+    await user.keyboard('{/Shift}');
+    expect(new Set(onSelectionChange.mock.calls[2][0])).toEqual(new Set(['1', '2']));
+  });
+
   it('should let Escape close a parent dialog when the selection cannot be emptied', async () => {
     let tree = render(
       <DialogTrigger>
@@ -2108,6 +2191,7 @@ describe('Table', () => {
 
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(5);
+      expect(rows[0]).not.toHaveAttribute('aria-level');
       expect(rows[0]).toHaveAttribute('class', 'react-aria-DropIndicator');
       expect(rows[0]).not.toHaveAttribute('data-drop-target', 'true');
       expect(rows[0]).toHaveTextContent('Test');
@@ -2832,6 +2916,7 @@ describe('Table', () => {
       let rows = getAllByRole('row');
       expect(rows).toHaveLength(7);
       let loader = rows[6];
+      expect(loader).not.toHaveAttribute('aria-level');
 
       let cell = within(loader).getByRole('rowheader');
       expect(cell).toHaveAttribute('colspan', '3');
@@ -3110,6 +3195,13 @@ describe('Table', () => {
       expect(rows).toHaveLength(11);
       expect(tree.queryByText('spinner')).toBeFalsy();
       expect(tree.getByTestId('loadMoreSentinel')).toBeInTheDocument();
+    });
+
+    it('should span the sentinel across every column so it can be observed when scrolled horizontally', async () => {
+      let tree = render(<LoadMoreTable items={items} />);
+      let sentinel = tree.getByTestId('loadMoreSentinel');
+      expect(sentinel.closest('td')).toHaveAttribute('colspan', '3');
+      expect(sentinel).toHaveStyle({width: '100%'});
     });
 
     it('should properly render the renderEmptyState if table is empty', async () => {

@@ -70,7 +70,7 @@ import {
   useDndPersistedKeys,
   useRenderDropIndicator
 } from './DragAndDrop';
-import {DragAndDropHooks} from './useDragAndDrop';
+import {DragAndDropHooks, flattenSections} from './useDragAndDrop';
 import {DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
 import {DraggableItemResult} from 'react-aria/useDraggableCollection';
 import {
@@ -513,7 +513,9 @@ function TreeInner<T>({props, collection, treeRef: ref}: TreeInnerProps<T>) {
     let dropTargetDelegate =
       dragAndDropHooks.dropTargetDelegate ||
       ctxDropTargetDelegate ||
-      new dragAndDropHooks.ListDropTargetDelegate(state.collection, ref, {direction});
+      new dragAndDropHooks.ListDropTargetDelegate(flattenSections(state.collection), ref, {
+        direction
+      });
     treeDropTargetDelegate.setup(dropTargetDelegate, state, direction);
 
     let keyboardDelegate = new ListKeyboardDelegate({
@@ -1280,6 +1282,7 @@ export const TreeSection = /*#__PURE__*/ createBranchComponent(
   <T extends any>(props: TreeSectionProps<T>, ref: ForwardedRef<HTMLDivElement>, item: Node<T>) => {
     let state = useContext(TreeStateContext)!;
     let {CollectionBranch} = useContext(CollectionRendererContext);
+    let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
     let headingRef = useRef(null);
     ref = useObjectRef<HTMLDivElement>(ref);
     let {rowHeaderProps, rowProps, rowGroupProps} = useGridListSection(
@@ -1307,7 +1310,11 @@ export const TreeSection = /*#__PURE__*/ createBranchComponent(
             [GridListHeaderContext, {...rowProps, ref: headingRef}],
             [GridListHeaderInnerContext, {...rowHeaderProps}]
           ]}>
-          <CollectionBranch collection={state.collection} parent={item} />
+          <CollectionBranch
+            collection={state.collection}
+            parent={item}
+            renderDropIndicator={useRenderDropIndicator(dragAndDropHooks, dropState)}
+          />
         </Provider>
       </dom.div>
     );
