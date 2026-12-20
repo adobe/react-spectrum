@@ -26,7 +26,7 @@ import {DOMLayoutDelegate} from './DOMLayoutDelegate';
 import {getItemElement} from './utils';
 import {isScrollable} from '../utils/isScrollable';
 
-interface ListKeyboardDelegateOptions<T> {
+export interface ListKeyboardDelegateOptions<T> {
   collection: Collection<Node<T>>;
   ref: RefObject<HTMLElement | null>;
   collator?: Intl.Collator;
@@ -370,7 +370,7 @@ export class ListKeyboardDelegate<T> implements KeyboardDelegate {
     }
 
     let collection = this.collection;
-    let key = fromKey || this.getFirstKey();
+    let key = fromKey != null ? this.getNextKey(fromKey) : this.getFirstKey();
     while (key != null) {
       let item = collection.getItem(key);
       if (!item) {

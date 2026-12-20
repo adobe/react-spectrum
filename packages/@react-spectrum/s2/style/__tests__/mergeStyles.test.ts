@@ -10,6 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
+import {css} from '../style-macro';
 import {mergeStyles} from '../runtime';
 import {style} from '../spectrum-theme';
 
@@ -75,5 +76,24 @@ describe('mergeStyles', () => {
       expect(dynamicMacroClasses).toHaveLength(1);
       expect(staticMacroClasses![0] !== dynamicMacroClasses![0]);
     });
+  });
+
+  it('should not collide css() classes with style() classes or other css() classes', () => {
+    let a = style({backgroundColor: 'red-1000', color: 'pink-100'});
+    let rawA = css('outline: 1px solid red;') as any;
+    let rawB = css('outline-offset: 2px;') as any;
+    let merged = mergeStyles(a, rawA, rawB);
+    let bgClass = a.toString().trim().split(' ')[0];
+    let colorClass = a.toString().trim().split(' ')[1];
+
+    expect(merged).toContain(bgClass);
+    expect(merged).toContain(colorClass);
+    expect(merged).toContain(rawA);
+    expect(merged).toContain(rawB);
+  });
+
+  it('should ignore trailing whitespace without adding extra spaces', () => {
+    let merged = mergeStyles('a b  ' as any, ' c  ' as any);
+    expect(merged).toBe(' a b c');
   });
 });

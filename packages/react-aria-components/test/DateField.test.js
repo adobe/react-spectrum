@@ -17,7 +17,7 @@ import {
   render,
   within
 } from '@react-spectrum/test-utils-internal';
-import {CalendarDate} from '@internationalized/date';
+import {CalendarDate, parseZonedDateTime} from '@internationalized/date';
 import {DateField, DateFieldContext, DateInput, DateSegment} from '../src/DateField';
 import {FieldError} from '../src/FieldError';
 import {I18nProvider} from 'react-aria/I18nProvider';
@@ -574,6 +574,68 @@ describe('DateField', () => {
     expect(eraSegment).toHaveTextContent('AM');
   });
 
+  it('does not crash for locales whose 12-hour time has no day period', async () => {
+    let {getByRole, getAllByRole, unmount} = render(
+      <I18nProvider locale="fr-CM">
+        <DateField>
+          <Label>Birthdate</Label>
+          <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+        </DateField>
+      </I18nProvider>
+    );
+
+    let input = getByRole('group');
+    expect(input).toHaveTextContent('jj/mm/aaaa');
+    let segments = getAllByRole('spinbutton');
+    expect(segments.map(segment => segment.getAttribute('data-type'))).toEqual([
+      'day',
+      'month',
+      'year'
+    ]);
+
+    await user.click(segments[0]);
+    await user.keyboard('15');
+    expect(segments[0]).toHaveTextContent('15');
+    unmount();
+
+    let filled = render(
+      <I18nProvider locale="fr-CM">
+        <DateField defaultValue={new CalendarDate(2019, 2, 3)}>
+          <Label>Birthdate</Label>
+          <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+        </DateField>
+      </I18nProvider>
+    );
+    expect(filled.getByRole('group')).toHaveTextContent('03/02/2019');
+  });
+
+  it.each([['fr-FR'], ['de-DE'], ['ja-JP'], ['ar-EG'], ['th-TH']])(
+    'renders a date field in %s',
+    async locale => {
+      let {getAllByRole} = render(
+        <I18nProvider locale={locale}>
+          <DateField>
+            <Label>Birthdate</Label>
+            <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+          </DateField>
+        </I18nProvider>
+      );
+
+      let segments = getAllByRole('spinbutton');
+      expect(segments.map(segment => segment.getAttribute('data-type')).sort()).toEqual([
+        'day',
+        'month',
+        'year'
+      ]);
+
+      let day = segments.find(segment => segment.getAttribute('data-type') === 'day');
+      let before = day.textContent;
+      await user.click(day);
+      await user.keyboard('15');
+      expect(day.textContent).not.toBe(before);
+    }
+  );
+
   it('should support autofill', async () => {
     let {getByRole} = render(
       <DateField>
@@ -610,6 +672,28 @@ describe('DateField', () => {
     expect(monthSegment).toHaveTextContent('mm');
     expect(segements[1]).toHaveTextContent('dd');
     expect(segements[2]).toHaveTextContent('yyyy');
+  });
+
+  it('keeps the wall-clock time when arrow keys move the month or day across a DST change', async () => {
+    for (let [type, from, to] of [
+      ['month', '2026-10-14T09:44[Europe/Lisbon]', '2026-11-14T09:44[Europe/Lisbon]'],
+      ['day', '2026-10-24T09:33[Europe/Lisbon]', '2026-10-25T09:33[Europe/Lisbon]']
+    ]) {
+      let onChange = jest.fn();
+      let {getAllByRole, unmount} = render(
+        <DateField defaultValue={parseZonedDateTime(from)} onChange={onChange}>
+          <Label>Date</Label>
+          <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+        </DateField>
+      );
+
+      let segment = getAllByRole('spinbutton').find(s => s.getAttribute('data-type') === type);
+      await user.click(segment);
+      await user.keyboard('{ArrowUp}');
+      await user.click(document.body);
+      expect(onChange).toHaveBeenLastCalledWith(parseZonedDateTime(to));
+      unmount();
+    }
   });
 
   // Regression test for #10259: in Firefox a stale selection anchor can remain inside a segment

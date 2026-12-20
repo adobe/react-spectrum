@@ -185,7 +185,7 @@ export class SelectionManager implements MultipleSelectionManager {
 
   get firstSelectedKey(): Key | null {
     let first: Node<unknown> | null = null;
-    for (let key of this.state.selectedKeys) {
+    for (let key of this.selectedKeys) {
       let item = this.collection.getItem(key);
       if (!first || (item && compareNodeOrder(this.collection, item, first) < 0)) {
         first = item;
@@ -197,7 +197,7 @@ export class SelectionManager implements MultipleSelectionManager {
 
   get lastSelectedKey(): Key | null {
     let last: Node<unknown> | null = null;
-    for (let key of this.state.selectedKeys) {
+    for (let key of this.selectedKeys) {
       let item = this.collection.getItem(key);
       if (!last || (item && compareNodeOrder(this.collection, item, last) > 0)) {
         last = item;

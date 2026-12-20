@@ -12,14 +12,15 @@
 
 import {addEvent, setStyle} from '../utils/domHelpers';
 import {chain} from '../utils/chain';
-import {getActiveElement, getEventTarget} from '../utils/shadowdom/DOMFunctions';
+import {getActiveElement, getEventTarget, getParentElement} from '../utils/shadowdom/DOMFunctions';
 import {getNonce} from '../utils/getNonce';
 import {getScrollParent} from '../utils/getScrollParent';
 import {isIOS, isWebKit} from '../utils/platform';
 import {isScrollable} from '../utils/isScrollable';
+import React from 'react';
 import {runAfterKeyboard, runAfterKeyboardTransition} from '../utils/runAfterKeyboard';
+import {supportsKeyboard, willOpenKeyboard} from '../utils/keyboard';
 import {useLayoutEffect} from '../utils/useLayoutEffect';
-import {willOpenKeyboard} from '../utils/keyboard';
 
 interface PreventScrollOptions {
   /** Whether the scroll lock is disabled. */
@@ -39,6 +40,10 @@ const visualViewport = typeof document !== 'undefined' && window.visualViewport;
 let preventScrollCount = 0;
 let restore;
 
+// React applies a native autoFocus during the commit, before the layout effects of the components above
+// the element. Insertion effects run earlier, so the focus override is in place by then (React 18+).
+const useEarlyEffect = React['useInsertionEffect'] ?? useLayoutEffect;
+
 /**
  * Prevents scrolling on the document body on mount, and
  * restores it on unmount. Also ensures that content does not
@@ -47,7 +52,7 @@ let restore;
 export function usePreventScroll(options: PreventScrollOptions = {}): void {
   let {isDisabled, UNSTABLE_overrideFocus} = options;
 
-  useLayoutEffect(() => {
+  useEarlyEffect(() => {
     if (isDisabled) {
       return;
     }
@@ -81,7 +86,8 @@ function preventScrollStandard(UNSTABLE_overrideFocus?: boolean) {
         ? setStyle(document.documentElement, 'scrollbar-gutter', 'stable')
         : setStyle(document.documentElement, 'padding-right', `${scrollbarWidth}px`)),
     setStyle(document.documentElement, 'overflow', 'hidden'),
-    UNSTABLE_overrideFocus && overrideFocus()
+    UNSTABLE_overrideFocus && overrideFocus(),
+    UNSTABLE_overrideFocus && supportsKeyboard() && handleBlur()
   );
 }
 
@@ -183,6 +189,22 @@ function preventScrollMobileWebKit() {
     }
   };
 
+  let restoreFocus = overrideFocus();
+  let removeEvents = chain(
+    addEvent(document, 'touchstart', onTouchStart, {passive: false, capture: true}),
+    addEvent(document, 'touchmove', onTouchMove, {passive: false, capture: true}),
+    handleBlur()
+  );
+
+  return () => {
+    restoreOverflow();
+    removeEvents();
+    style.remove();
+    restoreFocus();
+  };
+}
+
+function handleBlur() {
   let onBlur = (e: FocusEvent) => {
     let target = getEventTarget(e) as HTMLElement;
     let relatedTarget = e.relatedTarget as HTMLElement | null;
@@ -195,24 +217,12 @@ function preventScrollMobileWebKit() {
       // the same input again, it is already focused, so no blur event will fire,
       // resulting in the flow above never running and Safari's native scrolling occurring.
       // Instead, move focus to the parent focusable element (e.g. the dialog).
-      let focusable = target.parentElement?.closest('[tabindex]') as HTMLElement | null;
+      let focusable = getParentElement(target)?.closest('[tabindex]') as HTMLElement | null;
       focusable?.focus({preventScroll: true});
     }
   };
 
-  let restoreFocus = overrideFocus();
-  let removeEvents = chain(
-    addEvent(document, 'touchstart', onTouchStart, {passive: false, capture: true}),
-    addEvent(document, 'touchmove', onTouchMove, {passive: false, capture: true}),
-    addEvent(document, 'blur', onBlur, true)
-  );
-
-  return () => {
-    restoreOverflow();
-    removeEvents();
-    style.remove();
-    restoreFocus();
-  };
+  return addEvent(document, 'blur', onBlur, true);
 }
 
 function overrideFocus() {
@@ -291,6 +301,6 @@ function scrollIntoView(target: Element) {
       }
     }
 
-    nextTarget = scrollable.parentElement;
+    nextTarget = getParentElement(scrollable);
   }
 }
