@@ -15,6 +15,8 @@ import {createContext, forwardRef, ReactNode, Ref} from 'react';
 import {DOMRef, DOMRefValue, GlobalDOMAttributes} from '@react-types/shared';
 import {
   Wizard as RACWizard,
+  WizardPanel as RACWizardPanel,
+  WizardPanelProps as RACWizardPanelProps,
   WizardProps as RACWizardProps,
   WizardRenderProps as RACWizardRenderProps,
   WizardStep as RACWizardStep,
@@ -96,10 +98,39 @@ export function SteplistStep(props: SteplistStepProps) {
   );
 }
 
+export interface SteplistPanelProps
+  extends
+    Omit<RACWizardPanelProps, 'style' | 'render' | 'onClick' | keyof GlobalDOMAttributes | 'ref'>,
+    StyleProps {
+  /** The ref to the panel element. */
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * A panel within a Steplist. Renders the content for a single step.
+ */
+export function SteplistPanel(props: SteplistPanelProps) {
+  let {UNSAFE_style, UNSAFE_className = '', className, children, ...otherProps} = props;
+
+  return (
+    <RACWizardPanel
+      {...otherProps}
+      style={UNSAFE_style}
+      className={
+        className
+          ? renderProps =>
+              (UNSAFE_className || '') +
+              (typeof className === 'function' ? className(renderProps) : className)
+          : undefined
+      }>
+      {children}
+    </RACWizardPanel>
+  );
+}
+
 export {
   WizardStepList as SteplistStepList,
   WizardPanels as SteplistPanels,
-  WizardPanel as SteplistPanel,
   WizardStateContext as SteplistStateContext
 } from 'react-aria-components/Wizard';
 
@@ -108,7 +139,6 @@ export type {
   WizardStepListRenderProps as SteplistStepListRenderProps,
   WizardStepRenderProps as SteplistStepRenderProps,
   WizardPanelsProps as SteplistPanelsProps,
-  WizardPanelProps as SteplistPanelProps,
   WizardPanelRenderProps as SteplistPanelRenderProps,
   WizardState as SteplistState
 } from 'react-aria-components/Wizard';
