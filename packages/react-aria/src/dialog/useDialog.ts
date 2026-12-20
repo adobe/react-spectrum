@@ -22,7 +22,7 @@ import {focusSafely} from '../interactions/focusSafely';
 import {getActiveElement, isFocusWithin} from '../utils/shadowdom/DOMFunctions';
 import {useEffect, useRef} from 'react';
 import {useOverlayFocusContain} from '../overlays/Overlay';
-import {useSlotId} from '../utils/useId';
+import {useSlotId, useSlotIdWithRef} from '../utils/useId';
 
 export interface AriaDialogProps extends DOMProps, AriaLabelingProps {
   /**
@@ -46,6 +46,9 @@ export interface DialogAria {
   /** Props for the dialog title element. */
   titleProps: DOMAttributes;
 
+  /** Ref for the dialog title element, so that a title that mounts after the dialog still labels it. */
+  titleRef: (element: Element | null) => void;
+
   /** Props for the dialog content/description element. Used for aria-describedby on alertdialogs. */
   contentProps: DOMAttributes;
 }
@@ -59,8 +62,8 @@ export function useDialog(
   ref: RefObject<FocusableElement | null>
 ): DialogAria {
   let {role = 'dialog', isEntering} = props;
-  let titleId: string | undefined = useSlotId();
-  titleId = props['aria-label'] ? undefined : titleId;
+  let title = useSlotIdWithRef();
+  let titleId: string | undefined = props['aria-label'] ? undefined : title.resolvedId;
 
   let contentId: string | undefined = useSlotId();
   contentId = role === 'alertdialog' && !props['aria-describedby'] ? contentId : undefined;
@@ -103,18 +106,22 @@ export function useDialog(
   // wrapper components (e.g. RAC Dialog uses trigger ID as a fallback).
   let hasWarned = useRef(false);
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' && !hasWarned.current && ref.current) {
+    if (process.env.NODE_ENV === 'production' || hasWarned.current) {
+      return;
+    }
+
+    // A title inside a tab panel renders in a later commit than the dialog, so check once renders settle.
+    let timeout = setTimeout(() => {
       let el = ref.current;
-      let hasAriaLabel = el.hasAttribute('aria-label');
-      let hasAriaLabelledby = el.hasAttribute('aria-labelledby');
-      if (!hasAriaLabel && !hasAriaLabelledby) {
+      if (el && !el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby')) {
         console.warn(
           'A dialog must have a title for accessibility. ' +
             'Either provide an aria-label or aria-labelledby prop, or render a heading element inside the dialog.'
         );
         hasWarned.current = true;
       }
-    }
+    });
+    return () => clearTimeout(timeout);
   });
 
   let ariaDescribedby = props['aria-describedby'] ?? contentId;
@@ -141,8 +148,9 @@ export function useDialog(
       }
     },
     titleProps: {
-      id: titleId
+      id: props['aria-label'] ? undefined : title.id
     },
+    titleRef: title.ref,
     contentProps: {
       id: contentId
     }

@@ -16,10 +16,14 @@ import {useDialog} from '../../src/dialog/useDialog';
 
 function Example(props) {
   let ref = useRef();
-  let {dialogProps, titleProps} = useDialog(props, ref);
+  let {dialogProps, titleProps, titleRef} = useDialog(props, ref);
   return (
     <div ref={ref} {...dialogProps} data-testid="test">
-      {props.showTitle && <h2 {...titleProps}>Title</h2>}
+      {props.showTitle && (
+        <h2 {...titleProps} ref={titleRef}>
+          Title
+        </h2>
+      )}
       {props.children}
     </div>
   );
@@ -55,6 +59,14 @@ describe('useDialog', function () {
     );
     let input = res.getByTestId('input');
     expect(document.activeElement).toBe(input);
+  });
+
+  it('should be labelled by a title that renders after the dialog mounts', function () {
+    let res = render(<Example />);
+    res.rerender(<Example showTitle />);
+
+    let el = res.getByTestId('test');
+    expect(el).toHaveAttribute('aria-labelledby', res.getByRole('heading').id);
   });
 
   describe('aria-describedby for alertdialog', function () {
@@ -124,25 +136,36 @@ describe('useDialog', function () {
       console.warn = originalWarn;
     });
 
-    it('should warn when dialog has no accessible title', function () {
+    it('should warn when dialog has no accessible title', async function () {
       render(<Example />);
+      await new Promise(resolve => setTimeout(resolve, 0));
       expect(console.warn).toHaveBeenCalledWith(
         expect.stringContaining('A dialog must have a title for accessibility')
       );
     });
 
-    it('should not warn when aria-label is provided', function () {
+    it('should not warn when aria-label is provided', async function () {
       render(<Example aria-label="My dialog" />);
+      await new Promise(resolve => setTimeout(resolve, 0));
       expect(console.warn).not.toHaveBeenCalled();
     });
 
-    it('should not warn when aria-labelledby is provided', function () {
+    it('should not warn when aria-labelledby is provided', async function () {
       render(<Example aria-labelledby="some-id" />);
+      await new Promise(resolve => setTimeout(resolve, 0));
       expect(console.warn).not.toHaveBeenCalled();
     });
 
-    it('should not warn when a title element is rendered', function () {
+    it('should not warn when the title renders after the dialog mounts', async function () {
+      let res = render(<Example />);
+      res.rerender(<Example showTitle />);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    it('should not warn when a title element is rendered', async function () {
       render(<Example showTitle />);
+      await new Promise(resolve => setTimeout(resolve, 0));
       expect(console.warn).not.toHaveBeenCalled();
     });
   });
