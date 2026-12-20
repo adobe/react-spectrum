@@ -83,26 +83,6 @@ export const description = 'An overlay element which blocks interaction with ele
   ```
 </ExampleSwitcher>
 
-## Sheet
-
-Overlays such as trays, drawers, and sheets can be built using a `Modal` with custom entry and exit animations.
-
-```tsx render type="vanilla" files={["starters/docs/src/Sheet.tsx", "starters/docs/src/Sheet.css"]}
-"use client";
-import {DialogTrigger} from 'react-aria-components/Modal';
-import {Sheet, Heading} from 'vanilla-starter/Sheet';
-import {Button} from 'vanilla-starter/Button';
-
-<DialogTrigger>
-  <Button>Open sheet</Button>
-  <Sheet>
-    <Heading slot="title">Notice</Heading>
-    <p>This is a modal with a custom modal overlay.</p>
-    <Button slot="close">Close</Button>
-  </Sheet>
-</DialogTrigger>
-```
-
 ## Controlled
 
 Use the `isOpen` prop to show a modal programmatically or mount in a different part of the JSX tree (e.g. outside a menu).
@@ -175,9 +155,41 @@ const CustomTrigger = React.forwardRef((props, ref) => (
 ));
 ```
 
-## Examples
+## Restoring focus
 
-<ExampleList tag="modal" pages={props.pages} />
+By default, a modal restores focus to the trigger element when it closes. Use the `restoreFocus` prop to restore focus to a specific `ref` instead, or pass a function to choose a target dynamically. See [FocusScope](FocusScope#restoring-focus) for more details.
+
+```tsx render
+"use client";
+import {useRef} from 'react';
+import {DialogTrigger} from 'react-aria-components/Modal';
+import {Modal} from 'vanilla-starter/Modal';
+import {Dialog, Heading} from 'vanilla-starter/Dialog';
+import {TextField} from 'vanilla-starter/TextField';
+import {Button} from 'vanilla-starter/Button';
+
+function Example() {
+  let inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <div style={{display: 'flex', gap: 8, alignItems: 'end'}}>
+      <TextField label="Name" placeholder="Enter your name" inputRef={inputRef} />
+      <DialogTrigger>
+        <Button>Help</Button>
+        {/*- begin highlight -*/}
+        <Modal isDismissable restoreFocus={inputRef}>
+        {/*- end highlight -*/}
+          <Dialog>
+            <Heading slot="title">Help</Heading>
+            <p>Closing this dialog will restore focus to the Name field.</p>
+            <Button slot="close">Close</Button>
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
+    </div>
+  );
+}
+```
 
 ## API
 

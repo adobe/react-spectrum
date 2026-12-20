@@ -73,6 +73,7 @@ export function usePreviewTrigger(
 ): PreviewTriggerTriggerAria {
   let {triggerRef, popoverRef, isDisabled} = props;
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-aria/link-preview');
+  let triggerId = useId();
   let popoverId = useId();
 
   // Suppresses the next focus from reopening the preview (e.g. when restoring focus on Escape).
@@ -177,7 +178,9 @@ export function usePreviewTrigger(
         first.focus();
       }
     } else if (e.key === 'Escape') {
-      e.preventDefault();
+      if (state.isOpen) {
+        e.preventDefault();
+      }
       state.close(true);
     }
   };
@@ -242,6 +245,7 @@ export function usePreviewTrigger(
   return {
     triggerProps: {
       ...triggerProps,
+      id: triggerId,
       'aria-haspopup': 'dialog',
       'aria-expanded': state.isOpen,
       'aria-controls': state.isOpen ? popoverId : undefined,
@@ -254,6 +258,7 @@ export function usePreviewTrigger(
     },
     popoverProps: {
       id: popoverId,
+      'aria-labelledby': triggerId,
       onFocusWithin: keepOpen,
       onBlurWithin: checkClose
     }

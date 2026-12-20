@@ -14,7 +14,7 @@ import {action} from 'storybook/actions';
 import {ActionButton} from '../src/ActionButton';
 import {ActionMenu} from '../src/ActionMenu';
 import {AdobeLogo} from '../../../dev/s2-docs/src/icons/AdobeLogo';
-import {AIButton} from './SideNavAIButton';
+import {AIButton} from '@react-spectrum/ai';
 import {Avatar} from '../src/Avatar';
 import Bell from '../s2wf-icons/S2_Icon_Bell_20_N.svg';
 import {categorizeArgTypes, getActionArgs} from './utils';
@@ -42,12 +42,11 @@ import {
   SideNavItemContent,
   SideNavItemLink,
   SideNavProps,
-  SideNavSection,
-  SidePanel,
-  SidePanelContext
+  SideNavSection
 } from '../src/SideNav';
+import {SideNavPanel, SideNavPanelContext, SideNavPanelExpandButton} from '../src/SideNavPanel';
 import {style} from '../style' with {type: 'macro'};
-import {useLandmark} from 'react-aria';
+import {useLandmark} from 'react-aria/useLandmark';
 
 const events = ['onSelectionChange'];
 
@@ -546,8 +545,8 @@ export const WithLandmark: AppLayoutStoryObj = {
   }
 };
 
-const SidePanelExtraControls = () => {
-  let {isCollapsed = false} = useContext(SidePanelContext);
+const SideNavPanelExtraControls = () => {
+  let {isCollapsed = false} = useContext(SideNavPanelContext);
   return (
     <div
       className={style({
@@ -560,6 +559,7 @@ const SidePanelExtraControls = () => {
         flexGrow: 0,
         gap: 8,
         padding: 4,
+        marginBottom: 8,
         alignItems: {
           default: 'center',
           isCollapsed: 'start'
@@ -599,7 +599,7 @@ const SidePanelExtraControls = () => {
   );
 };
 
-export const SidePanelExample = {
+export const SideNavPanelExample = {
   render: args => (
     <div
       className={style({
@@ -620,25 +620,30 @@ export const SidePanelExample = {
         })}>
         <AdobeLogo size={28} />
       </div>
-      <SidePanel
+      <SideNavPanel
         defaultCollapsed
         styles={style({gridArea: 'sidebar', marginStart: '[6px]', marginEnd: '[10px]', width: 224})}
         aria-label="Side panel">
-        <SidePanelContext.Consumer>
+        <SideNavPanelContext.Consumer>
           {({isCollapsed}) => (
-            <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
+            <div
+              className={style({
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+                marginBottom: 16,
+                marginStart: 4
+              })}>
               <AIButton
                 key={isCollapsed ? 'hidden' : 'visible'}
                 size="M"
                 brandColor="#FF0000"
-                aria-label="Ask Coworker"
-                styles={style({marginStart: 8})}>
+                aria-label="Ask Coworker">
                 {isCollapsed ? undefined : 'Ask Coworker'}
               </AIButton>
-              <Divider styles={style({marginY: 16})} />
             </div>
           )}
-        </SidePanelContext.Consumer>
+        </SideNavPanelContext.Consumer>
         <RoutedSideNav
           {...args}
           styles={style({width: 'full'})}
@@ -708,8 +713,19 @@ export const SidePanelExample = {
             </SideNavItem>
           </SideNavSection>
         </RoutedSideNav>
-        <SidePanelExtraControls />
-      </SidePanel>
+        <div
+          className={style({
+            flexGrow: 0,
+            flexShrink: 0,
+            marginBottom: 4,
+            marginTop: 4,
+            display: 'flex',
+            marginStart: 4
+          })}>
+          <SideNavPanelExpandButton />
+        </div>
+        <SideNavPanelExtraControls />
+      </SideNavPanel>
       <div
         className={style({
           gridArea: 'main',
@@ -726,7 +742,7 @@ export const SidePanelExample = {
   }
 };
 
-export const SidePanelExample2 = {
+export const SideNavPanelExample2 = {
   render: args => (
     <div
       className={style({
@@ -748,7 +764,7 @@ export const SidePanelExample2 = {
         })}>
         <AdobeLogo size={28} />
       </div>
-      <SidePanel
+      <SideNavPanel
         defaultCollapsed
         styles={style({gridArea: 'sidebar', marginStart: '[6px]', marginEnd: '[10px]', width: 224})}
         aria-label="Side panel">
@@ -761,12 +777,10 @@ export const SidePanelExample2 = {
               </SideNavItemLink>
             </SideNavItemContent>
           </SideNavItem>
-          <SideNavItem id="your-libraries" href="/your-libraries" textValue="Your Libraries">
+          <SideNavItem id="your-libraries" textValue="Your Libraries">
             <SideNavItemContent>
-              <SideNavItemLink>
-                <CCLibrary />
-                <Text>Your Libraries</Text>
-              </SideNavItemLink>
+              <CCLibrary />
+              <Text>Your Libraries</Text>
             </SideNavItemContent>
             <SideNavItem id="photos" href="/photos" textValue="Photos">
               <SideNavItemContent>
@@ -778,7 +792,18 @@ export const SidePanelExample2 = {
             </SideNavItem>
           </SideNavItem>
         </RoutedSideNav>
-      </SidePanel>
+        <div
+          className={style({
+            flexGrow: 0,
+            flexShrink: 0,
+            marginBottom: 4,
+            marginTop: 4,
+            display: 'flex',
+            marginStart: 4
+          })}>
+          <SideNavPanelExpandButton />
+        </div>
+      </SideNavPanel>
       <div
         className={style({
           gridArea: 'main',
@@ -795,8 +820,8 @@ export const SidePanelExample2 = {
   }
 };
 
-// The SidePanel is a flex column, so the nav has to grow and let its SideNav child shrink.
-const sidePanelNav = style({
+// The SideNavPanel is a flex column, so the nav has to grow and let its SideNav child shrink.
+const sideNavPanelNav = style({
   display: 'flex',
   flexDirection: 'column',
   flexGrow: 1,
@@ -804,7 +829,7 @@ const sidePanelNav = style({
   minHeight: 0
 });
 
-export const SidePanelWithNav = {
+export const SideNavPanelWithNav = {
   render: args => (
     <div
       className={style({
@@ -826,14 +851,14 @@ export const SidePanelWithNav = {
         })}>
         <AdobeLogo size={28} />
       </div>
-      <SidePanel
+      <SideNavPanel
         styles={style({
           gridArea: 'sidebar',
           marginStart: '[6px]',
           marginEnd: '[10px]',
           width: 224
         })}>
-        <nav aria-label="Main" className={sidePanelNav}>
+        <nav aria-label="Main" className={sideNavPanelNav}>
           <RoutedSideNav {...args} selectedRoute="/files" defaultExpandedKeys={['projects']}>
             <SideNavItem href="/files" textValue="Files">
               <SideNavItemContent>
@@ -879,8 +904,8 @@ export const SidePanelWithNav = {
             </SideNavSection>
           </RoutedSideNav>
         </nav>
-        <SidePanelExtraControls />
-      </SidePanel>
+        <SideNavPanelExtraControls />
+      </SideNavPanel>
       <main
         className={style({
           gridArea: 'main',
@@ -892,7 +917,7 @@ export const SidePanelWithNav = {
           Workspace
         </Heading>
         <Text styles={style({font: 'body'})}>
-          The SideNav is wrapped in a nav element inside the SidePanel, so only the navigation is
+          The SideNav is wrapped in a nav element inside the SideNavPanel, so only the navigation is
           exposed as a navigation landmark. The panel's other chrome stays outside of it.
         </Text>
       </main>

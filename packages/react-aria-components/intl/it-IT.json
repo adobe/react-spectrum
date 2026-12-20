@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Campioni di colore",
   "dropzoneLabel": "Zona di rilascio",
+  "progressListItemCompleted": "Completato",
+  "progressListItemCurrent": "Corrente",
+  "progressListItemNotCompleted": "Non completato",
+  "progressListItemRoleDescription": "passaggio",
   "selectPlaceholder": "Seleziona un elemento",
   "tableResizer": "Ridimensionamento"
 }

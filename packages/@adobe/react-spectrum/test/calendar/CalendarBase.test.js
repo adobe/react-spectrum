@@ -318,7 +318,7 @@ describe('CalendarBase', () => {
     `('$Name should handle minimum dates in a calendar system', ({Calendar}) => {
       let {getByRole, getAllByRole} = render(
         <Provider theme={theme} locale="en-US-u-ca-japanese">
-          <Calendar defaultFocusedValue={new CalendarDate(1868, 9, 12)} />
+          <Calendar defaultFocusedValue={new CalendarDate(1868, 10, 26)} />
         </Provider>
       );
 
@@ -327,8 +327,8 @@ describe('CalendarBase', () => {
       expect(headers.map(h => h.textContent)).toEqual(['S', 'M', 'T', 'W', 'T', 'F', 'S']);
 
       let cells = within(grid).getAllByRole('gridcell');
-      expect(cells[0]).toHaveTextContent('8');
-      expect([...cells[0].parentElement.children].indexOf(cells[0])).toBe(2);
+      expect(cells[0]).toHaveTextContent('23');
+      expect([...cells[0].parentElement.children].indexOf(cells[0])).toBe(5);
 
       let button = getByRole('button', {name: 'Previous'});
       expect(button).toHaveAttribute('disabled');

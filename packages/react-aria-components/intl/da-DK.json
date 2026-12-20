@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Farveprøver",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Fuldført",
+  "progressListItemCurrent": "Nuværende",
+  "progressListItemNotCompleted": "Ikke fuldført",
+  "progressListItemRoleDescription": "trin",
   "selectPlaceholder": "Vælg et element",
   "tableResizer": "Størrelsesændring"
 }

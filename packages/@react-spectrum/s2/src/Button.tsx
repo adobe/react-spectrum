@@ -42,7 +42,8 @@ import {useSpectrumContextProps} from './useSpectrumContextProps';
 
 interface ButtonStyleProps {
   /**
-   * The [visual style](https://spectrum.adobe.com/page/button/#Options) of the button.
+   * The [visual style](https://spectrum.adobe.com/web/rsp/components/button#component-options) of
+   * the button.
    *
    * @default 'primary'
    */
@@ -177,7 +178,6 @@ const button = style<ButtonRenderProps & ButtonStyleProps & {isStaticColor: bool
           isPressed: 'gray-100',
           isFocusVisible: 'gray-100',
           isDisabled: {
-            default: 'transparent',
             variant: {
               premium: 'gray-100',
               genai: 'gray-100'
@@ -206,7 +206,6 @@ const button = style<ButtonRenderProps & ButtonStyleProps & {isStaticColor: bool
             isPressed: 'transparent-overlay-100',
             isFocusVisible: 'transparent-overlay-100',
             isDisabled: {
-              default: 'transparent',
               variant: {
                 premium: 'transparent-overlay-100',
                 genai: 'transparent-overlay-100'

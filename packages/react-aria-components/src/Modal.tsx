@@ -21,18 +21,25 @@ import {
   useContextProps,
   useRenderProps
 } from './utils';
+import {DialogContext, DialogProps, OverlayTriggerStateContext} from './Dialog';
 import {DismissButton, Overlay} from 'react-aria/Overlay';
-import {DOMAttributes, forwardRefType, GlobalDOMAttributes, RefObject} from '@react-types/shared';
+import {
+  DOMAttributes,
+  FocusableElement,
+  forwardRefType,
+  GlobalDOMAttributes,
+  RefObject
+} from '@react-types/shared';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {isScrollable} from 'react-aria/private/utils/isScrollable';
 import {mergeProps} from 'react-aria/mergeProps';
 import {mergeRefs} from 'react-aria/mergeRefs';
+import {Modality} from 'react-aria/useFocusVisible';
 import {
   OverlayTriggerProps,
   OverlayTriggerState,
   useOverlayTriggerState
 } from 'react-stately/useOverlayTriggerState';
-import {OverlayTriggerStateContext} from './Dialog';
 import React, {
   createContext,
   ForwardedRef,
@@ -72,6 +79,16 @@ export interface ModalOverlayProps
    */
   isExiting?: boolean;
   /**
+   * Callback when the modal starts entering. Return a promise to indicate when the entry animation
+   * has completed.
+   */
+  onEnter?: (element: HTMLElement) => void | Promise<void>;
+  /**
+   * Callback when the modal starts exiting. Return a promise to indicate when the exit animation
+   * has completed.
+   */
+  onExit?: (element: HTMLElement) => void | Promise<void>;
+  /**
    * The container element in which the overlay portal will be placed. This may have unknown
    * behavior depending on where it is portalled to.
    *
@@ -79,6 +96,27 @@ export interface ModalOverlayProps
    * @default document.body
    */
   UNSTABLE_portalContainer?: Element;
+  /**
+   * Where focus goes when the modal closes. By default, focus returns to the element that was
+   * focused when the modal opened. Pass a ref or a function to choose another element, for
+   * example when that element was removed while the modal was open. A function receives the
+   * current interaction modality and the element focus is about to return to by default, or
+   * `null` if there is none. If not provided and there is nowhere else to return focus to, such
+   * as when the modal was open on mount, focus returns to the DialogTrigger's trigger.
+   */
+  restoreFocus?:
+    | RefObject<FocusableElement | null>
+    | ((details: {
+        modality: Modality | null;
+        defaultTarget: FocusableElement | null;
+      }) => FocusableElement | null);
+  /**
+   * Whether to wait until the entry animation completes before hiding content outside the modal
+   * and moving focus into it.
+   *
+   * @private
+   */
+  UNSTABLE_deferUntilEntered?: boolean;
 }
 
 interface InternalModalContextValue {
@@ -87,10 +125,11 @@ interface InternalModalContextValue {
   isOpen: boolean;
   isExiting: boolean;
   isDismissable?: boolean;
+  onExitRef?: RefObject<ModalOverlayProps['onExit'] | null>;
 }
 
 export const ModalContext = createContext<ContextValue<ModalOverlayProps, HTMLDivElement>>(null);
-const InternalModalContext = createContext<InternalModalContextValue | null>(null);
+export const InternalModalContext = createContext<InternalModalContextValue | null>(null);
 
 export interface ModalRenderProps {
   /**
@@ -135,7 +174,8 @@ export const Modal = /*#__PURE__*/ (forwardRef as forwardRefType)(function Modal
         'isEntering',
         'isExiting',
         'UNSTABLE_portalContainer',
-        'shouldCloseOnInteractOutside'
+        'shouldCloseOnInteractOutside',
+        'restoreFocus'
       ]);
       const invalidProps = Object.keys(props).filter(key => invalidSet.has(key));
       console.warn(
@@ -160,6 +200,7 @@ export const Modal = /*#__PURE__*/ (forwardRef as forwardRefType)(function Modal
     isExiting,
     UNSTABLE_portalContainer,
     shouldCloseOnInteractOutside,
+    restoreFocus,
     ...otherProps
   } = props;
 
@@ -173,7 +214,8 @@ export const Modal = /*#__PURE__*/ (forwardRef as forwardRefType)(function Modal
       isEntering={isEntering}
       isExiting={isExiting}
       UNSTABLE_portalContainer={UNSTABLE_portalContainer}
-      shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}>
+      shouldCloseOnInteractOutside={shouldCloseOnInteractOutside}
+      restoreFocus={restoreFocus}>
       <ModalContent {...otherProps} modalRef={ref}>
         {children}
       </ModalContent>
@@ -186,6 +228,7 @@ interface ModalOverlayInnerProps extends ModalOverlayProps {
   modalRef: RefObject<HTMLDivElement | null>;
   state: OverlayTriggerState;
   isExiting: boolean;
+  onExitRef?: RefObject<ModalOverlayProps['onExit'] | null>;
 }
 
 function ModalOverlayWithForwardRef(props: ModalOverlayProps, ref: ForwardedRef<HTMLDivElement>) {
@@ -207,8 +250,11 @@ function ModalOverlayWithForwardRef(props: ModalOverlayProps, ref: ForwardedRef<
 
   let objectRef = useObjectRef(ref);
   let modalRef = useRef<HTMLDivElement>(null);
-  let isOverlayExiting = useExitAnimation(objectRef, state.isOpen);
-  let isModalExiting = useExitAnimation(modalRef, state.isOpen);
+  let isOverlayExiting = useExitAnimation(objectRef, state.isOpen, props.onExit);
+  let onExitRef = useRef<ModalOverlayProps['onExit'] | null>(null);
+  let isModalExiting = useExitAnimation(modalRef, state.isOpen, element =>
+    onExitRef.current?.(element)
+  );
   let isExiting = isOverlayExiting || isModalExiting || props.isExiting || false;
   let isSSR = useIsSSR();
 
@@ -223,6 +269,7 @@ function ModalOverlayWithForwardRef(props: ModalOverlayProps, ref: ForwardedRef<
       isExiting={isExiting}
       overlayRef={objectRef}
       modalRef={modalRef}
+      onExitRef={onExitRef}
     />
   );
 }
@@ -234,13 +281,30 @@ export const ModalOverlay = /*#__PURE__*/ (forwardRef as forwardRefType)(
   ModalOverlayWithForwardRef
 );
 
-function ModalOverlayInner({UNSTABLE_portalContainer, ...props}: ModalOverlayInnerProps) {
+function ModalOverlayInner({
+  UNSTABLE_portalContainer,
+  UNSTABLE_deferUntilEntered,
+  ...props
+}: ModalOverlayInnerProps) {
   let modalRef = props.modalRef;
   let {state} = props;
-  let {modalProps, underlayProps} = useModalOverlay(props, state, modalRef);
 
   let [isOpen, setIsOpen] = useState(false);
-  let entering = useEnterAnimation(props.overlayRef, isOpen) || props.isEntering || false;
+  let entering =
+    useEnterAnimation(props.overlayRef, isOpen, props.onEnter) || props.isEntering || false;
+  let isDeferred = !!UNSTABLE_deferUntilEntered && (!isOpen || entering);
+  let {modalProps, underlayProps} = useModalOverlay(
+    {...props, isEntering: isDeferred},
+    state,
+    modalRef
+  );
+
+  // Pass the entering state to the dialog so it waits to move focus until the modal has entered.
+  let dialogContext = useContext(DialogContext);
+  let mergedDialogContext = UNSTABLE_deferUntilEntered
+    ? mergeDialogContext(dialogContext, {isEntering: isDeferred})
+    : dialogContext;
+
   let renderProps = useRenderProps({
     ...props,
     defaultClassName: 'react-aria-ModalOverlay',
@@ -278,7 +342,10 @@ function ModalOverlayInner({UNSTABLE_portalContainer, ...props}: ModalOverlayInn
 
   // oxlint-disable react/react-compiler
   return (
-    <Overlay isExiting={props.isExiting} portalContainer={UNSTABLE_portalContainer}>
+    <Overlay
+      isExiting={props.isExiting}
+      portalContainer={UNSTABLE_portalContainer}
+      restoreFocus={props.restoreFocus}>
       <dom.div
         {...mergeProps(filterDOMProps(props, {global: true}), underlayProps)}
         {...renderProps}
@@ -294,11 +361,13 @@ function ModalOverlayInner({UNSTABLE_portalContainer, ...props}: ModalOverlayInn
                 modalProps,
                 modalRef,
                 isExiting: props.isExiting,
+                onExitRef: props.onExitRef,
                 isOpen,
                 isDismissable: props.isDismissable
               }
             ],
-            [OverlayTriggerStateContext, state]
+            [OverlayTriggerStateContext, state],
+            [DialogContext, mergedDialogContext]
           ]}>
           {renderProps.children}
         </Provider>
@@ -306,6 +375,20 @@ function ModalOverlayInner({UNSTABLE_portalContainer, ...props}: ModalOverlayInn
     </Overlay>
   );
   // oxlint-enable react/react-compiler
+}
+
+function mergeDialogContext(
+  context: ContextValue<DialogProps, HTMLElement>,
+  props: Partial<DialogProps>
+): ContextValue<DialogProps, HTMLElement> {
+  if (context && 'slots' in context && context.slots) {
+    let slots = {};
+    for (let key in context.slots) {
+      slots[key] = {...context.slots[key], ...props};
+    }
+    return {...context, slots};
+  }
+  return {...context, ...props};
 }
 
 interface ModalContentProps
@@ -318,15 +401,18 @@ interface ModalContentProps
    */
   className?: ClassNameOrFunction<ModalRenderProps>;
   modalRef: ForwardedRef<HTMLDivElement>;
+  onEnter?: (element: HTMLElement) => void;
+  onExit?: (element: HTMLElement) => void;
 }
 
 function ModalContent(props: ModalContentProps) {
-  let {modalProps, modalRef, isExiting, isOpen, isDismissable} = useContext(InternalModalContext)!;
+  let {modalProps, modalRef, isExiting, onExitRef, isDismissable, isOpen} =
+    useContext(InternalModalContext)!;
   let state = useContext(OverlayTriggerStateContext)!;
   let mergedRefs = useMemo(() => mergeRefs(props.modalRef, modalRef), [props.modalRef, modalRef]);
 
   let ref = useObjectRef(mergedRefs);
-  let entering = useEnterAnimation(ref, isOpen);
+  let entering = useEnterAnimation(ref, isOpen, props.onEnter);
   let renderProps = useRenderProps({
     ...props,
     defaultClassName: 'react-aria-Modal',
@@ -334,6 +420,12 @@ function ModalContent(props: ModalContentProps) {
       isEntering: entering,
       isExiting,
       state
+    }
+  });
+
+  useLayoutEffect(() => {
+    if (onExitRef) {
+      onExitRef.current = props.onExit;
     }
   });
 
