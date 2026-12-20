@@ -499,6 +499,30 @@ describe('queries', function () {
     it('should treat Friday and Saturday as the weekend in Saudi Arabia', function () {
       expect(weekendDays('ar-SA')).toEqual([18, 19]);
     });
+
+    it('should use the weekend from Intl.Locale getWeekInfo when it is supported', function () {
+      // getWeekInfo numbers the days from 1 (Monday) to 7 (Sunday).
+      let getWeekInfo = jest
+        .spyOn(Intl.Locale.prototype, 'getWeekInfo')
+        .mockReturnValue({firstDay: 1, weekend: [7], minimalDays: 1});
+      try {
+        expect(weekendDays('de-DE')).toEqual([20]);
+      } finally {
+        getWeekInfo.mockRestore();
+      }
+    });
+
+    it('should fall back to its own data when getWeekInfo is not supported', function () {
+      let getWeekInfo = Intl.Locale.prototype.getWeekInfo;
+      delete Intl.Locale.prototype.getWeekInfo;
+      try {
+        expect(weekendDays('fr-CA')).toEqual([19, 20]);
+        expect(weekendDays('hi-AE')).toEqual([19, 20]);
+        expect(weekendDays('ar-KW')).toEqual([18, 19]);
+      } finally {
+        Intl.Locale.prototype.getWeekInfo = getWeekInfo;
+      }
+    });
   });
 
   describe('startOfWeek', function () {
