@@ -89,4 +89,37 @@ describe('Table SSR', function () {
       'Foo 4Bar 4'
     ]);
   });
+
+  it('should keep the server rendered header and body after hydration', async function () {
+    let serverHead, serverBody, serverRow;
+    await testSSR(
+      __filename,
+      `
+      import {Table, TableHeader, Column, TableBody, Row, Cell} from '../exports/index.ts';
+
+      <Table aria-label="Table">
+        <TableHeader>
+          <Column isRowHeader>Name</Column>
+        </TableHeader>
+        <TableBody>
+          <Row id="a">
+            <Cell>Alpha</Cell>
+          </Row>
+          <Row id="b">
+            <Cell>Beta</Cell>
+          </Row>
+        </TableBody>
+      </Table>
+    `,
+      () => {
+        serverHead = document.querySelector('thead');
+        serverBody = document.querySelector('tbody');
+        serverRow = screen.getAllByRole('row')[1];
+      }
+    );
+
+    expect(document.querySelector('thead')).toBe(serverHead);
+    expect(document.querySelector('tbody')).toBe(serverBody);
+    expect(screen.getAllByRole('row')[1]).toBe(serverRow);
+  });
 });

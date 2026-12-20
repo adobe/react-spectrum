@@ -348,7 +348,7 @@ export class ElementNode<T> extends BaseNode<T> {
     let node;
     let {value, textValue, id, ...props} = obj;
     if (this.node == null) {
-      node = new CollectionNodeClass(id ?? `react-aria-${++this.ownerDocument.nodeId}`);
+      node = new CollectionNodeClass(id ?? this.ownerDocument.generateKey(this));
       this.node = node;
     } else {
       node = this.getMutableNode();
@@ -450,6 +450,8 @@ export class Document<T, C extends BaseCollection<T> = BaseCollection<T>> extend
   nodeId = 0;
   nodesByProps: WeakMap<object, ElementNode<T>> = new WeakMap<object, ElementNode<T>>();
   private keyOwners: Map<Key, ElementNode<T>> = new Map();
+  private ssrGeneratedKeys: Set<Key> = new Set();
+  private ssrKeysByPath: Map<string, {type: string; key: Key}> | null = null;
   private collection: C;
   private nextCollection: C | null = null;
   private subscriptions: Set<() => void> = new Set();
@@ -637,13 +639,57 @@ export class Document<T, C extends BaseCollection<T> = BaseCollection<T>> extend
     return (): boolean => this.subscriptions.delete(fn);
   }
 
+  /** Returns a key for an element rendered without an id. */
+  generateKey(element: ElementNode<T>): Key {
+    // During SSR and hydration, elements are created during render, parents before their children.
+    // After hydration, they are created again in the order their refs attach, children before their parents.
+    // Reuse the key of the element at the same position so that both renders produce the same keys,
+    // and React does not replace the server rendered DOM elements with new ones.
+    if (this.ssrKeysByPath) {
+      let path = getElementPath(element);
+      let ssrKey = this.ssrKeysByPath.get(path);
+      if (ssrKey && ssrKey.type === element.type) {
+        this.ssrKeysByPath.delete(path);
+        return ssrKey.key;
+      }
+    }
+
+    let key = `react-aria-${++this.nodeId}`;
+    if (this.isSSR) {
+      this.ssrGeneratedKeys.add(key);
+    }
+    return key;
+  }
+
   resetAfterSSR(): void {
     if (this.isSSR) {
       this.isSSR = false;
+      // Remember the generated keys by position. nodeId is not reset, so new keys don't collide with them.
+      this.ssrKeysByPath = new Map();
+      let addKeys = (parent: BaseNode<T>, parentPath: string) => {
+        for (let element of parent) {
+          let path = parentPath + element.index;
+          if (element.node && this.ssrGeneratedKeys.has(element.node.key)) {
+            this.ssrKeysByPath!.set(path, {type: element.type, key: element.node.key});
+          }
+          addKeys(element, path + '.');
+        }
+      };
+      addKeys(this, '');
+      this.ssrGeneratedKeys.clear();
       this.firstChild = null;
       this.lastChild = null;
-      this.nodeId = 0;
       this.keyOwners.clear();
     }
   }
+}
+
+function getElementPath(element: ElementNode<any>): string {
+  let path = String(element.index);
+  let parent = element.parentNode;
+  while (parent instanceof ElementNode) {
+    path = parent.index + '.' + path;
+    parent = parent.parentNode;
+  }
+  return path;
 }
