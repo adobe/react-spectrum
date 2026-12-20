@@ -11,12 +11,14 @@
  */
 
 import {ContextValue} from 'react-aria-components/slots';
-import {createContext, forwardRef, ReactNode} from 'react';
+import {createContext, forwardRef, ReactNode, Ref} from 'react';
 import {DOMRef, DOMRefValue, GlobalDOMAttributes} from '@react-types/shared';
 import {
   Wizard as RACWizard,
   WizardProps as RACWizardProps,
-  WizardRenderProps as RACWizardRenderProps
+  WizardRenderProps as RACWizardRenderProps,
+  WizardStep as RACWizardStep,
+  WizardStepProps as RACWizardStepProps
 } from 'react-aria-components/Wizard';
 import {style} from '../style' with {type: 'macro'};
 import {StyleProps} from './style-utils' with {type: 'macro'};
@@ -64,9 +66,38 @@ export const Steplist = forwardRef(function Steplist(
   );
 });
 
+export interface SteplistStepProps
+  extends
+    Omit<RACWizardStepProps, 'style' | 'render' | 'onClick' | keyof GlobalDOMAttributes | 'ref'>,
+    StyleProps {
+  /** The ref to the step element. */
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * A single step within a Steplist. Renders as a tab.
+ */
+export function SteplistStep(props: SteplistStepProps) {
+  let {UNSAFE_style, UNSAFE_className = '', className, children, ...otherProps} = props;
+
+  return (
+    <RACWizardStep
+      {...otherProps}
+      style={UNSAFE_style}
+      className={
+        className
+          ? renderProps =>
+              (UNSAFE_className || '') +
+              (typeof className === 'function' ? className(renderProps) : className)
+          : undefined
+      }>
+      {children}
+    </RACWizardStep>
+  );
+}
+
 export {
   WizardStepList as SteplistStepList,
-  WizardStep as SteplistStep,
   WizardPanels as SteplistPanels,
   WizardPanel as SteplistPanel,
   WizardStateContext as SteplistStateContext
@@ -75,7 +106,6 @@ export {
 export type {
   WizardStepListProps as SteplistStepListProps,
   WizardStepListRenderProps as SteplistStepListRenderProps,
-  WizardStepProps as SteplistStepProps,
   WizardStepRenderProps as SteplistStepRenderProps,
   WizardPanelsProps as SteplistPanelsProps,
   WizardPanelProps as SteplistPanelProps,
