@@ -17,6 +17,8 @@ import {
   Wizard as RACWizard,
   WizardPanel as RACWizardPanel,
   WizardPanelProps as RACWizardPanelProps,
+  WizardPanels as RACWizardPanels,
+  WizardPanelsProps as RACWizardPanelsProps,
   WizardProps as RACWizardProps,
   WizardRenderProps as RACWizardRenderProps,
   WizardStep as RACWizardStep,
@@ -128,9 +130,34 @@ export function SteplistPanel(props: SteplistPanelProps) {
   );
 }
 
+export interface SteplistPanelsProps<T extends object>
+  extends
+    Omit<
+      RACWizardPanelsProps<T>,
+      'style' | 'render' | 'onClick' | keyof GlobalDOMAttributes | 'ref'
+    >,
+    StyleProps {
+  /** The ref to the panels element. */
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * Groups multiple SteplistPanel elements.
+ */
+export function SteplistPanels<T extends object>(props: SteplistPanelsProps<T>) {
+  let {UNSAFE_style, UNSAFE_className = '', className} = props;
+
+  return (
+    <RACWizardPanels
+      {...props}
+      style={UNSAFE_style}
+      className={className ? (UNSAFE_className || '') + className : undefined}
+    />
+  );
+}
+
 export {
   WizardStepList as SteplistStepList,
-  WizardPanels as SteplistPanels,
   WizardStateContext as SteplistStateContext
 } from 'react-aria-components/Wizard';
 
@@ -138,7 +165,6 @@ export type {
   WizardStepListProps as SteplistStepListProps,
   WizardStepListRenderProps as SteplistStepListRenderProps,
   WizardStepRenderProps as SteplistStepRenderProps,
-  WizardPanelsProps as SteplistPanelsProps,
   WizardPanelRenderProps as SteplistPanelRenderProps,
   WizardState as SteplistState
 } from 'react-aria-components/Wizard';
