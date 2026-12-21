@@ -516,6 +516,23 @@ describe('CalendarDate conversion', function () {
           new CalendarDate(new IslamicUmalquraCalendar(), 1200, 9, 4)
         );
       });
+
+      it('handles the last year of the umalqura table', function () {
+        let umalqura = new IslamicUmalquraCalendar();
+        let pairs = [
+          [new CalendarDate(2173, 12, 7), new CalendarDate(umalqura, 1600, 1, 1)],
+          [new CalendarDate(2173, 12, 8), new CalendarDate(umalqura, 1600, 1, 2)],
+          [new CalendarDate(2174, 1, 5), new CalendarDate(umalqura, 1600, 2, 1)],
+          [new CalendarDate(2174, 11, 25), new CalendarDate(umalqura, 1600, 12, 30)],
+          [new CalendarDate(2174, 11, 26), new CalendarDate(umalqura, 1601, 1, 1)]
+        ];
+        for (let [gregorian, islamic] of pairs) {
+          expect(toCalendar(gregorian, umalqura)).toEqual(islamic);
+          expect(toCalendar(islamic, new GregorianCalendar())).toEqual(gregorian);
+        }
+
+        expect(umalqura.getDaysInYear(new CalendarDate(umalqura, 1600, 1, 1))).toBe(354);
+      });
     });
 
     describe('persian', function () {
