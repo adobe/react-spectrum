@@ -53,10 +53,7 @@ export function useKeyboard(props: KeyboardProps): KeyboardResult {
         e.continuePropagation();
         return;
       }
-      if (
-        (e.nativeEvent?.repeat && !allowRepeats) ||
-        (isEventComposing(e) && !allowComposing)
-      ) {
+      if ((e.nativeEvent?.repeat && !allowRepeats) || (isEventComposing(e) && !allowComposing)) {
         e.continuePropagation();
         return;
       }
@@ -70,10 +67,7 @@ export function useKeyboard(props: KeyboardProps): KeyboardResult {
         e.continuePropagation();
         return;
       }
-      if (
-        (e.nativeEvent?.repeat && !allowRepeats) ||
-        (isEventComposing(e) && !allowComposing)
-      ) {
+      if ((e.nativeEvent?.repeat && !allowRepeats) || (isEventComposing(e) && !allowComposing)) {
         e.continuePropagation();
         return;
       }
