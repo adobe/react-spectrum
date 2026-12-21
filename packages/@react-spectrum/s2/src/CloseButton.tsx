@@ -107,6 +107,7 @@ export const CloseButton = forwardRef(function CloseButton(
   props: CloseButtonProps,
   ref: FocusableRef<HTMLButtonElement>
 ) {
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useSpectrumContextProps(props, ref, CloseButtonContext);
   let {UNSAFE_style, UNSAFE_className = ''} = props;
   let domRef = useFocusableRef(ref);
@@ -117,6 +118,7 @@ export const CloseButton = forwardRef(function CloseButton(
       ref={domRef}
       slot="close"
       aria-label={props['aria-label'] || stringFormatter.format('dialog.dismiss')}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, UNSAFE_style)}
       className={renderProps =>
         UNSAFE_className +

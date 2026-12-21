@@ -115,6 +115,7 @@ export const MessageSuggestion = forwardRef(function MessageSuggestion(
       {...filterDOMProps(props, {labelable: true})}
       {...otherProps}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef)}
       className={renderProps => mergeStyles(suggestionStyles({...renderProps, size}), styles)}>
       <Provider

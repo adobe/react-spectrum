@@ -69,6 +69,7 @@ export const ClearButton = forwardRef(function ClearButton(
     <Button
       {...rest}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef)}
       className={renderProps => visibleClearButton({...renderProps, size, isStaticColor})}>
       <CrossIcon size={props.size} />

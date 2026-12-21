@@ -71,10 +71,12 @@ export const Dialog = React.forwardRef(function Dialog(props: SpectrumDialogProp
   let sizeVariant = sizeMap[type] || sizeMap[size];
   let {dialogProps, titleProps, contentProps} = useDialog(mergeProps(contextProps, props), domRef);
 
+  // oxlint-disable react/refs
   let hasHeader = useHasChild(`.${styles['spectrum-Dialog-header']}`, unwrapDOMRef(gridRef));
   let hasHeading = useHasChild(`.${styles['spectrum-Dialog-heading']}`, unwrapDOMRef(gridRef));
   let hasFooter = useHasChild(`.${styles['spectrum-Dialog-footer']}`, unwrapDOMRef(gridRef));
   let hasTypeIcon = useHasChild(`.${styles['spectrum-Dialog-typeIcon']}`, unwrapDOMRef(gridRef));
+  // oxlint-enable react/refs
 
   let slots = useMemo(
     () => ({

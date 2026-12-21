@@ -329,7 +329,9 @@ export const ActionButton = forwardRef(function ActionButton(
   props: ActionButtonProps,
   ref: FocusableRef<HTMLButtonElement>
 ) {
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useSpectrumContextProps(props, ref, ActionButtonContext);
+  // oxlint-disable-next-line react/immutability
   props = useFormProps(props as any);
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-spectrum/s2');
   let {isPending = false, holdAffordance} = props as ActionButtonContextProps;
@@ -355,6 +357,7 @@ export const ActionButton = forwardRef(function ActionButton(
       {...props}
       isDisabled={props.isDisabled ?? isDisabled}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +

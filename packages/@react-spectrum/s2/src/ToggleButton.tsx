@@ -73,7 +73,9 @@ export const ToggleButton = forwardRef(function ToggleButton(
   props: ToggleButtonProps,
   ref: FocusableRef<HTMLButtonElement>
 ) {
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useSpectrumContextProps(props, ref, ToggleButtonContext);
+  // oxlint-disable-next-line react/immutability
   props = useFormProps(props as any);
   let domRef = useFocusableRef(ref);
   let ctx = useSlottedContext(ToggleButtonGroupContext);
@@ -96,6 +98,7 @@ export const ToggleButton = forwardRef(function ToggleButton(
       {...props}
       isDisabled={isDisabled}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +
