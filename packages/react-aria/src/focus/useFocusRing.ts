@@ -48,24 +48,26 @@ export function useFocusRing(props: AriaFocusRingProps = {}): FocusRingAria {
     setFocusState(isFocused ? (isFocusVisible() ? 'focus-visible' : 'focused') : 'unfocused');
   }, []);
 
-  let updateFocusVisible = useCallback((isVisible: boolean) => {
-    setFocusState(state =>
-      state === 'unfocused' ? state : isVisible ? 'focus-visible' : 'focused'
-    );
-  }, []);
-
-  useFocusVisibleListener(updateFocusVisible, [isTextInput, isFocused, updateFocusVisible], {
-    enabled: isFocused,
-    isTextInput
-  });
+  useFocusVisibleListener(
+    isVisible => {
+      setFocusState(state =>
+        state === 'unfocused' ? state : isVisible ? 'focus-visible' : 'focused'
+      );
+    },
+    [isTextInput, isFocused],
+    {enabled: isFocused, isTextInput}
+  );
 
   useEffect(() => {
-    if (isFocused) {
-      // Re-sync with external modality state in case it changed between focus and listener subscription.
-      // oxlint-disable-next-line react/react-compiler
-      updateFocusVisible(isFocusVisible());
+    if (focusState !== 'unfocused') {
+      let nextState: 'focused' | 'focus-visible' = isFocusVisible() ? 'focus-visible' : 'focused';
+      if (focusState !== nextState) {
+        // Re-sync with external modality state in case it changed between focus and listener subscription.
+        // oxlint-disable-next-line react/react-compiler
+        setFocusState(nextState);
+      }
     }
-  }, [isFocused, updateFocusVisible]);
+  }, [focusState]);
 
   let {focusProps} = useFocus({
     isDisabled: within,
