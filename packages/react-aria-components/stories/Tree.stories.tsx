@@ -17,9 +17,9 @@ import {classNames} from '@adobe/react-spectrum/private/utils/classNames';
 import {Collection} from 'react-aria/Collection';
 import {ComboBox} from '../src/ComboBox';
 import {createPortal} from 'react-dom';
+import {DropIndicator, isTextDropItem, useDragAndDrop} from '../exports/useDragAndDrop';
 import {DroppableCollectionReorderEvent, Key} from '@react-types/shared';
 import {Input} from '../src/Input';
-import {isTextDropItem, useDragAndDrop} from '../exports/useDragAndDrop';
 import {ListBox} from '../src/ListBox';
 import {ListLayout} from 'react-stately/useVirtualizerState';
 import {Menu, MenuItem, MenuTrigger} from '../src/Menu';
@@ -1825,6 +1825,92 @@ export const TreeWithDragAndDropVirtualized = {
   ...TreeWithDragAndDrop,
   render: TreeDragAndDropVirtualizedRender,
   name: 'Tree with drag and drop (virtualized)'
+};
+
+function TreeSectionsDragAndDropExample(args) {
+  let treeData = useTreeData<any>({
+    initialItems: rowsWithSections,
+    getKey: item => item.id,
+    getChildren: item => item.childItems
+  });
+
+  let {dragAndDropHooks} = useDragAndDrop({
+    getItems: keys =>
+      [...keys].map(key => ({
+        'text/plain': treeData.getItem(key)?.value.name ?? ''
+      })),
+    getAllowedDropOperations: () => ['move'],
+    shouldAcceptItemDrop: target => {
+      if (args.shouldAcceptItemDrop === 'folders') {
+        let item = treeData.getItem(target.key);
+        return (item?.children?.length ?? 0) > 0;
+      }
+      return true;
+    },
+    [args.dropFunction]: (e: DroppableCollectionReorderEvent) => {
+      try {
+        if (e.target.dropPosition === 'before') {
+          treeData.moveBefore(e.target.key, e.keys);
+        } else if (e.target.dropPosition === 'after') {
+          treeData.moveAfter(e.target.key, e.keys);
+        } else if (e.target.dropPosition === 'on') {
+          let targetNode = treeData.getItem(e.target.key);
+          if (targetNode) {
+            let targetIndex = targetNode.children ? targetNode.children.length : 0;
+            let keyArray = Array.from(e.keys);
+            for (let i = 0; i < keyArray.length; i++) {
+              treeData.move(keyArray[i], e.target.key, targetIndex + i);
+            }
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    },
+    renderDropIndicator(target) {
+      return (
+        <DropIndicator
+          target={target}
+          style={({isDropTarget}) => (isDropTarget ? {outline: '1px solid slateblue'} : undefined)}
+        />
+      );
+    }
+  });
+
+  return (
+    <Tree
+      {...args}
+      defaultExpandedKeys={defaultExpandedKeys}
+      dragAndDropHooks={dragAndDropHooks}
+      className={styles.tree}
+      aria-label="Tree with sections and drag and drop"
+      items={treeData.items}>
+      <Collection items={treeData.items}>
+        {section => (
+          <TreeSection id={section.key}>
+            <TreeHeader>{section.value.name}</TreeHeader>
+            <Collection items={section.children ?? []}>
+              {item => (
+                <DynamicTreeItem
+                  id={item.key}
+                  childItems={item.children ?? []}
+                  textValue={item.value.name}
+                  supportsDragging>
+                  {item.value.name}
+                </DynamicTreeItem>
+              )}
+            </Collection>
+          </TreeSection>
+        )}
+      </Collection>
+    </Tree>
+  );
+}
+
+export const TreeSectionsWithDragAndDrop: StoryObj<typeof TreeDragAndDropExample> = {
+  ...TreeWithDragAndDrop,
+  render: args => <TreeSectionsDragAndDropExample {...args} />,
+  name: 'Tree with sections and drag and drop'
 };
 
 const VirtualizedTreeExampleSectionRender = args => (

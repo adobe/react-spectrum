@@ -149,14 +149,25 @@ describe('Popover', () => {
     expect(dialog).toHaveTextContent('Popover at bottom');
   });
 
-  it('should support custom render function', async () => {
-    let {getByRole} = render(
-      <TestPopover render={props => <div {...props} data-custom="true" />} />
+  it('positions an arrow supplied by the custom render function', async () => {
+    let {getByRole, getByTestId} = render(
+      <DialogTrigger>
+        <Button />
+        <Popover
+          placement="top"
+          render={props => (
+            <div {...props}>
+              <OverlayArrow data-testid="arrow" />
+              {props.children}
+            </div>
+          )}>
+          <Dialog>Popover</Dialog>
+        </Popover>
+      </DialogTrigger>
     );
-    let button = getByRole('button');
-    await user.click(button);
-    let dialog = getByRole('dialog').parentElement;
-    expect(dialog).toHaveAttribute('data-custom', 'true');
+
+    await user.click(getByRole('button'));
+    expect(getByTestId('arrow')).toHaveAttribute('data-placement', 'top');
   });
 
   it('should support being used standalone', () => {
@@ -181,39 +192,53 @@ describe('Popover', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('should not leak PopoverContext to nested popovers', () => {
-    function NestedPopover() {
-      let triggerRef = useRef(null);
-      return (
-        <>
-          <button ref={triggerRef}>anchor</button>
-          <Popover triggerRef={triggerRef} isOpen isNonModal data-testid="nested">
-            {({trigger}) => `nested trigger=${String(trigger)}`}
+  it.each(['children', 'render'])(
+    'does not leak PopoverContext to nested popovers supplied through %s',
+    nesting => {
+      function NestedPopover() {
+        let triggerRef = useRef(null);
+        return (
+          <>
+            <button ref={triggerRef}>anchor</button>
+            <Popover triggerRef={triggerRef} isOpen isNonModal data-testid="nested">
+              {({trigger}) => `nested trigger=${String(trigger)}`}
+            </Popover>
+          </>
+        );
+      }
+
+      let {getByTestId} = render(
+        <Select aria-label="Select" defaultOpen>
+          <Button>
+            <SelectValue />
+          </Button>
+          <Popover
+            data-testid="outer"
+            render={
+              nesting === 'render'
+                ? props => (
+                    <div {...props}>
+                      {props.children}
+                      <NestedPopover />
+                    </div>
+                  )
+                : undefined
+            }>
+            <ListBox>
+              <ListBoxItem id="a">a</ListBoxItem>
+            </ListBox>
+            {nesting === 'children' && <NestedPopover />}
           </Popover>
-        </>
+        </Select>
       );
+
+      expect(getByTestId('outer')).toHaveAttribute('data-trigger', 'Select');
+      let nested = getByTestId('nested');
+      expect(nested).toHaveTextContent('nested trigger=null');
+      expect(nested).not.toHaveAttribute('data-trigger');
+      expect(nested).not.toHaveAttribute('aria-labelledby');
     }
-
-    let {getByTestId} = render(
-      <Select aria-label="Select" defaultOpen>
-        <Button>
-          <SelectValue />
-        </Button>
-        <Popover data-testid="outer">
-          <ListBox>
-            <ListBoxItem id="a">a</ListBoxItem>
-          </ListBox>
-          <NestedPopover />
-        </Popover>
-      </Select>
-    );
-
-    expect(getByTestId('outer')).toHaveAttribute('data-trigger', 'Select');
-    let nested = getByTestId('nested');
-    expect(nested).toHaveTextContent('nested trigger=null');
-    expect(nested).not.toHaveAttribute('data-trigger');
-    expect(nested).not.toHaveAttribute('aria-labelledby');
-  });
+  );
 
   it('isOpen and defaultOpen should override state from context', () => {
     let onOpenChange = jest.fn();

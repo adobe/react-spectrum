@@ -227,25 +227,25 @@ function TooltipInner(
 
   // oxlint-disable react/react-compiler
   return (
-    <dom.div
-      {...mergeProps(DOMProps, renderProps, tooltipProps)}
-      ref={props.tooltipRef}
-      style={
-        {
-          ...overlayProps.style,
-          '--trigger-anchor-point': triggerAnchorPoint
-            ? `${triggerAnchorPoint.x}px ${triggerAnchorPoint.y}px`
-            : undefined,
-          ...renderProps.style
-        } as CSSProperties
-      }
-      data-placement={placement ?? undefined}
-      data-entering={isEntering || undefined}
-      data-exiting={props.isExiting || undefined}>
-      <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
+    <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
+      <dom.div
+        {...mergeProps(DOMProps, renderProps, tooltipProps)}
+        ref={props.tooltipRef}
+        style={
+          {
+            ...overlayProps.style,
+            '--trigger-anchor-point': triggerAnchorPoint
+              ? `${triggerAnchorPoint.x}px ${triggerAnchorPoint.y}px`
+              : undefined,
+            ...renderProps.style
+          } as CSSProperties
+        }
+        data-placement={placement ?? undefined}
+        data-entering={isEntering || undefined}
+        data-exiting={props.isExiting || undefined}>
         {renderProps.children}
-      </OverlayArrowContext.Provider>
-    </dom.div>
+      </dom.div>
+    </OverlayArrowContext.Provider>
   );
   // oxlint-enable react/react-compiler
 }

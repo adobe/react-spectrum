@@ -615,6 +615,22 @@ export const ScrollingBoundaryContainer: StoryObj<typeof ScrollingBoundaryContai
   }
 };
 
+export const PopoverOpenAtMount: PopoverStory = {
+  render: () => (
+    <DialogTrigger defaultOpen>
+      <Button>Trigger</Button>
+      <Popover>
+        <Dialog aria-label="Popover">
+          <ol>
+            <li>Click this text</li>
+            <li>Press Escape, focus should move to "Trigger"</li>
+          </ol>
+        </Dialog>
+      </Popover>
+    </DialogTrigger>
+  )
+};
+
 function ScrolledPortalContainerExample({
   isBodyPositioned,
   ...args
