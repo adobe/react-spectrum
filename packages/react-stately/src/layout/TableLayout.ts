@@ -59,6 +59,20 @@ export interface TableLayoutProps extends Omit<
    */
   loaderHeight?: number;
   columnWidths?: Map<Key, number>;
+  /**
+   * The height of the table body while the table has no rows, e.g. while it shows an empty state
+   * or loads its first rows. `'fill'` fills the visible area below the header, or fits the content
+   * if that is taller. `'content'` fits the content, for tables whose height comes from their rows.
+   *
+   * @default 'fill'
+   */
+  emptyBodyHeight?: 'fill' | 'content';
+}
+
+interface EmptyRowGroupSize {
+  node: GridNode<unknown>;
+  height: number;
+  isMeasured: boolean;
 }
 
 const DEFAULT_ROW_HEIGHT = 48;
@@ -76,10 +90,13 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
   private stickyColumnIndices: number[];
   private lastPersistedKeys: Set<Key> | null = null;
   private persistedIndices: Map<Key, number[]> = new Map();
+  private emptyBodyHeight: 'fill' | 'content';
+  private emptyRowGroupSizes: Map<Key, EmptyRowGroupSize> = new Map();
 
   constructor(options?: TableLayoutProps) {
     super(options);
     this.stickyColumnIndices = [];
+    this.emptyBodyHeight = options?.emptyBodyHeight ?? 'fill';
   }
 
   // Backward compatibility for subclassing.
@@ -129,12 +146,15 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
   shouldInvalidateLayoutOptions(newOptions: O, oldOptions: O): boolean {
     return (
       newOptions.columnWidths !== oldOptions.columnWidths ||
+      newOptions.emptyBodyHeight !== oldOptions.emptyBodyHeight ||
       super.shouldInvalidateLayoutOptions(newOptions, oldOptions)
     );
   }
 
   update(invalidationContext: InvalidationContext<O>): void {
     let newCollection = this.virtualizer!.collection as TableCollection<T>;
+    this.emptyBodyHeight =
+      invalidationContext.layoutOptions?.emptyBodyHeight ?? this.emptyBodyHeight;
 
     // If columnWidths were provided via layoutOptions, update those.
     // Otherwise, calculate column widths ourselves.
@@ -410,7 +430,12 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
     // Make sure that the table body gets a height if empty or performing initial load
     let isEmptyOrLoading = collection?.size === 0;
     if (isEmptyOrLoading) {
-      y = this.virtualizer!.size.height;
+      let size = this.getEmptyRowGroupSize(node);
+      let fillHeight = this.virtualizer!.size.height - startY;
+      y =
+        startY +
+        (this.emptyBodyHeight === 'fill' ? Math.max(size.height, fillHeight) : size.height);
+      layoutInfo.estimatedSize = !size.isMeasured;
     } else {
       y -= this.gap;
     }
@@ -424,6 +449,28 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
       validRect: layoutInfo.rect.intersection(this.requestedRect),
       node
     };
+  }
+
+  private getEmptyRowGroupSize(node: GridNode<T>): EmptyRowGroupSize {
+    let size = this.emptyRowGroupSizes.get(node.key);
+    if (size?.node !== node) {
+      // Keep the last measured height as the estimate until the new content is measured.
+      size = {node, height: size?.height ?? 0, isMeasured: false};
+      this.emptyRowGroupSizes.set(node.key, size);
+    }
+    return size;
+  }
+
+  updateItemSize(key: Key, size: Size): boolean {
+    let emptySize = this.emptyRowGroupSizes.get(key);
+    if (emptySize && this.virtualizer!.collection.size === 0) {
+      let changed = !emptySize.isMeasured || emptySize.height !== size.height;
+      emptySize.height = size.height;
+      emptySize.isMeasured = true;
+      return changed;
+    }
+
+    return super.updateItemSize(key, size);
   }
 
   protected buildLoader(node: GridNode<T>, x: number, y: number): LayoutNode {
