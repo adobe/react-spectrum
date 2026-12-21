@@ -12,14 +12,7 @@
 
 import {act} from './act';
 import {
-  BaseGridRowInteractionOpts,
-  Direction,
-  GridRowActionOpts,
-  TableTesterOpts,
-  ToggleGridRowOpts,
-  UserOpts
-} from './types';
-import {
+  assertFound,
   formatTargetNode,
   getAltKey,
   getMetaKey,
@@ -27,6 +20,14 @@ import {
   pressElement,
   triggerLongPress
 } from './utils';
+import {
+  BaseGridRowInteractionOpts,
+  Direction,
+  GridRowActionOpts,
+  TableTesterOpts,
+  ToggleGridRowOpts,
+  UserOpts
+} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
 interface TableToggleRowOpts extends ToggleGridRowOpts {}
@@ -102,17 +103,19 @@ export class TableTester {
     }
 
     let rowGroups = this.getRowGroups();
+    let bodyRowGroups = rowGroups.slice(1);
+    let isInBody = (el: Element | null) => bodyRowGroups.some(group => group.contains(el));
     // If focus is currently somewhere in the first row group (aka on a column), we want to keyboard navigate downwards till we reach the rows
-    if (rowGroups[0].contains(document.activeElement)) {
+    if (rowGroups[0]?.contains(document.activeElement)) {
       do {
         await this.user.keyboard('[ArrowDown]');
-      } while (!rowGroups[1].contains(document.activeElement));
+      } while (!isInBody(document.activeElement));
     }
 
     // Move focus onto the row itself
     let focusPrevKey = this._direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
     if (
-      rowGroups[1].contains(document.activeElement) &&
+      isInBody(document.activeElement) &&
       document.activeElement!.getAttribute('role') !== 'row'
     ) {
       do {
@@ -484,19 +487,21 @@ export class TableTester {
   findRow(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let row;
+    let row: HTMLElement | null | undefined;
     let rows = this.getRows();
-    let bodyRowGroup = this.getRowGroups()[1];
     if (typeof indexOrText === 'number') {
       row = rows[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      row = within(bodyRowGroup).getByText(indexOrText);
-      while (row && row.getAttribute('role') !== 'row') {
-        row = row.parentElement;
+      for (let rowGroup of this.getRowGroups().slice(1)) {
+        let match = within(rowGroup).queryByText(indexOrText);
+        if (match) {
+          row = match.closest('[role=row]') as HTMLElement | null;
+          break;
+        }
       }
     }
 
-    return row;
+    return assertFound(row, 'row', indexOrText);
   }
 
   /**
@@ -505,18 +510,11 @@ export class TableTester {
   findCell(opts: {text: string}): HTMLElement {
     let {text} = opts;
 
-    let cell = within(this.getTable()).getByText(text);
-    if (cell) {
-      while (cell && !/gridcell|rowheader|columnheader/.test(cell.getAttribute('role') || '')) {
-        if (cell.parentElement) {
-          cell = cell.parentElement;
-        } else {
-          break;
-        }
-      }
-    }
+    let cell = within(this.getTable())
+      .getByText(text)
+      .closest('[role=gridcell], [role=rowheader], [role=columnheader]') as HTMLElement | null;
 
-    return cell;
+    return assertFound(cell, 'cell', text);
   }
 
   /**
@@ -543,8 +541,8 @@ export class TableTester {
   }
 
   /**
-   * Returns the rows within the table if any. Can be filtered to a specific row group if provided
-   * via `element`.
+   * Returns all non-header rows within the table including rows across multiple table bodies and
+   * footer rows.
    */
   getRows(opts: {element?: HTMLElement} = {}): HTMLElement[] {
     let {element} = opts;
@@ -564,14 +562,15 @@ export class TableTester {
   }
 
   /**
-   * Returns the footer rows within the table if any.
+   * Returns the footer rows (tfoot) within the table if any. For tables where footers render
+   * as `role="rowgroup"` elements pass the footer row group element via `element`.
    */
-  getFooterRows(): HTMLElement[] {
-    let rowGroups = this.getRowGroups();
-    if (rowGroups.length < 3) {
-      return [];
+  getFooterRows(opts: {element?: HTMLElement} = {}): HTMLElement[] {
+    let {element} = opts;
+    if (element != null) {
+      return within(element).queryAllByRole('row');
     }
-    let footerRowGroup = rowGroups.at(-1);
+    let footerRowGroup = this.getRowGroups().find(rowGroup => rowGroup.tagName === 'TFOOT');
     return footerRowGroup ? within(footerRowGroup).queryAllByRole('row') : [];
   }
 

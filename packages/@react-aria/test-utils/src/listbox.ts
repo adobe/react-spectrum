@@ -12,6 +12,7 @@
 
 import {act} from './act';
 import {
+  assertFound,
   formatTargetNode,
   getAltKey,
   getMetaKey,
@@ -103,7 +104,7 @@ export class ListBoxTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
 
     if (typeof indexOrText === 'number') {
@@ -111,10 +112,10 @@ export class ListBoxTester {
     } else if (typeof indexOrText === 'string') {
       option = within(this.getListbox()!)
         .getByText(indexOrText)
-        .closest('[role=option]')! as HTMLElement;
+        .closest('[role=option]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText);
   }
 
   private async keyboardNavigateToOption(opts: {

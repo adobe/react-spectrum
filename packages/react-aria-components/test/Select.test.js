@@ -342,7 +342,16 @@ describe('Select', () => {
   it('throws when selecting a disabled option via SelectTester across all modalities', async () => {
     let {getByRole} = render(<TestSelect disabledKeys={['dog']} />);
     let selectTester = testUtilUser.createTester('Select', {root: getByRole('button')});
+    expect(() => selectTester.findOption({indexOrText: 0})).toThrow(
+      /Unable to find an option matching index 0/
+    );
+    expect(() => selectTester.findOption({indexOrText: 'Dog'})).toThrow(
+      /Unable to find an option matching text "Dog"/
+    );
     await selectTester.open();
+    expect(() => selectTester.findOption({indexOrText: 99})).toThrow(
+      /Unable to find an option matching index 99/
+    );
     for (let interactionType of ['mouse', 'touch', 'keyboard']) {
       await expect(
         selectTester.toggleOptionSelection({option: 'Dog', interactionType})

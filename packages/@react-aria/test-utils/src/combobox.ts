@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled} from './utils';
 import {ComboBoxTesterOpts, UserOpts} from './types';
-import {formatTargetNode, isDisabled} from './utils';
 import {waitFor, within} from '@testing-library/dom';
 
 interface ComboBoxOpenOpts {
@@ -137,17 +137,17 @@ export class ComboBoxTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
     let listbox = this.getListbox();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && listbox != null) {
-      option = within(listbox!).getByText(indexOrText).closest('[role=option]')! as HTMLElement;
+      option = within(listbox).getByText(indexOrText).closest('[role=option]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText);
   }
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {

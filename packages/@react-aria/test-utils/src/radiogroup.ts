@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled, pressElement} from './utils';
 import {Direction, Orientation, RadioGroupTesterOpts, UserOpts} from './types';
-import {formatTargetNode, isDisabled, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerRadioOptions {
@@ -59,7 +59,7 @@ export class RadioGroupTester {
   findRadio(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let radio;
+    let radio: HTMLElement | null | undefined;
     if (typeof indexOrText === 'number') {
       radio = this.getRadios()[indexOrText];
     } else if (typeof indexOrText === 'string') {
@@ -72,13 +72,13 @@ export class RadioGroupTester {
           if (labelWrapper) {
             radio = within(labelWrapper).queryByRole('radio');
           } else {
-            radio = label.closest('[role=radio]');
+            radio = label.closest('[role=radio]') as HTMLElement | null;
           }
         }
       }
     }
 
-    return radio;
+    return assertFound(radio, 'radio', indexOrText);
   }
 
   private async keyboardNavigateToRadio(opts: {radio: HTMLElement; orientation?: Orientation}) {

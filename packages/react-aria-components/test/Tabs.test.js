@@ -407,6 +407,9 @@ describe('Tabs', () => {
     for (let interactionType of ['mouse', 'touch', 'keyboard']) {
       await expect(tabsTester.triggerTab({tab: 1, interactionType})).rejects.toThrow(/is disabled/);
     }
+    expect(() => tabsTester.findTab({indexOrText: 99})).toThrow(
+      /Unable to find a tab matching index 99/
+    );
   });
 
   it('should support selected state', async () => {

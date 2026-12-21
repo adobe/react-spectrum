@@ -180,3 +180,19 @@ export function findTrigger(root: HTMLElement, patternName: string): HTMLElement
 
   return trigger;
 }
+
+// assert that a row/element/etc was found via helper methods, throw otherwise
+export function assertFound(
+  element: HTMLElement | null | undefined,
+  kind: string,
+  indexOrText: number | string
+): HTMLElement {
+  if (!element) {
+    let query = typeof indexOrText === 'number' ? `index ${indexOrText}` : `text "${indexOrText}"`;
+    throw new Error(
+      `Unable to find ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind} matching ${query}.`
+    );
+  }
+
+  return element;
+}

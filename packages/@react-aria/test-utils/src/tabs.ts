@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled, pressElement} from './utils';
 import {Direction, Orientation, TabsTesterOpts, UserOpts} from './types';
-import {formatTargetNode, isDisabled, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerTabOptions {
@@ -63,15 +63,17 @@ export class TabsTester {
   findTab(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let tab;
+    let tab: HTMLElement | null | undefined;
     let tabs = this.getTabs();
     if (typeof indexOrText === 'number') {
       tab = tabs[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      tab = within(this._tablist).getByText(indexOrText).closest('[role=tab]')! as HTMLElement;
+      tab = within(this._tablist)
+        .getByText(indexOrText)
+        .closest('[role=tab]') as HTMLElement | null;
     }
 
-    return tab;
+    return assertFound(tab, 'tab', indexOrText);
   }
 
   private async keyboardNavigateToTab(opts: {tab: HTMLElement; orientation?: Orientation}) {

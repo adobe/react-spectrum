@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger, formatTargetNode, isDisabled, triggerLongPress} from './utils';
+import {assertFound, findTrigger, formatTargetNode, isDisabled, triggerLongPress} from './utils';
 import {MenuTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -157,19 +157,19 @@ export class MenuTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
     let menu = this.getMenu();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && menu != null) {
-      option = within(menu!)
+      option = within(menu)
         .getByText(indexOrText)
-        .closest('[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]')! as HTMLElement;
+        .closest('[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText);
   }
 
   /**

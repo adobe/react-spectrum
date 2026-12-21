@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled, pressElement} from './utils';
 import {CheckboxGroupTesterOpts, UserOpts} from './types';
-import {formatTargetNode, isDisabled, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerCheckboxOptions {
@@ -57,7 +57,7 @@ export class CheckboxGroupTester {
   findCheckbox(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let checkbox;
+    let checkbox: HTMLElement | null | undefined;
     if (typeof indexOrText === 'number') {
       checkbox = this.getCheckboxes()[indexOrText];
     } else if (typeof indexOrText === 'string') {
@@ -71,13 +71,13 @@ export class CheckboxGroupTester {
           if (labelWrapper) {
             checkbox = within(labelWrapper).queryByRole('checkbox');
           } else {
-            checkbox = label.closest('[role=checkbox]');
+            checkbox = label.closest('[role=checkbox]') as HTMLElement | null;
           }
         }
       }
     }
 
-    return checkbox;
+    return assertFound(checkbox, 'checkbox', indexOrText);
   }
 
   private async keyboardNavigateToCheckbox(opts: {checkbox: HTMLElement}) {

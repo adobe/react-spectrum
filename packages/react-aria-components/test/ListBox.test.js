@@ -689,6 +689,9 @@ describe('ListBox', () => {
     await expect(
       listboxTester.triggerOptionAction({option: 0, needsDoubleClick: true})
     ).rejects.toThrow(/disabled option/);
+    expect(() => listboxTester.findOption({indexOrText: 99})).toThrow(
+      /Unable to find an option matching index 99/
+    );
   });
 
   it('should support isDisabled prop on items', async () => {

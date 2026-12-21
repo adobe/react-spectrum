@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger, formatTargetNode, isDisabled} from './utils';
+import {assertFound, findTrigger, formatTargetNode, isDisabled} from './utils';
 import {SelectTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -124,17 +124,17 @@ export class SelectTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
     let listbox = this.getListbox();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && listbox != null) {
-      option = within(listbox!).getByText(indexOrText).closest('[role=option]')! as HTMLElement;
+      option = within(listbox).getByText(indexOrText).closest('[role=option]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText);
   }
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {

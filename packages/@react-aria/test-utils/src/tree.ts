@@ -12,14 +12,7 @@
 
 import {act} from './act';
 import {
-  BaseGridRowInteractionOpts,
-  Direction,
-  GridRowActionOpts,
-  ToggleGridRowOpts,
-  TreeTesterOpts,
-  UserOpts
-} from './types';
-import {
+  assertFound,
   formatTargetNode,
   getAltKey,
   getMetaKey,
@@ -27,6 +20,14 @@ import {
   pressElement,
   triggerLongPress
 } from './utils';
+import {
+  BaseGridRowInteractionOpts,
+  Direction,
+  GridRowActionOpts,
+  ToggleGridRowOpts,
+  TreeTesterOpts,
+  UserOpts
+} from './types';
 import {within} from '@testing-library/dom';
 
 interface TreeToggleExpansionOpts extends BaseGridRowInteractionOpts {}
@@ -68,14 +69,14 @@ export class TreeTester {
   findRow(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let row;
+    let row: HTMLElement | null | undefined;
     if (typeof indexOrText === 'number') {
       row = this.getRows()[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      row = within(this.getTree()!).getByText(indexOrText).closest('[role=row]')! as HTMLElement;
+      row = within(this.getTree()!).getByText(indexOrText).closest('[role=row]') as HTMLElement | null;
     }
 
-    return row;
+    return assertFound(row, 'row', indexOrText);
   }
 
   private async keyboardNavigateToRow(opts: {
