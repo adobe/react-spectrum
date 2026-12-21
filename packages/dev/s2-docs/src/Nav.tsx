@@ -272,7 +272,6 @@ export function SideNavLink(props) {
     link.scrollIntoView({block: 'start'});
   }, [props.isSelected]);
 
-  // oxlint-disable react/refs
   return (
     <BaseLink
       {...linkProps}
@@ -280,6 +279,7 @@ export function SideNavLink(props) {
       target={isExternal ? '_blank' : undefined}
       rel={isExternal ? 'noopener noreferrer' : undefined}
       aria-current={props.isSelected || selected === props.href ? 'page' : undefined}
+      // oxlint-disable-next-line react/refs
       style={pressScale(linkRef)}
       className={style({
         ...focusRing(),
@@ -326,7 +326,6 @@ export function SideNavLink(props) {
       )}
     </BaseLink>
   );
-  // oxlint-enable react/refs
 }
 
 function useCurrentSection() {

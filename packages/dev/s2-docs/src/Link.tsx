@@ -152,14 +152,13 @@ export function HeaderLink(
 ) {
   let {staticColor, styles, ...otherProps} = props;
   let ref = useRef(null);
-  // oxlint-disable react/refs
   return (
     <BaseLink
       {...otherProps}
       ref={ref}
       className={renderProps => mergeStyles(linkStyle({...renderProps, staticColor}), styles)}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref)}
     />
   );
-  // oxlint-enable react/refs
 }

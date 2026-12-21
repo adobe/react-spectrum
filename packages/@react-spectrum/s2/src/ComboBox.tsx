@@ -455,7 +455,6 @@ export function ComboBoxItem(props: ComboBoxItemProps): ReactNode {
   let ref = useRef(null);
   let isLink = props.href != null;
   let {size} = useContext(InternalComboboxContext);
-  // oxlint-disable react/refs
   return (
     <ListBoxItem
       {...props}
@@ -464,6 +463,7 @@ export function ComboBoxItem(props: ComboBoxItemProps): ReactNode {
         props.textValue ||
         (typeof props.children === 'string' ? (props.children as string) : undefined)
       }
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') + listboxItem({...renderProps, size, isLink}, props.styles)
@@ -516,7 +516,6 @@ export function ComboBoxItem(props: ComboBoxItemProps): ReactNode {
       }}
     </ListBoxItem>
   );
-  // oxlint-enable react/refs
 }
 
 export interface ComboBoxSectionProps<T> extends Omit<

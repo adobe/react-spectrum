@@ -420,11 +420,11 @@ export const Button = forwardRef(function Button(
 
   let {isProgressVisible} = usePendingState(isPending);
 
-  // oxlint-disable react/refs
   return (
     <RACButton
       {...props}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +
@@ -524,7 +524,6 @@ export const Button = forwardRef(function Button(
       )}
     </RACButton>
   );
-  // oxlint-enable react/refs
 });
 
 /**
@@ -543,11 +542,11 @@ export const LinkButton = forwardRef(function LinkButton(
   let overlayTriggerState = useContext(OverlayTriggerStateContext);
   let {fillStyle = 'fill', size = 'M', variant = 'primary', staticColor, styles, children} = props;
 
-  // oxlint-disable react/refs
   return (
     <Link
       {...props}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +
@@ -607,5 +606,4 @@ export const LinkButton = forwardRef(function LinkButton(
       )}
     </Link>
   );
-  // oxlint-enable react/refs
 });

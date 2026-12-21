@@ -430,7 +430,6 @@ export function useSelectableCollection(
     },
     allowRepeats: true
   });
-  // oxlint-disable react/refs
   let {keyboardProps} = useKeyboard({
     shortcuts: {
       ...withShiftSel('Home', home),

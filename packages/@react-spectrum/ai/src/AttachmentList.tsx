@@ -314,12 +314,12 @@ const imageThumbnailStyles = style({
 
 const CloseButton = function CloseButton(props) {
   let ref = useRef(null);
-  // oxlint-disable react/refs
   return (
     <Button
       {...props}
       ref={ref}
       slot="remove"
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, {})}
       className={renderProps =>
         mergeStyles(closeButton({...renderProps, size: props.size || 'M'}), props.styles)
@@ -327,7 +327,6 @@ const CloseButton = function CloseButton(props) {
       <Cross size="M" />
     </Button>
   );
-  // oxlint-enable react/refs
 };
 
 export interface AttachmentListProps<T>
@@ -462,7 +461,6 @@ function CarouselNavButton({side, ...otherProps}: ButtonProps & {side: 'start' |
   let {direction} = useLocale();
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-spectrum/ai');
   let Icon = side === 'start' ? ChevronLeft : ChevronRight;
-  // oxlint-disable react/refs
   return (
     <Button
       {...otherProps}
@@ -470,6 +468,7 @@ function CarouselNavButton({side, ...otherProps}: ButtonProps & {side: 'start' |
       aria-label={stringFormatter.format(
         side === 'start' ? 'attachmentlist.previousAttachments' : 'attachmentlist.nextAttachments'
       )}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, {
         animationTimeline: '--carousel-scroll',
         animationRange: side === 'start' ? '0px 32px' : 'calc(100% - 32px) 100%'
@@ -478,7 +477,6 @@ function CarouselNavButton({side, ...otherProps}: ButtonProps & {side: 'start' |
       <Icon />
     </Button>
   );
-  // oxlint-enable react/refs
 }
 
 /**

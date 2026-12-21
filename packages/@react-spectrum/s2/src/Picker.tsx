@@ -771,7 +771,6 @@ export function PickerItem(props: PickerItemProps): ReactNode {
   let ref = useRef(null);
   let isLink = props.href != null;
   let {size} = useContext(InternalPickerContext);
-  // oxlint-disable react/refs
   return (
     <ListBoxItem
       {...props}
@@ -780,6 +779,7 @@ export function PickerItem(props: PickerItemProps): ReactNode {
         props.textValue ||
         (typeof props.children === 'string' ? (props.children as string) : undefined)
       }
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') + listboxItem({...renderProps, size, isLink}, props.styles)
@@ -842,7 +842,6 @@ export function PickerItem(props: PickerItemProps): ReactNode {
       }}
     </ListBoxItem>
   );
-  // oxlint-enable react/refs
 }
 
 // A Context.Provider that only sets a value if not inside SelectValue.

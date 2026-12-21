@@ -326,7 +326,6 @@ export function CalendarButton(props: {
 }): ReactElement {
   let buttonRef = useRef<HTMLButtonElement>(null);
   let {isOpen, size, setButtonHasFocus} = props;
-  // oxlint-disable react/refs
   return (
     <Button
       ref={buttonRef}
@@ -334,6 +333,7 @@ export function CalendarButton(props: {
       // @ts-ignore
       isPressed={false}
       onFocusChange={setButtonHasFocus}
+      // oxlint-disable-next-line react/refs
       style={pressScale(buttonRef)}
       className={renderProps =>
         inputButton({
@@ -361,5 +361,4 @@ export function CalendarButton(props: {
       </Provider>
     </Button>
   );
-  // oxlint-enable react/refs
 }

@@ -699,7 +699,6 @@ const CalendarCellInner = (
     (isInvalid || !isUnavailable) &&
     (isDateInRange(prevDay) || (nextDay.month === date.month && isDateInRange(nextDay)));
 
-  // oxlint-disable react/refs
   return (
     <div
       className={style({
@@ -709,6 +708,7 @@ const CalendarCellInner = (
       })}>
       <div
         ref={ref}
+        // oxlint-disable-next-line react/refs
         style={pressScale(ref, {})(renderProps!)}
         className={cellInnerStyles({
           ...renderProps!,
@@ -750,7 +750,6 @@ const CalendarCellInner = (
       )}
     </div>
   );
-  // oxlint-enable react/refs
 };
 
 type DayOfWeek = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';

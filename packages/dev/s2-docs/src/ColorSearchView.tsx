@@ -339,13 +339,13 @@ function ColorItem({
       ? textSwatches[item.name]
       : backgroundSwatches[item.name] || scaleSwatches[item.name] || '';
 
-  // oxlint-disable react/refs
   return (
     <ListBoxItem
       id={item.id}
       textValue={item.name}
       className={itemStyle}
       ref={ref}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref)}>
       <div
         className={`${swatchClass || swatchStyle} ${style({position: 'relative'})}`}
@@ -434,5 +434,4 @@ function ColorItem({
       )}
     </ListBoxItem>
   );
-  // oxlint-enable react/refs
 }

@@ -80,13 +80,13 @@ function ColorSchemeToggle() {
   let ref = useRef(null);
   let isDark = colorScheme === 'dark';
 
-  // oxlint-disable react/refs
   return (
     <Button
       ref={ref}
       aria-label={label}
       onPress={toggleColorScheme}
       className={renderProps => colorSchemeToggleStyles(renderProps)}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref)}>
       <span className={iconContainerStyles}>
         <Contrast
@@ -110,7 +110,6 @@ function ColorSchemeToggle() {
       </span>
     </Button>
   );
-  // oxlint-enable react/refs
 }
 
 export default function Header() {

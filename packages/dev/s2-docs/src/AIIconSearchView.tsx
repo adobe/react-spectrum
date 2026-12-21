@@ -150,7 +150,6 @@ function AIIconItem({
   isCopied?: boolean;
 }) {
   let ref = useRef(null);
-  // oxlint-disable react/refs
   return (
     <ListBoxItem
       id={item.id}
@@ -158,6 +157,7 @@ function AIIconItem({
       textValue={item.id}
       className={itemStyle}
       ref={ref}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref)}>
       {({isHovered, isFocusVisible}) =>
         isCopied ? (
@@ -192,7 +192,6 @@ function AIIconItem({
       }
     </ListBoxItem>
   );
-  // oxlint-enable react/refs
 }
 
 interface AIIconListBoxProps {

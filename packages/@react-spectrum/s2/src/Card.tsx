@@ -604,20 +604,19 @@ export const CardPreview = forwardRef(function CardPreview(
     useContext(InternalCardContext);
   let {UNSAFE_className = '', UNSAFE_style} = props;
   let domRef = useDOMRef(ref);
-  // oxlint-disable react/refs
   return (
     <div
       {...filterDOMProps(props)}
       slot="preview"
       ref={domRef}
       className={UNSAFE_className + preview({size, isQuiet, isHovered, isFocusVisible, isSelected})}
+      // oxlint-disable-next-line react/refs
       style={isQuiet ? pressScale(domRef, UNSAFE_style)({isPressed}) : UNSAFE_style}>
       {isQuiet && <SelectionIndicator />}
       {isQuiet && isCheckboxSelection && <CardCheckbox />}
       <div className={style({borderRadius: 'inherit', overflow: 'clip'})}>{props.children}</div>
     </div>
   );
-  // oxlint-enable react/refs
 });
 
 const collection = style({

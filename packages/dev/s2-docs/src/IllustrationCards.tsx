@@ -235,7 +235,6 @@ function IllustrationItem({
 }) {
   let Illustration = item.Component;
   let ref = useRef(null);
-  // oxlint-disable react/refs
   return (
     <ListBoxItem
       id={item.id}
@@ -243,6 +242,7 @@ function IllustrationItem({
       textValue={item.id}
       className={itemStyle}
       ref={ref}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref)}>
       {isCopied ? <Checkmark /> : <Illustration />}
       <div
@@ -255,7 +255,6 @@ function IllustrationItem({
       </div>
     </ListBoxItem>
   );
-  // oxlint-enable react/refs
 }
 
 const cache = new Map();
