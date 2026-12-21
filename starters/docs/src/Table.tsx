@@ -22,6 +22,7 @@ import {
   type TableFooterProps
 } from 'react-aria-components/Table';
 import {composeRenderProps} from 'react-aria-components/composeRenderProps';
+import {useFocusRing} from 'react-aria/useFocusRing';
 import {Checkbox} from './Checkbox';
 import {ProgressCircle} from './ProgressCircle';
 import {ChevronUp, ChevronDown, GripVertical, ChevronRight} from 'lucide-react';
@@ -35,17 +36,32 @@ interface ColumnProps extends AriaColumnProps {
   allowsResizing?: boolean;
 }
 
+function ColumnName({
+  allowsSorting,
+  children
+}: {
+  allowsSorting: boolean;
+  children?: React.ReactNode;
+}) {
+  let {focusProps, isFocusVisible} = useFocusRing();
+  return (
+    <div
+      {...focusProps}
+      role={allowsSorting ? 'button' : 'presentation'}
+      tabIndex={-1}
+      className="column-name"
+      data-focus-visible={isFocusVisible || undefined}>
+      {children}
+    </div>
+  );
+}
+
 export function Column(props: Omit<ColumnProps, 'children'> & {children?: React.ReactNode}) {
   return (
     <AriaColumn {...props} className="react-aria-Column button-base">
       {({allowsSorting, sortDirection}) => (
         <div className="column-header">
-          <div
-            role={allowsSorting ? 'button' : 'presentation'}
-            tabIndex={-1}
-            className="column-name">
-            {props.children}
-          </div>
+          <ColumnName allowsSorting={allowsSorting}>{props.children}</ColumnName>
           {allowsSorting && (
             <span aria-hidden="true" className="sort-indicator">
               {sortDirection === 'ascending' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
