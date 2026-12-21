@@ -85,6 +85,12 @@ export interface CalendarPropsBase {
    * The number of weeks in a month. This overrides the default set by the locale.
    */
   weeksInMonth?: number;
+  /**
+   * The time zone used to determine the current date, as an IANA identifier (e.g.
+   * "America/New_York"). Overrides the time zone of a `ZonedDateTime` value. Defaults to the time
+   * zone of the value, if any, otherwise the user's local time zone.
+   */
+  timeZone?: string;
 }
 
 interface CalendarStateBase {

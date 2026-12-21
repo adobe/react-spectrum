@@ -118,12 +118,24 @@ describe('Tooltip', () => {
     expect(tooltip).toHaveTextContent('Content at bottom');
   });
 
-  it('should support custom render function', async () => {
-    let {getByRole} = renderTooltip({render: props => <div {...props} data-custom="true" />});
-    await user.tab();
+  it('positions an arrow supplied by the custom render function', async () => {
+    let {getByTestId} = render(
+      <TooltipTrigger delay={0}>
+        <Button>Help</Button>
+        <Tooltip
+          render={props => (
+            <div {...props}>
+              <OverlayArrow data-testid="arrow" />
+              {props.children}
+            </div>
+          )}>
+          Tooltip content
+        </Tooltip>
+      </TooltipTrigger>
+    );
 
-    let tooltip = getByRole('tooltip');
-    expect(tooltip).toHaveAttribute('data-custom', 'true');
+    await user.tab();
+    expect(getByTestId('arrow')).toHaveAttribute('data-placement', 'top');
   });
 
   it('supports isEntering and isExiting props', async () => {

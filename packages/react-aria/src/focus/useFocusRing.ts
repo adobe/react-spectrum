@@ -1,6 +1,6 @@
 import {DOMAttributes} from '@react-types/shared';
 import {isFocusVisible, useFocusVisibleListener} from '../interactions/useFocusVisible';
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {useFocus} from '../interactions/useFocus';
 import {useFocusWithin} from '../interactions/useFocusWithin';
 
@@ -57,6 +57,15 @@ export function useFocusRing(props: AriaFocusRingProps = {}): FocusRingAria {
     [isTextInput, isFocused],
     {enabled: isFocused, isTextInput}
   );
+
+  useEffect(() => {
+    if (isFocused) {
+      let isVisible = isFocusVisible();
+      setFocusState(state =>
+        state === 'unfocused' ? state : isVisible ? 'focus-visible' : 'focused'
+      );
+    }
+  }, [isFocused]);
 
   let {focusProps} = useFocus({
     isDisabled: within,

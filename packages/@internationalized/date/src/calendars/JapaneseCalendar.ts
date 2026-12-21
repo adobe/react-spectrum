@@ -19,7 +19,7 @@ import {GregorianCalendar} from './GregorianCalendar';
 import {Mutable} from '../utils';
 
 const ERA_START_DATES = [
-  [1868, 9, 8],
+  [1868, 10, 23],
   [1912, 7, 30],
   [1926, 12, 25],
   [1989, 1, 8],
@@ -164,6 +164,10 @@ export class JapaneseCalendar extends GregorianCalendar {
 
   getDaysInMonth(date: AnyCalendarDate): number {
     return super.getDaysInMonth(toGregorian(date));
+  }
+
+  getDaysInYear(date: AnyCalendarDate): number {
+    return super.getDaysInYear(toGregorian(date));
   }
 
   getMinimumMonthInYear(date: AnyCalendarDate): number {

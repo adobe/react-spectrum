@@ -28,6 +28,8 @@ import {
   isSameDay,
   isSameMonth,
   isSameYear,
+  isWeekday,
+  isWeekend,
   JapaneseCalendar,
   maxDate,
   minDate,
@@ -476,6 +478,26 @@ describe('queries', function () {
       expect(getDayOfWeek(new CalendarDate(2021, 8, 4), 'en-US', 'tue')).toBe(1);
       expect(getDayOfWeek(new CalendarDate(2021, 8, 4), 'fr-FR', 'mon')).toBe(2);
       expect(getDayOfWeek(new CalendarDate(2021, 8, 4), 'fr-FR', 'tue')).toBe(1);
+    });
+  });
+
+  describe('isWeekend', function () {
+    // Monday, December 14, 2026 to Sunday, December 20, 2026.
+    let week = [14, 15, 16, 17, 18, 19, 20].map(day => new CalendarDate(2026, 12, day));
+    let weekendDays = locale => week.filter(date => isWeekend(date, locale)).map(date => date.day);
+
+    it('should treat Saturday and Sunday as the weekend in the US', function () {
+      expect(weekendDays('en-US')).toEqual([19, 20]);
+    });
+
+    it('should treat Saturday and Sunday as the weekend in the UAE', function () {
+      expect(weekendDays('ar-AE')).toEqual([19, 20]);
+      expect(weekendDays('en-AE')).toEqual([19, 20]);
+      expect(isWeekday(new CalendarDate(2026, 12, 18), 'ar-AE')).toBe(true);
+    });
+
+    it('should treat Friday and Saturday as the weekend in Saudi Arabia', function () {
+      expect(weekendDays('ar-SA')).toEqual([18, 19]);
     });
   });
 
