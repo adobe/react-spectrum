@@ -266,6 +266,7 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
         direction,
         layoutDelegate
       }),
+    // oxlint-disable react/preserve-manual-memoization
     [
       collection,
       collator,
@@ -278,6 +279,7 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
       layout,
       layoutDelegate
     ]
+    // oxlint-enable react/preserve-manual-memoization
   );
 
   let {listBoxProps} = useListBox(
