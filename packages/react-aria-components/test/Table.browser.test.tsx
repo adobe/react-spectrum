@@ -82,3 +82,55 @@ describe('Table load more', () => {
     );
   });
 });
+
+describe('Table resizing', () => {
+  it('does not cause a ResizeObserver loop when a content-sized table grows as its rows wrap', async () => {
+    let resizeObserverErrors: string[] = [];
+    let onError = (e: ErrorEvent) => {
+      if (e.message.includes('ResizeObserver loop')) {
+        resizeObserverErrors.push(e.message);
+      }
+    };
+    window.addEventListener('error', onError);
+
+    try {
+      let {container} = await render(
+        <div data-testid="wrapper" style={{width: 400}}>
+          <Virtualizer
+            layout={TableLayout}
+            layoutOptions={{estimatedRowHeight: 32, headingHeight: 32}}>
+            <Table
+              aria-label="Wrapping table"
+              style={{display: 'block', overflow: 'auto', maxHeight: 400}}>
+              <TableHeader>
+                <Column isRowHeader>Name</Column>
+              </TableHeader>
+              <TableBody>
+                <Row>
+                  <Cell>
+                    Some long text that wraps onto several lines when the table gets narrow
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    More long text that wraps onto several lines when the table gets narrow
+                  </Cell>
+                </Row>
+              </TableBody>
+            </Table>
+          </Virtualizer>
+        </div>
+      );
+
+      let table = container.querySelector('[role=grid]') as HTMLElement;
+      let heightBefore = table.offsetHeight;
+      (container.querySelector('[data-testid=wrapper]') as HTMLElement).style.width = '150px';
+
+      await vi.waitFor(() => expect(table.offsetHeight).toBeGreaterThan(heightBefore));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      expect(resizeObserverErrors).toEqual([]);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+});

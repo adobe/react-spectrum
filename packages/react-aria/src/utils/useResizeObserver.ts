@@ -32,18 +32,30 @@ export function useResizeObserver<T extends Element>(
         window.removeEventListener('resize', onResizeEvent, false);
       };
     } else {
+      let frame: number | null = null;
+      let observe = () => resizeObserverInstance.observe(element, {box});
       const resizeObserverInstance = new window.ResizeObserver(entries => {
         if (!entries.length) {
           return;
         }
 
+        let before = element.getBoundingClientRect();
         onResizeEvent();
+        let after = element.getBoundingClientRect();
+
+        // The browser reports a "ResizeObserver loop" error if onResize resizes the observed element.
+        // Observing it again in the next frame still notifies about the new size, without the error.
+        if (before.width !== after.width || before.height !== after.height) {
+          resizeObserverInstance.unobserve(element);
+          frame = requestAnimationFrame(observe);
+        }
       });
-      resizeObserverInstance.observe(element, {box});
+      observe();
 
       return () => {
-        if (element) {
-          resizeObserverInstance.unobserve(element);
+        resizeObserverInstance.disconnect();
+        if (frame != null) {
+          cancelAnimationFrame(frame);
         }
       };
     }
