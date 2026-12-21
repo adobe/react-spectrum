@@ -65,6 +65,7 @@ export const ColorSwatchPicker = forwardRef(function ColorSwatchPicker(
     size = 'M',
     rounding = 'none',
     UNSAFE_className = '',
+    UNSAFE_style,
     ...otherProps
   } = props;
   let domRef = useDOMRef(ref);
@@ -73,6 +74,7 @@ export const ColorSwatchPicker = forwardRef(function ColorSwatchPicker(
     <AriaColorSwatchPicker
       {...otherProps}
       ref={domRef}
+      style={UNSAFE_style}
       className={
         UNSAFE_className +
         style(

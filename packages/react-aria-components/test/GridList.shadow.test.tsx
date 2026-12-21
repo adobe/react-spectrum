@@ -175,9 +175,9 @@ describeOrSkip('GridList shadow DOM', () => {
       <DraggableGridList onDragStart={onCollectionDragStart}>
         <Button slot="drag">≡</Button>
         <ShadowPortal data-testid="shadow-other">
-          <Button draggable onDragStart={onButtonDragStart}>
+          <button draggable onDragStart={onButtonDragStart}>
             Action
-          </Button>
+          </button>
         </ShadowPortal>
         Cat
       </DraggableGridList>

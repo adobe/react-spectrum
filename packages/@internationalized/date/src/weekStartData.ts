@@ -10,12 +10,12 @@
  * governing permissions and limitations under the License.
  */
 
-// Data from https://github.com/unicode-cldr/cldr-core/blob/master/supplemental/weekData.json
+// Data from https://github.com/unicode-org/cldr-json/blob/main/cldr-json/cldr-core/supplemental/weekData.json
 // Locales starting on Sunday have been removed for compression.
 export const weekStartData = {
   '001': 1,
   AD: 1,
-  AE: 6,
+  AE: 1,
   AF: 6,
   AI: 1,
   AL: 1,
@@ -62,7 +62,6 @@ export const weekStartData = {
   IE: 1,
   IQ: 6,
   IR: 6,
-  IS: 1,
   IT: 1,
   JO: 6,
   KG: 1,

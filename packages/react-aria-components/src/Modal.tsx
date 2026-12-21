@@ -101,17 +101,15 @@ export interface ModalOverlayProps
    * focused when the modal opened. Pass a ref or a function to choose another element, for
    * example when that element was removed while the modal was open. A function receives the
    * current interaction modality and the element focus is about to return to by default, or
-   * `null` if there is none. Returning a boolean is the same as passing it directly in.
-   *
-   * @default true
+   * `null` if there is none. If not provided and there is nowhere else to return focus to, such
+   * as when the modal was open on mount, focus returns to the DialogTrigger's trigger.
    */
   restoreFocus?:
-    | boolean
     | RefObject<FocusableElement | null>
     | ((details: {
         modality: Modality | null;
         defaultTarget: FocusableElement | null;
-      }) => FocusableElement | boolean | null);
+      }) => FocusableElement | null);
   /**
    * Whether to wait until the entry animation completes before hiding content outside the modal
    * and moving focus into it.

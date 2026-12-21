@@ -218,4 +218,48 @@ describe('runAfterTransition', () => {
 
     expect(callback).toHaveBeenCalledTimes(1);
   });
+
+  it('calls callback after transitions end when an element was removed before its transitionend was dispatched', () => {
+    const element = appendElement(document.createElement('div'));
+    const exitingElement = document.body.appendChild(document.createElement('div'));
+    const callback = jest.fn();
+
+    element.dispatchEvent(
+      new TransitionEvent('transitionrun', {
+        propertyName: 'opacity',
+        bubbles: true
+      })
+    );
+
+    runAfterTransition(callback);
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(callback).not.toHaveBeenCalled();
+
+    // Exit animations can unmount an element after its transition finishes but before the
+    // browser dispatches transitionend, so the event never bubbles to the document.
+    exitingElement.dispatchEvent(
+      new TransitionEvent('transitionrun', {
+        propertyName: 'opacity',
+        bubbles: true
+      })
+    );
+    document.body.removeChild(exitingElement);
+    exitingElement.dispatchEvent(
+      new TransitionEvent('transitionend', {
+        propertyName: 'opacity',
+        bubbles: true
+      })
+    );
+    expect(callback).not.toHaveBeenCalled();
+
+    element.dispatchEvent(
+      new TransitionEvent('transitionend', {
+        propertyName: 'opacity',
+        bubbles: true
+      })
+    );
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
 });

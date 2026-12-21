@@ -75,12 +75,14 @@ import {
   DOMProps,
   DOMRef,
   DOMRefValue,
+  FocusEvents,
   forwardRefType,
   GlobalDOMAttributes,
   ItemDropTarget,
   LinkDOMProps,
   LoadingState,
-  Node
+  Node,
+  ReactSubmitEventHandler
 } from '@react-types/shared';
 import {DragHandleButton, InsertionIndicator} from './dnd-utils';
 import {DragPreview} from './DragPreview';
@@ -108,7 +110,6 @@ import {Popover as RACPopover} from 'react-aria-components/Popover';
 import React, {
   createContext,
   CSSProperties,
-  FormEvent,
   FormHTMLAttributes,
   ForwardedRef,
   forwardRef,
@@ -681,12 +682,7 @@ const cellFocus = {
   },
   outlineOffset: -2,
   outlineWidth: 2,
-  outlineColor: {
-    default: 'focus-ring',
-    forcedColors: {
-      default: 'Highlight'
-    }
-  },
+  outlineColor: 'focus-ring',
   borderRadius: '[5px]',
   // We need to render the cell focus ring on top of the cell divider if there is one. The divider has a z-index of 1.
   zIndex: 2
@@ -1500,8 +1496,8 @@ function ExpandableRowChevron(props: ExpandableRowChevronProps) {
         className={style({
           scale: {
             direction: {
-              ltr: '1',
-              rtl: '-1'
+              ltr: 1,
+              rtl: -1
             }
           },
           '--iconPrimary': {
@@ -1593,7 +1589,7 @@ interface EditableCellProps extends Omit<CellProps, 'isSticky'> {
   /** Whether the cell is currently being saved. */
   isSaving?: boolean;
   /** Handler that is called when the value has been changed and is ready to be saved. */
-  onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
+  onSubmit?: ReactSubmitEventHandler<HTMLFormElement>;
   /** Handler that is called when the user cancels the edit. */
   onCancel?: () => void;
   /** The action to submit the form to. Only available in React 19+. */
@@ -1915,9 +1911,6 @@ const rowBackgroundColor = {
     default: 'gray-25',
     isQuiet: '--s2-container-bg'
   },
-  forcedColors: {
-    default: 'Background'
-  },
   isHovered: colorMix('gray-25', 'gray-900', 7), // table-row-hover-color
   isPressed: colorMix('gray-25', 'gray-900', 10), // table-row-hover-color
   isSelected: {
@@ -1935,12 +1928,19 @@ const rowBackgroundColor = {
       isSelected: {
         default: colorMix('gray-25', 'blue-900', 10),
         isHovered: colorMix('gray-25', 'blue-900', 15),
-        isPressed: colorMix('gray-25', 'blue-900', 15),
-        forcedColors: 'Highlight'
+        isPressed: colorMix('gray-25', 'blue-900', 15)
       }
     }
   },
   isInFooter: 'gray-200',
+  forcedColors: {
+    default: 'Background',
+    selectionStyle: {
+      highlight: {
+        isSelected: 'Highlight'
+      }
+    }
+  },
   ':is([role="grid"][data-drop-target] *)': rootRowDropStyles,
   isDropTarget: rowDropStyles
 } as const;
@@ -1948,19 +1948,17 @@ const rowBackgroundColor = {
 const rowTextColor = {
   default: baseColor('neutral-subdued'),
   isSelected: baseColor('neutral'),
+  isDisabled: 'disabled',
+  isInFooter: 'neutral',
   forcedColors: {
     default: 'ButtonText',
     isSelected: {
       selectionStyle: {
         highlight: 'HighlightText'
       }
-    }
-  },
-  isDisabled: {
-    default: 'disabled',
-    forcedColors: 'GrayText'
-  },
-  isInFooter: 'neutral'
+    },
+    isDisabled: 'GrayText'
+  }
 } as const;
 
 const row = style<
@@ -2024,7 +2022,6 @@ const row = style<
       default: 'none',
       selectionStyle: {
         highlight: {
-          default: 'none',
           isSelected: '[5px]',
           isNextSelected: 'none'
         }
@@ -2037,7 +2034,6 @@ const row = style<
       default: 'none',
       selectionStyle: {
         highlight: {
-          default: 'none',
           isSelected: '[5px]',
           isPrevSelected: 'none'
         }
@@ -2126,10 +2122,7 @@ const row = style<
   },
   '--focusRingColor': {
     type: 'outlineColor',
-    value: {
-      default: 'focus-ring',
-      forcedColors: 'Highlight'
-    }
+    value: 'focus-ring'
   },
   fontWeight: {
     default: 'normal',
@@ -2234,7 +2227,8 @@ export interface RowProps<T>
       | 'dependencies'
       | keyof GlobalDOMAttributes
     >,
-    LinkDOMProps {}
+    LinkDOMProps,
+    FocusEvents<HTMLTableRowElement | HTMLDivElement> {}
 
 /**
  * A row within a `<Table>`.

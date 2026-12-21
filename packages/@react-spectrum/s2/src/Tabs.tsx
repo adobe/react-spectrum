@@ -298,7 +298,9 @@ export function TabList<T>(props: TabListProps<T>): ReactNode | null {
   }
 
   return (
-    <div className={tablistWrapper(null, props.styles)}>
+    <div
+      style={props.UNSAFE_style}
+      className={(props.UNSAFE_className || '') + tablistWrapper(null, props.styles)}>
       {listRef && (
         <div className={tablist({orientation, labelBehavior, density})}>
           <HiddenTabs items={tabs} density={density} listRef={listRef} />

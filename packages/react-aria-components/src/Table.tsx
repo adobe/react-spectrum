@@ -2285,7 +2285,7 @@ function TableDropIndicator(props: TableDropIndicatorProps, ref: ForwardedRef<HT
       role="row"
       ref={ref as RefObject<HTMLTableRowElement | null>}
       data-drop-target={isDropTarget || undefined}
-      aria-level={level}>
+      aria-level={state.treeColumn != null ? level : undefined}>
       <TableDropIndicatorTDElementType
         role="gridcell"
         colSpan={state.collection.columnCount}
@@ -2409,11 +2409,14 @@ export const TableLoadMoreItem = createLeafComponent(
         {/* Alway render the sentinel. For now onus is on the user for styling when using flex + gap (this would introduce a gap even though it doesn't take room) */}
         {/* @ts-ignore - compatibility with React < 19 */}
         <TableRowElementType style={{height: 0}} inert={inertValue(true)}>
-          <TableCellElementType style={{padding: 0, border: 0}}>
+          <TableCellElementType
+            colSpan={isVirtualized ? undefined : numColumns}
+            style={{padding: 0, border: 0}}>
+            {/* Span the full row so the sentinel stays within the observer root when scrolled horizontally. */}
             <div
               data-testid="loadMoreSentinel"
               ref={sentinelRef}
-              style={{position: 'relative', height: 1, width: 1}}
+              style={{position: 'relative', height: 1, width: '100%'}}
             />
           </TableCellElementType>
         </TableRowElementType>
@@ -2423,7 +2426,7 @@ export const TableLoadMoreItem = createLeafComponent(
             {...renderProps}
             role="row"
             ref={ref as ForwardedRef<HTMLTableRowElement>}
-            aria-level={item.level + 1}
+            aria-level={state.treeColumn != null ? item.level + 1 : undefined}
             data-level={item.level + 1}>
             <TableCellElementType role="rowheader" {...rowHeaderProps} style={style}>
               {renderProps.children}
