@@ -66,7 +66,10 @@ export function Column(props: ColumnProps) {
       )}>
       {composeRenderProps(props.children, (children, {allowsSorting, sortDirection}) => (
         <div className="flex items-center">
-          <div role={allowsSorting ? 'button' : 'presentation'} tabIndex={-1} className={columnStyles}>
+          <div
+            role={allowsSorting ? 'button' : 'presentation'}
+            tabIndex={-1}
+            className={columnStyles}>
             <span className="truncate">{children}</span>
             {allowsSorting && (
               <span
