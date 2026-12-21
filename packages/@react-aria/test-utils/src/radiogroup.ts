@@ -12,7 +12,7 @@
 
 import {act} from './act';
 import {Direction, Orientation, RadioGroupTesterOpts, UserOpts} from './types';
-import {formatTargetNode, pressElement} from './utils';
+import {formatTargetNode, isDisabled, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerRadioOptions {
@@ -144,7 +144,7 @@ export class RadioGroupTester {
       throw new Error(
         `Target radio "${formatTargetNode(opts.radio)}" not found in the radio group.`
       );
-    } else if (radio.hasAttribute('disabled')) {
+    } else if (isDisabled(radio)) {
       throw new Error(`Target radio "${formatTargetNode(opts.radio)}" is disabled.`);
     }
 

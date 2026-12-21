@@ -18,7 +18,14 @@ import {
   ToggleGridRowOpts,
   UserOpts
 } from './types';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
+import {
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
 import {within} from '@testing-library/dom';
 
 interface GridListToggleRowOpts extends ToggleGridRowOpts {}
@@ -171,10 +178,7 @@ export class GridListTester {
 
     let rowCheckbox = within(row).queryByRole('checkbox');
 
-    if (
-      rowCheckbox?.getAttribute('disabled') === '' ||
-      row?.getAttribute('aria-disabled') === 'true'
-    ) {
+    if ((rowCheckbox && isDisabled(rowCheckbox)) || isDisabled(row)) {
       throw new Error(`Cannot toggle selection on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -232,7 +236,7 @@ export class GridListTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" not found in the gridlist.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot trigger row action on disabled row "${formatTargetNode(opts.row)}".`);
     }
 

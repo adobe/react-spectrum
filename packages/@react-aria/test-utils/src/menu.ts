@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger, formatTargetNode, triggerLongPress} from './utils';
+import {findTrigger, formatTargetNode, isDisabled, triggerLongPress} from './utils';
 import {MenuTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -105,7 +105,7 @@ export class MenuTester {
   async open(opts: MenuOpenOpts = {}): Promise<void> {
     let {needsLongPress, interactionType = this._interactionType, direction} = opts;
     let trigger = this.getTrigger();
-    let isDisabled = trigger.hasAttribute('disabled');
+    let triggerDisabled = isDisabled(trigger);
     if (interactionType === 'mouse' || interactionType === 'touch') {
       if (needsLongPress) {
         let pointerType = interactionType === 'mouse' ? 'mouse' : 'touch';
@@ -119,7 +119,7 @@ export class MenuTester {
       } else {
         await this.user.pointer({target: trigger, keys: '[TouchA]'});
       }
-    } else if (interactionType === 'keyboard' && !isDisabled) {
+    } else if (interactionType === 'keyboard' && !triggerDisabled) {
       if (direction === 'up') {
         act(() => trigger.focus());
         await this.user.keyboard('[ArrowUp]');
@@ -133,13 +133,13 @@ export class MenuTester {
     }
 
     await waitFor(() => {
-      if (trigger.getAttribute('aria-controls') == null && !isDisabled) {
+      if (trigger.getAttribute('aria-controls') == null && !triggerDisabled) {
         throw new Error('No aria-controls found on menu trigger element.');
       } else {
         return true;
       }
     });
-    if (!isDisabled) {
+    if (!triggerDisabled) {
       let menuId = trigger.getAttribute('aria-controls');
       await waitFor(() => {
         if (!menuId || document.getElementById(menuId) == null) {
@@ -210,11 +210,11 @@ export class MenuTester {
         throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the menu.`);
       }
 
-      if (interactionType === 'keyboard') {
-        if (option?.getAttribute('aria-disabled') === 'true') {
-          throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
-        }
+      if (isDisabled(option)) {
+        throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
+      }
 
+      if (interactionType === 'keyboard') {
         if (document.activeElement !== menu && !menu.contains(document.activeElement)) {
           act(() => menu.focus());
         }
@@ -306,8 +306,7 @@ export class MenuTester {
     let {submenuTrigger, needsLongPress, interactionType = this._interactionType} = opts;
 
     let trigger = this.getTrigger();
-    let isDisabled = trigger.hasAttribute('disabled');
-    if (isDisabled) {
+    if (isDisabled(trigger)) {
       throw new Error(
         `Cannot open submenu because its parent menu's trigger "${formatTargetNode(trigger)}" is disabled.`
       );
@@ -327,10 +326,7 @@ export class MenuTester {
         .closest('[role=menuitem]')! as HTMLElement;
     }
 
-    if (
-      submenuTrigger.getAttribute('aria-disabled') === 'true' ||
-      submenuTrigger.hasAttribute('disabled')
-    ) {
+    if (isDisabled(submenuTrigger)) {
       throw new Error(
         `Cannot open submenu because its trigger "${formatTargetNode(submenuTrigger)}" is disabled.`
       );

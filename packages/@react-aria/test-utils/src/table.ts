@@ -19,7 +19,14 @@ import {
   ToggleGridRowOpts,
   UserOpts
 } from './types';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
+import {
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
 import {waitFor, within} from '@testing-library/dom';
 
 interface TableToggleRowOpts extends ToggleGridRowOpts {}
@@ -155,10 +162,7 @@ export class TableTester {
 
     let rowCheckbox = within(row).queryByRole('checkbox');
 
-    if (
-      rowCheckbox?.getAttribute('disabled') === '' ||
-      row.getAttribute('aria-disabled') === 'true'
-    ) {
+    if ((rowCheckbox && isDisabled(rowCheckbox)) || isDisabled(row)) {
       throw new Error(`Cannot toggle selection on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -221,7 +225,7 @@ export class TableTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" is not expandable.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot toggle expansion on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -439,7 +443,7 @@ export class TableTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" not found in the table.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot trigger row action on disabled row "${formatTargetNode(opts.row)}".`);
     }
 

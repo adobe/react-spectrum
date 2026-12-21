@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger, formatTargetNode} from './utils';
+import {findTrigger, formatTargetNode, isDisabled} from './utils';
 import {SelectTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -63,7 +63,7 @@ export class SelectTester {
   async open(opts: SelectOpenOpts = {}): Promise<void> {
     let {interactionType = this._interactionType} = opts;
     let trigger = this.getTrigger();
-    let isDisabled = trigger.hasAttribute('disabled');
+    let triggerDisabled = isDisabled(trigger);
 
     if (interactionType === 'mouse') {
       await this.user.click(this._trigger);
@@ -75,7 +75,7 @@ export class SelectTester {
     }
 
     await waitFor(() => {
-      if (!isDisabled && trigger.getAttribute('aria-controls') == null) {
+      if (!triggerDisabled && trigger.getAttribute('aria-controls') == null) {
         throw new Error('No aria-controls found on select element trigger.');
       } else {
         return true;
@@ -83,7 +83,7 @@ export class SelectTester {
     });
     let listBoxId = trigger.getAttribute('aria-controls');
     await waitFor(() => {
-      if (!isDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
+      if (!triggerDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
         throw new Error(`ListBox with id of ${listBoxId} not found in document.`);
       } else {
         return true;
@@ -183,15 +183,15 @@ export class SelectTester {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
     }
 
+    if (isDisabled(option)) {
+      throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
+    }
+
     let isMultiSelect = listbox.getAttribute('aria-multiselectable') === 'true';
     let isSingleSelect = !isMultiSelect;
     closesOnSelect = closesOnSelect ?? isSingleSelect;
 
     if (interactionType === 'keyboard') {
-      if (option?.getAttribute('aria-disabled') === 'true') {
-        throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
-      }
-
       if (document.activeElement !== listbox && !listbox.contains(document.activeElement)) {
         act(() => listbox.focus());
       }

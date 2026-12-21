@@ -12,7 +12,7 @@
 
 import {act} from './act';
 import {ComboBoxTesterOpts, UserOpts} from './types';
-import {formatTargetNode} from './utils';
+import {formatTargetNode, isDisabled} from './utils';
 import {waitFor, within} from '@testing-library/dom';
 
 interface ComboBoxOpenOpts {
@@ -93,7 +93,7 @@ export class ComboBoxTester {
     let {triggerBehavior = 'manual', interactionType = this._interactionType} = opts;
     let trigger = this.getTrigger();
     let combobox = this.getCombobox();
-    let isDisabled = trigger!.hasAttribute('disabled');
+    let triggerDisabled = isDisabled(trigger) || isDisabled(combobox);
 
     if (interactionType === 'mouse') {
       if (triggerBehavior === 'focus') {
@@ -115,7 +115,7 @@ export class ComboBoxTester {
     }
 
     await waitFor(() => {
-      if (!isDisabled && combobox.getAttribute('aria-controls') == null) {
+      if (!triggerDisabled && combobox.getAttribute('aria-controls') == null) {
         throw new Error('No aria-controls found on combobox trigger element.');
       } else {
         return true;
@@ -123,7 +123,7 @@ export class ComboBoxTester {
     });
     let listBoxId = combobox.getAttribute('aria-controls');
     await waitFor(() => {
-      if (!isDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
+      if (!triggerDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
         throw new Error(`Listbox with id of ${listBoxId} not found in document.`);
       } else {
         return true;
@@ -205,6 +205,10 @@ export class ComboBoxTester {
 
     if (!option) {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
+    }
+
+    if (isDisabled(option)) {
+      throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
     }
 
     let isMultiSelect = listbox.getAttribute('aria-multiselectable') === 'true';

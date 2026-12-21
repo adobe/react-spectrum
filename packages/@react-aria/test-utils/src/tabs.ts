@@ -12,7 +12,7 @@
 
 import {act} from './act';
 import {Direction, Orientation, TabsTesterOpts, UserOpts} from './types';
-import {formatTargetNode, pressElement} from './utils';
+import {formatTargetNode, isDisabled, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerTabOptions {
@@ -135,7 +135,7 @@ export class TabsTester {
 
     if (!tab) {
       throw new Error(`Target tab "${formatTargetNode(opts.tab)}" not found in the tablist.`);
-    } else if (tab.hasAttribute('disabled')) {
+    } else if (isDisabled(tab)) {
       throw new Error(`Target tab "${formatTargetNode(opts.tab)}" is disabled.`);
     }
 

@@ -667,8 +667,8 @@ describe('ListBox', () => {
     expect(option).not.toHaveClass('selected');
   });
 
-  it('should support disabled state', () => {
-    let {getAllByRole} = renderListbox(
+  it('should support disabled state', async () => {
+    let {getAllByRole, getByRole} = renderListbox(
       {selectionMode: 'multiple', disabledKeys: ['cat']},
       {className: ({isDisabled}) => (isDisabled ? 'disabled' : '')}
     );
@@ -676,6 +676,19 @@ describe('ListBox', () => {
 
     expect(option).toHaveAttribute('aria-disabled', 'true');
     expect(option).toHaveClass('disabled');
+
+    let listboxTester = testUtilUser.createTester('ListBox', {root: getByRole('listbox')});
+    for (let interactionType of ['mouse', 'touch', 'keyboard']) {
+      await expect(
+        listboxTester.toggleOptionSelection({option: 0, interactionType})
+      ).rejects.toThrow(/disabled option/);
+      await expect(listboxTester.triggerOptionAction({option: 0, interactionType})).rejects.toThrow(
+        /disabled option/
+      );
+    }
+    await expect(
+      listboxTester.triggerOptionAction({option: 0, needsDoubleClick: true})
+    ).rejects.toThrow(/disabled option/);
   });
 
   it('should support isDisabled prop on items', async () => {

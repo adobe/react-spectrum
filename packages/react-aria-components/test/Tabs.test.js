@@ -403,6 +403,10 @@ describe('Tabs', () => {
 
     expect(tabsTester.getSelectedTab()).toBe(tabsTester.getTabs()[0]);
     expect(document.activeElement).toBe(tabsTester.getTabpanels()[0]);
+
+    for (let interactionType of ['mouse', 'touch', 'keyboard']) {
+      await expect(tabsTester.triggerTab({tab: 1, interactionType})).rejects.toThrow(/is disabled/);
+    }
   });
 
   it('should support selected state', async () => {

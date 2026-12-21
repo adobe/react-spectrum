@@ -11,7 +11,14 @@
  */
 
 import {act} from './act';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
+import {
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
 import {ListBoxTesterOpts, UserOpts} from './types';
 import {within} from '@testing-library/dom';
 
@@ -195,13 +202,13 @@ export class ListBoxTester {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
     }
 
-    if (interactionType === 'keyboard') {
-      if (option?.getAttribute('aria-disabled') === 'true') {
-        throw new Error(
-          `Cannot toggle selection on disabled option "${formatTargetNode(opts.option)}".`
-        );
-      }
+    if (isDisabled(option)) {
+      throw new Error(
+        `Cannot toggle selection on disabled option "${formatTargetNode(opts.option)}".`
+      );
+    }
 
+    if (interactionType === 'keyboard') {
       await this.keyboardNavigateToOption({
         option,
         selectionOnNav: selectionBehavior === 'replace' ? 'none' : 'default'
@@ -247,15 +254,15 @@ export class ListBoxTester {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
     }
 
+    if (isDisabled(option)) {
+      throw new Error(
+        `Cannot trigger action on disabled option "${formatTargetNode(opts.option)}".`
+      );
+    }
+
     if (needsDoubleClick) {
       await this.user.dblClick(option);
     } else if (interactionType === 'keyboard') {
-      if (option?.getAttribute('aria-disabled') === 'true') {
-        throw new Error(
-          `Cannot trigger action on disabled option "${formatTargetNode(opts.option)}".`
-        );
-      }
-
       await this.keyboardNavigateToOption({option, selectionOnNav: 'none'});
       await this.user.keyboard('[Enter]');
     } else {

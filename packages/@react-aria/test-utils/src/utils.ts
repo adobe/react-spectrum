@@ -54,6 +54,10 @@ export function formatTargetNode(value: number | string | HTMLElement): string {
   return String(value);
 }
 
+export function isDisabled(element: HTMLElement): boolean {
+  return element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true';
+}
+
 /**
  * Simulates a "long press" event on a element.
  *

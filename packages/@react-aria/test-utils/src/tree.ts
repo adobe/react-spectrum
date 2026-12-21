@@ -19,7 +19,14 @@ import {
   TreeTesterOpts,
   UserOpts
 } from './types';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
+import {
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TreeToggleExpansionOpts extends BaseGridRowInteractionOpts {}
@@ -144,10 +151,7 @@ export class TreeTester {
 
     let rowCheckbox = within(row).queryByRole('checkbox');
 
-    if (
-      rowCheckbox?.getAttribute('disabled') === '' ||
-      row?.getAttribute('aria-disabled') === 'true'
-    ) {
+    if ((rowCheckbox && isDisabled(rowCheckbox)) || isDisabled(row)) {
       throw new Error(`Cannot toggle selection on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -210,7 +214,7 @@ export class TreeTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" is not expandable.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot toggle expansion on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -244,7 +248,7 @@ export class TreeTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" not found in the tree.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot trigger row action on disabled row "${formatTargetNode(opts.row)}".`);
     }
 

@@ -339,6 +339,17 @@ describe('Select', () => {
     expect(input).toBeDisabled();
   });
 
+  it('throws when selecting a disabled option via SelectTester across all modalities', async () => {
+    let {getByRole} = render(<TestSelect disabledKeys={['dog']} />);
+    let selectTester = testUtilUser.createTester('Select', {root: getByRole('button')});
+    await selectTester.open();
+    for (let interactionType of ['mouse', 'touch', 'keyboard']) {
+      await expect(
+        selectTester.toggleOptionSelection({option: 'Dog', interactionType})
+      ).rejects.toThrow(/disabled option/);
+    }
+  });
+
   it('should render data- attributes only on the outer element', () => {
     let {getAllByTestId} = render(<TestSelect data-testid="select-test" />);
     let outerEl = getAllByTestId('select-test');

@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger} from './utils';
+import {findTrigger, isDisabled} from './utils';
 import {ModalTesterOpts, UserOpts} from './types';
 import {waitFor} from '@testing-library/dom';
 
@@ -51,7 +51,7 @@ export class ModalTester {
   async open(opts: ModalOpenOpts = {}): Promise<void> {
     let {interactionType = this._interactionType} = opts;
     let trigger = this.getTrigger();
-    if (!trigger.hasAttribute('disabled') && trigger.getAttribute('aria-disabled') !== 'true') {
+    if (!isDisabled(trigger)) {
       if (interactionType === 'mouse') {
         await this.user.click(trigger);
       } else if (interactionType === 'touch') {

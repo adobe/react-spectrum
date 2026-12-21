@@ -12,7 +12,7 @@
 
 import {act} from './act';
 import {CheckboxGroupTesterOpts, UserOpts} from './types';
-import {formatTargetNode, pressElement} from './utils';
+import {formatTargetNode, isDisabled, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerCheckboxOptions {
@@ -127,7 +127,7 @@ export class CheckboxGroupTester {
       throw new Error(
         `Target checkbox "${formatTargetNode(opts.checkbox)}" not found in the checkboxgroup.`
       );
-    } else if (checkbox.hasAttribute('disabled')) {
+    } else if (isDisabled(checkbox)) {
       throw new Error(`Target checkbox "${formatTargetNode(opts.checkbox)}" is disabled.`);
     }
 

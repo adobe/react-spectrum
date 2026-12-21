@@ -681,6 +681,28 @@ describe('Menu', () => {
     expect(menuTester.getMenu()).toBeNull();
   });
 
+  it('throws when selecting a disabled menu option via MenuTester across all modalities', async () => {
+    let {getByRole} = render(
+      <MenuTrigger>
+        <Button aria-label="Menu">☰</Button>
+        <Popover>
+          <Menu disabledKeys={['rename']}>
+            <MenuItem id="open">Open</MenuItem>
+            <MenuItem id="rename">Rename…</MenuItem>
+          </Menu>
+        </Popover>
+      </MenuTrigger>
+    );
+
+    let menuTester = testUtilUser.createTester('Menu', {root: getByRole('button')});
+    await menuTester.open();
+    for (let interactionType of ['mouse', 'touch', 'keyboard'] as const) {
+      await expect(
+        menuTester.toggleOptionSelection({option: 'Rename…', interactionType})
+      ).rejects.toThrow(/disabled option/);
+    }
+  });
+
   it('should support a context menu trigger', async () => {
     let onAction = jest.fn();
     let {getByRole, getAllByRole, queryByRole} = render(
