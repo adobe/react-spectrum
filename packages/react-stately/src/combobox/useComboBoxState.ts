@@ -419,7 +419,7 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
     if (isFocused && !triggerState.isOpen && inputValue !== lastValue && menuTrigger !== 'manual') {
       if (filteredCollection.size > 0 || allowsEmptyCollection) {
         closedDueToEmpty.current = false;
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/set-state-in-effect
         open(null, 'input');
       } else {
         // Track pending empty collection so async items arriving on a later render open the menu.

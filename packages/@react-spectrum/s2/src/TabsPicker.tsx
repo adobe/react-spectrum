@@ -343,7 +343,6 @@ export function PickerItem(props: PickerItemProps): ReactNode {
   let ref = useRef(null);
   let isLink = props.href != null;
   const size = 'M';
-  // oxlint-disable react/react-compiler
   return (
     <ListBoxItem
       {...props}
@@ -352,6 +351,7 @@ export function PickerItem(props: PickerItemProps): ReactNode {
         props.textValue ||
         (typeof props.children === 'string' ? (props.children as string) : undefined)
       }
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') + menuitem({...renderProps, size, isLink}, props.styles)
@@ -386,7 +386,6 @@ export function PickerItem(props: PickerItemProps): ReactNode {
       }}
     </ListBoxItem>
   );
-  // oxlint-enable react/react-compiler
 }
 // A Context.Provider that only sets a value if not inside SelectValue.
 function DefaultProvider({
