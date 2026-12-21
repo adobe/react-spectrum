@@ -317,11 +317,13 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
   let preview = useRef<DragPreviewRenderer>(null);
 
   if (isListDraggable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection,
       selectionManager,
       preview: dragAndDropHooks.renderDragPreview ? preview : undefined
     });
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, listBoxRef);
 
     let DragPreview = dragAndDropHooks.DragPreview!;
@@ -331,6 +333,7 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
   }
 
   if (isListDroppable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection,
       selectionManager
@@ -344,6 +347,7 @@ function ListBoxInner<T>({state: inputState, props, listBoxRef}: ListBoxInnerPro
         layout,
         direction
       });
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate,
@@ -655,6 +659,7 @@ export const ListBoxItem = /*#__PURE__*/ createLeafComponent(ItemNode, function 
 function ListBoxDropIndicatorWrapper(props: DropIndicatorProps, ref: ForwardedRef<HTMLElement>) {
   ref = useObjectRef(ref);
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps, isHidden, isDropTarget} = dragAndDropHooks!.useDropIndicator!(
     props,
     dropState!,

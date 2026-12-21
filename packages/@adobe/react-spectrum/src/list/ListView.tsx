@@ -191,11 +191,13 @@ export const ListView = React.forwardRef(function ListView<T extends object>(
   let dragState: DraggableCollectionState | null = null;
   let preview = useRef(null);
   if (isListDraggable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection,
       selectionManager,
       preview
     });
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, domRef);
   }
   let layout = useListLayout(state, props.density || 'regular', overflowMode);
@@ -205,10 +207,12 @@ export const ListView = React.forwardRef(function ListView<T extends object>(
   let droppableCollection: DroppableCollectionResult | null = null;
   let isRootDropTarget = false;
   if (isListDroppable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection,
       selectionManager
     });
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate: new ListKeyboardDelegate({

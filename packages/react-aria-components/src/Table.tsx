@@ -528,6 +528,7 @@ export const ResizableTableContainer = forwardRef(function ResizableTableContain
       tableRef,
       scrollRef,
       tableWidth: width,
+      // oxlint-disable-next-line react/hooks
       useTableColumnResizeState,
       onResizeStart: props.onResizeStart,
       onResize: props.onResize,
@@ -771,11 +772,13 @@ function TableInner({props, forwardedRef: ref, selectionState, collection}: Tabl
   let [treeDropTargetDelegate] = useState(() => new TreeDropTargetDelegate());
 
   if (hasDragHooks && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection: filteredState.collection,
       selectionManager,
       preview: dragAndDropHooks.renderDragPreview ? preview : undefined
     });
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, ref);
 
     let DragPreview = dragAndDropHooks.DragPreview!;
@@ -785,6 +788,7 @@ function TableInner({props, forwardedRef: ref, selectionState, collection}: Tabl
   }
 
   if (hasDropHooks && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection: filteredState.collection,
       selectionManager
@@ -802,6 +806,7 @@ function TableInner({props, forwardedRef: ref, selectionState, collection}: Tabl
       ctxDropTargetDelegate ||
       new dragAndDropHooks.ListDropTargetDelegate(collection.rows, ref);
     treeDropTargetDelegate.setup(dropTargetDelegate, tableState, direction);
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate,
@@ -866,6 +871,7 @@ function TableInner({props, forwardedRef: ref, selectionState, collection}: Tabl
   let style = renderProps.style;
   let layoutState: TableColumnResizeState<unknown> | null = null;
   if (tableContainerContext) {
+    // oxlint-disable-next-line react/hooks
     layoutState = tableContainerContext.useTableColumnResizeState(
       {
         tableWidth: tableContainerContext.tableWidth
@@ -2206,6 +2212,7 @@ function TableDropIndicatorWrapper(props: DropIndicatorProps, ref: ForwardedRef<
   ref = useObjectRef(ref);
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
   let buttonRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps, isHidden, isDropTarget} = dragAndDropHooks!.useDropIndicator!(
     props,
     dropState!,
@@ -2303,6 +2310,7 @@ function RootDropIndicator() {
   let state = useContext(TableStateContext)!;
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext);
   let ref = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps} = dragAndDropHooks!.useDropIndicator!(
     {
       target: {type: 'root'}

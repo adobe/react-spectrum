@@ -346,11 +346,13 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
   let preview = useRef<DragPreviewRenderer>(null);
 
   if (isListDraggable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection: filteredState.collection,
       selectionManager,
       preview: dragAndDropHooks.renderDragPreview ? preview : undefined
     });
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, ref);
 
     let DragPreview = dragAndDropHooks.DragPreview!;
@@ -360,6 +362,7 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
   }
 
   if (isListDroppable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection: filteredState.collection,
       selectionManager
@@ -373,6 +376,7 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
         direction,
         orientation
       });
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate,
@@ -736,6 +740,7 @@ function GridListDropIndicatorWrapper(props: DropIndicatorProps, ref: ForwardedR
   ref = useObjectRef(ref);
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext);
   let buttonRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps, isHidden, isDropTarget} = dragAndDropHooks!.useDropIndicator!(
     props,
     dropState!,
@@ -795,6 +800,7 @@ const GridListDropIndicatorForwardRef = forwardRef(GridListDropIndicator);
 function RootDropIndicator() {
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext);
   let ref = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps} = dragAndDropHooks!.useDropIndicator!(
     {
       target: {type: 'root'}

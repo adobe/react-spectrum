@@ -167,10 +167,11 @@
     "react/exhaustive-deps": "warn",
 
     // React Compiler rules.
-    // These are correctness-category rules, which are disabled globally above, so
-    // they are enabled explicitly here.
+    // These are correctness-category rules (plus react/hooks from suspicious), which are
+    // disabled globally above, so they are enabled explicitly here.
     "react/error-boundaries": "error",
     "react/globals": "error",
+    "react/hooks": "error",
     "react/immutability": "error",
     "react/incompatible-library": "error",
     "react/purity": "error",

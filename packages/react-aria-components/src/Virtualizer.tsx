@@ -103,6 +103,7 @@ function CollectionRoot({
   renderDropIndicator
 }: CollectionRootProps) {
   let {layout, layoutOptions, shouldObserveItemSize} = useContext(VirtualizerOptionsContext)!;
+  // oxlint-disable-next-line react/hooks
   let layoutOptions2 = layout.useLayoutOptions?.();
   let state = useVirtualizerState({
     allowsWindowScrolling: true,

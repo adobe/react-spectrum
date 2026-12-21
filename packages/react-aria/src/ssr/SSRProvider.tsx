@@ -64,7 +64,7 @@ function LegacySSRProvider(props: SSRProviderProps): JSX.Element {
   if (typeof document !== 'undefined') {
     // This if statement technically breaks the rules of hooks, but is safe
     // because the condition never changes after mounting.
-    // oxlint-disable-next-line react-hooks/rules-of-hooks
+    // oxlint-disable-next-line react-hooks/rules-of-hooks, react/hooks
     useLayoutEffect(() => {
       // oxlint-disable-next-line react/set-state-in-effect
       setIsSSR(false);
@@ -85,6 +85,7 @@ let warnedAboutSSRProvider = false;
  * This ensures that auto generated ids are consistent between the client and server.
  */
 export function SSRProvider(props: SSRProviderProps): JSX.Element {
+  // oxlint-disable-next-line react/hooks
   if (typeof React['useId'] === 'function') {
     if (
       process.env.NODE_ENV !== 'test' &&
@@ -204,10 +205,12 @@ function subscribe(onStoreChange: () => void): () => void {
  */
 export function useIsSSR(): boolean {
   // In React 18, we can use useSyncExternalStore to detect if we're server rendering or hydrating.
+  // oxlint-disable-next-line react/hooks
   if (typeof React['useSyncExternalStore'] === 'function') {
+    // oxlint-disable-next-line react/hooks
     return React['useSyncExternalStore'](subscribe, getSnapshot, getServerSnapshot);
   }
 
-  // oxlint-disable-next-line react-hooks/rules-of-hooks
+  // oxlint-disable-next-line react-hooks/rules-of-hooks, react/hooks
   return useContext(IsSSRContext);
 }

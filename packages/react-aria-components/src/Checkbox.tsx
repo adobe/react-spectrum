@@ -451,9 +451,9 @@ function useCheckboxAria(
   };
 
   let aria = groupState
-    ? // oxlint-disable-next-line react-hooks/rules-of-hooks
+    ? // oxlint-disable-next-line react-hooks/rules-of-hooks, react/hooks
       useCheckboxGroupItem(checkboxProps, groupState, inputRef)
-    : // oxlint-disable-next-line react-hooks/rules-of-hooks
+    : // oxlint-disable-next-line react-hooks/rules-of-hooks, react/hooks
       useCheckbox(checkboxProps, useToggleState(props), inputRef);
   return [aria, inputRef];
 }

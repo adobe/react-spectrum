@@ -254,11 +254,13 @@ function TableViewBase<T extends object>(props: TableBaseProps<T>, ref: DOMRef<H
   let dragState: DraggableCollectionState | null = null;
   let preview = useRef(null);
   if (isTableDraggable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection: state.collection,
       selectionManager: state.selectionManager,
       preview
     });
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, domRef);
   }
 
@@ -267,10 +269,12 @@ function TableViewBase<T extends object>(props: TableBaseProps<T>, ref: DOMRef<H
   let droppableCollection: DroppableCollectionResult | null = null;
   let isRootDropTarget = false;
   if (isTableDroppable && dragAndDropHooks) {
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection: state.collection,
       selectionManager: state.selectionManager
     });
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate: new ListKeyboardDelegate({
@@ -1321,6 +1325,7 @@ function TableRow({
 
   let draggableItem: DraggableItemResult | null = null;
   if (isTableDraggable && dragAndDropHooks && dragState) {
+    // oxlint-disable-next-line react/hooks
     draggableItem = dragAndDropHooks.useDraggableItem!(
       {key: item.key, hasDragButton: true},
       dragState
@@ -1336,6 +1341,7 @@ function TableRow({
     let target = {type: 'item', key: item.key, dropPosition: 'on'} as DropTarget;
     isDropTarget = dropState.isDropTarget(target);
 
+    // oxlint-disable-next-line react/hooks
     dropIndicator = dragAndDropHooks.useDropIndicator!({target}, dropState, dropIndicatorRef);
   }
 

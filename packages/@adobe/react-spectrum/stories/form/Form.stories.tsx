@@ -763,8 +763,10 @@ function FormWithSubmit() {
   }, [policies, policiesDirty, pet, petDirty, truth, truthDirty, email, emailDirty, isSubmitted]);
 
   let Status = ({formStatus}) => {
+    // oxlint-disable-next-line react/hooks
     let [variant, setVariant] = useState<'info' | 'negative' | 'positive' | 'notice'>('info');
 
+    // oxlint-disable-next-line react/hooks
     useEffect(() => {
       switch (formStatus) {
         case 'invalid':
