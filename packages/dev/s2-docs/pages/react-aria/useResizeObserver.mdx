@@ -1,0 +1,111 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-aria/useResizeObserver';
+
+export const section = 'DOM & Layout';
+export const group = 'Utilities';
+export const description = 'Observes size changes on a DOM element using ResizeObserver with a window resize fallback.';
+export const tags = ['useResizeObserver', 'ResizeObserver', 'resize', 'dimensions', 'layout', 'container'];
+
+# useResizeObserver
+
+<PageDescription>Subscribes to size changes on a referenced DOM element using <code>ResizeObserver</code>, with an automatic fallback to <code>window</code> resize events.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
+
+function Example() {
+  let containerRef = React.useRef<HTMLDivElement>(null);
+  let [size, setSize] = React.useState({width: 0, height: 0});
+
+  /*- begin focus -*/
+  useResizeObserver({
+    ref: containerRef,
+    box: 'border-box',
+    onResize() {
+      let el = containerRef.current;
+      if (el) {
+        setSize({width: Math.round(el.offsetWidth), height: Math.round(el.offsetHeight)});
+      }
+    }
+  });
+  /*- end focus -*/
+
+  let isCompact = size.width > 0 && size.width < 340;
+
+  return (
+    <div className="demo-stack" data-wide>
+      <div
+        ref={containerRef}
+        className="demo-resizable"
+        style={{resize: 'horizontal', overflow: 'auto'}}>
+        <div className={isCompact ? 'demo-stack' : 'demo-between'}>
+          <div>
+            <div className="demo-title">Resizable panel</div>
+            <div className="demo-muted">Drag the bottom-right handle to resize</div>
+          </div>
+          <div className="demo-row">
+            <span className="demo-badge" data-active={!isCompact || undefined}>
+              {isCompact ? 'Compact' : 'Wide'}
+            </span>
+            <span className="demo-badge">
+              {size.width} × {size.height}px
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+Try dragging the panel's bottom-right handle to switch between the wide and compact layouts.
+
+## Measuring an element's container
+
+`useResizeObserver` observes a DOM ref and calls `onResize` whenever the element's size changes, without requiring you to memoize the callback. Choose `box: 'border-box'` to include padding and borders, or leave the default `'content-box'` to observe inner content dimensions.
+
+```tsx
+import {useResizeObserver} from 'react-aria/useResizeObserver';
+
+function ToolbarContainer({children}: {children: React.ReactNode}) {
+  let ref = React.useRef<HTMLDivElement>(null);
+  let [isCompact, setCompact] = React.useState(false);
+
+  useResizeObserver({
+    ref,
+    box: 'border-box',
+    onResize() {
+      if (ref.current) {
+        setCompact(ref.current.offsetWidth < 400);
+      }
+    }
+  });
+
+  return <div ref={ref} data-compact={isCompact || undefined}>{children}</div>;
+}
+```
+
+`onResize` receives no arguments—read measurements directly from `ref.current` and update state only when a breakpoint or derived value actually changes. It fires once on mount via `ResizeObserver` (falling back to `window` resize events when `ResizeObserver` is unavailable), expects `ref.current` to exist when the component mounts, and is best reserved for JavaScript layout logic when CSS `@container` queries aren't enough.
+
+## Examples
+
+<ExampleList tag="useResizeObserver" pages={props.pages} />
+
+## API
+
+<FunctionAPI function={docs.exports.useResizeObserver} links={docs.links} />

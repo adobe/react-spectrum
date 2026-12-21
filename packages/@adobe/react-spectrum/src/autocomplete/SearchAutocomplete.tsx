@@ -61,7 +61,7 @@ import {useIsMobileDevice} from '../utils/useIsMobileDevice';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
 import {useProvider, useProviderProps} from '../provider/Provider';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 
 export interface SpectrumSearchAutocompleteProps<T>
   extends

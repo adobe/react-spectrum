@@ -12,7 +12,7 @@
 
 import {AriaPreviewTriggerProps, usePreviewTrigger} from 'react-aria/usePreviewTrigger';
 import {FocusableElement} from '@react-types/shared';
-import {FocusableProvider} from 'react-aria/private/interactions/useFocusable';
+import {FocusableProvider} from 'react-aria/useFocusable';
 import {OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
 import {OverlayTriggerStateContext} from './Dialog';
 import {PopoverContext} from './Popover';

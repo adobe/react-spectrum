@@ -1,0 +1,149 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import docs from 'docs:react-aria/usePreventScroll';
+
+export const section = 'Overlays';
+export const group = 'Interactions';
+export const description = 'Prevents document scrolling while an overlay is open without layout shift, with mobile Safari touch handling.';
+export const tags = ['scroll', 'lock', 'body', 'overflow', 'ios', 'safari', 'modal', 'overlay', 'scrollbar'];
+
+# usePreventScroll
+
+<PageDescription>{docs.exports.usePreventScroll.description}</PageDescription>
+
+```tsx render
+"use client";
+import React, {useEffect, useState} from 'react';
+import {usePreventScroll} from 'react-aria/usePreventScroll';
+import {Button} from 'vanilla-starter/Button';
+import {Lock, Unlock} from 'lucide-react';
+
+const ITEMS = Array.from({length: 14}, (_, i) => ({
+  id: i + 1,
+  title: `Release checkpoint #${i + 1}`,
+  note: 'Inner overflow containers stay scrollable while document scroll is locked.'
+}));
+
+function Example() {
+  let [isLocked, setLocked] = useState(false);
+
+  /*- begin focus -*/
+  usePreventScroll({isDisabled: !isLocked});
+  /*- end focus -*/
+
+  useEffect(() => {
+    if (!isLocked) {
+      return;
+    }
+    let onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLocked(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isLocked]);
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-card">
+        <div className="demo-between">
+          <span
+            role="status"
+            className="demo-badge"
+            data-active={isLocked || undefined}>
+            {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
+            {isLocked ? 'Page scroll locked' : 'Page scroll unlocked'}
+          </span>
+          <Button
+            variant={isLocked ? 'primary' : 'secondary'}
+            onPress={() => setLocked(locked => !locked)}>
+            {isLocked ? 'Unlock scroll' : 'Lock page scroll'}
+          </Button>
+        </div>
+
+        <div className="demo-muted">
+          {isLocked
+            ? 'Try scrolling this page — it stays fixed without scrollbar jump. This inner list still scrolls freely. Press Escape or click "Unlock scroll" to release.'
+            : 'Click "Lock page scroll" to freeze document scrolling while keeping the scrollable list below interactive.'}
+        </div>
+
+        <div
+          tabIndex={0}
+          aria-label="Scrollable region"
+          className="demo-list"
+          data-scrollable
+          style={{overflowY: 'auto'}}>
+          {ITEMS.map(item => (
+            <div key={item.id} className="demo-card">
+              <div className="demo-title">{item.title}</div>
+              <div className="demo-muted">{item.note}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+Lock page scroll, try scrolling the page versus the inner list, then press <Keyboard>Escape</Keyboard> or click Unlock scroll to release.
+
+## Locking scroll while an overlay is open
+
+Call `usePreventScroll` in any modal or drawer that should freeze document scrolling while visible. When the overlay component stays mounted while closed, toggle the lock with `isDisabled`.
+
+```tsx
+function Drawer({isOpen, children}: {isOpen: boolean; children: React.ReactNode}) {
+  usePreventScroll({isDisabled: !isOpen});
+
+  if (!isOpen) {
+    return null;
+  }
+  return <div role="dialog" aria-modal="true">{children}</div>;
+}
+```
+
+Concurrent calls across nested overlays are reference-counted automatically, so the page only unlocks after the last active overlay closes. Avoid mutating `document.documentElement.style.overflow` directly while the lock is active.
+
+## Keeping scroll inside the overlay
+
+On desktop browsers, `usePreventScroll` hides root overflow and compensates for the scrollbar width so page content does not shift horizontally. On iOS Safari, it intercepts touch scrolling on the document while allowing inner scrollable regions, pinch-zoom, and text selection to work normally—give scrollable panels inside your overlay their own bounded height and `overflow: auto`.
+
+```tsx
+<div style={{position: 'fixed', inset: 0, display: 'grid', placeItems: 'center'}}>
+  <div
+    role="dialog"
+    aria-modal="true"
+    style={{maxHeight: '80vh', overflow: 'auto', padding: 20}}>
+    {children}
+  </div>
+</div>
+```
+
+For horizontal-only scrollers on iOS Safari, add `touch-action: pan-x` to prevent vertical scroll chaining. Pair `usePreventScroll` with [useOverlay](useOverlay), [FocusScope](FocusScope), and [ariaHideOutside](ariaHideOutside) when building custom modals, or use [useModalOverlay](Modal/useModalOverlay) / [usePopover](Popover/usePopover), which apply it automatically.
+
+## API
+
+<FunctionAPI function={docs.exports.usePreventScroll} links={docs.links} />
+
+<StaticTable
+  headers={['Option', 'Type', 'Default', 'Description']}
+  codeColumns={[0, 1, 2]}
+  rows={[
+    ['isDisabled', 'boolean', 'false', 'Whether the scroll lock is disabled.']
+  ]}
+/>

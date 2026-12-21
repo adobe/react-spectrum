@@ -50,7 +50,7 @@ import {useActionBarContainer} from './ActionBar';
 import {useDOMRef} from './useDOMRef';
 import {useEffectEvent} from 'react-aria/private/utils/useEffectEvent';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useSpectrumContextProps} from './useSpectrumContextProps';
 
 export interface CardViewProps<T>

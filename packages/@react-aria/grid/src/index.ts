@@ -10,23 +10,28 @@
  * governing permissions and limitations under the License.
  */
 
-export {GridKeyboardDelegate} from 'react-aria/private/grid/GridKeyboardDelegate';
+export {GridKeyboardDelegate} from 'react-aria/GridKeyboardDelegate';
 
-export {useGrid} from 'react-aria/private/grid/useGrid';
-export {useGridRowGroup} from 'react-aria/private/grid/useGridRowGroup';
-export {useGridRow} from 'react-aria/private/grid/useGridRow';
-export {useGridCell} from 'react-aria/private/grid/useGridCell';
-export {useGridSelectionCheckbox} from 'react-aria/private/grid/useGridSelectionCheckbox';
+export {
+  useGrid,
+  useGridRowGroup,
+  useGridRow,
+  useGridCell,
+  useGridSelectionCheckbox
+} from 'react-aria/useGrid';
 export {useHighlightSelectionDescription} from 'react-aria/private/grid/useHighlightSelectionDescription';
 export {useGridSelectionAnnouncement} from 'react-aria/private/grid/useGridSelectionAnnouncement';
-export type {GridProps, GridAria} from 'react-aria/private/grid/useGrid';
-export type {GridCellAria, GridCellProps} from 'react-aria/private/grid/useGridCell';
-export type {GridRowGroupAria} from 'react-aria/private/grid/useGridRowGroup';
-export type {GridRowProps, GridRowAria} from 'react-aria/private/grid/useGridRow';
-export type {GridKeyboardDelegateOptions} from 'react-aria/private/grid/GridKeyboardDelegate';
 export type {
+  GridProps,
+  GridAria,
+  GridCellAria,
+  GridCellProps,
+  GridRowGroupAria,
+  GridRowProps,
+  GridRowAria,
   AriaGridSelectionCheckboxProps,
   GridSelectionCheckboxAria
-} from 'react-aria/private/grid/useGridSelectionCheckbox';
+} from 'react-aria/useGrid';
+export type {GridKeyboardDelegateOptions} from 'react-aria/GridKeyboardDelegate';
 export type {HighlightSelectionDescriptionProps} from 'react-aria/private/grid/useHighlightSelectionDescription';
 export type {GridSelectionAnnouncementProps} from 'react-aria/private/grid/useGridSelectionAnnouncement';

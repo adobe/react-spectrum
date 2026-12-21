@@ -24,14 +24,12 @@ import {ChangeEventHandler, InputHTMLAttributes, LabelHTMLAttributes, useState} 
 import {filterDOMProps} from '../utils/filterDOMProps';
 import {getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {mergeProps} from '../utils/mergeProps';
-import {
-  privateValidationStateProp,
-  useFormValidationState
-} from 'react-stately/private/form/useFormValidationState';
+import {privateValidationStateProp} from 'react-stately/private/form/useFormValidationState';
 import {ToggleProps, ToggleState} from 'react-stately/useToggleState';
 import {useFocusable} from '../interactions/useFocusable';
 import {useFormReset} from '../utils/useFormReset';
 import {useFormValidation} from '../form/useFormValidation';
+import {useFormValidationState} from 'react-stately/useFormValidationState';
 import {usePress} from '../interactions/usePress';
 import {useSlotId2} from '../utils/useSlot';
 

@@ -39,7 +39,7 @@ import {
   useSlot
 } from './utils';
 import {Collection} from 'react-aria/Collection';
-import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
+import {CollectionBuilder, createLeafComponent, ItemNode} from 'react-aria/CollectionBuilder';
 import {
   CollectionProps,
   CollectionRendererContext,
@@ -48,7 +48,6 @@ import {
   usePersistedKeys
 } from './Collection';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {ItemNode} from 'react-aria/private/collections/BaseCollection';
 import {LabelContext} from './Label';
 import {ListState, UNSTABLE_useFilteredListState, useListState} from 'react-stately/useListState';
 import {ListStateContext} from './ListBox';

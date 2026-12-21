@@ -18,7 +18,7 @@ import {
   useContextProps,
   useSlottedContext
 } from './utils';
-import {FormValidationContext} from 'react-stately/private/form/useFormValidationState';
+import {FormValidationContext} from 'react-stately/useFormValidationState';
 import {GlobalDOMAttributes, FormProps as SharedFormProps} from '@react-types/shared';
 import React, {createContext, ForwardedRef, forwardRef} from 'react';
 

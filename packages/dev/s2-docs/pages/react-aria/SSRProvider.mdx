@@ -12,8 +12,10 @@ export default Layout;
 import docs from 'docs:@react-aria/ssr';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
 
-export const section = 'Utilities';
+export const section = 'DOM & Layout';
+export const group = 'Utilities';
 export const description = 'Ensure consistent auto-generated IDs between server and client in React 16 and 17.';
+export const tags = ['SSRProvider', 'ssr', 'server-side rendering', 'hydration', 'useId', 'React 16', 'React 17', 'utilities'];
 
 # SSRProvider
 
@@ -24,19 +26,23 @@ export const description = 'Ensure consistent auto-generated IDs between server 
   <Content>If you're using React 18 or newer, `SSRProvider` is not necessary and can be removed from your app. React Aria uses the [React.useId](https://react.dev/reference/react/useId) hook internally when using React 18, which ensures ids are consistent.</Content>
 </InlineAlert>
 
-```tsx
-import {SSRProvider} from '@react-aria/ssr';
+## Usage in React 16 and 17
 
-<SSRProvider>
-  <YourApp />
-</SSRProvider>
+In React 16 and 17, wrap the root of your application in `SSRProvider` during server-side rendering. It works with [`useId`](useId) to reset the internal ID counter on each request so auto-generated IDs match between server HTML and client hydration, and provides hydration state to [`useIsSSR`](useIsSSR). In React 18 and newer, `SSRProvider` renders its children directly as a no-op.
+
+```tsx
+import {SSRProvider} from 'react-aria/SSRProvider';
+
+function App() {
+  return (
+    <SSRProvider>
+      <YourApp />
+    </SSRProvider>
+  );
+}
 ```
 
-## Introduction
-
-If you're using React 16 or 17, `SSRProvider` should be used as a wrapper for the entire application during server side rendering.
-It works together with the [useId](useId) hook to ensure that auto generated ids are consistent
-between the client and server by resetting the id internal counter on each request.
+For SSR setup in modern frameworks such as Next.js or React Router (including locale and RTL configuration), see the [Framework setup](frameworks) guide. To defer browser-only rendering until after hydration, use [`useIsSSR`](useIsSSR).
 
 ## API
 

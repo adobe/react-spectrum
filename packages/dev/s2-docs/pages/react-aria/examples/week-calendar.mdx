@@ -1,0 +1,219 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'week calendar',
+  'calendar',
+  'schedule',
+  'week view',
+  'useGrid',
+  'useMove',
+  'useKeyboard',
+  'useFocusRing',
+  'Popover',
+  'useDateFormatter',
+  'LiveAnnouncer'
+];
+export const description = 'An interactive week-view calendar with draggable and resizable events, overlapping event layout, 2D keyboard navigation, and event detail popovers.';
+
+# Week Calendar
+
+<PageDescription>A week-view calendar built on an ARIA grid with draggable events across days and times, top and bottom edge resize handles, overlapping event columns, 2D keyboard navigation, and anchored event detail popovers.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/week-calendar/WeekCalendar.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/week-calendar/WeekDayColumn.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/week-calendar/WeekEvent.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/week-calendar/WeekEventPopover.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/week-calendar/WeekCalendarKeyboardDelegate.ts', 'packages/dev/s2-docs/pages/react-aria/examples/week-calendar/utils.ts', 'packages/dev/s2-docs/pages/react-aria/examples/week-calendar/WeekCalendar.css']} type="vanilla" expanded
+"use client";
+import React, {useCallback, useState} from 'react';
+import {CalendarDate, CalendarDateTime, Time, parseDateTime} from '@internationalized/date';
+import {Button} from 'vanilla-starter/Button';
+import {RotateCcw} from 'lucide-react';
+import {WeekCalendar, type CalendarWeekEvent} from './week-calendar/WeekCalendar';
+
+const TODAY = new CalendarDate(2026, 12, 9);
+const CURRENT_TIME = new Time(11, 20);
+///- begin collapse -///
+const INITIAL_EVENTS: CalendarWeekEvent[] = [
+  {
+    id: 'wk-1',
+    title: 'Sprint Planning',
+    start: parseDateTime('2026-12-07T09:30'),
+    end: parseDateTime('2026-12-07T11:00'),
+    category: 'meeting',
+    location: 'Room 204',
+    notes: 'Lock milestone scope, confirm release owners, and review open blockers for December.'
+  },
+  {
+    id: 'wk-2',
+    title: 'Accessibility Audit',
+    start: parseDateTime('2026-12-07T13:30'),
+    end: parseDateTime('2026-12-07T15:30'),
+    category: 'engineering',
+    location: 'QA Lab',
+    notes: 'Verify VoiceOver, NVDA, and keyboard resize flows across calendar views.'
+  },
+  {
+    id: 'wk-3',
+    title: 'Design Critique',
+    start: parseDateTime('2026-12-08T10:00'),
+    end: parseDateTime('2026-12-08T11:30'),
+    category: 'design',
+    location: 'Studio B / Zoom',
+    notes: 'Review color contrast tokens, dark mode surfaces, and hover states for v2.4.'
+  },
+  {
+    id: 'wk-4',
+    title: 'API Schema Sync',
+    start: parseDateTime('2026-12-08T14:00'),
+    end: parseDateTime('2026-12-08T15:00'),
+    category: 'engineering',
+    location: 'Room 402',
+    notes: 'Finalize recurrence payloads and time zone serialization before API freeze.'
+  },
+  {
+    id: 'wk-5',
+    title: 'Team Standup',
+    start: parseDateTime('2026-12-09T09:00'),
+    end: parseDateTime('2026-12-09T09:45'),
+    category: 'meeting',
+    location: 'Commons',
+    notes: 'Quick mid-week check-in on integration tests and documentation examples.'
+  },
+  {
+    id: 'wk-6',
+    title: 'Design Workshop',
+    start: parseDateTime('2026-12-09T11:00'),
+    end: parseDateTime('2026-12-09T13:00'),
+    category: 'design',
+    location: 'Studio Loft',
+    notes: 'Deep dive on motion guidelines, density tokens, and responsive grids.'
+  },
+  {
+    id: 'wk-7',
+    title: 'Perf Review',
+    start: parseDateTime('2026-12-09T12:00'),
+    end: parseDateTime('2026-12-09T13:30'),
+    category: 'engineering',
+    location: 'Room 305',
+    notes: 'Profile grid rendering latency and bundle size across calendar views.'
+  },
+  {
+    id: 'wk-8',
+    title: 'Docs Review',
+    start: parseDateTime('2026-12-09T15:00'),
+    end: parseDateTime('2026-12-09T16:30'),
+    category: 'design',
+    location: 'Remote',
+    notes: 'Walk through interactive examples and verify code snippets copy cleanly.'
+  },
+  {
+    id: 'wk-9',
+    title: 'Architecture Sync',
+    start: parseDateTime('2026-12-10T10:30'),
+    end: parseDateTime('2026-12-10T12:00'),
+    category: 'engineering',
+    location: 'Room 402',
+    notes: 'Align on shared date math utilities and keyboard delegate abstractions.'
+  },
+  {
+    id: 'wk-10',
+    title: 'Release Readiness',
+    start: parseDateTime('2026-12-10T14:30'),
+    end: parseDateTime('2026-12-10T16:00'),
+    category: 'launch',
+    location: 'Release Channel',
+    notes: 'Confirm release notes, changelog entries, and staging smoke tests.'
+  },
+  {
+    id: 'wk-11',
+    title: 'Beta Release Cut',
+    start: parseDateTime('2026-12-11T11:00'),
+    end: parseDateTime('2026-12-11T12:30'),
+    category: 'launch',
+    location: 'Release Channel',
+    notes: 'Tag v2.4 release candidate and monitor automated deployment checks.'
+  },
+  {
+    id: 'wk-12',
+    title: 'Weekly Retro',
+    start: parseDateTime('2026-12-11T15:00'),
+    end: parseDateTime('2026-12-11T16:00'),
+    category: 'meeting',
+    location: 'Commons',
+    notes: 'Celebrate wins from the sprint and capture follow-ups for next week.'
+  },
+  {
+    id: 'wk-13',
+    title: 'Perf Benchmarks',
+    start: parseDateTime('2026-12-15T10:00'),
+    end: parseDateTime('2026-12-15T12:00'),
+    category: 'engineering',
+    location: 'Room 305',
+    notes: 'Run follow-up rendering and interaction benchmarks against the beta build.'
+  }
+];
+///- end collapse -///
+
+export default function TeamWeekCalendar() {
+  let [events, setEvents] = useState<CalendarWeekEvent[]>(INITIAL_EVENTS);
+
+  let handleMoveEvent = useCallback(
+    (eventId: string, start: CalendarDateTime, end: CalendarDateTime) => {
+      setEvents(prev => prev.map(e => (e.id === eventId ? {...e, start, end} : e)));
+    },
+    []
+  );
+
+  let handleResizeEvent = useCallback(
+    (eventId: string, start: CalendarDateTime, end: CalendarDateTime) => {
+      setEvents(prev => prev.map(e => (e.id === eventId ? {...e, start, end} : e)));
+    },
+    []
+  );
+
+  let handleDeleteEvent = useCallback((eventId: string) => {
+    setEvents(prev => prev.filter(e => e.id !== eventId));
+  }, []);
+
+  return (
+    <div className="week-calendar-demo">
+      <div className="week-calendar-demo-bar">
+        <span className="week-calendar-demo-title">Product Team Schedule</span>
+        <Button variant="quiet" onPress={() => setEvents(INITIAL_EVENTS)}>
+          <RotateCcw size={14} /> <span>Reset</span>
+        </Button>
+      </div>
+      <WeekCalendar
+        aria-label="Product team weekly schedule"
+        events={events}
+        defaultDate={TODAY}
+        todayDate={TODAY}
+        currentTime={CURRENT_TIME}
+        onMoveEvent={handleMoveEvent}
+        onResizeEvent={handleResizeEvent}
+        onDeleteEvent={handleDeleteEvent}
+      />
+    </div>
+  );
+}
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/useGrid',
+    'react-aria/useMove',
+    'react-aria/useKeyboard',
+    'react-aria/useFocusRing',
+    'react-aria/Popover',
+    'react-aria/useDateFormatter',
+    'react-aria/LiveAnnouncer'
+  ]} />

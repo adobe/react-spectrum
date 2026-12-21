@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -10,10 +10,15 @@ governing permissions and limitations under the License. */}
 import {Layout} from '../../src/Layout';
 export default Layout;
 import {FunctionAPI} from '../../src/FunctionAPI';
-import docs from 'docs:@react-aria/interactions';
 import {InterfaceType} from '../../src/types';
-export const section = 'Interactions';
+import docs from 'docs:@react-aria/interactions';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Focus';
+export const group = 'Interactions';
 export const description = 'Handles focus events for the target element only, not descendants.';
+export const tags = ['focus', 'blur', 'focus events', 'interactions'];
 
 # useFocus
 
@@ -21,51 +26,73 @@ export const description = 'Handles focus events for the target element only, no
 
 ```tsx render
 "use client";
-
 import React from 'react';
 import {useFocus} from 'react-aria/useFocus';
 
 function Example() {
+  let [isFocused, setFocused] = React.useState(false);
   let [events, setEvents] = React.useState<string[]>([]);
+  let log = (entry: string) => setEvents(prev => [entry, ...prev].slice(0, 8));
+
+  /*- begin focus -*/
   let {focusProps} = useFocus({
-    onFocus: e => setEvents(
-      events => [...events, 'focus']
-    ),
-    onBlur: e => setEvents(
-      events => [...events, 'blur']
-    ),
-    onFocusChange: isFocused => setEvents(
-      events => [...events, `focus change: ${isFocused}`]
-    )
+    onFocus: () => log('onFocus'),
+    onBlur: () => log('onBlur'),
+    onFocusChange: focused => {
+      setFocused(focused);
+      log(`onFocusChange: ${focused}`);
+    }
   });
+  /*- end focus -*/
 
   return (
-    <>
-      <label htmlFor="example">Example</label>
-      <input
-        {...focusProps}
-        id="example" />
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+    <div className="demo-stack">
+      <div className="demo-field">
+        <div className="demo-between">
+          <label htmlFor="focus-demo-input" className="demo-title">Display name</label>
+          <span className="demo-badge" data-active={isFocused || undefined}>
+            {isFocused ? 'Focused' : 'Blurred'}
+          </span>
+        </div>
+        <input
+          {...focusProps}
+          id="focus-demo-input"
+          className="demo-input"
+          placeholder="Ada Lovelace" />
+      </div>
+      <ul className="demo-log" aria-label="Focus event log">
+        {events.length === 0 ? (
+          <li className="demo-muted">No focus events yet.</li>
+        ) : (
+          events.map((event, i) => <li key={i}>{event}</li>)
+        )}
       </ul>
-    </>
+    </div>
   );
 }
 ```
 
-## Features
+*Focus and blur the input by clicking or pressing Tab to see focus, blur, and focus-change events fire.*
 
-`useFocus` handles focus interactions for an element. Unlike React's built-in focus events,
-`useFocus` does not fire focus events for child elements of the target. This matches DOM
-behavior where focus events do not bubble. This is similar to
-the [:focus](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus) pseudo class
-in CSS.
+## Focus vs. DOM onFocus
 
-To handle focus events on descendants of an element, see [useFocusWithin](useFocusWithin).
+Unlike React's built-in `onFocus` and `onBlur` props—which bubble up from child elements—`useFocus` only fires for the target element itself. This matches native DOM focus behavior and the CSS `:focus` pseudo-class. To react when any descendant inside a container receives focus instead, use [useFocusWithin](useFocusWithin).
+
+```tsx
+import {useFocus} from 'react-aria/useFocus';
+import {useFocusWithin} from 'react-aria/useFocusWithin';
+
+// Only fires when the element itself is focused, and can be disabled cleanly.
+let {focusProps} = useFocus({
+  isDisabled,
+  onFocusChange: setFocused
+});
+
+// Fires when the container or any descendant inside it is focused.
+let {focusWithinProps} = useFocusWithin({
+  onFocusWithinChange: setFocusWithin
+});
+```
 
 ## API
 

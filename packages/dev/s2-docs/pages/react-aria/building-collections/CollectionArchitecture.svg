@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 468">
+<g style="--fg: light-dark(#24292f, #e6edf3); --muted: light-dark(#57606a, #9198a1); --line: light-dark(#8c959f, #6e7681); --border: light-dark(#d0d7de, #30363d); --surface: light-dark(#ffffff, #1c2128); --chip-bg: light-dark(#f6f8fa, #262c36); --input-bg: light-dark(#f6f8fa, #161b22); --c1: light-dark(#0969da, #4493f8); --c1-bg: light-dark(#ddf4ff, #0d2a4d); --c2: light-dark(#8250df, #ab7df8); --c2-bg: light-dark(#fbefff, #271a42); --c3: light-dark(#1a7f37, #3fb950); --c3-bg: light-dark(#dafbe1, #122d1e); --c4: light-dark(#bf5700, #f0883e); --c4-bg: light-dark(#fff1e5, #381e0b); --sans: var(--anatomy-font, system-ui), system-ui, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; font-family: var(--sans)" fill="var(--fg)" font-size="13">
+  <defs>
+    <filter id="coll-arch-shadow" x="-6%" y="-10%" width="112%" height="130%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-opacity="0.1"/>
+    </filter>
+    <marker id="coll-arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="var(--line)"/>
+    </marker>
+    <marker id="coll-arch-arrow-c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="var(--c2)"/>
+    </marker>
+    <marker id="coll-arch-arrow-c3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="var(--c3)"/>
+    </marker>
+  </defs>
+
+  <rect x="165" y="14" width="290" height="32" rx="16" fill="var(--input-bg)" stroke="var(--line)" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <text x="310" y="34.5" text-anchor="middle" font-size="12.5" font-weight="500" fill="var(--muted)">Plain data array or JSX children</text>
+  <line x1="310" y1="46" x2="310" y2="73" stroke="var(--line)" stroke-width="1.5" marker-end="url(#coll-arch-arrow)"/>
+
+  <g filter="url(#coll-arch-shadow)">
+    <rect x="20" y="76" width="580" height="72" rx="10" fill="var(--surface)" stroke="var(--c1)" stroke-width="1.5"/>
+  </g>
+  <circle cx="46" cy="112" r="12" fill="var(--c1)"/>
+  <text x="46" y="116.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--surface)">1</text>
+  <text x="70" y="100" font-size="13.5" font-weight="600">Collection data</text>
+  <text x="582" y="100" text-anchor="end" font-size="11.5" fill="var(--muted)">immutable indexed Node tree</text>
+
+  <rect x="70" y="112" width="116" height="24" rx="6" fill="var(--c1-bg)" stroke="var(--c1)" stroke-opacity="0.35"/>
+  <text x="128" y="128" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--fg)">ListCollection</text>
+  <rect x="194" y="112" width="116" height="24" rx="6" fill="var(--c1-bg)" stroke="var(--c1)" stroke-opacity="0.35"/>
+  <text x="252" y="128" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--fg)">GridCollection</text>
+  <rect x="318" y="112" width="116" height="24" rx="6" fill="var(--c1-bg)" stroke="var(--c1)" stroke-opacity="0.35"/>
+  <text x="376" y="128" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--fg)">TreeCollection</text>
+  <rect x="442" y="112" width="140" height="24" rx="6" fill="var(--chip-bg)" stroke="var(--border)"/>
+  <text x="512" y="128" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--muted)">CollectionBuilder</text>
+
+  <line x1="310" y1="148" x2="310" y2="173" stroke="var(--line)" stroke-width="1.5" marker-end="url(#coll-arch-arrow)"/>
+
+  <g filter="url(#coll-arch-shadow)">
+    <rect x="20" y="176" width="580" height="74" rx="10" fill="var(--surface)" stroke="var(--c2)" stroke-width="1.5"/>
+  </g>
+  <circle cx="46" cy="213" r="12" fill="var(--c2)"/>
+  <text x="46" y="217.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--surface)">2</text>
+  <text x="70" y="200" font-size="13.5" font-weight="600">Selection &amp; focus state</text>
+  <text x="582" y="200" text-anchor="end" font-size="11.5" fill="var(--muted)">selectedKeys · focusedKey · anchorKey</text>
+
+  <rect x="70" y="211" width="232" height="27" rx="6" fill="var(--chip-bg)" stroke="var(--border)"/>
+  <text x="186" y="228.5" text-anchor="middle" style="font-family: var(--mono)" font-size="11.5" fill="var(--fg)">useMultipleSelectionState</text>
+  <line x1="302" y1="224.5" x2="345" y2="224.5" stroke="var(--c2)" stroke-width="1.5" marker-end="url(#coll-arch-arrow-c2)"/>
+  <rect x="350" y="211" width="232" height="27" rx="6" fill="var(--c2-bg)" stroke="var(--c2)" stroke-opacity="0.55"/>
+  <text x="466" y="228.5" text-anchor="middle" style="font-family: var(--mono)" font-size="11.5" font-weight="600" fill="var(--c2)">SelectionManager</text>
+
+  <line x1="310" y1="250" x2="310" y2="275" stroke="var(--line)" stroke-width="1.5" marker-end="url(#coll-arch-arrow)"/>
+
+  <g filter="url(#coll-arch-shadow)">
+    <rect x="20" y="278" width="580" height="74" rx="10" fill="var(--surface)" stroke="var(--c3)" stroke-width="1.5"/>
+  </g>
+  <circle cx="46" cy="315" r="12" fill="var(--c3)"/>
+  <text x="46" y="319.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--surface)">3</text>
+  <text x="70" y="302" font-size="13.5" font-weight="600">Keyboard &amp; layout delegates</text>
+  <text x="582" y="302" text-anchor="end" font-size="11.5" fill="var(--muted)">arrows · page · search · geometry</text>
+
+  <rect x="70" y="313" width="232" height="27" rx="6" fill="var(--c3-bg)" stroke="var(--c3)" stroke-opacity="0.45"/>
+  <text x="186" y="330.5" text-anchor="middle" style="font-family: var(--mono)" font-size="11.5" fill="var(--fg)">KeyboardDelegate</text>
+  <line x1="306" y1="326.5" x2="346" y2="326.5" stroke="var(--c3)" stroke-width="1.5" marker-start="url(#coll-arch-arrow-c3)" marker-end="url(#coll-arch-arrow-c3)"/>
+  <rect x="350" y="313" width="232" height="27" rx="6" fill="var(--c3-bg)" stroke="var(--c3)" stroke-opacity="0.45"/>
+  <text x="466" y="330.5" text-anchor="middle" style="font-family: var(--mono)" font-size="11.5" fill="var(--fg)">LayoutDelegate</text>
+
+  <line x1="310" y1="352" x2="310" y2="377" stroke="var(--line)" stroke-width="1.5" marker-end="url(#coll-arch-arrow)"/>
+
+  <g filter="url(#coll-arch-shadow)">
+    <rect x="20" y="380" width="580" height="72" rx="10" fill="var(--surface)" stroke="var(--c4)" stroke-width="1.5"/>
+  </g>
+  <circle cx="46" cy="416" r="12" fill="var(--c4)"/>
+  <text x="46" y="420.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--surface)">4</text>
+  <text x="70" y="404" font-size="13.5" font-weight="600">DOM interaction hooks</text>
+  <text x="582" y="404" text-anchor="end" font-size="11.5" fill="var(--muted)">roving tabIndex · pointer · ARIA</text>
+
+  <rect x="70" y="416" width="194" height="24" rx="6" fill="var(--c4-bg)" stroke="var(--c4)" stroke-opacity="0.4"/>
+  <text x="167" y="432" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--fg)">useSelectableCollection</text>
+  <rect x="272" y="416" width="158" height="24" rx="6" fill="var(--c4-bg)" stroke="var(--c4)" stroke-opacity="0.4"/>
+  <text x="351" y="432" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--fg)">useSelectableItem</text>
+  <rect x="438" y="416" width="144" height="24" rx="6" fill="var(--chip-bg)" stroke="var(--border)"/>
+  <text x="510" y="432" text-anchor="middle" style="font-family: var(--mono)" font-size="11" fill="var(--muted)">useTypeSelect</text>
+
+  <path d="M 600 416 H 636 Q 644 416 644 408 V 221 Q 644 213 636 213 H 603" fill="none" stroke="var(--c2)" stroke-width="1.75" marker-end="url(#coll-arch-arrow-c2)"/>
+  <text x="656" y="308" font-size="12" font-weight="600" fill="var(--c2)">mutations</text>
+  <text x="656" y="324" font-size="11" fill="var(--muted)">focus &amp;</text>
+  <text x="656" y="338" font-size="11" fill="var(--muted)">selection</text>
+</g>
+</svg>

@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/calendar';
 import statelyDocs from 'docs:@react-stately/calendar';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/RangeCalendarAnatomy2.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/RangeCalendarAnatomy
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a range calendar component.';
 export const isSubpage = true;
+export const tags = ['range calendar', 'date range', 'calendar', 'grid', 'hooks'];
 
 # useRangeCalendar
 
@@ -29,6 +31,66 @@ import {RangeCalendar} from 'hooks-starter/RangeCalendar';
 
 <RangeCalendar aria-label="Trip dates" />
 ```
+
+## Behavior
+
+`useRangeCalendar` pairs with `useCalendarGrid` and `useCalendarCell` to select a contiguous date range via pointer dragging or keyboard extension. While selecting, `state.anchorDate` tracks the first endpoint and `state.highlightedRange` reflects the live preview span.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard> / <Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Moves focus by day or week (flipped horizontally in RTL) and extends highlightedRange while an anchor date is active.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus to the previous or next month.'],
+    [<><Keyboard>Shift+PageUp</Keyboard> / <Keyboard>Shift+PageDown</Keyboard></>, 'Moves focus to the previous or next year.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last day of the current month.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard></>, 'Sets anchorDate to start range selection, or commits the range when an anchor is active.'],
+    [<Keyboard>Escape</Keyboard>, 'Cancels an in-progress range selection by clearing anchorDate.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...calendarProps} ref={ref}>
+  <header>
+    <Button {...prevButtonProps} />
+    <h2>{title}</h2>
+    <Button {...nextButtonProps} />
+  </header>
+  <table {...gridProps}>
+    <thead {...headerProps}>
+      <tr>{weekDays.map((day, i) => <th key={i}>{day}</th>)}</tr>
+    </thead>
+    <tbody>
+      {/* For each week and date: */}
+      <td {...cellProps}>
+        <div {...buttonProps} ref={cellRef} hidden={isOutsideVisibleRange}>
+          {formattedDate}
+        </div>
+      </td>
+    </tbody>
+  </table>
+  <div {...errorMessageProps} />
+</div>
+```
+
+Pass `locale` (from [useLocale](../useLocale)) and `createCalendar` (from [@internationalized/date](../internationalized/date/)) to `useRangeCalendarState`, attach `ref` to the root container for pointer-drag and blur handling, and wire `prevButtonProps`/`nextButtonProps` through [useButton](../Button/useButton). Compute start/end styling against `state.highlightedRange` (using `isSameDay`) so range caps update live while dragging.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `CalendarGrid`, `CalendarHeading`, `CalendarMonthPicker`, `CalendarYearPicker`, and `Button`:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['RangeCalendarStateContext', 'react-aria-components/RangeCalendar', 'state'],
+    ['RangeCalendarContext', 'react-aria-components/RangeCalendar', 'props'],
+    ['ButtonContext', 'react-aria-components/Button', '{slots: {previous: prevButtonProps, next: nextButtonProps}}'],
+    ['HeadingContext', 'react-aria-components/Heading', "{'aria-hidden': true, level: 2, children: title}"],
+    ['TextContext', 'react-aria-components/Text', '{slots: {errorMessage: errorMessageProps}}']
+  ]}
+/>
 
 ## API
 

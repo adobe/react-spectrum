@@ -15,7 +15,7 @@ import {CardBase} from './CardBase';
 import {CardViewContext, useCardViewContext} from './CardViewContext';
 import {classNames} from '../utils/classNames';
 import {DOMRef, DOMRefValue, Node} from '@react-types/shared';
-import {GridCollection} from 'react-stately/private/grid/GridCollection';
+import {GridCollection, useGridState} from 'react-stately/useGridState';
 import intlMessages from '../../intl/card/*.json';
 import {mergeProps} from 'react-aria/mergeProps';
 import {ProgressCircle} from '../progress/ProgressCircle';
@@ -25,17 +25,13 @@ import {SpectrumCardViewProps} from './types';
 import styles from '@adobe/spectrum-css-temp/components/card/vars.css';
 import {useCollator} from 'react-aria/useCollator';
 import {useDOMRef, useUnwrapDOMRef} from '../utils/useDOMRef';
-import {useGrid} from 'react-aria/private/grid/useGrid';
-import {useGridCell} from 'react-aria/private/grid/useGridCell';
-import {useGridRow} from 'react-aria/private/grid/useGridRow';
-import {useGridState} from 'react-stately/private/grid/useGridState';
+import {useGrid, useGridCell, useGridRow} from 'react-aria/useGrid';
 import {useListState} from 'react-stately/useListState';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
 import {useProvider} from '../provider/Provider';
 import {useStyleProps} from '../utils/styleProps';
-import {Virtualizer} from 'react-aria/private/virtualizer/Virtualizer';
-import {VirtualizerItem} from 'react-aria/private/virtualizer/VirtualizerItem';
+import {Virtualizer, VirtualizerItem} from 'react-aria/Virtualizer';
 
 /**
  * TODO: Add description of component here.

@@ -1,0 +1,790 @@
+import {Layout} from '../../../src/Layout';
+export default Layout;
+
+import 'vanilla-starter/theme.css';
+import {ComponentList} from '../../../src/ComponentCard';
+
+export const hideNav = true;
+export const isSubpage = true;
+export const section = 'Examples';
+export const keywords = [
+  'react-aria',
+  'example',
+  'column view',
+  'miller columns',
+  'file browser',
+  'finder',
+  'tree',
+  'CollectionBuilder',
+  'BaseCollection',
+  'KeyboardDelegate',
+  'useSelectableCollection',
+  'useSelectableItem',
+  'breadcrumbs', 'useFocusRing', 'useHover', 'useDateFormatter'];
+export const description = 'A column view file browser built as a custom collection component with CollectionBuilder, useSelectableCollection, and the ARIA tree role.';
+
+# Column View File Browser
+
+<PageDescription>A column view file browser built as a custom collection component with [CollectionBuilder](../CollectionBuilder), [useSelectableCollection](../useSelectableCollection), [KeyboardDelegate](../KeyboardDelegate), and the ARIA `tree` role.</PageDescription>
+
+```tsx render dir="react-aria/examples" files={['packages/dev/s2-docs/pages/react-aria/examples/column-view/ColumnView.tsx', 'packages/dev/s2-docs/pages/react-aria/examples/column-view/ColumnViewKeyboardDelegate.ts', 'packages/dev/s2-docs/pages/react-aria/examples/column-view/ColumnView.css']} type="vanilla" expanded
+"use client";
+import React, {useMemo, useState} from 'react';
+import type {Key, Selection} from '@react-types/shared';
+import {useDateFormatter} from 'react-aria/useDateFormatter';
+import {
+  ChevronRight,
+  FileCode2,
+  FileImage,
+  FileJson,
+  FileLock2,
+  FileText,
+  Folder,
+  FolderOpen,
+  Palette
+} from 'lucide-react';
+import {Breadcrumbs, Breadcrumb, Link} from 'react-aria-components/Breadcrumbs';
+import {ColumnView, ColumnViewItem} from './column-view/ColumnView';
+
+type FileKind = 'folder' | 'code' | 'style' | 'image' | 'doc' | 'config' | 'locked';
+
+interface FileNode {
+  id: string;
+  name: string;
+  kind: FileKind;
+  typeLabel: string;
+  size?: string;
+  modified: string;
+  created: string;
+  lines?: number;
+  dimensions?: string;
+  tags?: Array<{label: string; color: string}>;
+  snippet?: string;
+  excerpt?: string;
+  artwork?: 'logo' | 'icon' | 'hero' | 'palette';
+  isDisabled?: boolean;
+  children?: FileNode[];
+}
+
+///- begin collapse -///
+const FILES: FileNode[] = [
+  {
+    id: 'src',
+    name: 'src',
+    kind: 'folder',
+    typeLabel: 'Folder',
+    modified: '2026-11-12',
+    created: '2026-04-08',
+    children: [
+      {
+        id: 'components',
+        name: 'components',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-11-12',
+        created: '2026-04-10',
+        children: [
+          {
+            id: 'button-tsx',
+            name: 'Button.tsx',
+            kind: 'code',
+            typeLabel: 'TypeScript JSX',
+            size: '3.4 KB',
+            lines: 96,
+            modified: '2026-11-10',
+            created: '2026-04-12',
+            tags: [
+              {label: 'UI', color: 'var(--indigo)'},
+              {label: 'Stable', color: 'var(--green)'}
+            ],
+            snippet: [
+              'export function Button(props: ButtonProps) {',
+              '  let {variant = "primary", ...rest} = props;',
+              '  return (',
+              '    <RACButton',
+              '      {...rest}',
+              '      data-variant={variant}',
+              '      className="react-aria-Button" />',
+              '  );',
+              '}'
+            ].join('\n')
+          },
+          {
+            id: 'column-view-tsx',
+            name: 'ColumnView.tsx',
+            kind: 'code',
+            typeLabel: 'TypeScript JSX',
+            size: '8.9 KB',
+            lines: 274,
+            modified: '2026-11-12',
+            created: '2026-11-01',
+            tags: [
+              {label: 'Collection', color: 'var(--purple)'},
+              {label: 'New', color: 'var(--blue)'}
+            ],
+            snippet: [
+              'export function ColumnView<T extends object>(props: ColumnViewProps<T>) {',
+              '  return (',
+              '    <CollectionBuilder',
+              '      content={<Collection items={props.items}>{props.children}</Collection>}',
+              '      createCollection={() => new ColumnViewCollection<T>()}>',
+              '      {collection => <ColumnViewInner {...props} collection={collection} />}',
+              '    </CollectionBuilder>',
+              '  );',
+              '}'
+            ].join('\n')
+          },
+          {
+            id: 'listbox-tsx',
+            name: 'ListBox.tsx',
+            kind: 'code',
+            typeLabel: 'TypeScript JSX',
+            size: '4.1 KB',
+            lines: 118,
+            modified: '2026-10-28',
+            created: '2026-04-15',
+            tags: [{label: 'Collection', color: 'var(--purple)'}],
+            snippet: [
+              'export function ListBox<T extends object>(props: ListBoxProps<T>) {',
+              '  return <AriaListBox {...props} />;',
+              '}'
+            ].join('\n')
+          },
+          {
+            id: 'overlays',
+            name: 'overlays',
+            kind: 'folder',
+            typeLabel: 'Folder',
+            modified: '2026-11-05',
+            created: '2026-06-02',
+            children: [
+              {
+                id: 'dialog-tsx',
+                name: 'Dialog.tsx',
+                kind: 'code',
+                typeLabel: 'TypeScript JSX',
+                size: '2.8 KB',
+                lines: 78,
+                modified: '2026-11-05',
+                created: '2026-06-02',
+                tags: [{label: 'Overlay', color: 'var(--cyan)'}],
+                snippet: [
+                  'export function Dialog({children, ...props}: DialogProps) {',
+                  '  return <AriaDialog {...props} className="react-aria-Dialog">{children}</AriaDialog>;',
+                  '}'
+                ].join('\n')
+              },
+              {
+                id: 'popover-tsx',
+                name: 'Popover.tsx',
+                kind: 'code',
+                typeLabel: 'TypeScript JSX',
+                size: '3.2 KB',
+                lines: 89,
+                modified: '2026-11-03',
+                created: '2026-06-04',
+                tags: [{label: 'Overlay', color: 'var(--cyan)'}],
+                snippet: [
+                  'export function Popover({children, showArrow, ...props}: PopoverProps) {',
+                  '  return (',
+                  '    <AriaPopover {...props} className="react-aria-Popover">',
+                  '      {showArrow && <OverlayArrow />}',
+                  '      {children}',
+                  '    </AriaPopover>',
+                  '  );',
+                  '}'
+                ].join('\n')
+              }
+            ]
+          },
+          {
+            id: 'tree-tsx',
+            name: 'Tree.tsx',
+            kind: 'code',
+            typeLabel: 'TypeScript JSX',
+            size: '5.3 KB',
+            lines: 142,
+            modified: '2026-11-08',
+            created: '2026-05-19',
+            tags: [{label: 'Collection', color: 'var(--purple)'}],
+            snippet: [
+              'export function TreeItem(props: TreeItemProps) {',
+              '  let textValue = typeof props.title === "string" ? props.title : "";',
+              '  return <AriaTreeItem textValue={textValue} {...props} />;',
+              '}'
+            ].join('\n')
+          }
+        ]
+      },
+      {
+        id: 'hooks',
+        name: 'hooks',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-11-09',
+        created: '2026-04-20',
+        children: [
+          {
+            id: 'use-keyboard-nav-ts',
+            name: 'useKeyboardNav.ts',
+            kind: 'code',
+            typeLabel: 'TypeScript',
+            size: '4.6 KB',
+            lines: 134,
+            modified: '2026-11-09',
+            created: '2026-04-20',
+            tags: [{label: 'A11y', color: 'var(--green)'}],
+            snippet: [
+              'export function useKeyboardNav<T>(collection: ColumnCollection<T>) {',
+              '  let {direction} = useLocale();',
+              '  let collator = useCollator({usage: "search", sensitivity: "base"});',
+              '  return useMemo(() => new ColumnViewKeyboardDelegate({collection, direction, collator}), [collection, direction, collator]);',
+              '}'
+            ].join('\n')
+          },
+          {
+            id: 'use-file-tree-ts',
+            name: 'useFileTree.ts',
+            kind: 'code',
+            typeLabel: 'TypeScript',
+            size: '2.9 KB',
+            lines: 84,
+            modified: '2026-10-30',
+            created: '2026-05-03',
+            tags: [{label: 'State', color: 'var(--orange)'}],
+            snippet: [
+              'export function useFileTree(root: FileNode[]) {',
+              '  let [selectedKeys, setSelectedKeys] = useState<Selection>(new Set(["button-tsx"]));',
+              '  return {files: root, selectedKeys, setSelectedKeys};',
+              '}'
+            ].join('\n')
+          }
+        ]
+      },
+      {
+        id: 'styles',
+        name: 'styles',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-11-04',
+        created: '2026-04-08',
+        children: [
+          {
+            id: 'theme-css',
+            name: 'theme.css',
+            kind: 'style',
+            typeLabel: 'CSS Stylesheet',
+            size: '4.9 KB',
+            lines: 168,
+            modified: '2026-11-04',
+            created: '2026-04-08',
+            tags: [{label: 'Tokens', color: 'var(--pink)'}],
+            snippet: [
+              ':root {',
+              '  --tint: var(--indigo);',
+              '  --highlight-background: oklch(from var(--tint) 55% c h);',
+              '  --highlight-foreground: white;',
+              '  --radius: 8px;',
+              '}'
+            ].join('\n')
+          },
+          {
+            id: 'tokens-css',
+            name: 'tokens.css',
+            kind: 'style',
+            typeLabel: 'CSS Stylesheet',
+            size: '2.1 KB',
+            lines: 64,
+            modified: '2026-10-19',
+            created: '2026-04-08',
+            tags: [{label: 'Tokens', color: 'var(--pink)'}],
+            snippet: [
+              ':root {',
+              '  --spacing: 0.25rem;',
+              '  --font-size: 0.875rem;',
+              '  --font-size-sm: 0.75rem;',
+              '}'
+            ].join('\n')
+          }
+        ]
+      },
+      {
+        id: 'index-ts',
+        name: 'index.ts',
+        kind: 'code',
+        typeLabel: 'TypeScript',
+        size: '612 B',
+        lines: 18,
+        modified: '2026-11-11',
+        created: '2026-04-08',
+        snippet: [
+          'export {Button} from "./components/Button";',
+          'export {ColumnView, ColumnViewItem} from "./components/ColumnView";',
+          'export {ListBox} from "./components/ListBox";',
+          'export {Tree, TreeItem} from "./components/Tree";'
+        ].join('\n')
+      }
+    ]
+  },
+  {
+    id: 'assets',
+    name: 'assets',
+    kind: 'folder',
+    typeLabel: 'Folder',
+    modified: '2026-11-01',
+    created: '2026-04-09',
+    children: [
+      {
+        id: 'icons',
+        name: 'icons',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-10-21',
+        created: '2026-04-09',
+        children: [
+          {
+            id: 'logo-svg',
+            name: 'logo.svg',
+            kind: 'image',
+            typeLabel: 'SVG Vector Image',
+            size: '1.8 KB',
+            dimensions: '512 × 512',
+            modified: '2026-10-21',
+            created: '2026-04-09',
+            tags: [{label: 'Brand', color: 'var(--indigo)'}],
+            artwork: 'logo'
+          },
+          {
+            id: 'app-icon-svg',
+            name: 'app-icon.svg',
+            kind: 'image',
+            typeLabel: 'SVG Vector Image',
+            size: '2.4 KB',
+            dimensions: '1024 × 1024',
+            modified: '2026-10-14',
+            created: '2026-04-09',
+            tags: [{label: 'Brand', color: 'var(--indigo)'}],
+            artwork: 'icon'
+          }
+        ]
+      },
+      {
+        id: 'illustrations',
+        name: 'illustrations',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-11-01',
+        created: '2026-07-12',
+        children: [
+          {
+            id: 'hero-gradient-svg',
+            name: 'hero-gradient.svg',
+            kind: 'image',
+            typeLabel: 'SVG Vector Image',
+            size: '6.2 KB',
+            dimensions: '1600 × 900',
+            modified: '2026-11-01',
+            created: '2026-07-12',
+            tags: [{label: 'Marketing', color: 'var(--pink)'}],
+            artwork: 'hero'
+          },
+          {
+            id: 'color-palette-svg',
+            name: 'color-palette.svg',
+            kind: 'image',
+            typeLabel: 'SVG Vector Image',
+            size: '3.1 KB',
+            dimensions: '1200 × 640',
+            modified: '2026-10-29',
+            created: '2026-08-03',
+            tags: [{label: 'Tokens', color: 'var(--orange)'}],
+            artwork: 'palette'
+          }
+        ]
+      },
+      {
+        id: 'fonts',
+        name: 'fonts',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-09-18',
+        created: '2026-09-18',
+        children: []
+      }
+    ]
+  },
+  {
+    id: 'docs',
+    name: 'docs',
+    kind: 'folder',
+    typeLabel: 'Folder',
+    modified: '2026-11-11',
+    created: '2026-04-14',
+    children: [
+      {
+        id: 'guides',
+        name: 'guides',
+        kind: 'folder',
+        typeLabel: 'Folder',
+        modified: '2026-11-11',
+        created: '2026-04-14',
+        children: [
+          {
+            id: 'getting-started-md',
+            name: 'getting-started.md',
+            kind: 'doc',
+            typeLabel: 'Markdown Document',
+            size: '3.8 KB',
+            lines: 112,
+            modified: '2026-11-06',
+            created: '2026-04-14',
+            tags: [{label: 'Docs', color: 'var(--green)'}],
+            excerpt: 'Install react-aria and react-stately, load theme tokens, and compose accessible collection primitives.'
+          },
+          {
+            id: 'accessibility-md',
+            name: 'accessibility.md',
+            kind: 'doc',
+            typeLabel: 'Markdown Document',
+            size: '5.4 KB',
+            lines: 164,
+            modified: '2026-11-11',
+            created: '2026-05-01',
+            tags: [{label: 'A11y', color: 'var(--green)'}],
+            excerpt: 'Each column item exposes role="treeitem" with aria-level, aria-posinset, aria-setsize, and aria-expanded.'
+          },
+          {
+            id: 'keyboard-navigation-md',
+            name: 'keyboard-navigation.md',
+            kind: 'doc',
+            typeLabel: 'Markdown Document',
+            size: '4.2 KB',
+            lines: 128,
+            modified: '2026-11-10',
+            created: '2026-05-12',
+            tags: [{label: 'A11y', color: 'var(--green)'}],
+            excerpt: 'ArrowUp and ArrowDown move within a column; ArrowRight drills into a folder and ArrowLeft returns to its parent.'
+          }
+        ]
+      },
+      {
+        id: 'changelog-md',
+        name: 'CHANGELOG.md',
+        kind: 'doc',
+        typeLabel: 'Markdown Document',
+        size: '7.6 KB',
+        lines: 215,
+        modified: '2026-11-12',
+        created: '2026-04-08',
+        excerpt: 'Added ColumnView Miller-columns example with CollectionBuilder, custom KeyboardDelegate, and leaf detail view.'
+      }
+    ]
+  },
+  {
+    id: 'package-json',
+    name: 'package.json',
+    kind: 'config',
+    typeLabel: 'JSON File',
+    size: '1.4 KB',
+    lines: 42,
+    modified: '2026-11-12',
+    created: '2026-04-08',
+    tags: [{label: 'Config', color: 'var(--orange)'}],
+    snippet: [
+      '{',
+      '  "name": "acme-design-system",',
+      '  "version": "2.4.0",',
+      '  "dependencies": {',
+      '    "react-aria": "^1.0.0",',
+      '    "react-stately": "^1.0.0"',
+      '  }',
+      '}'
+    ].join('\n')
+  },
+  {
+    id: 'readme-md',
+    name: 'README.md',
+    kind: 'doc',
+    typeLabel: 'Markdown Document',
+    size: '2.6 KB',
+    lines: 74,
+    modified: '2026-11-12',
+    created: '2026-04-08',
+    excerpt: 'Accessible React component primitives styled with modern CSS custom properties and adaptive light/dark themes.'
+  },
+  {
+    id: 'env-local',
+    name: '.env.local',
+    kind: 'locked',
+    typeLabel: 'Protected File',
+    size: '256 B',
+    modified: '2026-09-02',
+    created: '2026-04-08',
+    isDisabled: true
+  }
+];
+///- end collapse -///
+
+export default function FileBrowserExample() {
+  let [selectedKeys, setSelectedKeys] = useState<Selection>(() => new Set(['hero-gradient-svg']));
+
+  let selectedKey = selectedKeys === 'all' ? null : ([...selectedKeys][0] ?? null);
+  let activePath = useMemo(
+    () => (selectedKey != null ? findPath(FILES, selectedKey) : []),
+    [selectedKey]
+  );
+  let selectedFile = activePath[activePath.length - 1] ?? null;
+  let statusText = selectedFile
+    ? selectedFile.kind === 'folder'
+      ? `${selectedFile.children?.length ?? 0} ${selectedFile.children?.length === 1 ? 'item' : 'items'}`
+      : (selectedFile.size ?? selectedFile.typeLabel)
+    : `${FILES.length} items`;
+
+  return (
+    <div className="file-browser">
+      <ColumnView
+        aria-label="Project files"
+        items={FILES}
+        selectedKeys={selectedKeys}
+        onSelectionChange={setSelectedKeys}
+        renderDetail={node => (node.value ? <FileDetail file={node.value} /> : null)}
+        renderEmptyFolder={folder => (
+          <>
+            <FolderOpen size={24} aria-hidden="true" style={{opacity: 0.45}} />
+            <span>{folder.textValue} is empty</span>
+          </>
+        )}>
+        {function renderItem(item: FileNode) {
+          return (
+            <ColumnViewItem
+              id={item.id}
+              textValue={item.name}
+              hasChildItems={item.kind === 'folder'}
+              isDisabled={item.isDisabled}
+              title={
+                <>
+                  <FileIcon item={item} />
+                  <span className="column-view-item-label">{item.name}</span>
+                </>
+              }
+              items={item.children}>
+              {renderItem}
+            </ColumnViewItem>
+          );
+        }}
+      </ColumnView>
+
+      <div className="file-browser-pathbar">
+        <Breadcrumbs className="file-browser-breadcrumbs" aria-label="Selected path" onAction={id => setSelectedKeys(new Set([id]))}>
+          {activePath.map((node, index) => {
+            return (
+              <Breadcrumb key={node.id} id={node.id}>
+                {index > 0 && (
+                  <ChevronRight
+                    size={12}
+                    aria-hidden="true"
+                    className="file-browser-crumb-sep"
+                  />
+                )}
+                <Link className="file-browser-crumb">
+                  <FileIcon item={node} />
+                  <span>{node.name}</span>
+                </Link>
+              </Breadcrumb>
+            );
+          })}
+        </Breadcrumbs>
+        <span className="file-browser-status">{statusText}</span>
+      </div>
+    </div>
+  );
+}
+
+function findPath(nodes: FileNode[], targetId: Key): FileNode[] {
+  for (let node of nodes) {
+    if (node.id === targetId) {
+      return [node];
+    }
+    if (node.children) {
+      let childPath = findPath(node.children, targetId);
+      if (childPath.length > 0) {
+        return [node, ...childPath];
+      }
+    }
+  }
+  return [];
+}
+
+///- begin collapse -///
+function FileIcon({item}: {item: FileNode}) {
+  let props = {size: 15, 'aria-hidden': true as const, className: 'file-icon', 'data-kind': item.kind};
+  switch (item.kind) {
+    case 'folder':
+      return <Folder {...props} />;
+    case 'code':
+      return <FileCode2 {...props} />;
+    case 'style':
+      return <Palette {...props} />;
+    case 'image':
+      return <FileImage {...props} />;
+    case 'config':
+      return <FileJson {...props} />;
+    case 'locked':
+      return <FileLock2 {...props} />;
+    default:
+      return <FileText {...props} />;
+  }
+}
+///- end collapse -///
+
+///- begin collapse -///
+function ArtworkPreview({artwork}: {artwork: NonNullable<FileNode['artwork']>}) {
+  if (artwork === 'logo') {
+    return (
+      <svg viewBox="0 0 220 96" className="file-detail-artwork" aria-hidden="true">
+        <defs>
+          <linearGradient id="cv-logo-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="var(--tint-300)" />
+            <stop offset="100%" stopColor="var(--tint-700)" />
+          </linearGradient>
+        </defs>
+        <rect width="220" height="96" rx="8" fill="url(#cv-logo-bg)" />
+        <polygon points="110,18 144,74 76,74" fill="white" fillOpacity="0.92" />
+        <polygon points="110,38 128,68 92,68" fill="var(--tint-900)" />
+      </svg>
+    );
+  }
+  if (artwork === 'icon') {
+    return (
+      <svg viewBox="0 0 220 96" className="file-detail-artwork" aria-hidden="true">
+        <rect width="220" height="96" rx="8" fill="var(--tint-200)" />
+        <rect x="78" y="16" width="64" height="64" rx="16" fill="var(--highlight-background)" />
+        <rect x="92" y="30" width="16" height="36" rx="4" fill="white" fillOpacity="0.95" />
+        <rect x="112" y="30" width="16" height="22" rx="4" fill="white" fillOpacity="0.65" />
+      </svg>
+    );
+  }
+  if (artwork === 'hero') {
+    return (
+      <svg viewBox="0 0 220 96" className="file-detail-artwork" aria-hidden="true">
+        <defs>
+          <linearGradient id="cv-hero-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#6366f1" />
+            <stop offset="50%" stopColor="#ec4899" />
+            <stop offset="100%" stopColor="#f59e0b" />
+          </linearGradient>
+        </defs>
+        <rect width="220" height="96" rx="8" fill="url(#cv-hero-bg)" />
+        <circle cx="62" cy="48" r="28" fill="white" fillOpacity="0.22" />
+        <circle cx="152" cy="36" r="36" fill="white" fillOpacity="0.18" />
+        <path d="M 0 74 Q 65 44 130 68 T 220 56 L 220 96 L 0 96 Z" fill="white" fillOpacity="0.25" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 220 96" className="file-detail-artwork" aria-hidden="true">
+      <rect width="220" height="96" rx="8" fill="var(--gray-200)" />
+      <rect x="18" y="20" width="32" height="56" rx="6" fill="#6366f1" />
+      <rect x="56" y="20" width="32" height="56" rx="6" fill="#0ea5e9" />
+      <rect x="94" y="20" width="32" height="56" rx="6" fill="#10b981" />
+      <rect x="132" y="20" width="32" height="56" rx="6" fill="#f59e0b" />
+      <rect x="170" y="20" width="32" height="56" rx="6" fill="#ec4899" />
+    </svg>
+  );
+}
+///- end collapse -///
+
+///- begin collapse -///
+function FileDetail({file}: {file: FileNode}) {
+  let dateFormatter = useDateFormatter({month: 'short', day: 'numeric', year: 'numeric'});
+  let formatDate = (iso: string) => dateFormatter.format(new Date(`${iso}T12:00:00`));
+
+  return (
+    <div className="file-detail">
+      <div className="file-detail-preview">
+        {file.artwork ? (
+          <ArtworkPreview artwork={file.artwork} />
+        ) : file.snippet ? (
+          <pre className="file-detail-code">{file.snippet}</pre>
+        ) : (
+          <div className="file-detail-doc">
+            <span className="file-detail-doc-title">{file.name}</span>
+            <p className="file-detail-doc-excerpt">{file.excerpt}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="file-detail-heading">
+        <h3 className="file-detail-name">{file.name}</h3>
+        <span className="file-detail-subtitle">
+          {file.typeLabel}
+          {file.size ? ` — ${file.size}` : ''}
+        </span>
+      </div>
+
+      <dl className="file-detail-meta">
+        <div className="file-detail-meta-row">
+          <dt>Kind</dt>
+          <dd>{file.typeLabel}</dd>
+        </div>
+        {file.size && (
+          <div className="file-detail-meta-row">
+            <dt>Size</dt>
+            <dd>{file.size}</dd>
+          </div>
+        )}
+        {file.lines != null && (
+          <div className="file-detail-meta-row">
+            <dt>Lines</dt>
+            <dd>{file.lines}</dd>
+          </div>
+        )}
+        {file.dimensions && (
+          <div className="file-detail-meta-row">
+            <dt>Dimensions</dt>
+            <dd>{file.dimensions}</dd>
+          </div>
+        )}
+        <div className="file-detail-meta-row">
+          <dt>Modified</dt>
+          <dd>{formatDate(file.modified)}</dd>
+        </div>
+        <div className="file-detail-meta-row">
+          <dt>Created</dt>
+          <dd>{formatDate(file.created)}</dd>
+        </div>
+      </dl>
+
+      {file.tags && file.tags.length > 0 && (
+        <div className="file-detail-tags" aria-label="Tags">
+          {file.tags.map(tag => (
+            <span key={tag.label} className="file-detail-tag">
+              <span
+                className="file-detail-tag-dot"
+                style={{'--tag-color': tag.color} as React.CSSProperties}
+                aria-hidden="true"
+              />
+              {tag.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+///- end collapse -///
+```
+
+## Behaviors
+
+<ComponentList
+  pages={props.pages}
+  components={[
+    'react-aria/CollectionBuilder',
+    'react-aria/KeyboardDelegate',
+    'react-aria/useSelectableCollection',
+    'react-aria/useFocusRing',
+    'react-aria/useHover',
+    'react-aria/useDateFormatter',
+    'react-aria/Breadcrumbs'
+  ]} />

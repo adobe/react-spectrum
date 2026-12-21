@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/searchfield';
 import statelyDocs from 'docs:@react-stately/searchfield';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/SearchFieldAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/SearchFieldAnatomy.s
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a search field.';
 export const isSubpage = true;
+export const tags = ['search', 'input', 'clear', 'form', 'hooks'];
 
 # useSearchField
 
@@ -29,6 +31,50 @@ import {SearchField} from 'hooks-starter/SearchField';
 
 <SearchField label="Search" onSubmit={text => alert(text)} />
 ```
+
+## Behavior
+
+`useSearchField` builds on [useTextField](../TextField/useTextField) and `useSearchFieldState`, defaulting the input to `type="search"` with submit and clear keyboard handling. It returns `clearButtonProps` with a localized `"Clear search"` label, `excludeFromTabOrder: true`, and `preventFocusOnPress: true` so mobile keyboards stay open.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<Keyboard>Enter</Keyboard>, <>Calls <code>onSubmit(state.value)</code> if provided; otherwise allows normal form submission.</>],
+    [<Keyboard>Escape</Keyboard>, <>Clears a non-empty input and calls <code>onClear</code>; propagates normally when already empty (for example, to dismiss a parent dialog).</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>{label}</label>
+  <input {...inputProps} ref={inputRef} />
+  <button {...clearButtonProps} ref={buttonRef}>×</button>
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+`clearButtonProps` returns `AriaButtonProps`—pass it into [useButton](../Button/useButton) rather than spreading it directly onto `<button>`, and keep `inputRef` attached to `<input>` for clearing and focus restoration.
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to compose React Aria Components such as `Label`, `Input`, [Button](../Button), and `FieldError` with your hook:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['SearchFieldContext', 'react-aria-components/SearchField', <>Field props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>labelProps</code></>],
+    ['InputContext', 'react-aria-components/Input', <><code>{`{...inputProps, ref: inputRef}`}</code></>],
+    ['ButtonContext', 'react-aria-components/Button', <><code>clearButtonProps</code></>],
+    ['GroupContext', 'react-aria-components/Group', <><code>{`{isInvalid, isDisabled}`}</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{`{slots: {description: descriptionProps, errorMessage: errorMessageProps}}`}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <>Validation result from <code>useSearchField</code></>]
+  ]}
+/>
 
 ## API
 

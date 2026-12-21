@@ -15,9 +15,9 @@ import {checkboxGroupData} from './utils';
 import {CheckboxGroupState} from 'react-stately/useCheckboxGroupState';
 import {
   DEFAULT_VALIDATION_RESULT,
-  privateValidationStateProp,
   useFormValidationState
-} from 'react-stately/private/form/useFormValidationState';
+} from 'react-stately/useFormValidationState';
+import {privateValidationStateProp} from 'react-stately/private/form/useFormValidationState';
 import {RefObject, ValidationResult} from '@react-types/shared';
 import {useEffect, useRef} from 'react';
 import {useToggleState} from 'react-stately/useToggleState';

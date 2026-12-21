@@ -30,7 +30,7 @@ import {isFocusVisible, setInteractionModality} from '../interactions/useFocusVi
 import {menuData} from './utils';
 import {mergeProps} from '../utils/mergeProps';
 import {MouseEvent, useRef} from 'react';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import {SelectionManager} from 'react-stately/useMultipleSelectionState';
 import {TreeState} from 'react-stately/useTreeState';
 import {useFocusable} from '../interactions/useFocusable';
 import {useHover} from '../interactions/useHover';

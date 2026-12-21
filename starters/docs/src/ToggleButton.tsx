@@ -19,7 +19,10 @@ export function ToggleButton(props: ToggleButtonProps) {
   return (
     <RACToggleButton
       {...props}
-      className="react-aria-ToggleButton button-base"
+      className={composeRenderProps(
+        props.className,
+        className => `react-aria-ToggleButton button-base ${className || ''}`
+      )}
       data-variant={props.variant || 'primary'}>
       {composeRenderProps(props.children, children => (
         <span>{children}</span>

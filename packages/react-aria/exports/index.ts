@@ -16,6 +16,15 @@ export {
   createLeafComponent,
   createBranchComponent
 } from '../src/collections/CollectionBuilder';
+export {
+  BaseCollection,
+  CollectionNode,
+  FilterableNode,
+  HeaderNode,
+  ItemNode,
+  LoaderNode,
+  SectionNode
+} from '../src/collections/BaseCollection';
 export {useAutocomplete} from '../src/autocomplete/useAutocomplete';
 export {useBreadcrumbItem} from '../src/breadcrumbs/useBreadcrumbItem';
 export {useBreadcrumbs} from '../src/breadcrumbs/useBreadcrumbs';
@@ -76,7 +85,12 @@ export {
 export {useNumberFormatter} from '../src/i18n/useNumberFormatter';
 export {useListFormatter} from '../src/i18n/useListFormatter';
 export {useFocus} from '../src/interactions/useFocus';
-export {setInteractionModality, useFocusVisible} from '../src/interactions/useFocusVisible';
+export {
+  getInteractionModality,
+  setInteractionModality,
+  useFocusVisible,
+  useFocusVisibleListener
+} from '../src/interactions/useFocusVisible';
 export {useFocusWithin} from '../src/interactions/useFocusWithin';
 export {useHover} from '../src/interactions/useHover';
 export {useInteractOutside} from '../src/interactions/useInteractOutside';
@@ -85,10 +99,19 @@ export {useMove} from '../src/interactions/useMove';
 export {usePress} from '../src/interactions/usePress';
 export {useLongPress} from '../src/interactions/useLongPress';
 export {useContextMenu} from '../src/interactions/useContextMenu';
-export {useFocusable, Focusable} from '../src/interactions/useFocusable';
+export {useFocusable, Focusable, FocusableProvider} from '../src/interactions/useFocusable';
+export {useScrollWheel} from '../src/interactions/useScrollWheel';
 export {Pressable} from '../src/interactions/Pressable';
 export {useField} from '../src/label/useField';
 export {useLabel} from '../src/label/useLabel';
+export {useFormValidation} from '../src/form/useFormValidation';
+export {useFormReset} from '../src/utils/useFormReset';
+export {useGrid} from '../src/grid/useGrid';
+export {useGridRow} from '../src/grid/useGridRow';
+export {useGridCell} from '../src/grid/useGridCell';
+export {useGridRowGroup} from '../src/grid/useGridRowGroup';
+export {useGridSelectionCheckbox} from '../src/grid/useGridSelectionCheckbox';
+export {GridKeyboardDelegate} from '../src/grid/GridKeyboardDelegate';
 export {useGridList} from '../src/gridlist/useGridList';
 export {useGridListItem} from '../src/gridlist/useGridListItem';
 export {useGridListSection} from '../src/gridlist/useGridListSection';
@@ -105,6 +128,7 @@ export {useMenuTrigger} from '../src/menu/useMenuTrigger';
 export {useSubmenuTrigger} from '../src/menu/useSubmenuTrigger';
 export {useMeter} from '../src/meter/useMeter';
 export {useNumberField} from '../src/numberfield/useNumberField';
+export {ariaHideOutside} from '../src/overlays/ariaHideOutside';
 export {DismissButton} from '../src/overlays/DismissButton';
 export {
   ModalProvider,
@@ -127,8 +151,14 @@ export {useRadioGroup} from '../src/radio/useRadioGroup';
 export {useSearchField} from '../src/searchfield/useSearchField';
 export {HiddenSelect, useHiddenSelect} from '../src/select/HiddenSelect';
 export {useSelect} from '../src/select/useSelect';
+export {DOMLayoutDelegate} from '../src/selection/DOMLayoutDelegate';
 export {ListKeyboardDelegate} from '../src/selection/ListKeyboardDelegate';
+export {useSelectableCollection} from '../src/selection/useSelectableCollection';
+export {useSelectableItem} from '../src/selection/useSelectableItem';
+export {useSelectableList} from '../src/selection/useSelectableList';
+export {useTypeSelect} from '../src/selection/useTypeSelect';
 export {useSeparator} from '../src/separator/useSeparator';
+export {useSpinButton} from '../src/spinbutton/useSpinButton';
 export {SSRProvider, useIsSSR} from '../src/ssr/SSRProvider';
 export {useSlider} from '../src/slider/useSlider';
 export {useSliderThumb} from '../src/slider/useSliderThumb';
@@ -159,12 +189,21 @@ export {useTooltip} from '../src/tooltip/useTooltip';
 export {useTooltipTrigger} from '../src/tooltip/useTooltipTrigger';
 export {useTree} from '../src/tree/useTree';
 export {useTreeItem} from '../src/tree/useTreeItem';
+export {announce, clearAnnouncer, destroyAnnouncer} from '../src/live-announcer/LiveAnnouncer';
 export {chain} from '../src/utils/chain';
 export {mergeProps} from '../src/utils/mergeProps';
 export {mergeRefs} from '../src/utils/mergeRefs';
+export {useEnterAnimation, useExitAnimation} from '../src/utils/animation';
+export {useDescription} from '../src/utils/useDescription';
 export {useId} from '../src/utils/useId';
 export {useObjectRef} from '../src/utils/useObjectRef';
+export {useResizeObserver} from '../src/utils/useResizeObserver';
+export {useViewportSize} from '../src/utils/useViewportSize';
 export {RouterProvider} from '../src/utils/openLink';
+export {Virtualizer} from '../src/virtualizer/Virtualizer';
+export {ScrollView, useScrollView} from '../src/virtualizer/ScrollView';
+export {VirtualizerItem, layoutInfoToStyle} from '../src/virtualizer/VirtualizerItem';
+export {useVirtualizerItem} from '../src/virtualizer/useVirtualizerItem';
 export {VisuallyHidden, useVisuallyHidden} from '../src/visually-hidden/VisuallyHidden';
 export {
   useTokenField,
@@ -276,6 +315,7 @@ export type {AriaFocusRingProps, FocusRingAria} from '../src/focus/useFocusRing'
 export type {
   FocusableAria,
   FocusableOptions,
+  FocusableProviderProps,
   FocusableComponentProps as FocusableProps
 } from '../src/interactions/useFocusable';
 export type {FocusManager, FocusManagerOptions, FocusScopeProps} from '../src/focus/FocusScope';
@@ -333,6 +373,7 @@ export type {DroppableItemOptions, DroppableItemResult} from '../src/dnd/useDrop
 export type {FocusProps, FocusResult} from '../src/interactions/useFocus';
 export type {
   Modality,
+  FocusVisibleHandler,
   FocusVisibleProps,
   FocusVisibleResult
 } from '../src/interactions/useFocusVisible';
@@ -472,8 +513,27 @@ export type {
   TableSelectAllCheckboxAria,
   TableSelectionCheckboxAria
 } from '../src/table/useTableSelectionCheckbox';
-export type {GridAria} from '../src/grid/useGrid';
+export type {GridAria, GridProps} from '../src/grid/useGrid';
 export type {GridRowAria, GridRowProps} from '../src/grid/useGridRow';
+export type {GridCellAria, GridCellProps} from '../src/grid/useGridCell';
+export type {GridRowGroupAria} from '../src/grid/useGridRowGroup';
+export type {GridKeyboardDelegateOptions} from '../src/grid/GridKeyboardDelegate';
+export type {
+  AriaSelectableCollectionOptions,
+  SelectableCollectionAria
+} from '../src/selection/useSelectableCollection';
+export type {
+  SelectableItemAria,
+  SelectableItemOptions,
+  SelectableItemStates
+} from '../src/selection/useSelectableItem';
+export type {
+  AriaSelectableListOptions,
+  SelectableListAria
+} from '../src/selection/useSelectableList';
+export type {AriaTypeSelectOptions, TypeSelectAria} from '../src/selection/useTypeSelect';
+export type {SpinButtonProps, SpinbuttonAria} from '../src/spinbutton/useSpinButton';
+export type {VirtualizerItemOptions} from '../src/virtualizer/useVirtualizerItem';
 export type {TableHeaderRowAria} from '../src/table/useTableHeaderRow';
 export type {AriaTabListProps, AriaTabListOptions, TabListAria} from '../src/tabs/useTabList';
 export type {AriaTabPanelProps, TabPanelAria} from '../src/tabs/useTabPanel';

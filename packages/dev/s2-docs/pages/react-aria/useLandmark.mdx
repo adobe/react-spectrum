@@ -11,9 +11,15 @@ import {Layout} from '../../src/Layout';
 export default Layout;
 import {InterfaceType} from '../../src/types';
 import {FunctionAPI} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
 import docs from 'docs:@react-aria/landmark';
-export const section = 'Interactions';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Focus';
+export const group = 'Interactions';
 export const description = 'Enables keyboard navigation between page landmarks.';
+export const tags = ['landmark', 'F6', 'navigation', 'region', 'keyboard', 'accessibility', 'interactions'];
 
 # useLandmark
 
@@ -21,77 +27,133 @@ export const description = 'Enables keyboard navigation between page landmarks.'
 
 ```tsx render
 "use client";
+import React, {useRef} from 'react';
 import {useLandmark} from 'react-aria/useLandmark';
-import {useRef} from 'react';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Link} from 'vanilla-starter/Link';
+import {SearchField} from 'vanilla-starter/SearchField';
 
-function Navigation(props) {
-  let ref = useRef<HTMLElement | null>(null);
-  let {landmarkProps} = useLandmark({...props, role: 'navigation'}, ref);
+function Navigation() {
+  let ref = useRef<HTMLElement>(null);
+  /*- begin focus -*/
+  let {landmarkProps} = useLandmark({role: 'navigation', 'aria-label': 'Demo navigation'}, ref);
+  /*- end focus -*/
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
   return (
-    <nav ref={ref} {...props} {...landmarkProps}>
-      {props.children}
+    <nav
+      {...mergeProps(landmarkProps, focusProps)}
+      ref={ref}
+      className="demo-card"
+      data-active={isFocusVisible || undefined}>
+      <div className="demo-between">
+        <span className="demo-title">Navigation</span>
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>navigation</span>
+      </div>
+      <div className="demo-row">
+        <Link onPress={() => {}}>Overview</Link>
+        <Link onPress={() => {}}>Guides</Link>
+        <Link onPress={() => {}}>API reference</Link>
+      </div>
     </nav>
   );
 }
 
-function Region(props) {
-  let ref = useRef<HTMLElement | null>(null);
-  let {landmarkProps} = useLandmark({...props, role: 'region'}, ref);
-  return (
-    <article ref={ref} {...props} {...landmarkProps}>
-      {props.children}
-    </article>
-  );
-}
+function Search() {
+  let ref = useRef<HTMLFormElement>(null);
+  let {landmarkProps} = useLandmark({role: 'search', 'aria-label': 'Demo search'}, ref);
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
 
-function Search(props) {
-  let ref = useRef<HTMLFormElement | null>(null);
-  let {landmarkProps} = useLandmark({...props, role: 'search'}, ref);
   return (
-    <form ref={ref} {...props} {...landmarkProps}>
-      <h2 id="search-header">Search</h2>
-      <input aria-labelledby="search-header" type="search" />
+    <form
+      {...mergeProps(landmarkProps, focusProps)}
+      ref={ref}
+      onSubmit={e => e.preventDefault()}
+      className="demo-card"
+      data-active={isFocusVisible || undefined}>
+      <div className="demo-between">
+        <span className="demo-title">Search</span>
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>search</span>
+      </div>
+      <SearchField aria-label="Search components" placeholder="Search components…" />
     </form>
   );
 }
 
-<div>
-  <Navigation>
-    <h2>Navigation</h2>
-    <ul>
-      <li><a href="#">Link 1</a></li>
-      <li><a href="#">Link 2</a></li>
-    </ul>
-  </Navigation>
-  <Search />
-  <Region aria-label="Example region">
-    <h2>Region</h2>
-    <p>Example region with no focusable children.</p>
-  </Region>
-</div>
+function Region() {
+  let ref = useRef<HTMLElement>(null);
+  let {landmarkProps} = useLandmark({role: 'region', 'aria-label': 'Demo status'}, ref);
+  let {focusProps, isFocusVisible} = useFocusRing({within: true});
+
+  return (
+    <article
+      {...mergeProps(landmarkProps, focusProps)}
+      ref={ref}
+      className="demo-card"
+      data-active={isFocusVisible || undefined}>
+      <div className="demo-between">
+        <span className="demo-title">Status</span>
+        <span className="demo-badge" data-active={isFocusVisible || undefined}>region</span>
+      </div>
+      <span className="demo-muted">
+        A region with no focusable children still receives focus directly on F6.
+      </span>
+    </article>
+  );
+}
+
+function Example() {
+  return (
+    <div className="demo-stack">
+      <Navigation />
+      <Search />
+      <Region />
+    </div>
+  );
+}
 ```
 
-## Features
+*Click inside a landmark, then press F6 or Shift+F6 to jump between Navigation, Search, and Status—Tab into a link or input and press F6 again to see focus memory.*
 
-Landmarks provide a way to designate important subsections of a page. They allow screen reader users to get an overview of the various sections of the page, and jump to a specific section.
-By default, browsers do not provide a consistent way to navigate between landmarks using the keyboard.
-The `useLandmark` hook enables keyboard navigation between landmarks, and provides a consistent experience across browsers.
+## Keyboard navigation
 
-* <Keyboard>F6</Keyboard> and <Keyboard>Shift+F6</Keyboard> key navigation between landmarks
-* <Keyboard>Alt+F6</Keyboard> key navigation to the main landmark
-* Support for navigating nested landmarks
+Browsers expose landmark roles to screen readers, but do not provide consistent keyboard navigation between them. `useLandmark` registers each section with a required `role` and wires up consistent document-wide shortcuts.
 
-## Anatomy
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<Keyboard>F6</Keyboard>, 'Moves focus to the next landmark in DOM order, wrapping at the end.'],
+    [<Keyboard>Shift+F6</Keyboard>, 'Moves focus to the previous landmark in DOM order, wrapping at the start.'],
+    [<Keyboard>Alt+F6</Keyboard>, 'Moves focus directly to the main landmark if one is registered.']
+  ]}
+/>
 
-Landmark elements can be registered with the `useLandmark` hook. The `role` prop is required.
+If an element inside a landmark was previously focused before leaving it, navigating back to that landmark restores focus to that element; otherwise focus lands on the landmark container itself (or invokes a custom `focus` callback if provided). Landmarks are ordered by DOM position, so nested landmarks participate naturally in the sequence and landmarks inside `aria-hidden="true"` subtrees are skipped automatically.
 
-Pressing <Keyboard>F6</Keyboard> will move focus to the next landmark on the page, and pressing <Keyboard>Shift+F6</Keyboard> will move focus to the previous landmark.
-If an element within a landmark was previously focused before leaving that landmark, focus will return to that element when navigating back to that landmark.
-<Keyboard>Alt+F6</Keyboard> will always move focus to the main landmark if it has been registered.
+## Labeling duplicate landmarks
 
-If multiple landmarks are registered with the same role, they should have unique labels, which can be provided by aria-label or aria-labelledby.
+When multiple landmarks on a page share the same `role` (such as primary and sidebar navigation, or multiple `region` cards), every one of them must have a unique label via `aria-label` or `aria-labelledby`. In development mode, `useLandmark` warns if duplicate roles are unlabeled or share a label, and only one `main` landmark is allowed per page.
 
-For an example of landmarks in use, see the [useToastRegion](Toast/useToast.html#anatomy) documentation.
+```tsx
+let primaryRef = useRef<HTMLElement>(null);
+let docsRef = useRef<HTMLElement>(null);
+
+let {landmarkProps: primaryNav} = useLandmark(
+  {role: 'navigation', 'aria-label': 'Primary'},
+  primaryRef
+);
+let {landmarkProps: docsNav} = useLandmark(
+  {role: 'navigation', 'aria-labelledby': 'docs-nav-heading'},
+  docsRef
+);
+```
+
+For an example of landmarks in use alongside floating notifications, see [useToastRegion](Toast/useToast).
+
+## Examples
+
+<ExampleList tag="useLandmark" pages={props.pages} />
 
 ## API
 

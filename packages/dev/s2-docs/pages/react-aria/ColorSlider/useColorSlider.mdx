@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/color';
 import statelyDocs from 'docs:@react-stately/color';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorSliderAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ColorSliderAnatomy.s
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a color slider.';
 export const isSubpage = true;
+export const tags = ['color slider', 'color channel', 'slider', 'gradient', 'hooks'];
 
 # useColorSlider
 
@@ -29,6 +31,54 @@ import {ColorSlider} from 'hooks-starter/ColorSlider';
 
 <ColorSlider channel="hue" defaultValue="hsl(0, 100%, 50%)" />
 ```
+
+## Behavior
+
+`useColorSlider` builds on [useSlider](../Slider/useSlider) to adjust a single color channel along a gradient track via pointer dragging or a visually hidden `<input type="range">` with localized channel labels and hue names.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Pointer press / drag', 'Jumps to or scrubs the channel value along the track and fires onChangeEnd on release.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Decrements the channel by one step (horizontally flipped in RTL).'],
+    [<><Keyboard>ArrowRight</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, 'Increments the channel by one step (horizontally flipped in RTL).'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Steps the channel by the page step size.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Sets the channel to its minimum or maximum value.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>{label}</label>
+  <output {...outputProps}>{state.value.formatChannelValue(channel, locale)}</output>
+  <div {...trackProps} ref={trackRef}>
+    <div {...thumbProps}>
+      <input ref={inputRef} {...inputProps} />
+    </div>
+  </div>
+</div>
+```
+
+Pass `channel` and `locale` (from [useLocale](../useLocale)) to `useColorSliderState`, and preserve `trackProps.style` and `thumbProps.style` (layering a checkerboard behind `trackProps.style.background` for semi-transparent channels). The `<input>` already includes [VisuallyHidden](../VisuallyHidden) styles via `inputProps`.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `Label`, `SliderOutput`, `SliderTrack`, and [ColorPicker](../ColorPicker):
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ColorSliderStateContext', 'react-aria-components/ColorSlider', 'state'],
+    ['ColorSliderContext', 'react-aria-components/ColorSlider', 'Consumed via useContextProps inside ColorPicker'],
+    ['SliderStateContext', 'react-aria-components/Slider', 'state'],
+    ['SliderTrackContext', 'react-aria-components/Slider', '{...trackProps, ref: trackRef}'],
+    ['SliderOutputContext', 'react-aria-components/Slider', 'outputProps'],
+    ['LabelContext', 'react-aria-components/Label', 'labelProps']
+  ]}
+/>
 
 ## API
 

@@ -18,7 +18,7 @@ import {
   pointerMap,
   render
 } from '@react-spectrum/test-utils-internal';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {CalendarDate, isWeekend} from '@internationalized/date';
 import {RangeCalendar} from '../../src/calendar/RangeCalendar';
 import React from 'react';

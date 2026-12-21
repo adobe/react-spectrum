@@ -45,8 +45,7 @@ import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatte
 import {useObjectRef} from 'react-aria/useObjectRef';
 import {useProvider} from '../provider/Provider';
 import {useStyleProps} from '../utils/styleProps';
-import {Virtualizer} from 'react-aria/private/virtualizer/Virtualizer';
-import {VirtualizerItem} from 'react-aria/private/virtualizer/VirtualizerItem';
+import {Virtualizer, VirtualizerItem} from 'react-aria/Virtualizer';
 
 export interface SpectrumListBoxProps<T>
   extends AriaListBoxPropsBase<T>, AsyncLoadable, StyleProps {}

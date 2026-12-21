@@ -32,7 +32,7 @@ import {
   useState
 } from 'react';
 import {FocusableRef} from '@react-types/shared';
-import {getInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {getInteractionModality} from 'react-aria/useFocusVisible';
 import {IconContext, MenuTriggerProps} from '@react-spectrum/s2';
 import {InternalChatContext, PromptFocusContext} from './Chat';
 // @ts-ignore

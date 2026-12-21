@@ -17,6 +17,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/BreadcrumbsAnatomy.s
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a breadcrumbs component.';
 export const isSubpage = true;
+export const tags = ['breadcrumbs', 'navigation', 'nav', 'hooks'];
 
 # useBreadcrumbs
 
@@ -31,6 +32,37 @@ import {Breadcrumbs, Breadcrumb} from 'hooks-starter/Breadcrumbs';
   <Breadcrumb onPress={() => alert('Pressed Folder 2')}>Folder 2</Breadcrumb>
   <Breadcrumb>Folder 3</Breadcrumb>
 </Breadcrumbs>
+```
+
+## Behavior
+
+`useBreadcrumbs` configures a `<nav>` landmark with a localized default `aria-label` (`"Breadcrumbs"`), while `useBreadcrumbItem` builds on [useLink](../Link/useLink) to apply `aria-current="page"` and disable interaction on the current item. When `elementType` is a heading (`'h1'`–`'h6'`), link interaction props are omitted while `aria-current` and `aria-disabled` are preserved.
+
+## DOM structure
+
+```tsx
+<nav {...navProps}>
+  <ol>
+    <li>
+      <a {...itemProps} ref={itemRef}>{label}</a>
+    </li>
+  </ol>
+</nav>
+```
+
+Mark the final item with `isCurrent` and omit its `href` so the current page is not focusable as a link, and hide visual separators from assistive technologies with `aria-hidden="true"`.
+
+## Composing with React Aria Components
+
+To plug a custom `useBreadcrumbs` component into React Aria Components, consume `BreadcrumbsContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {BreadcrumbsContext} from 'react-aria-components/Breadcrumbs';
+import {useContextProps} from 'react-aria-components/slots';
+
+let ref = useRef<HTMLOListElement>(null);
+[props, ref] = useContextProps(props, ref, BreadcrumbsContext);
+let {navProps} = useBreadcrumbs(props);
 ```
 
 ## API

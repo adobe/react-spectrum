@@ -1,0 +1,285 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import {StaticTable} from '../../src/StaticTable';
+import docs from 'docs:react-aria/useOverlay';
+import overlayDocs from 'docs:react-aria/Overlay';
+import triggerDocs from 'docs:react-aria/useOverlayTrigger';
+import statelyDocs from 'docs:react-stately/useOverlayTriggerState';
+
+export const section = 'Overlays';
+export const group = 'Interactions';
+export const description = 'Provides dismissal behavior, portal rendering, trigger linkage, and state management for custom overlays.';
+export const tags = ['overlay', 'drawer', 'dialog', 'popover', 'portal', 'dismiss', 'escape', 'backdrop', 'Overlay', 'DismissButton', 'useOverlayTrigger', 'useOverlayTriggerState'];
+
+# useOverlay
+
+<PageDescription>{docs.exports.useOverlay.description}</PageDescription>
+
+```tsx render
+"use client";
+import React, {useRef} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {FocusScope} from 'react-aria/FocusScope';
+import {useOverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import {Bell, ChevronRight, SlidersHorizontal, X} from 'lucide-react';
+
+const ACTIVITY = [
+  {title: 'Design tokens synced', detail: '14 color tokens updated in theme.css', time: '2m ago'},
+  {title: 'Deployment succeeded', detail: 'Production build #418 is live', time: '18m ago'},
+  {title: 'Comment on PR #904', detail: 'Maya requested a quick copy tweak', time: '1h ago'}
+];
+
+function NestedFilterDrawer({isOpen, onClose}: {isOpen: boolean; onClose: () => void}) {
+  let ref = useRef<HTMLDivElement>(null);
+  let {overlayProps} = useOverlay(
+    {isOpen, onClose, isDismissable: true},
+    ref
+  );
+
+  if (!isOpen) {
+    return null;
+  }
+
+  return (
+    <Overlay>
+      <div className="demo-backdrop" data-align="end" data-nested>
+        <FocusScope contain autoFocus restoreFocus>
+          <div
+            {...overlayProps}
+            ref={ref}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Notification filters"
+            className="demo-drawer"
+            data-narrow>
+            <DismissButton onDismiss={onClose} />
+            <div className="demo-between">
+              <strong className="demo-title">Filter rules</strong>
+              <Button variant="quiet" aria-label="Close filters" onPress={onClose}>
+                <X size={16} />
+              </Button>
+            </div>
+            <div className="demo-muted">
+              Press Escape or click outside to close only this top-most drawer while keeping the inspector open.
+            </div>
+            <Checkbox defaultSelected>Deployments</Checkbox>
+            <Checkbox defaultSelected>Pull request mentions</Checkbox>
+            <Checkbox>Token sync logs</Checkbox>
+            <div className="demo-row">
+              <Button variant="primary" onPress={onClose}>Done</Button>
+            </div>
+            <DismissButton onDismiss={onClose} />
+          </div>
+        </FocusScope>
+      </div>
+    </Overlay>
+  );
+}
+
+function Example() {
+  let state = useOverlayTriggerState({});
+  let nestedState = useOverlayTriggerState({});
+  let drawerRef = useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  let {triggerProps, overlayProps: triggerOverlayProps} = useOverlayTrigger(
+    {type: 'dialog'},
+    state
+  );
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true
+    },
+    drawerRef
+  );
+  /*- end focus -*/
+
+  return (
+    <>
+      <Button {...triggerProps}>
+        <Bell size={16} />
+        <span>Activity inspector</span>
+      </Button>
+      {state.isOpen && (
+        <Overlay>
+          <div className="demo-backdrop" data-align="end">
+            <FocusScope contain autoFocus restoreFocus>
+              <div
+                {...triggerOverlayProps}
+                {...overlayProps}
+                ref={drawerRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Activity inspector"
+                className="demo-drawer">
+                <DismissButton onDismiss={state.close} />
+                <div className="demo-between">
+                  <div className="demo-row demo-title">
+                    <Bell size={16} />
+                    Activity inspector
+                  </div>
+                  <Button variant="quiet" aria-label="Close inspector" onPress={state.close}>
+                    <X size={16} />
+                  </Button>
+                </div>
+
+                <div className="demo-stack">
+                  {ACTIVITY.map((item, i) => (
+                    <div key={i} className="demo-card">
+                      <div className="demo-between">
+                        <strong className="demo-title">{item.title}</strong>
+                        <span className="demo-muted">{item.time}</span>
+                      </div>
+                      <div className="demo-muted">{item.detail}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="demo-between">
+                  <Button variant="secondary" onPress={nestedState.open}>
+                    <SlidersHorizontal size={14} />
+                    <span>Filter rules</span>
+                    <ChevronRight size={14} />
+                  </Button>
+                  <Button variant="primary" onPress={state.close}>Close</Button>
+                </div>
+                <DismissButton onDismiss={state.close} />
+              </div>
+            </FocusScope>
+          </div>
+          <NestedFilterDrawer isOpen={nestedState.isOpen} onClose={nestedState.close} />
+        </Overlay>
+      )}
+    </>
+  );
+}
+```
+
+Open the activity inspector, open Filter rules, and press <Keyboard>Escape</Keyboard> or click outside to see only the topmost drawer dismiss.
+
+`useOverlay` handles dismissal for custom overlays, while its companion primitives cover portalling, screen reader dismissal, trigger wiring, and open state.
+
+<StaticTable
+  headers={['Primitive', 'Package', 'Responsibility']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['useOverlay', 'react-aria/useOverlay', 'Escape, outside-click, and blur dismissal with topmost-only stacking'],
+    ['Overlay', 'react-aria/Overlay', 'Portals into document.body (or a custom container) with a FocusScope'],
+    ['DismissButton', 'react-aria/Overlay', 'Visually hidden dismiss button with a localized label for screen readers'],
+    ['useOverlayTrigger', 'react-aria/useOverlayTrigger', 'Connects a trigger button to an overlay with press and ARIA props'],
+    ['useOverlayTriggerState', 'react-stately/useOverlayTriggerState', 'Manages controlled or uncontrolled open state']
+  ]}
+/>
+
+## Stacking nested overlays
+
+Open overlays register on a shared stack so pressing <Keyboard>Escape</Keyboard> or clicking outside closes only the topmost layer. Spread `overlayProps` onto the same element you pass to `ref`, and use `shouldCloseOnInteractOutside` to ignore clicks on controls that should keep the overlay open, such as a toggle button or companion toolbar.
+
+```tsx
+let overlayRef = useRef<HTMLDivElement>(null);
+let {overlayProps} = useOverlay(
+  {
+    isOpen: state.isOpen,
+    onClose: state.close,
+    isDismissable: true,
+    shouldCloseOnInteractOutside: el => !toolbarRef.current?.contains(el)
+  },
+  overlayRef
+);
+
+<div {...overlayProps} ref={overlayRef} role="dialog" aria-label="Inspector">
+  {children}
+</div>
+```
+
+Focus must be inside the overlay container for <Keyboard>Escape</Keyboard> key events to reach `overlayProps`.
+
+## Closing on blur and screen reader dismissal
+
+Set `shouldCloseOnBlur` on non-modal panels that should close when focus moves away—switching browser tabs or moving focus into a nested [FocusScope](FocusScope) is ignored automatically. For chrome-less popups without a visible close button, place `DismissButton` at the start and end so touch screen reader users always have a way to exit.
+
+```tsx
+let {overlayProps} = useOverlay(
+  {isOpen: state.isOpen, onClose: state.close, shouldCloseOnBlur: true},
+  overlayRef
+);
+
+<Overlay isExiting={isExiting}>
+  <div {...overlayProps} ref={overlayRef} role="dialog" aria-label="Quick actions">
+    <DismissButton onDismiss={state.close} />
+    {children}
+    <DismissButton onDismiss={state.close} />
+  </div>
+</Overlay>
+```
+
+Pass `isExiting` to `<Overlay>` while an exit animation runs so focus containment releases and focus returns cleanly; override the portal target with `portalContainer` or [PortalProvider](PortalProvider).
+
+## Composing a full modal or popover
+
+`useOverlay` handles dismissal only—it does not lock scroll, hide background content, position the overlay, or add dialog semantics. Pair it with [FocusScope](FocusScope), [usePreventScroll](usePreventScroll), [ariaHideOutside](ariaHideOutside), [useOverlayPosition](useOverlayPosition), and [useDialog](Modal/useModalOverlay#usedialog) for custom patterns like slide-over drawers, or reach for [useModalOverlay](Modal/useModalOverlay) and [usePopover](Popover/usePopover) when a standard modal or popover fits.
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: docs.exports.useOverlay, links: docs.links},
+    {function: triggerDocs.exports.useOverlayTrigger, links: triggerDocs.links},
+    {function: statelyDocs.exports.useOverlayTriggerState, links: statelyDocs.links}
+  ]}
+/>
+
+### AriaOverlayProps
+
+<InterfaceType {...docs.exports.AriaOverlayProps} links={docs.links} />
+
+### OverlayAria
+
+<InterfaceType {...docs.exports.OverlayAria} links={docs.links} grouped={false} />
+
+### OverlayProps
+
+Props for the `Overlay` component exported from `react-aria/Overlay`.
+
+<InterfaceType {...overlayDocs.exports.OverlayProps} links={overlayDocs.links} />
+
+### DismissButtonProps
+
+Props for the `DismissButton` component exported from `react-aria/Overlay`.
+
+<InterfaceType {...overlayDocs.exports.DismissButtonProps} links={overlayDocs.links} />
+
+### OverlayTriggerProps (`useOverlayTrigger`)
+
+<InterfaceType {...triggerDocs.exports.OverlayTriggerProps} links={triggerDocs.links} grouped={false} />
+
+### OverlayTriggerAria
+
+<InterfaceType {...triggerDocs.exports.OverlayTriggerAria} links={triggerDocs.links} grouped={false} />
+
+### OverlayTriggerProps (`useOverlayTriggerState`)
+
+<InterfaceType {...statelyDocs.exports.OverlayTriggerProps} links={statelyDocs.links} grouped={false} />
+
+### OverlayTriggerState
+
+<InterfaceType {...statelyDocs.exports.OverlayTriggerState} links={statelyDocs.links} />

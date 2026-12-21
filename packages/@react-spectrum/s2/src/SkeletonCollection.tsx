@@ -10,8 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {CollectionNode} from 'react-aria/private/collections/BaseCollection';
-import {createLeafComponent} from 'react-aria/CollectionBuilder';
+import {CollectionNode, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {ReactNode} from 'react';
 import {Skeleton} from './Skeleton';
 

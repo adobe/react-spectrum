@@ -14,9 +14,13 @@ import docs from 'docs:@react-aria/interactions';
 import typesDocs from 'docs:@react-types/shared/src/events.d.ts';
 import {InterfaceType} from '../../src/types';
 import {InlineAlert, Heading, Content} from '@react-spectrum/s2';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 
-export const section = 'Interactions';
+export const section = 'Events';
+export const group = 'Interactions';
 export const description = 'Handles long press interactions across mouse and touch devices.';
+export const tags = ['long press', 'hold', 'press', 'touch', 'pointer', 'interactions'];
 
 # useLongPress
 
@@ -28,54 +32,76 @@ import React from 'react';
 import {mergeProps} from 'react-aria/mergeProps';
 import {useLongPress} from 'react-aria/useLongPress';
 import {usePress} from 'react-aria/usePress';
+import {useFocusRing} from 'react-aria/useFocusRing';
 
 function Example() {
   let [events, setEvents] = React.useState<string[]>([]);
-  let [mode, setMode] = React.useState('Activate');
+  let [mode, setMode] = React.useState<'Normal speed' | 'Hyper speed'>('Normal speed');
 
   /*- begin focus -*/
   // Long press to activate "Hyper speed"
   let {longPressProps} = useLongPress({
     accessibilityDescription: 'Long press to activate hyper speed',
     onLongPressStart: e => setEvents(
-      events => [`long press start with ${e.pointerType}`, ...events]
+      events => [`long press start with ${e.pointerType}`, ...events].slice(0, 6)
     ),
     onLongPressEnd: e => setEvents(
-      events => [`long press end with ${e.pointerType}`, ...events]
+      events => [`long press end with ${e.pointerType}`, ...events].slice(0, 6)
     ),
     onLongPress: e => {
       setMode('Hyper speed');
       setEvents(
-        events => [`long press with ${e.pointerType}`, ...events]
+        events => [`long press with ${e.pointerType}`, ...events].slice(0, 6)
       );
     }
   });
   /*- end focus -*/
 
   // Short press to activate "Normal speed"
-  let {pressProps} = usePress({
+  let {pressProps, isPressed} = usePress({
     onPress: e => {
       setMode('Normal speed');
       setEvents(
-        events => [`press with ${e.pointerType}`, ...events]
+        events => [`press with ${e.pointerType}`, ...events].slice(0, 6)
       );
     }
   });
+  let {focusProps, isFocusVisible} = useFocusRing();
 
   return (
-    <>
-      <button {...mergeProps(pressProps, longPressProps)}>{mode}</button>
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+    <div className="demo-stack">
+      <div className="demo-between demo-card">
+        <button
+          {...mergeProps(pressProps, longPressProps, focusProps)}
+          type="button"
+          className="demo-button"
+          data-variant={mode === 'Hyper speed' ? 'primary' : undefined}
+          data-pressed={isPressed || undefined}
+          data-focus-visible={isFocusVisible || undefined}>
+          Engage thrusters
+        </button>
+        <span
+          className="demo-badge"
+          data-active={mode === 'Hyper speed' || undefined}>
+          {mode}
+        </span>
+      </div>
+      <div className="demo-status">
+        Short press switches to Normal speed; holding for 500ms activates Hyper speed.
+      </div>
+      <ul className="demo-log" aria-label="Long press events">
+        {events.length === 0 ? (
+          <li className="demo-muted">Press or hold the button to see events.</li>
+        ) : (
+          events.map((e, i) => <li key={i}>{e}</li>)
+        )}
       </ul>
-    </>
+    </div>
   );
 }
 ```
+
+*Click or tap briefly for Normal speed, or press and hold for half a second to engage Hyper speed.*
 
 <InlineAlert variant="notice">
   <Heading>Accessibility</Heading>
@@ -84,15 +110,26 @@ this action will differ depending on the component, it is outside the scope of `
 friendly alternative to all long press interactions if you are using this hook directly.</Content>
 </InlineAlert>
 
-## Features
+## Threshold, cancellation, and accessibility
 
-A long press is triggered when a user presses and holds their pointer over a target for a minimum period of time. If the user moves their pointer off of the target before the time threshold, the interaction is canceled. Once a long press event is triggered, other pointer interactions that may be active such as `usePress` and `useMove` will be canceled so that only the long press is activated.
+`useLongPress` fires `onLongPress` when a mouse or touch pointer stays pressed over the target for `threshold` milliseconds (default `500ms`). Moving the pointer off the target before the threshold elapses cancels the gesture without firing `onLongPress`. Once `onLongPress` fires, active sibling pointer interactions such as [usePress](usePress) and [useMove](useMove) are automatically canceled so only the long-press action runs. While the pointer is held, text selection on touch devices and browser/OS context menus are suppressed automatically.
 
-* Handles mouse and touch events
-* Prevents text selection on touch devices while long pressing
-* Prevents browser and OS context menus from appearing while long pressing
-* Customizable time threshold for long press
-* Supports an accessibility description to indicate to assistive technology users that a long press action is available
+Pass `accessibilityDescription` to expose a screen-reader hint via `aria-describedby`, and pair `useLongPress` with [useKeyboard](useKeyboard) so keyboard users have an equivalent shortcut:
+
+```tsx
+let {longPressProps} = useLongPress({
+  threshold: 750,
+  accessibilityDescription: 'Long press or press Alt+Enter to open options',
+  onLongPress: () => setMenuOpen(true)
+});
+let {keyboardProps} = useKeyboard({
+  shortcuts: {
+    'Alt+Enter': () => setMenuOpen(true)
+  }
+});
+
+return <button {...mergeProps(pressProps, longPressProps, keyboardProps)}>Tools</button>;
+```
 
 ## API
 

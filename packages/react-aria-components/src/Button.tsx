@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 
 import {AriaButtonProps, useButton} from 'react-aria/useButton';
 import {

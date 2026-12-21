@@ -16,29 +16,35 @@ export {PressResponder, ClearPressResponder} from 'react-aria/private/interactio
 export {useFocus} from 'react-aria/useFocus';
 export {
   isFocusVisible,
-  getInteractionModality,
-  setInteractionModality,
   getPointerType,
   addWindowFocusTracking,
-  useInteractionModality,
-  useFocusVisibleListener
+  useInteractionModality
 } from 'react-aria/private/interactions/useFocusVisible';
-export {useFocusVisible} from 'react-aria/useFocusVisible';
+export {
+  useFocusVisible,
+  getInteractionModality,
+  setInteractionModality,
+  useFocusVisibleListener
+} from 'react-aria/useFocusVisible';
 export {useFocusWithin} from 'react-aria/useFocusWithin';
 export {useHover} from 'react-aria/useHover';
 export {useInteractOutside} from 'react-aria/useInteractOutside';
 export {useKeyboard} from 'react-aria/useKeyboard';
 export {useMove} from 'react-aria/useMove';
 export {usePress} from 'react-aria/usePress';
-export {useScrollWheel} from 'react-aria/private/interactions/useScrollWheel';
+export {useScrollWheel} from 'react-aria/useScrollWheel';
 export {useLongPress} from 'react-aria/useLongPress';
-export {FocusableProvider, FocusableContext} from 'react-aria/private/interactions/useFocusable';
-export {useFocusable} from 'react-aria/useFocusable';
+export {FocusableContext} from 'react-aria/private/interactions/useFocusable';
+export {useFocusable, FocusableProvider} from 'react-aria/useFocusable';
 export {Focusable} from 'react-aria/Focusable';
 export {focusSafely} from 'react-aria/private/interactions/focusSafely';
 export type {FocusProps, FocusResult} from 'react-aria/useFocus';
-export type {FocusVisibleHandler, Modality} from 'react-aria/private/interactions/useFocusVisible';
-export type {FocusVisibleProps, FocusVisibleResult} from 'react-aria/useFocusVisible';
+export type {
+  FocusVisibleProps,
+  FocusVisibleResult,
+  FocusVisibleHandler,
+  Modality
+} from 'react-aria/useFocusVisible';
 export type {FocusWithinProps, FocusWithinResult} from 'react-aria/useFocusWithin';
 export type {HoverProps, HoverResult} from 'react-aria/useHover';
 export type {InteractOutsideProps} from 'react-aria/useInteractOutside';
@@ -46,9 +52,12 @@ export type {KeyboardProps, KeyboardResult} from 'react-aria/useKeyboard';
 export type {PressProps, PressHookProps, PressResult} from 'react-aria/usePress';
 export type {MoveResult} from 'react-aria/useMove';
 export type {LongPressProps, LongPressResult} from 'react-aria/useLongPress';
-export type {ScrollWheelProps} from 'react-aria/private/interactions/useScrollWheel';
-export type {FocusableProviderProps} from 'react-aria/private/interactions/useFocusable';
-export type {FocusableAria, FocusableOptions} from 'react-aria/useFocusable';
+export type {ScrollWheelProps} from 'react-aria/useScrollWheel';
+export type {
+  FocusableAria,
+  FocusableOptions,
+  FocusableProviderProps
+} from 'react-aria/useFocusable';
 export type {
   PressEvent,
   PressEvents,

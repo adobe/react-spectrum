@@ -11,7 +11,7 @@
  */
 
 import {Axis, Placement, PlacementAxis, SizeAxis} from './useOverlayPosition';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {getContainingElement} from '../utils/layoutHelpers';
 import {getOwnerDocument} from '../utils/domHelpers';
 import {isWebKit} from '../utils/platform';

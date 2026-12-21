@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/listbox';
 import statelyDocs from 'docs:@react-stately/list';
 import Anatomy from '../ListBoxAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '../ListBoxAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a listbox component.';
 export const isSubpage = true;
+export const tags = ['listbox', 'options', 'selection', 'hooks'];
 
 # useListBox
 
@@ -33,6 +35,63 @@ import {ListBox, ListBoxItem} from 'hooks-starter/ListBox';
   <ListBoxItem id="right">Right</ListBoxItem>
 </ListBox>
 ```
+
+## Behavior
+
+`useListBox` handles keyboard navigation, typeahead, and single or multiple selection on top of [useSelectableList](../useSelectableList), paired with `useOption` for items and `useListBoxSection` for grouped sections.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Moves focus between options (<Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard> when horizontal); wraps when <code>shouldFocusWrap</code> is set.</>],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last option.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus up or down by one visible page.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard></>, <>Selects the focused option or triggers <code>onAction</code> based on <code>selectionMode</code> and <code>selectionBehavior</code>.</>],
+    [<><Keyboard>Shift</Keyboard> + Arrow / <Keyboard>Cmd</Keyboard>+<Keyboard>A</Keyboard> / <Keyboard>Ctrl</Keyboard>+<Keyboard>A</Keyboard></>, 'Extends range selection or selects all options in multiple-selection mode.'],
+    [<Keyboard>Escape</Keyboard>, <>Clears selection unless <code>escapeKeyBehavior</code> is <code>"none"</code>.</>],
+    ['Type-to-select', 'Typing characters focuses the next matching option.'],
+    ['Pointer / Hover', <>Selects on press (or press up with <code>shouldSelectOnPressUp</code>) and focuses on hover when <code>shouldFocusOnHover</code> is enabled.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <div {...labelProps}>Alignment</div>
+  <div {...listBoxProps} ref={listBoxRef}>
+    {/* Optional section from useListBoxSection */}
+    <div {...itemProps}>
+      <span {...headingProps}>Section</span>
+      <div {...groupProps}>
+        {/* Each item from useOption */}
+        <div {...optionProps} ref={optionRef}>
+          <span {...optionLabelProps}>{item.rendered}</span>
+          <span {...descriptionProps}>{description}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+Share the same `ListState` from `useListState` across `useListBox`, `useOption`, and `useListBoxSection`, and always provide a visible label via `labelProps` or an `aria-label`/`aria-labelledby` prop. When embedding a listbox inside a dropdown or combobox, pass `shouldUseVirtualFocus`, `shouldFocusOnHover`, or `autoFocus` from parent hooks like [useSelect](../Select/useSelect) or [useComboBox](../ComboBox/useComboBox).
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `ListBox`, `ListBoxItem`, `Header`, and `Text`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ListBoxContext', 'react-aria-components/ListBox', <><code>{'{...listBoxProps, ref}'}</code> from <code>useListBox</code></>],
+    ['ListStateContext', 'react-aria-components/ListBox', <><code>state</code> from <code>useListState</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>labelProps</code> from <code>useListBox</code></>],
+    ['HeaderContext', 'react-aria-components/Header', <><code>headingProps</code> from <code>useListBoxSection</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{'{slots: {label: labelProps, description: descriptionProps}}'}</code> from <code>useOption</code></>]
+  ]}
+/>
 
 ## API
 

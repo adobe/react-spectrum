@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 import {DropTarget} from '@react-types/shared';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {GridNode} from 'react-stately/useGridState';
 import {LayoutInfo, LayoutNode, Rect, TableLayout} from 'react-stately/useVirtualizerState';
 import {TableCollection} from 'react-stately/private/table/TableCollection';
 

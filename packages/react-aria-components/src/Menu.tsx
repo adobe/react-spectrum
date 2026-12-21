@@ -20,11 +20,14 @@ import {
 } from 'react-aria/useMenu';
 import {
   BaseCollection,
+  CollectionBuilder,
   CollectionNode,
+  createBranchComponent,
+  createLeafComponent,
   ItemNode,
   LoaderNode,
   SectionNode
-} from 'react-aria/private/collections/BaseCollection';
+} from 'react-aria/CollectionBuilder';
 import {
   MenuTriggerProps as BaseMenuTriggerProps,
   RootMenuTriggerState,
@@ -49,11 +52,6 @@ import {
   useSlottedContext
 } from './utils';
 import {Collection} from 'react-aria/Collection';
-import {
-  CollectionBuilder,
-  createBranchComponent,
-  createLeafComponent
-} from 'react-aria/CollectionBuilder';
 import {
   CollectionProps,
   CollectionRendererContext,
@@ -88,7 +86,7 @@ import {
   useLoadMoreSentinel
 } from 'react-aria/private/utils/useLoadMoreSentinel';
 import {mergeProps} from 'react-aria/mergeProps';
-import {MultipleSelectionState} from 'react-stately/useMultipleSelectionState';
+import {MultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
 import {Node} from '@react-types/shared';
 import {OverlayTriggerStateContext} from './Dialog';
 import {PopoverContext} from './Popover';
@@ -106,7 +104,6 @@ import React, {
   useRef
 } from 'react';
 import {SelectionIndicatorContext} from './SelectionIndicator';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
 import {SeparatorContext} from './Separator';
 import {SharedElementTransition} from './SharedElementTransition';
 import {TextContext} from './Text';

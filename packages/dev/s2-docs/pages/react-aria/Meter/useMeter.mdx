@@ -17,6 +17,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/MeterAnatomy2.svg';
 export const section = 'Hooks';
 export const description = 'Provides the accessibility implementation for a meter component.';
 export const isSubpage = true;
+export const tags = ['meter', 'gauge', 'range', 'accessibility', 'hooks'];
 
 # useMeter
 
@@ -27,6 +28,39 @@ export const isSubpage = true;
 import {Meter} from 'hooks-starter/Meter';
 
 <Meter label="Storage space" value={25} />
+```
+
+## Behavior
+
+`useMeter` builds on [useProgressBar](../ProgressBar/useProgressBar) to expose the ARIA `meter` role for a determinate quantity within a bounded `minValue` and `maxValue` range, with localized `aria-valuetext` formatted via [useNumberFormatter](../useNumberFormatter).
+
+## DOM structure
+
+```tsx
+<div {...meterProps}>
+  <span {...labelProps}>{label}</span>
+  <span>{meterProps['aria-valuetext']}</span>
+  <div>
+    <div />
+  </div>
+</div>
+```
+
+Render `labelProps` on a `<span>` rather than a native `<label>`, and derive the fill bar width from `percentage` (clamping `value` and guarding against `maxValue === minValue`).
+
+## Composing with React Aria Components
+
+Consume `MeterContext` with `useContextProps` (see [Contexts](../customization#contexts)) so a custom hook-based meter accepts props from parent React Aria Components:
+
+```tsx
+import {useContextProps} from 'react-aria-components/slots';
+import {MeterContext} from 'react-aria-components';
+
+function Meter(props, ref) {
+  [props, ref] = useContextProps(props, ref, MeterContext);
+  let {meterProps, labelProps} = useMeter(props);
+  return <div {...meterProps} ref={ref}>...</div>;
+}
 ```
 
 ## API

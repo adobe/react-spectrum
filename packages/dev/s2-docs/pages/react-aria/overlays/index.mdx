@@ -1,0 +1,828 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
+import {StaticTable} from '../../../src/StaticTable';
+import {Link} from '../../../src/Link';
+
+export const section = 'Overlays';
+export const group = 'Interactions';
+export const description = 'Architecture guide for building custom overlays—modals, popovers, drawers, sheets, and floating toolbars—with React Aria hooks.';
+export const tags = ['overlays', 'architecture', 'modal', 'popover', 'drawer', 'sheet', 'portal', 'positioning', 'focus containment', 'dismissal', 'useOverlay', 'useOverlayPosition', 'ariaHideOutside', 'usePreventScroll', 'FocusScope'];
+
+# Building Overlays
+
+<PageDescription>React Aria decomposes overlays into orthogonal primitives—open state, portal layering, viewport positioning, dismissal, focus management, background hiding, scroll locking, and enter/exit animations—so you can assemble any custom modal, popover, drawer, sheet, or floating toolbar.</PageDescription>
+
+```tsx render
+"use client";
+import React, {useEffect, useRef, useState} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {useOverlayPosition} from 'react-aria/useOverlayPosition';
+import {usePreventScroll} from 'react-aria/usePreventScroll';
+import {FocusScope} from 'react-aria/FocusScope';
+import {ariaHideOutside} from 'react-aria/ariaHideOutside';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
+import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {TextField} from 'vanilla-starter/TextField';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
+import {Check, Layers, Pencil, X} from 'lucide-react';
+
+type OverlayMode = 'popover' | 'modal';
+type Priority = 'Low' | 'Medium' | 'High';
+
+function QuickEditOverlay({
+  mode,
+  state,
+  isExiting,
+  triggerRef,
+  panelRef,
+  triggerOverlayProps,
+  title,
+  priority,
+  onSave
+}: {
+  mode: OverlayMode;
+  state: OverlayTriggerState;
+  isExiting: boolean;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
+  panelRef: React.RefObject<HTMLFormElement | null>;
+  triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
+  title: string;
+  priority: Priority;
+  onSave: (title: string, priority: Priority) => void;
+}) {
+  let isModal = mode === 'modal';
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let arrowRef = useRef<HTMLDivElement>(null);
+  let [draftTitle, setDraftTitle] = useState(title);
+  let [draftPriority, setDraftPriority] = useState<Priority>(priority);
+
+  /*- begin focus -*/
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true,
+      shouldCloseOnBlur: !isModal,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+
+  let {overlayProps: positionProps, arrowProps, placement} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    arrowRef,
+    placement: 'bottom',
+    offset: 10,
+    containerPadding: 12,
+    arrowBoundaryOffset: 10,
+    isOpen: state.isOpen && !isModal,
+    onClose: state.close
+  });
+
+  let isEntering = useEnterAnimation(panelRef, isModal || Boolean(placement));
+
+  usePreventScroll({isDisabled: !isModal || !state.isOpen});
+
+  useEffect(() => {
+    if (isModal && state.isOpen && !isEntering && overlayRef.current) {
+      return ariaHideOutside([overlayRef.current], {shouldUseInert: true});
+    }
+  }, [isModal, state.isOpen, isEntering]);
+  /*- end focus -*/
+
+  let handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave(draftTitle.trim() || title, draftPriority);
+    state.close();
+  };
+
+  let surface = (
+    <FocusScope contain={isModal && !isExiting} restoreFocus autoFocus>
+      <div
+        {...triggerOverlayProps}
+        {...overlayProps}
+        {...(!isModal ? positionProps : {})}
+        ref={overlayRef}
+        role="dialog"
+        aria-modal={isModal || undefined}
+        aria-label="Quick edit task"
+        style={isModal ? undefined : positionProps.style}>
+        <form
+          ref={panelRef}
+          onSubmit={handleSubmit}
+          className="demo-popover"
+          data-entering={isEntering || undefined}
+          data-exiting={isExiting || undefined}>
+          <DismissButton onDismiss={state.close} />
+          {!isModal && (
+            <div
+              {...arrowProps}
+              ref={arrowRef}
+              className="demo-arrow"
+              data-placement={placement ?? undefined}
+              style={arrowProps.style}
+            />
+          )}
+          <div className="demo-between">
+            <span className="demo-row demo-title">
+              <Layers size={14} />
+              Quick edit
+            </span>
+            <span className="demo-badge">
+              {isModal ? 'modal' : (placement ?? 'bottom')}
+            </span>
+          </div>
+
+          <TextField
+            label="Title"
+            value={draftTitle}
+            onChange={setDraftTitle}
+          />
+
+          <div className="demo-field">
+            <span>Priority</span>
+            <SegmentedControl
+              aria-label="Priority"
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={[draftPriority]}
+              onSelectionChange={keys => {
+                let next = [...keys][0] as Priority | undefined;
+                if (next) {
+                  setDraftPriority(next);
+                }
+              }}>
+              {(['Low', 'Medium', 'High'] as Priority[]).map(level => (
+                <SegmentedControlItem key={level} id={level}>
+                  {level}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </div>
+
+          <div className="demo-row">
+            <Button type="button" variant="secondary" onPress={state.close}>
+              <X size={14} />
+              <span>Cancel</span>
+            </Button>
+            <Button type="submit" variant="primary">
+              <Check size={14} />
+              <span>Save</span>
+            </Button>
+          </div>
+          <DismissButton onDismiss={state.close} />
+        </form>
+      </div>
+    </FocusScope>
+  );
+
+  return (
+    <Overlay isExiting={isExiting} disableFocusManagement>
+      {isModal ? (
+        <div
+          className="demo-backdrop"
+          data-entering={isEntering || undefined}
+          data-exiting={isExiting || undefined}>
+          {surface}
+        </div>
+      ) : (
+        surface
+      )}
+    </Overlay>
+  );
+}
+
+function Example() {
+  let [mode, setMode] = useState<OverlayMode>('popover');
+  let [taskTitle, setTaskTitle] = useState('Audit overlay focus restoration');
+  let [priority, setPriority] = useState<Priority>('High');
+
+  let state = useOverlayTriggerState({});
+  let triggerRef = useRef<HTMLDivElement>(null);
+  let panelRef = useRef<HTMLFormElement>(null);
+
+  /*- begin focus -*/
+  let {triggerProps, overlayProps: triggerOverlayProps} = useOverlayTrigger(
+    {type: 'dialog'},
+    state,
+    triggerRef
+  );
+  let isExiting = useExitAnimation(panelRef, state.isOpen);
+  /*- end focus -*/
+
+  return (
+    <div className="demo-stack">
+      <style>{`
+        @keyframes ra-overlay-enter {
+          from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ra-overlay-exit {
+          from { opacity: 1; transform: translateY(0) scale(1); }
+          to { opacity: 0; transform: translateY(-4px) scale(0.97); }
+        }
+        @keyframes ra-backdrop-in {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes ra-backdrop-out {
+          from { opacity: 1; }
+          to { opacity: 0; }
+        }
+        .demo-backdrop[data-entering] {
+          animation: ra-backdrop-in 180ms ease-out;
+        }
+        .demo-backdrop[data-exiting] {
+          animation: ra-backdrop-out 150ms ease-in forwards;
+        }
+        .demo-popover[data-entering] {
+          animation: ra-overlay-enter 180ms ease-out;
+        }
+        .demo-popover[data-exiting] {
+          animation: ra-overlay-exit 150ms ease-in forwards;
+        }
+      `}</style>
+
+      <SegmentedControl
+        aria-label="Overlay mode"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[mode]}
+        onSelectionChange={keys => {
+          let next = [...keys][0] as OverlayMode | undefined;
+          if (next) {
+            state.close();
+            setMode(next);
+          }
+        }}>
+        <SegmentedControlItem id="popover">Non-modal popover</SegmentedControlItem>
+        <SegmentedControlItem id="modal">Modal dialog</SegmentedControlItem>
+      </SegmentedControl>
+
+      <div className="demo-card">
+        <div className="demo-between">
+          <div>
+            <div className="demo-title">{taskTitle}</div>
+            <div className="demo-muted">
+              Priority: {priority} · Mode: {mode}
+            </div>
+          </div>
+          <div ref={triggerRef}>
+            <Button {...triggerProps}>
+              <Pencil size={14} />
+              <span>Quick edit</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {(state.isOpen || isExiting) && (
+        <QuickEditOverlay
+          mode={mode}
+          state={state}
+          isExiting={isExiting}
+          triggerRef={triggerRef}
+          panelRef={panelRef}
+          triggerOverlayProps={triggerOverlayProps}
+          title={taskTitle}
+          priority={priority}
+          onSave={(nextTitle, nextPriority) => {
+            setTaskTitle(nextTitle);
+            setPriority(nextPriority);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+```
+
+Switch between non-modal popover and modal dialog, open Quick edit, and dismiss with <Keyboard>Escape</Keyboard> or an outside click.
+
+## Which hooks do you need?
+
+Not every overlay needs every primitive. Start with a high-level hook when one fits your pattern, and compose the low-level hooks below for custom layouts like slide-over drawers, command palettes, or floating inspectors.
+
+<StaticTable
+  headers={['Archetype', 'State', 'Overlay portal', 'Positioning', 'Dismissal', 'Focus & DismissButton', 'ariaHideOutside', 'Scroll lock', 'High-level hook']}
+  rows={[
+    [
+      'Modal dialog / Drawer',
+      <code>useOverlayTriggerState</code>,
+      'Yes',
+      'No (fixed)',
+      'Yes',
+      'Contain + restore + autoFocus',
+      'Yes (inert)',
+      'Yes',
+      <Link href="../Modal/useModalOverlay">useModalOverlay</Link>
+    ],
+    [
+      'Popover / Dropdown',
+      <code>useOverlayTriggerState</code>,
+      'Yes',
+      'Yes',
+      'Yes',
+      'Restore + DismissButton',
+      'Yes (modal default)',
+      'Modal only',
+      <Link href="../Popover/usePopover">usePopover</Link>
+    ],
+    [
+      'Non-modal floating panel',
+      <code>useOverlayTriggerState</code>,
+      'Yes',
+      'Optional',
+      'Yes (blur / Escape)',
+      'Restore + DismissButton',
+      'No',
+      'No',
+      <Link href="../Popover/usePopover">usePopover</Link>
+    ],
+    [
+      'Hover preview / Tooltip',
+      <code>useTooltipTriggerState</code>,
+      'Optional',
+      'Yes',
+      'Hover / focus / Escape',
+      'Preview: restore; Tooltip: none',
+      'No',
+      'No',
+      <>
+        <Link href="../PreviewTrigger/usePreviewTrigger">usePreviewTrigger</Link> /{' '}
+        <Link href="../Tooltip/useTooltipTrigger">useTooltipTrigger</Link>
+      </>
+    ],
+    [
+      'Toast / Notification',
+      <code>useToastState</code>,
+      'Optional (top-layer)',
+      'No (fixed)',
+      'Timeout / close button',
+      'Landmark navigation',
+      'Exempt (top-layer)',
+      'No',
+      <Link href="../Toast/useToast">useToast</Link>
+    ]
+  ]}
+/>
+
+## Portalling and stacking nested overlays
+
+[Overlay](../useOverlay) portals floating content to `document.body` so clipping containers and stacking contexts never cut it off, while keeping React context intact. Each open [useOverlay](../useOverlay) instance joins a shared stack so <Keyboard>Escape</Keyboard> and outside clicks close only the topmost layer.
+
+```tsx render
+"use client";
+import React, {useRef, useState} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {useOverlayPosition} from 'react-aria/useOverlayPosition';
+import {FocusScope} from 'react-aria/FocusScope';
+import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {RotateCcw, SlidersHorizontal, X} from 'lucide-react';
+
+function ConfirmResetCard({
+  triggerRef,
+  onConfirm,
+  onClose
+}: {
+  triggerRef: React.RefObject<HTMLDivElement | null>;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: true,
+      onClose,
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+  /*- end focus -*/
+
+  let {overlayProps: positionProps} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    placement: 'right top',
+    offset: 8,
+    containerPadding: 12,
+    isOpen: true
+  });
+
+  return (
+    <Overlay disableFocusManagement>
+      <FocusScope autoFocus restoreFocus>
+        <div
+          {...overlayProps}
+          {...positionProps}
+          ref={overlayRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Confirm reset"
+          className="demo-popover"
+          style={{...positionProps.style, zIndex: 100001}}>
+          <DismissButton onDismiss={onClose} />
+          <div className="demo-title">Reset preferences?</div>
+          <div className="demo-muted">
+            Autosave will turn back on and custom view options will clear.
+          </div>
+          <div className="demo-row">
+            <Button variant="secondary" onPress={onClose}>Cancel</Button>
+            <Button
+              variant="primary"
+              onPress={() => {
+                onConfirm();
+                onClose();
+              }}>
+              Reset
+            </Button>
+          </div>
+          <DismissButton onDismiss={onClose} />
+        </div>
+      </FocusScope>
+    </Overlay>
+  );
+}
+
+function SettingsPanel({
+  state,
+  triggerRef,
+  triggerOverlayProps,
+  confirmState,
+  autosave,
+  onToggleAutosave,
+  onReset
+}: {
+  state: OverlayTriggerState;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
+  triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
+  confirmState: OverlayTriggerState;
+  autosave: boolean;
+  onToggleAutosave: () => void;
+  onReset: () => void;
+}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let resetTriggerRef = useRef<HTMLDivElement>(null);
+
+  /*- begin focus -*/
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+  /*- end focus -*/
+
+  let {overlayProps: positionProps} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    placement: 'bottom start',
+    offset: 8,
+    containerPadding: 12,
+    isOpen: state.isOpen
+  });
+
+  return (
+    <Overlay disableFocusManagement>
+      <FocusScope autoFocus restoreFocus>
+        <div
+          {...triggerOverlayProps}
+          {...overlayProps}
+          {...positionProps}
+          ref={overlayRef}
+          role="dialog"
+          aria-label="Workspace settings"
+          className="demo-popover"
+          style={positionProps.style}>
+          <DismissButton onDismiss={state.close} />
+          <div className="demo-between">
+            <span className="demo-title">Workspace settings</span>
+            <Button
+              variant="quiet"
+              aria-label="Close settings"
+              onPress={() => {
+                confirmState.close();
+                state.close();
+              }}>
+              <X size={14} />
+            </Button>
+          </div>
+          <div className="demo-between">
+            <span>Autosave</span>
+            <Button variant="secondary" onPress={onToggleAutosave}>
+              {autosave ? 'On' : 'Off'}
+            </Button>
+          </div>
+          <div className="demo-row">
+            <div ref={resetTriggerRef}>
+              <Button variant="secondary" onPress={confirmState.toggle}>
+                <RotateCcw size={14} />
+                <span>Reset defaults…</span>
+              </Button>
+            </div>
+          </div>
+          {confirmState.isOpen && (
+            <ConfirmResetCard
+              triggerRef={resetTriggerRef}
+              onConfirm={onReset}
+              onClose={confirmState.close}
+            />
+          )}
+          <DismissButton onDismiss={state.close} />
+        </div>
+      </FocusScope>
+    </Overlay>
+  );
+}
+
+function Example() {
+  let [autosave, setAutosave] = useState(true);
+  let panelState = useOverlayTriggerState({});
+  let confirmState = useOverlayTriggerState({});
+  let triggerRef = useRef<HTMLDivElement>(null);
+  let {triggerProps, overlayProps} = useOverlayTrigger({type: 'dialog'}, panelState, triggerRef);
+
+  let stackLabel = !panelState.isOpen
+    ? 'Closed'
+    : confirmState.isOpen
+      ? '2 layers (Settings → Confirm)'
+      : '1 layer (Settings)';
+
+  return (
+    <div className="demo-row">
+      <div ref={triggerRef}>
+        <Button {...triggerProps}>
+          <SlidersHorizontal size={14} />
+          <span>Workspace settings</span>
+        </Button>
+      </div>
+      <span className="demo-badge">Stack: {stackLabel}</span>
+      {panelState.isOpen && (
+        <SettingsPanel
+          state={panelState}
+          triggerRef={triggerRef}
+          triggerOverlayProps={overlayProps}
+          confirmState={confirmState}
+          autosave={autosave}
+          onToggleAutosave={() => setAutosave(v => !v)}
+          onReset={() => setAutosave(true)}
+        />
+      )}
+    </div>
+  );
+}
+```
+
+Open Workspace settings, click Reset defaults…, and press <Keyboard>Escape</Keyboard> or click outside—only the confirmation card closes while the settings panel stays open.
+
+Override the portal container per overlay with `portalContainer` or across a subtree with [PortalProvider](../PortalProvider). Use `shouldCloseOnInteractOutside` to ignore clicks on a toggle trigger or companion toolbar.
+
+## Anchoring to a trigger
+
+[useOverlayPosition](../useOverlayPosition) anchors a floating overlay to a trigger element, flipping sides when viewport space is tight, clamping maximum height for scrollable content, and calculating arrow coordinates.
+
+```tsx
+let {overlayProps, arrowProps, placement} = useOverlayPosition({
+  targetRef,
+  overlayRef,
+  arrowRef,
+  placement: 'bottom start',
+  offset: 8,
+  containerPadding: 12,
+  isOpen: state.isOpen,
+  onClose: state.close
+});
+
+<div {...overlayProps} ref={overlayRef} style={{...overlayProps.style, zIndex: 100000}}>
+  <div ref={arrowRef} {...arrowProps} data-placement={placement} />
+  {children}
+</div>
+```
+
+Always orient arrows from the returned `placement` (which reflects any flip), merge `overlayProps.style` rather than overwriting it, and apply animation transforms to an inner element so measurements on `overlayRef` stay accurate.
+
+## Focus, screen readers, and scroll locking
+
+Modal overlays isolate the background so keyboard focus, screen readers, and document scrolling remain inside the active layer. Compose [FocusScope](../FocusScope), [ariaHideOutside](../ariaHideOutside), [usePreventScroll](../usePreventScroll), and `DismissButton` inside `Overlay`:
+
+```tsx
+function ModalSurface({state, children}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+  let {overlayProps} = useOverlay({isOpen: state.isOpen, onClose: state.close, isDismissable: true}, overlayRef);
+
+  usePreventScroll({isDisabled: !state.isOpen});
+
+  useEffect(() => {
+    if (state.isOpen && overlayRef.current) {
+      return ariaHideOutside([overlayRef.current], {shouldUseInert: true});
+    }
+  }, [state.isOpen]);
+
+  return (
+    <Overlay disableFocusManagement>
+      <FocusScope contain restoreFocus autoFocus>
+        <div {...overlayProps} ref={overlayRef} role="dialog" aria-modal="true">
+          <DismissButton onDismiss={state.close} />
+          {children}
+          <DismissButton onDismiss={state.close} />
+        </div>
+      </FocusScope>
+    </Overlay>
+  );
+}
+```
+
+Mount `FocusScope` inside `Overlay` so the portalled DOM tree is inside the scope (passing `disableFocusManagement` avoids a duplicate default scope). For non-modal panels, drop `contain`, `ariaHideOutside`, and `usePreventScroll` while keeping focus restoration and `DismissButton` so touch screen reader users always have a way to dismiss.
+
+## Animating enter and exit
+
+React unmounts conditional children immediately when an overlay closes. [useEnterAnimation and useExitAnimation](../animations) keep the overlay mounted until its CSS animation finishes, and passing `isExiting` to `Overlay` releases focus containment as soon as the exit begins.
+
+```tsx render
+"use client";
+import React, {useRef} from 'react';
+import {useOverlay} from 'react-aria/useOverlay';
+import {Overlay, DismissButton} from 'react-aria/Overlay';
+import {useOverlayTrigger} from 'react-aria/useOverlayTrigger';
+import {useOverlayPosition} from 'react-aria/useOverlayPosition';
+import {FocusScope} from 'react-aria/FocusScope';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
+import {useOverlayTriggerState, type OverlayTriggerState} from 'react-stately/useOverlayTriggerState';
+import {Button} from 'vanilla-starter/Button';
+import {Bell, X} from 'lucide-react';
+
+function AnimatedStatusPopover({
+  state,
+  isExiting,
+  triggerRef,
+  panelRef,
+  triggerOverlayProps
+}: {
+  state: OverlayTriggerState;
+  isExiting: boolean;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
+  panelRef: React.RefObject<HTMLDivElement | null>;
+  triggerOverlayProps: React.HTMLAttributes<HTMLElement>;
+}) {
+  let overlayRef = useRef<HTMLDivElement>(null);
+
+  let {overlayProps} = useOverlay(
+    {
+      isOpen: state.isOpen,
+      onClose: state.close,
+      isDismissable: true,
+      shouldCloseOnInteractOutside: el => !triggerRef.current?.contains(el)
+    },
+    overlayRef
+  );
+
+  let {overlayProps: positionProps, placement} = useOverlayPosition({
+    targetRef: triggerRef,
+    overlayRef,
+    placement: 'bottom',
+    offset: 8,
+    containerPadding: 12,
+    isOpen: state.isOpen
+  });
+
+  /*- begin focus -*/
+  let isEntering = useEnterAnimation(panelRef, Boolean(placement));
+  /*- end focus -*/
+
+  let phase = isExiting ? 'exiting' : isEntering ? 'entering' : 'open';
+
+  return (
+    /*- begin focus -*/
+    <Overlay isExiting={isExiting} disableFocusManagement>
+      <FocusScope restoreFocus autoFocus>
+        <div
+          {...triggerOverlayProps}
+          {...overlayProps}
+          {...positionProps}
+          ref={overlayRef}
+          role="dialog"
+          aria-label="Build status"
+          style={positionProps.style}>
+          <div
+            ref={panelRef}
+            className="demo-popover"
+            data-entering={isEntering || undefined}
+            data-exiting={isExiting || undefined}>
+            <DismissButton onDismiss={state.close} />
+            <div className="demo-between">
+              <span className="demo-title">Build #412 live</span>
+              <span className="demo-badge">{phase}</span>
+            </div>
+            <div className="demo-between">
+              <span className="demo-muted">All 48 checks passed 2m ago.</span>
+              <Button variant="quiet" aria-label="Dismiss status" onPress={state.close}>
+                <X size={14} />
+              </Button>
+            </div>
+            <DismissButton onDismiss={state.close} />
+          </div>
+        </div>
+      </FocusScope>
+    </Overlay>
+    /*- end focus -*/
+  );
+}
+
+function Example() {
+  let state = useOverlayTriggerState({});
+  let triggerRef = useRef<HTMLDivElement>(null);
+  let panelRef = useRef<HTMLDivElement>(null);
+  let {triggerProps, overlayProps} = useOverlayTrigger({type: 'dialog'}, state, triggerRef);
+
+  /*- begin focus -*/
+  let isExiting = useExitAnimation(panelRef, state.isOpen);
+  /*- end focus -*/
+
+  return (
+    <div className="demo-row">
+      <style>{`
+        @keyframes ra-overlay-anim-enter {
+          from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ra-overlay-anim-exit {
+          from { opacity: 1; transform: translateY(0) scale(1); }
+          to { opacity: 0; transform: translateY(-6px) scale(0.96); }
+        }
+        .demo-popover[data-entering] {
+          animation: ra-overlay-anim-enter 220ms ease-out;
+        }
+        .demo-popover[data-exiting] {
+          animation: ra-overlay-anim-exit 180ms ease-in forwards;
+        }
+      `}</style>
+      <div ref={triggerRef}>
+        <Button {...triggerProps}>
+          <Bell size={14} />
+          <span>{state.isOpen ? 'Hide status' : 'Show status'}</span>
+        </Button>
+      </div>
+      <span className="demo-badge">
+        {state.isOpen ? 'Open' : isExiting ? 'Exiting…' : 'Unmounted'}
+      </span>
+      {(state.isOpen || isExiting) && (
+        <AnimatedStatusPopover
+          state={state}
+          isExiting={isExiting}
+          triggerRef={triggerRef}
+          panelRef={panelRef}
+          triggerOverlayProps={overlayProps}
+        />
+      )}
+    </div>
+  );
+}
+```
+
+Toggle the status popover to watch it stay mounted through its exit transition before unmounting.
+
+Call `useExitAnimation` in the parent wrapper that stays mounted, wait for `Boolean(placement)` before starting enter animations on positioned overlays, and add `forwards` to `[data-exiting]` keyframes so the final frame holds until React unmounts the element.
+
+## Hook reference
+
+<SectionCardGrid
+  pages={props.pages}
+  size="XS"
+  components={[
+    'react-aria/useOverlay',
+    'react-aria/useOverlayPosition',
+    'react-aria/usePreventScroll',
+    'react-aria/ariaHideOutside',
+    'react-aria/FocusScope',
+    'react-aria/useInteractOutside',
+    'react-aria/animations',
+    'react-aria/PortalProvider',
+    'react-aria/Modal/useModalOverlay',
+    'react-aria/Popover/usePopover',
+    'react-aria/PreviewTrigger/usePreviewTrigger'
+  ]}
+/>

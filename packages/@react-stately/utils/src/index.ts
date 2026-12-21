@@ -11,4 +11,6 @@
  */
 export {useControlledState} from 'react-stately/useControlledState';
 
-export {clamp, snapValueToStep, toFixedNumber} from 'react-stately/private/utils/number';
+export {clamp} from 'react-stately/clamp';
+export {snapValueToStep} from 'react-stately/snapValueToStep';
+export {toFixedNumber} from 'react-stately/private/utils/number';

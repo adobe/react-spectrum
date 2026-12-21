@@ -12,7 +12,7 @@
 import {classNames} from '../utils/classNames';
 
 import {Grid} from '../layout/Grid';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {GridNode} from 'react-stately/useGridState';
 import listStyles from './styles.css';
 import React, {JSX} from 'react';
 import {SlotProvider} from '../utils/Slots';

@@ -1,0 +1,146 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import {StaticTable} from '../../src/StaticTable';
+import docs from 'docs:react-aria/LiveAnnouncer';
+
+export const section = 'Accessibility & Forms';
+export const group = 'Utilities';
+export const description = 'Announces dynamic messages to screen readers using managed ARIA live regions.';
+export const tags = ['LiveAnnouncer', 'announce', 'clearAnnouncer', 'destroyAnnouncer', 'aria-live', 'screen reader', 'a11y'];
+
+# LiveAnnouncer
+
+<PageDescription>Announces dynamic status messages to screen readers through managed ARIA live regions.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {announce, clearAnnouncer} from 'react-aria/LiveAnnouncer';
+import {Button} from 'vanilla-starter/Button';
+
+interface LogEntry {
+  id: number;
+  message: string;
+  assertiveness: 'polite' | 'assertive';
+}
+
+function Example() {
+  let [entries, setEntries] = React.useState<LogEntry[]>([]);
+  let nextId = React.useRef(1);
+
+  let pushAnnouncement = (message: string, assertiveness: 'polite' | 'assertive') => {
+    /*- begin focus -*/
+    announce(message, assertiveness);
+    /*- end focus -*/
+    setEntries(prev => [{id: nextId.current++, message, assertiveness}, ...prev].slice(0, 6));
+  };
+
+  let handleClear = () => {
+    /*- begin focus -*/
+    clearAnnouncer('polite');
+    clearAnnouncer('assertive');
+    /*- end focus -*/
+    setEntries([]);
+  };
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row">
+        <Button onPress={() => pushAnnouncement('Changes saved.', 'polite')}>
+          Save changes
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => pushAnnouncement('Connection lost. Retrying.', 'assertive')}>
+          Connection lost
+        </Button>
+        <Button variant="quiet" onPress={handleClear}>
+          Clear queue
+        </Button>
+      </div>
+      <div className="demo-card">
+        <div className="demo-title">Announcement log</div>
+        {entries.length === 0 ? (
+          <div className="demo-muted">
+            Trigger an action above to announce a message to screen readers.
+          </div>
+        ) : (
+          <ul className="demo-log">
+            {entries.map(entry => (
+              <li key={entry.id} className="demo-between">
+                <span>{entry.message}</span>
+                <span
+                  className="demo-badge"
+                  data-variant={entry.assertiveness === 'assertive' ? 'invalid' : undefined}>
+                  {entry.assertiveness}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+```
+
+Trigger a polite or assertive announcement above, or clear the queue to see how messages are dispatched.
+
+## Choosing polite vs. assertive
+
+`LiveAnnouncer` lazily injects a single visually hidden container with two ARIA live regions into `document.body`, allowing imperative screen-reader announcements without rendering visible UI. Because `announce` defaults to `'assertive'`, pass `'polite'` explicitly for routine status updates so you do not interrupt current speech, and call it from event handlers or effects rather than during render.
+
+<StaticTable
+  headers={['Assertiveness', 'Behavior', 'Typical use']}
+  codeColumns={[0]}
+  rows={[
+    ['polite', 'Waits for the screen reader to finish its current utterance before speaking.', 'Background saves, filter counts, non-urgent status updates.'],
+    ['assertive', 'Interrupts current screen-reader speech immediately. Default when omitted.', 'Urgent errors, drag-and-drop moves, connection loss.']
+  ]}
+/>
+
+```tsx
+announce('Changes saved.', 'polite');
+announce('Connection lost. Retrying.', 'assertive', 5000);
+announce({'aria-labelledby': statusHeadingId}, 'polite');
+```
+
+Each announcement is automatically removed from the live region after `timeout` milliseconds (default `7000`), and passing an `aria-labelledby` object lets you announce an existing element's accessible name. When a status message is already visible on screen, prefer a declarative component like [Toast](Toast) or a native `role="status"` region instead of duplicating announcements. On the first call, the announcer waits 100ms for Safari VoiceOver registration (or runs synchronously in test environments) and updates the DOM directly for Trusted Types compatibility.
+
+## Clearing stale announcements
+
+Call `clearAnnouncer` to drop queued announcements for a politeness level before starting a new interaction—such as a fresh drag session or filter search—so outdated messages do not read out. Because the announcer is a module-level singleton attached to `document.body`, call `destroyAnnouncer` in test teardown to remove the DOM node and keep tests isolated.
+
+```tsx
+function onSearchChange(query: string, count: number) {
+  clearAnnouncer('polite');
+  announce(`${count} results for ${query}.`, 'polite');
+}
+
+// In test teardown:
+afterEach(() => {
+  destroyAnnouncer();
+});
+```
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: docs.exports.announce, links: docs.links},
+    {function: docs.exports.clearAnnouncer, links: docs.links},
+    {function: docs.exports.destroyAnnouncer, links: docs.links}
+  ]}
+/>

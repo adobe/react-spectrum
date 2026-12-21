@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,67 +9,120 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-aria/i18n';
 
-export const section = 'Utilities';
+export const section = 'Hooks';
+export const group = 'Internationalization';
 export const description = 'Wraps Intl.Collator and compares and sorts strings according to the current locale.';
-
+export const tags = ['useCollator', 'collator', 'Intl.Collator', 'sort', 'compare', 'numeric', 'i18n', 'locale'];
 
 # useCollator
 
 <PageDescription>{docs.exports.useCollator.description}</PageDescription>
 
-## Introduction
-
-`useCollator` wraps a builtin browser [Intl.Collator](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Collator)
-object to provide a React Hook that integrates with the i18n system in React Aria. It handles string comparison according to the current locale,
-updating when the locale changes, and caching of collators for performance. See the
-[Intl.Collator](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Collator) docs for
-information.
-
-## Example
-
-This example includes two textfields and compares the values of the two fields using a collator according to the current locale.
-
 ```tsx render
-'use client';
+"use client";
 import React from 'react';
+import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useCollator} from 'react-aria/useCollator';
+import {Checkbox} from 'vanilla-starter/Checkbox';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 
-function Example() {
-  let [first, setFirst] = React.useState('');
-  let [second, setSecond] = React.useState('');
+const ITEMS = [
+  'Item 10',
+  'Item 2',
+  'Item 1',
+  'Äpfel',
+  'Apfel',
+  'Zebra',
+  'Ångström'
+];
 
-  let collator = useCollator();
-  let result = collator.compare(first, second);
+function SortedList({numeric}: {numeric: boolean}) {
+  let {locale} = useLocale();
+  /*- begin focus -*/
+  let collator = useCollator({numeric, sensitivity: 'base'});
+  let sorted = React.useMemo(
+    () => [...ITEMS].sort(collator.compare),
+    [collator]
+  );
+  /*- end focus -*/
 
   return (
     <>
-      <div>
-        <label htmlFor="first-string">First string</label>
-        <input
-          id="first-string"
-          value={first}
-          onChange={e => setFirst(e.target.value)} />
-        <label htmlFor="second-string">Second string</label>
-        <input
-          id="second-string"
-          value={second}
-          onChange={e => setSecond(e.target.value)} />
+      <ul className="demo-list">
+        {sorted.map((item, index) => (
+          <li key={item} className="demo-item">
+            <span>{item}</span>
+            <span className="demo-item-meta">#{index + 1}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="demo-status">
+        <span><strong>Locale:</strong> {locale}</span>
+        <span><strong>Numeric:</strong> {numeric ? 'on' : 'off'}</span>
       </div>
-      <p>
-        {result === 0
-          ? 'The strings are the same'
-          : result < 0
-            ? 'First comes before second'
-            : 'Second comes before first'
-        }
-      </p>
     </>
   );
 }
+
+function Example() {
+  let [locale, setLocale] = React.useState<'en-US' | 'sv-SE'>('en-US');
+  let [numeric, setNumeric] = React.useState(true);
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-between">
+        <SegmentedControl
+          aria-label="Select locale"
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={[locale]}
+          onSelectionChange={keys => {
+            let next = [...keys][0] as 'en-US' | 'sv-SE' | undefined;
+            if (next) {
+              setLocale(next);
+            }
+          }}>
+          <SegmentedControlItem id="en-US">English (en-US)</SegmentedControlItem>
+          <SegmentedControlItem id="sv-SE">Swedish (sv-SE)</SegmentedControlItem>
+        </SegmentedControl>
+        <Checkbox isSelected={numeric} onChange={setNumeric}>
+          <code>numeric</code>
+        </Checkbox>
+      </div>
+      <I18nProvider locale={locale}>
+        <SortedList numeric={numeric} />
+      </I18nProvider>
+    </div>
+  );
+}
 ```
+
+Try toggling `numeric` so `"Item 2"` sorts before `"Item 10"`, or switching to Swedish (`sv-SE`) to sort `"Ångström"` and `"Äpfel"` after `"Zebra"`.
+
+## Sorting and numeric ordering
+
+`useCollator` wraps the browser's [`Intl.Collator`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Collator) and subscribes to the active locale from [`I18nProvider`](I18nProvider) (or the browser default). Creating `Intl.Collator` instances can be expensive during repeated renders, so `useCollator` caches instances by locale and options in a shared map and returns the cached collator automatically.
+
+```tsx
+import {useCollator} from 'react-aria/useCollator';
+
+function FileList({files}: {files: string[]}) {
+  let collator = useCollator({numeric: true, sensitivity: 'base'});
+  let sorted = React.useMemo(
+    () => [...files].sort(collator.compare),
+    [files, collator]
+  );
+
+  return <ul>{sorted.map(name => <li key={name}>{name}</li>)}</ul>;
+}
+```
+
+Use `numeric: true` for natural ordering of numbered names (`"File 2"` before `"File 10"`), and pass `sensitivity` to control whether case or accents affect ordering. For substring filtering, use [`useFilter`](useFilter).
 
 ## API
 

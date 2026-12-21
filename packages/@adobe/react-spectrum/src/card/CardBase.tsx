@@ -30,7 +30,7 @@ import {useHasChild} from '../utils/useHasChild';
 import {useHover} from 'react-aria/useHover';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useProviderProps} from '../provider/Provider';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useSlotId} from 'react-aria/private/utils/useId';
 import {useStyleProps} from '../utils/styleProps';
 

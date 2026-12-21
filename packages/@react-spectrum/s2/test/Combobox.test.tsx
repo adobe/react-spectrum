@@ -19,7 +19,7 @@ import {
   waitFor,
   within
 } from '@react-spectrum/test-utils-internal';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Button} from '../src/Button';
 import {ComboBox, ComboBoxItem} from '../src/ComboBox';
 import {Content, Heading, Text} from '../src/Content';

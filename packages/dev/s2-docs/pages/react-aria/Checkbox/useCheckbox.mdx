@@ -18,6 +18,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/CheckboxAnatomy.svg'
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a checkbox.';
 export const isSubpage = true;
+export const tags = ['checkbox', 'toggle', 'indeterminate', 'form', 'hooks'];
 
 # useCheckbox
 
@@ -28,6 +29,40 @@ export const isSubpage = true;
 import {Checkbox} from 'hooks-starter/Checkbox';
 
 <Checkbox>Unsubscribe</Checkbox>
+```
+
+## Behavior
+
+`useCheckbox` pairs with `useToggleState` to wire a visually hidden native `<input type="checkbox">` inside a `<label>`, synchronizing pointer press, <Keyboard>Space</Keyboard> toggling, form reset, and [useFormValidation](../useFormValidation). It also syncs presentational `isIndeterminate` to `input.indeterminate` and returns `labelProps`, `inputProps`, `descriptionProps`, `errorMessageProps`, and interaction states.
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>
+    <VisuallyHidden>
+      <input {...inputProps} ref={inputRef} />
+    </VisuallyHidden>
+    <span>{children}</span>
+  </label>
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Always provide visible `children` or an `aria-label` / `aria-labelledby`; for grouped checkboxes sharing a `string[]` value, use [useCheckboxGroup](../CheckboxGroup/useCheckboxGroup).
+
+## Composing with React Aria Components
+
+To use a custom `useCheckbox` component inside React Aria Components (such as selection checkboxes in Table or GridList), consume `CheckboxContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {CheckboxContext} from 'react-aria-components/Checkbox';
+import {useContextProps} from 'react-aria-components/slots';
+
+let labelRef = useRef<HTMLLabelElement>(null);
+[props, labelRef] = useContextProps(props, labelRef, CheckboxContext);
+let {labelProps, inputProps} = useCheckbox(props, state, inputRef);
 ```
 
 ## API

@@ -12,7 +12,7 @@
 
 import {AriaProgressBarBaseProps, ProgressBarProps} from 'react-aria/useProgressBar';
 
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {classNames} from '../utils/classNames';
 import {DOMRef, LabelPosition, StyleProps} from '@react-types/shared';
 import React, {CSSProperties, HTMLAttributes} from 'react';

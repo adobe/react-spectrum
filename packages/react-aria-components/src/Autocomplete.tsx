@@ -21,10 +21,7 @@ import {
   ValueBase
 } from '@react-types/shared';
 import {AriaTextFieldProps} from 'react-aria/useTextField';
-import {
-  AutocompleteState,
-  useAutocompleteState
-} from 'react-stately/private/autocomplete/useAutocompleteState';
+import {AutocompleteState, useAutocompleteState} from 'react-stately/useAutocompleteState';
 import {
   ContextValue,
   Provider,

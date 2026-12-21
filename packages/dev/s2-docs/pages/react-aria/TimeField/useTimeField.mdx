@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/datepicker';
 import statelyDocs from 'docs:@react-stately/datepicker';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TimeFieldAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TimeFieldAnatomy.svg
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a time field component.';
 export const isSubpage = true;
+export const tags = ['time field', 'time input', 'segments', 'spinbutton', 'form', 'hooks'];
 
 # useTimeField
 
@@ -29,6 +31,64 @@ import {TimeField} from 'hooks-starter/TimeField';
 
 <TimeField label="Event time" />
 ```
+
+## Behavior
+
+`useTimeField` pairs with `useDateSegment` (from `react-aria/useDateField`) to render locale-formatted time segments (`hour`, `minute`, `second`, `dayPeriod`) as editable [spinbuttons](../useSpinButton) with 12- and 24-hour cycle support and HTML form submission.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus between editable time segments in visual order.'],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Increments or decrements the focused segment value.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Steps the focused segment by a larger page increment.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Sets the focused segment to its minimum or maximum value.'],
+    ['Digits / letters', 'Enters numeric digits directly (auto-advancing when full) or matches localized AM/PM letters.'],
+    [<><Keyboard>Backspace</Keyboard> / <Keyboard>Delete</Keyboard></>, 'Deletes the last digit or clears the segment, stepping back if already empty.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <span {...labelProps}>{label}</span>
+  <div {...fieldProps} ref={ref}>
+    {state.segments.map((segment, i) => (
+      <div
+        key={i}
+        {...segmentProps}
+        ref={segmentRef}
+        data-placeholder={segment.isPlaceholder || undefined}>
+        {segment.text}
+      </div>
+    ))}
+  </div>
+  <input {...inputProps} ref={inputRef} />
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Pass `locale` from [useLocale](../useLocale) to `useTimeFieldState`, and set `data-placeholder` on each segment so clicking empty space focuses the first unfilled segment. Render `labelProps` on a `<span>` because `fieldProps` uses `role="group"`.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `DateInput`, `DateSegment`, `Label`, `Text`, and `FieldError`:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TimeFieldStateContext', 'react-aria-components/TimeField', 'state'],
+    ['TimeFieldContext', 'react-aria-components/TimeField', 'Consumed via useContextProps from parent RAC components'],
+    ['GroupContext', 'react-aria-components/Group', '{...fieldProps, ref, isInvalid: state.isInvalid}'],
+    ['InputContext', 'react-aria-components/Input', '{...inputProps, ref: inputRef}'],
+    ['LabelContext', 'react-aria-components/Label', "{...labelProps, elementType: 'span'}"],
+    ['TextContext', 'react-aria-components/Text', '{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'],
+    ['FieldErrorContext', 'react-aria-components/FieldError', 'validation']
+  ]}
+/>
 
 ## API
 

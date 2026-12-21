@@ -10,7 +10,16 @@
  * governing permissions and limitations under the License.
  */
 
-export {setInteractionModality, useFocusVisible} from '../src/interactions/useFocusVisible';
-export type {FocusVisibleProps, FocusVisibleResult} from '../src/interactions/useFocusVisible';
+export {
+  getInteractionModality,
+  setInteractionModality,
+  useFocusVisible,
+  useFocusVisibleListener
+} from '../src/interactions/useFocusVisible';
+export type {
+  FocusVisibleHandler,
+  FocusVisibleProps,
+  FocusVisibleResult
+} from '../src/interactions/useFocusVisible';
 export type {FocusEvents} from '@react-types/shared';
 export type {Modality} from '../src/interactions/useFocusVisible';

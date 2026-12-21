@@ -11,7 +11,7 @@
  */
 
 import {AriaLabelingProps, DOMAttributes, DOMProps, RefObject} from '@react-types/shared';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {getSliderThumbId, sliderData} from './utils';
 import {mergeProps} from '../utils/mergeProps';
 import React, {LabelHTMLAttributes, OutputHTMLAttributes, useRef} from 'react';

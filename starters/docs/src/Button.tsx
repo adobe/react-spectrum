@@ -20,7 +20,10 @@ export function Button(props: ButtonProps) {
   return (
     <RACButton
       {...props}
-      className="react-aria-Button button-base"
+      className={composeRenderProps(
+        props.className,
+        className => `react-aria-Button button-base ${className || ''}`
+      )}
       data-variant={props.variant || 'primary'}>
       {composeRenderProps(props.children, (children, {isPending}) => (
         <>

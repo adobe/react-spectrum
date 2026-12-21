@@ -1,0 +1,93 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-aria/useViewportSize';
+
+export const section = 'DOM & Layout';
+export const group = 'Utilities';
+export const description = 'Tracks the current browser viewport dimensions, accounting for scrollbars, zoom, and the iOS virtual keyboard.';
+export const tags = ['useViewportSize', 'viewport', 'visualViewport', 'resize', 'keyboard', 'ios', 'responsive'];
+
+# useViewportSize
+
+<PageDescription>Returns the current browser viewport width and height, updating as the window resizes or the mobile virtual keyboard opens and closes.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useViewportSize} from 'react-aria/useViewportSize';
+
+function Example() {
+  /*- begin focus -*/
+  let {width, height} = useViewportSize();
+  /*- end focus -*/
+
+  let orientation = width >= height ? 'Landscape' : 'Portrait';
+  let previewWidth = 64;
+  let previewHeight = width > 0 ? Math.max(24, Math.min(64, Math.round((height / width) * previewWidth))) : 40;
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-card">
+        <div className="demo-between">
+          <div>
+            <div className="demo-muted">Current viewport</div>
+            <div className="demo-viewport-metric">
+              {width} × {height} px
+            </div>
+            <div className="demo-muted">
+              {orientation} · Resize the browser window to update
+            </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="demo-surface"
+            style={{width: previewWidth, height: previewHeight}}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+Try resizing your browser window to watch the viewport dimensions and aspect-ratio preview update.
+
+## Responding to virtual keyboards and zoom
+
+`useViewportSize` listens to `window.visualViewport` (excluding scrollbars and ignoring pinch-zoom updates) so overlays can track the available height when mobile software keyboards open—including anticipating early dismissal on iOS Safari. During server rendering it returns `{width: 0, height: 0}` via [`useIsSSR`](useIsSSR) to avoid hydration mismatches, then syncs on mount.
+
+```tsx
+import {useViewportSize} from 'react-aria/useViewportSize';
+
+function MobileSheet({children}: {children: React.ReactNode}) {
+  let viewport = useViewportSize();
+
+  return (
+    <div
+      style={{
+        maxHeight: viewport.height > 0 ? viewport.height - 32 : undefined,
+        overflow: 'auto'
+      }}>
+      {children}
+    </div>
+  );
+}
+```
+
+Guard against `0` on initial SSR render when computing ratios or offsets, and use CSS media queries for static responsive layouts or [`useResizeObserver`](useResizeObserver) when measuring an individual container.
+
+## API
+
+<FunctionAPI function={docs.exports.useViewportSize} links={docs.links} />

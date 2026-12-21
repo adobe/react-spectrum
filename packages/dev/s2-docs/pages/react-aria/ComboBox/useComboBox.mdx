@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/combobox';
 import statelyDocs from 'docs:@react-stately/combobox';
 import Anatomy from '../ComboBoxAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '../ComboBoxAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a combo box component.';
 export const isSubpage = true;
+export const tags = ['combobox', 'autocomplete', 'virtual focus', 'hooks'];
 
 # useComboBox
 
@@ -36,6 +38,64 @@ import {ComboBox, ComboBoxItem} from 'hooks-starter/ComboBox';
   <ComboBoxItem>Snake</ComboBoxItem>
 </ComboBox>
 ```
+
+## Behavior
+
+`useComboBox` pairs a text input with a filterable popup listbox, keeping DOM focus in the input while tracking the highlighted option via virtual focus (`aria-activedescendant`).
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Typing', <>Filters options (pass <code>defaultFilter</code> from <code>useFilter</code> to <code>useComboBoxState</code>) and opens the popup when <code>menuTrigger</code> is <code>"input"</code> (default).</>],
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard></>, 'Opens the popup when closed, or moves virtual focus through matching options without leaving the input.'],
+    [<Keyboard>Enter</Keyboard>, 'Commits the virtually focused option and closes the popup.'],
+    [<Keyboard>Escape</Keyboard>, 'Closes the popup, or clears/reverts the input text when already closed.'],
+    ['Trigger button press', 'Opens or closes the popup listbox and focuses the input.'],
+    ['Blur / Outside press', <>Closes the popup and reverts unmatched input text unless <code>allowsCustomValue</code> is true.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>Favorite animal</label>
+  <div ref={fieldRef}>
+    <input {...inputProps} ref={inputRef} />
+    <button {...buttonProps} ref={buttonRef}>▼</button>
+  </div>
+  {state.isOpen && (
+    <Popover triggerRef={fieldRef} popoverRef={popoverRef} isNonModal state={state}>
+      <div {...listBoxProps} ref={listBoxRef}>...</div>
+    </Popover>
+  )}
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+`useComboBox` requires `inputRef`, `listBoxRef`, and `popoverRef` (plus an optional `buttonRef`) to coordinate virtual focus, scrolling, and outside interactions. Configure the popover as non-modal (`isNonModal: true`) so typing and screen reader navigation remain active in the input while the list is open.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `Label`, `Input`, `Button`, `Popover`, and `ListBox`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ComboBoxStateContext', 'react-aria-components/ComboBox', <><code>state</code> from <code>useComboBoxState</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>labelProps</code> from <code>useComboBox</code></>],
+    ['InputContext', 'react-aria-components/Input', <><code>{'{...inputProps, ref: inputRef}'}</code></>],
+    ['ButtonContext', 'react-aria-components/Button', <><code>{'{...buttonProps, ref: buttonRef, isPressed: state.isOpen}'}</code></>],
+    ['OverlayTriggerStateContext', 'react-aria-components/Dialog', <><code>state</code> from <code>useComboBoxState</code></>],
+    ['PopoverContext', 'react-aria-components/Popover', <><code>{'{ref: popoverRef, triggerRef: fieldRef, scrollRef: listBoxRef, isNonModal: true}'}</code></>],
+    ['ListBoxContext', 'react-aria-components/ListBox', <><code>{'{...listBoxProps, ref: listBoxRef}'}</code></>],
+    ['ListStateContext', 'react-aria-components/ListBox', <><code>state</code> from <code>useComboBoxState</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{'{slots: {description: descriptionProps, errorMessage: errorMessageProps}}'}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <><code>validation</code> result from <code>useComboBox</code></>]
+  ]}
+/>
 
 ## API
 

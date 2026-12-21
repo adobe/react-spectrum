@@ -13,7 +13,7 @@
 jest.mock('react-aria/src/live-announcer/LiveAnnouncer');
 
 import {act, fireEvent, pointerMap, render} from '@react-spectrum/test-utils-internal';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Chat, Thread, ThreadItem} from '../src/Chat';
 import {PromptField, PromptTokenField} from '../src/PromptField';
 import React from 'react';

@@ -11,7 +11,7 @@ import {
   RefObject,
   ValidationState
 } from '@react-types/shared';
-import {clamp} from 'react-stately/private/utils/number';
+import {clamp} from 'react-stately/clamp';
 import {focusWithoutScrolling} from '../utils/focusWithoutScrolling';
 import {getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {getSliderThumbId, sliderData} from './utils';

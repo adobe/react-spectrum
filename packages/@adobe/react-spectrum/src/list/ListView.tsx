@@ -54,7 +54,7 @@ import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
 import {useProvider} from '../provider/Provider';
 import {useStyleProps} from '../utils/styleProps';
-import {Virtualizer} from 'react-aria/private/virtualizer/Virtualizer';
+import {Virtualizer} from 'react-aria/Virtualizer';
 
 export interface SpectrumListViewProps<T>
   extends

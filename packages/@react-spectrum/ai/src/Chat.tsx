@@ -11,7 +11,7 @@
  */
 
 import {ActionButton} from '@react-spectrum/s2';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {ButtonContext} from 'react-aria-components/Button';
 import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
 import {
@@ -47,11 +47,11 @@ import {inertValue} from 'react-aria/private/utils/inertValue';
 import intlMessages from '../intl/*.json';
 import {ListLayout} from './ListLayout';
 import {ListStateContext} from 'react-aria-components/ListBox';
-import {LoaderNode} from 'react-aria/private/collections/BaseCollection';
+import {LoaderNode} from 'react-aria/CollectionBuilder';
 import {mergeStyles} from '@react-spectrum/s2/mergeStyles';
 import {scrollFade} from './style/style-macro' with {type: 'macro'};
 import {useDOMRef} from './useDOMRef';
-import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLoadMoreSentinel} from 'react-aria/private/utils/useLoadMoreSentinel';

@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/radio';
 import statelyDocs from 'docs:@react-stately/radio';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/RadioGroupAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/RadioGroupAnatomy.sv
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a radio group component.';
 export const isSubpage = true;
+export const tags = ['radio', 'group', 'form', 'keyboard', 'hooks'];
 
 # useRadioGroup
 
@@ -32,6 +34,55 @@ import {RadioGroup, Radio} from 'hooks-starter/RadioGroup';
   <Radio value="cats">Cats</Radio>
 </RadioGroup>
 ```
+
+## Behavior
+
+`useRadioGroup` and `useRadio` coordinate a mutually exclusive group of visually hidden `<input type="radio">` elements backed by `useRadioGroupState`, setting `role="radiogroup"`, a shared `name`, and field/validation associations via [useField](../useField). Roving `tabIndex`, form reset, and cyclic arrow-key navigation across enabled radios are handled automatically.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, <>Moves focus to and selects the next enabled radio, wrapping to the first (<Keyboard>ArrowRight</Keyboard> reverses in horizontal RTL).</>],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowLeft</Keyboard></>, <>Moves focus to and selects the previous enabled radio, wrapping to the last (<Keyboard>ArrowLeft</Keyboard> reverses in horizontal RTL).</>],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift+Tab</Keyboard></>, 'Moves into or out of the group as a single tab stop on the selected radio (or first/last when unselected).'],
+    [<Keyboard>Space</Keyboard>, 'Selects the focused radio if no option is currently selected.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...radioGroupProps}>
+  <span {...labelProps}>{label}</span>
+  <label {...radioLabelProps}>
+    <VisuallyHidden>
+      <input {...inputProps} ref={inputRef} />
+    </VisuallyHidden>
+    <span>{children}</span>
+  </label>
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Pass the exact same `RadioGroupState` instance to `useRadioGroup` and every `useRadio`, and render the group label as a `<span>` rather than a `<label>`.
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to compose React Aria Components such as `Radio`, `Label`, and `FieldError` inside your group:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['RadioGroupContext', 'react-aria-components/RadioGroup', <>Group props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['RadioGroupStateContext', 'react-aria-components/RadioGroup', <><code>state</code> from <code>useRadioGroupState</code></>],
+    ['RadioContext', 'react-aria-components/RadioGroup', <>Per-radio props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>{`{...labelProps, elementType: 'span'}`}</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{`{slots: {description: descriptionProps, errorMessage: errorMessageProps}}`}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <>Validation result from <code>useRadioGroup</code></>]
+  ]}
+/>
 
 ## API
 

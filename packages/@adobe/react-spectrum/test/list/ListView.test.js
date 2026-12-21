@@ -23,7 +23,7 @@ import {
   within
 } from '@react-spectrum/test-utils-internal';
 import {ActionButton} from '../../src/button/ActionButton';
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {FocusExample} from '../../stories/list/ListViewActions.stories';
 import {Item} from 'react-stately/Item';
 import {ListView} from '../../src/list/ListView';

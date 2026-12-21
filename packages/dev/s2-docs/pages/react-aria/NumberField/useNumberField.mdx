@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/numberfield';
 import statelyDocs from 'docs:@react-stately/numberfield';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/NumberFieldAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/NumberFieldAnatomy.s
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a number field component.';
 export const isSubpage = true;
+export const tags = ['number', 'stepper', 'spinbutton', 'formatting', 'form', 'hooks'];
 
 # useNumberField
 
@@ -29,6 +31,58 @@ import {NumberField} from 'hooks-starter/NumberField';
 
 <NumberField label="Price" defaultValue={6} formatOptions={{style: 'currency', currency: 'USD'}} />
 ```
+
+## Behavior
+
+`useNumberField` combines [useSpinButton](../useSpinButton), [useScrollWheel](../useScrollWheel), and locale-aware number parsing and formatting via `useNumberFieldState`. It configures a formatted `type="text"` input with a platform-tuned `inputMode` and returns `incrementButtonProps` and `decrementButtonProps` with press-and-hold repeat.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Increments or decrements the value by step.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, <>Jumps to <code>minValue</code> or <code>maxValue</code> when defined.</>],
+    [<><Keyboard>Enter</Keyboard> / Blur</>, <>Commits and formats the typed value, snapping or validating according to <code>commitBehavior</code>.</>],
+    ['Scroll wheel', <>Steps the value while focused (disable with <code>isWheelDisabled</code>).</>],
+    ['Hold stepper button', 'Repeats increment or decrement continuously until released or a bound is reached.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>{label}</label>
+  <div {...groupProps}>
+    <input {...inputProps} ref={inputRef} />
+    <button {...decrementButtonProps} ref={decrementRef}>-</button>
+    <button {...incrementButtonProps} ref={incrementRef}>+</button>
+  </div>
+  <input type="hidden" name={name} value={value} />
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Pass `locale` from [useLocale](../useLocale) to `useNumberFieldState`, and pass `incrementButtonProps` and `decrementButtonProps` into [useButton](../Button/useButton) rather than spreading them directly onto `<button>`. Render the hidden `<input type="hidden">` for HTML form submission—`useNumberField` strips `name` and `form` from the visible formatted input so forms receive a raw numeric string.
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to compose React Aria Components such as `Group`, `Input`, `Label`, [Button](../Button), and `FieldError` with your hook:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['NumberFieldContext', 'react-aria-components/NumberField', <>Field props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['NumberFieldStateContext', 'react-aria-components/NumberField', <><code>state</code> from <code>useNumberFieldState</code></>],
+    ['LabelContext', 'react-aria-components/Label', <><code>labelProps</code></>],
+    ['GroupContext', 'react-aria-components/Group', <><code>groupProps</code></>],
+    ['InputContext', 'react-aria-components/Input', <><code>{`{...inputProps, ref: inputRef}`}</code></>],
+    ['ButtonContext', 'react-aria-components/Button', <><code>{`{slots: {increment: incrementButtonProps, decrement: decrementButtonProps}}`}</code></>],
+    ['TextContext', 'react-aria-components/Text', <><code>{`{slots: {description: descriptionProps, errorMessage: errorMessageProps}}`}</code></>],
+    ['FieldErrorContext', 'react-aria-components/FieldError', <>Validation result from <code>useNumberField</code></>]
+  ]}
+/>
 
 ## API
 

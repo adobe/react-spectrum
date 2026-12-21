@@ -1,0 +1,197 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import {FunctionAPIGroup} from '../../../src/FunctionAPI';
+import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
+import docs from 'docs:react-aria/useAutocomplete';
+import statelyDocs from 'docs:react-stately/useAutocompleteState';
+
+export const section = 'Hooks';
+export const isSubpage = true;
+export const description = 'Provides the behavior and accessibility implementation for filtering a collection with a text input.';
+export const tags = ['autocomplete', 'filter', 'search', 'virtual focus', 'hooks'];
+
+# useAutocomplete
+
+<PageDescription>{docs.exports.useAutocomplete.description}</PageDescription>
+
+```tsx render
+"use client";
+import {type ReactNode, useRef} from 'react';
+import {useAutocomplete, type AriaAutocompleteProps} from 'react-aria/useAutocomplete';
+import {useAutocompleteState} from 'react-stately/useAutocompleteState';
+import {useFilter} from 'react-aria/useFilter';
+import {Provider} from 'react-aria-components/slots';
+import {
+  AutocompleteStateContext,
+  FieldInputContext,
+  SelectableCollectionContext
+} from 'react-aria-components/Autocomplete';
+import {SearchField} from 'vanilla-starter/SearchField';
+import {ListBox, ListBoxItem} from 'vanilla-starter/ListBox';
+
+function Autocomplete<T>(props: AriaAutocompleteProps<T> & {children: ReactNode}) {
+  let state = useAutocompleteState(props);
+  let inputRef = useRef<HTMLInputElement | null>(null);
+  let collectionRef = useRef<HTMLElement>(null);
+  let {
+    inputProps,
+    collectionProps,
+    collectionRef: mergedCollectionRef,
+    filter: filterFn
+  } = useAutocomplete(
+    {
+      ...props,
+      inputRef,
+      collectionRef
+    },
+    state
+  );
+
+  return (
+    <Provider
+      values={[
+        [AutocompleteStateContext, state],
+        [FieldInputContext, {...inputProps, ref: inputRef}],
+        [
+          SelectableCollectionContext,
+          {...collectionProps, filter: filterFn, ref: mergedCollectionRef}
+        ]
+      ]}>
+      {props.children}
+    </Provider>
+  );
+}
+
+function Example() {
+  let {contains} = useFilter({sensitivity: 'base'});
+
+  return (
+    <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+      <Autocomplete filter={contains}>
+        <SearchField
+          aria-label="Search commands"
+          placeholder="Type a command..."
+          style={{width: 250}} />
+        <ListBox
+          aria-label="Commands"
+          selectionMode="multiple"
+          renderEmptyState={() => 'No matching commands'}
+          style={{height: 220}}>
+          <ListBoxItem>Create new file</ListBoxItem>
+          <ListBoxItem>Open file</ListBoxItem>
+          <ListBoxItem>Save all files</ListBoxItem>
+          <ListBoxItem>Toggle sidebar</ListBoxItem>
+          <ListBoxItem>Format document</ListBoxItem>
+          <ListBoxItem>Run test suite</ListBoxItem>
+        </ListBox>
+      </Autocomplete>
+    </div>
+  );
+}
+```
+
+Try typing to filter the command list, then use <Keyboard>ArrowUp</Keyboard>, <Keyboard>ArrowDown</Keyboard>, and <Keyboard>Enter</Keyboard> to select items without leaving the search field.
+
+## Behavior
+
+`useAutocomplete` links a text input (such as [SearchField](../SearchField) or [TextField](../TextField)) with a selectable collection (such as [ListBox](../ListBox) or [Menu](../Menu)), keeping real DOM focus in the input while forwarding keyboard navigation to the collection via virtual focus (`aria-activedescendant`).
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    ['Typing forward', 'Filters the collection and virtually focuses the first match unless disableAutoFocusFirst is set, with a brief announcement delay for screen readers.'],
+    [<><Keyboard>Backspace</Keyboard> / <Keyboard>Delete</Keyboard> / Paste</>, 'Updates the query and clears virtual focus so cursor edits are announced cleanly.'],
+    [<><Keyboard>ArrowDown</Keyboard> / <Keyboard>ArrowUp</Keyboard> / <Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard> / <Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Navigates collection items and updates aria-activedescendant on the input.'],
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves the text caret when no item has virtual focus; otherwise forwards to the collection for grids or submenus.'],
+    [<Keyboard>Enter</Keyboard>, 'Triggers click or action on the virtually focused item without leaving the input.'],
+    ['Pointer down in input', 'Clears virtual focus when clicking back into the input so caret placement works normally.']
+  ]}
+/>
+
+### Custom filtering
+
+Pass a `filter` callback (such as `contains` from [useFilter](../useFilter)) to `useAutocomplete` and forward the returned `filter` through `SelectableCollectionContext` so child collections filter automatically against `state.inputValue`.
+
+```tsx
+let {contains} = useFilter({sensitivity: 'base'});
+
+<Autocomplete filter={(textValue, inputValue) => contains(textValue, inputValue)}>
+  <SearchField aria-label="Search commands" placeholder="Type a command..." />
+  <ListBox aria-label="Commands">
+    {/* items are filtered automatically */}
+  </ListBox>
+</Autocomplete>
+```
+
+Set `disableVirtualFocus` when users should tab directly into the collection instead of navigating via virtual focus (this fallback also activates automatically on iOS and Android screen readers, or when the wrapped collection keeps a root `tabindex`).
+
+## DOM structure
+
+```tsx
+<div>
+  <input {...inputProps} ref={inputRef} />
+  <ul {...collectionProps} ref={mergedCollectionRef}>
+    ...
+  </ul>
+</div>
+```
+
+Pass `inputProps` into [useSearchField](../SearchField/useSearchField) or [useTextField](../TextField/useTextField) and `collectionProps` into [useListBox](../ListBox/useListBox) or [useMenu](../Menu/useMenu), and always attach the merged `collectionRef` returned by `useAutocomplete` so focus and virtual-focus support are tracked.
+
+## Composing with React Aria Components
+
+Pass the hook's returned state, props, and refs through `Provider` (see [Contexts](../customization#contexts)) so child React Aria Components connect automatically. Always forward the `collectionRef` returned by `useAutocomplete` rather than only your original ref—it includes an internal callback ref that tracks focus and virtual-focus support.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['AutocompleteStateContext', 'react-aria-components/Autocomplete', 'AutocompleteState from useAutocompleteState (inputValue, setInputValue, and focusedNodeId).'],
+    ['FieldInputContext', 'react-aria-components/Autocomplete', '{...inputProps, ref: inputRef} wired into child SearchField, TextField, or TokenField components.'],
+    ['SelectableCollectionContext', 'react-aria-components/Autocomplete', '{...collectionProps, filter, ref: mergedCollectionRef} wired into child ListBox, Menu, GridList, Table, or TagGroup components.']
+  ]}
+/>
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: statelyDocs.exports.useAutocompleteState, links: statelyDocs.links},
+    {function: docs.exports.useAutocomplete, links: docs.links},
+  ]}
+/>
+
+### AutocompleteStateOptions
+
+<InterfaceType {...statelyDocs.exports.AutocompleteStateOptions} links={statelyDocs.links} />
+
+### AutocompleteState
+
+<InterfaceType {...statelyDocs.exports.AutocompleteState} links={statelyDocs.links} />
+
+### AriaAutocompleteOptions
+
+<InterfaceType {...docs.exports.AriaAutocompleteOptions} links={docs.links} />
+
+### AutocompleteAria
+
+<InterfaceType {...docs.exports.AutocompleteAria} links={docs.links} grouped={false} />
+
+### InputProps
+
+<InterfaceType {...docs.exports.InputProps} links={docs.links} />
+
+### CollectionOptions
+
+<InterfaceType {...docs.exports.CollectionOptions} links={docs.links} />

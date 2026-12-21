@@ -1,0 +1,203 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPI} from '../../src/FunctionAPI';
+import {InterfaceType} from '../../src/types';
+import docs from 'docs:react-aria/useTypeSelect';
+
+export const section = 'Collections & Selection';
+export const group = 'Interactions';
+export const description = 'Handles typeahead keyboard navigation to jump focus to matching items in any collection.';
+export const tags = ['typeahead', 'type-to-select', 'search', 'keyboard', 'collection', 'selection', 'focus'];
+
+# useTypeSelect
+
+<PageDescription>{docs.exports.useTypeSelect.description}</PageDescription>
+
+```tsx render
+"use client";
+import React, {useMemo, useRef, useState} from 'react';
+import {useTypeSelect} from 'react-aria/useTypeSelect';
+import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
+import {useCollator} from 'react-aria/useCollator';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {useMultipleSelectionState, SelectionManager} from 'react-stately/useMultipleSelectionState';
+import {ListCollection} from 'react-stately/useListState';
+import type {Node} from '@react-types/shared';
+
+const COUNTRIES = [
+  {id: 'au', name: 'Australia', code: 'UTC+10'},
+  {id: 'br', name: 'Brazil', code: 'UTC-3'},
+  {id: 'ca', name: 'Canada', code: 'UTC-5'},
+  {id: 'de', name: 'Germany', code: 'UTC+1'},
+  {id: 'jp', name: 'Japan', code: 'UTC+9'},
+  {id: 'sg', name: 'Singapore', code: 'UTC+8'},
+  {id: 'kr', name: 'South Korea', code: 'UTC+9'},
+  {id: 'es', name: 'Spain', code: 'UTC+1'},
+  {id: 'se', name: 'Sweden', code: 'UTC+1'},
+  {id: 'gb', name: 'United Kingdom', code: 'UTC+0'},
+  {id: 'us', name: 'United States', code: 'UTC-5'}
+];
+
+function CountryTypeSelect() {
+  let listRef = useRef<HTMLUListElement>(null);
+  let [lastMatched, setLastMatched] = useState<string | null>(null);
+
+  let collection = useMemo(
+    () =>
+      new ListCollection(
+        COUNTRIES.map(
+          (country, index): Node<typeof country> => ({
+            type: 'item',
+            key: country.id,
+            value: country,
+            level: 0,
+            hasChildNodes: false,
+            childNodes: [],
+            rendered: country.name,
+            textValue: country.name,
+            index
+          })
+        )
+      ),
+    []
+  );
+
+  let selectionState = useMultipleSelectionState({selectionMode: 'single'});
+  let selectionManager = useMemo(
+    () => new SelectionManager(collection, selectionState),
+    [collection, selectionState]
+  );
+
+  let collator = useCollator({usage: 'search', sensitivity: 'base'});
+  let keyboardDelegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection,
+        ref: listRef,
+        collator
+      }),
+    [collection, collator]
+  );
+
+  let {typeSelectProps} = useTypeSelect({
+    keyboardDelegate,
+    selectionManager,
+    onTypeSelect(key) {
+      let item = collection.getItem(key);
+      if (item) {
+        setLastMatched(item.textValue);
+      }
+    }
+  });
+
+  let {isFocusVisible, focusProps} = useFocusRing();
+  let focusedKey = selectionManager.focusedKey;
+
+  return (
+    <div className="demo-stack">
+      <ul
+        {...mergeProps(typeSelectProps, focusProps)}
+        ref={listRef}
+        tabIndex={0}
+        role="listbox"
+        aria-label="Countries"
+        aria-activedescendant={focusedKey ? `country-${focusedKey}` : undefined}
+        className="demo-list"
+        data-scrollable
+        data-focus-visible={isFocusVisible || undefined}>
+        {[...collection].map(item => {
+          let isFocused = focusedKey === item.key;
+          return (
+            <li
+              key={item.key}
+              id={`country-${item.key}`}
+              role="option"
+              aria-selected={isFocused}
+              className="demo-item"
+              data-focused={isFocused || undefined}
+              onClick={() => {
+                selectionManager.setFocusedKey(item.key);
+                listRef.current?.focus();
+              }}>
+              <span>{item.value!.name}</span>
+              <span className="demo-item-meta">{item.value!.code}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="demo-status">
+        <span><strong>Last typeahead match:</strong> {lastMatched ?? 'None yet'}</span>
+      </div>
+    </div>
+  );
+}
+
+<CountryTypeSelect />
+```
+
+Focus the list, then type `"united s"` to match a multi-word prefix or press `s` repeatedly to cycle through countries starting with S.
+
+## Matching items with a collator
+
+`useTypeSelect` buffers printable keys, asks your keyboard delegate for the next matching item via `getKeyForSearch`, and updates the focused key in the selection manager. Built-in delegates like `ListKeyboardDelegate` and `GridKeyboardDelegate` match against each item's `textValue` and require an `Intl.Collator`—without `getKeyForSearch` or a collator, typeahead does nothing.
+
+```tsx
+let collator = useCollator({usage: 'search', sensitivity: 'base'});
+let keyboardDelegate = useMemo(
+  () => new ListKeyboardDelegate({collection, ref: listRef, collator}),
+  [collection, collator]
+);
+
+let {typeSelectProps} = useTypeSelect({
+  keyboardDelegate,
+  selectionManager
+});
+
+<ul {...typeSelectProps} ref={listRef} tabIndex={0}>...</ul>
+```
+
+Pressing the same letter repeatedly cycles through items starting with that character, and pressing Space mid-search extends multi-word queries without triggering item selection. Modifier shortcuts are ignored, the buffer clears after a brief pause, and events bubbled through React portals outside the container are skipped.
+
+## Reacting to matches without changing selection
+
+By default, `useTypeSelect` only moves focus—it does not mutate selection, handle arrow navigation, or scroll items into view. Pass `onTypeSelect` when typing should also update selection directly, such as on a closed Select trigger button, or announce and scroll the matched item.
+
+```tsx
+let {typeSelectProps} = useTypeSelect({
+  keyboardDelegate,
+  selectionManager,
+  onTypeSelect(key) {
+    selectionManager.replaceSelection(key);
+  }
+});
+
+<button {...mergeProps(buttonProps, typeSelectProps)}>
+  {selectedItem?.textValue ?? 'Choose a country'}
+</button>
+```
+
+[`useSelectableCollection`](useSelectableCollection) already includes `useTypeSelect` by default, so use it directly only on custom widgets—or pass `disallowTypeAhead: true` to `useSelectableCollection` to avoid handling keys twice.
+
+## API
+
+<FunctionAPI function={docs.exports.useTypeSelect} links={docs.links} />
+
+### AriaTypeSelectOptions
+
+<InterfaceType {...docs.exports.AriaTypeSelectOptions} links={docs.links} />
+
+### TypeSelectAria
+
+<InterfaceType {...docs.exports.TypeSelectAria} links={docs.links} grouped={false} />

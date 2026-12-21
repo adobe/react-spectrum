@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -9,57 +9,116 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 import docs from 'docs:@react-aria/i18n';
 import typeDocs from 'docs:@internationalized/number';
 
-export const section = 'Utilities';
+export const section = 'Hooks';
+export const group = 'Internationalization';
 export const description = 'Wraps Intl.NumberFormat and formats numbers for the current locale.';
+export const tags = ['useNumberFormatter', 'NumberFormatter', 'Intl.NumberFormat', 'number', 'currency', 'percent', 'unit', 'i18n', 'locale'];
 
 # useNumberFormatter
 
 <PageDescription>{docs.exports.useNumberFormatter.description}</PageDescription>
 
-## Introduction
-
-`useNumberFormatter` wraps a builtin browser [Intl.NumberFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat)
-object to provide a React Hook that integrates with the i18n system in React Aria. It handles formatting numbers for the current locale,
-updating when the locale changes, and caching of number formatters for performance. See the
-[Intl.NumberFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat) docs for
-information on formatting options.
-
-## Example
-
-This example displays a currency value for two locales: USA, and Germany. Two instances of the `Currency` component are rendered,
-using the [I18nProvider](I18nProvider) to specify the locale to display.
-
 ```tsx render
-'use client';
-import {I18nProvider} from 'react-aria/I18nProvider';
+"use client";
+import React from 'react';
+import {I18nProvider, useLocale} from 'react-aria/I18nProvider';
 import {useNumberFormatter} from 'react-aria/useNumberFormatter';
+import {SegmentedControl, SegmentedControlItem} from 'vanilla-starter/SegmentedControl';
 
-function Currency({value, currency}) {
-  let formatter = useNumberFormatter({
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0
-  });
+const LOCALES = [
+  {code: 'en-US', currency: 'USD'},
+  {code: 'de-DE', currency: 'EUR'},
+  {code: 'ja-JP', currency: 'JPY'},
+  {code: 'ar-EG', currency: 'EGP'}
+] as const;
+
+function NumberPreview({currency}: {currency: string}) {
+  let {locale, direction} = useLocale();
+  /*- begin focus -*/
+  let currencyFormatter = useNumberFormatter({style: 'currency', currency});
+  let percentFormatter = useNumberFormatter({style: 'percent', maximumFractionDigits: 1});
+  let unitFormatter = useNumberFormatter({style: 'unit', unit: 'kilometer-per-hour'});
+  /*- end focus -*/
 
   return (
-    <p>{formatter.format(value)}</p>
+    <div className="demo-card" lang={locale} dir={direction}>
+      <div className="demo-between">
+        <span className="demo-title">Formatted values</span>
+        <span className="demo-badge">{locale}</span>
+      </div>
+      <div className="demo-status">
+        <span><strong>Currency:</strong> {currencyFormatter.format(12540.75)}</span>
+      </div>
+      <div className="demo-status">
+        <span><strong>Percent:</strong> {percentFormatter.format(0.842)}</span>
+      </div>
+      <div className="demo-status">
+        <span><strong>Unit:</strong> {unitFormatter.format(120)}</span>
+      </div>
+    </div>
   );
 }
 
-<>
-  <I18nProvider locale="en-US">
-    <Currency value={125000} currency="USD" />
-  </I18nProvider>
-  <I18nProvider locale="de-DE">
-    <Currency value={350000} currency="EUR" />
-  </I18nProvider>
-</>
+function Example() {
+  let [selected, setSelected] = React.useState<(typeof LOCALES)[number]>(LOCALES[0]);
+
+  return (
+    <div className="demo-stack">
+      <SegmentedControl
+        aria-label="Select locale"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[selected.code]}
+        onSelectionChange={keys => {
+          let code = [...keys][0];
+          let next = LOCALES.find(item => item.code === code);
+          if (next) {
+            setSelected(next);
+          }
+        }}>
+        {LOCALES.map(item => (
+          <SegmentedControlItem key={item.code} id={item.code}>{item.code}</SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      <I18nProvider locale={selected.code}>
+        <NumberPreview currency={selected.currency} />
+      </I18nProvider>
+    </div>
+  );
+}
 ```
+
+Try switching locales to compare currency symbols, decimal separators, unit labels, and numbering systems such as Arabic-Indic digits in `ar-EG`.
+
+## Currency, units, and numbering systems
+
+`useNumberFormatter` wraps [`NumberFormatter`](internationalized/number/NumberFormatter) from `@internationalized/number`, which extends [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat) with cross-browser fixes and caches formatters per locale and options. It automatically re-formats when the active [`I18nProvider`](I18nProvider) locale changes.
+
+```tsx
+import {useNumberFormatter} from 'react-aria/useNumberFormatter';
+
+function PriceTag({amount, currency}: {amount: number; currency: string}) {
+  let formatter = useNumberFormatter({
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
+    numberingSystem: 'latn'
+  });
+
+  return <span>{formatter.format(amount)}</span>;
+}
+```
+
+## Examples
+
+<ExampleList tag="useNumberFormatter" pages={props.pages} />
 
 ## API
 

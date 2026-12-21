@@ -1,25 +1,133 @@
 .draggable {
-  display: inline-block;
+  --button-color: var(--gray);
+  --button-background: oklch(from var(--button-color) var(--lightness-100) var(--chroma-100) h);
+  --button-gradient: oklch(from var(--button-color) var(--lightness-200) var(--chroma-200) h);
+  --button-border: oklch(from var(--button-color) var(--lightness-300) var(--chroma-300) h);
+  --button-highlight: rgb(255 255 255 / 0.8);
+  --button-shadow: oklch(from var(--button-color) var(--lightness-400) var(--chroma-400) h);
+  --button-text: oklch(from var(--button-color) var(--lightness-1400) var(--chroma-1400) h);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
   vertical-align: top;
-  border: 1px solid gray;
-  padding: 10px;
+  min-height: var(--spacing-9);
+  padding: var(--spacing-2) var(--spacing-3);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--button-background);
+  color: var(--button-text);
+  box-shadow:
+    inset 0 -1px 0 var(--button-shadow),
+    inset 0 0 0 1px var(--button-border),
+    inset 0 2px 0 var(--button-highlight),
+    inset 0 -8px 8px -2px var(--button-gradient);
+  font: var(--font-size) system-ui;
+  font-weight: 500;
+  cursor: grab;
+  user-select: none;
+  outline: none;
+  box-sizing: border-box;
+  transition-property: opacity, background, box-shadow;
+  transition-duration: 150ms;
+  forced-color-adjust: none;
+
+  @media (prefers-color-scheme: dark) {
+    --button-shadow: oklch(from var(--button-color) var(--lightness-200) var(--chroma-200) h);
+    --button-highlight: rgb(255 255 255 / 0.15);
+    box-shadow:
+      inset 0 1px 0 var(--button-highlight),
+      inset 0 -1px 0 var(--button-shadow),
+      inset 0 0 0 1px var(--button-border),
+      inset 0 8px 8px -2px var(--button-gradient);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    box-shadow: none;
+    background: var(--border-color-disabled);
+    color: var(--text-color-disabled);
+    cursor: default;
+  }
 }
 
 .draggable.dragging {
   opacity: 0.5;
+  cursor: grabbing;
 }
 
 .droppable {
-  width: 100px;
-  height: 80px;
-  border-radius: 6px;
-  display: inline-block;
-  padding: 20px;
-  margin-left: 20px;
-  border: 2px dotted gray;
+  width: 180px;
+  height: 112px;
+  padding: var(--spacing-3);
+  border-radius: calc(var(--radius) + var(--spacing-1));
+  border: 1.5px dashed var(--border-color);
+  background: var(--overlay-background);
+  color: var(--text-color);
+  font: var(--font-size) system-ui;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  vertical-align: top;
   white-space: pre-wrap;
+  outline: none;
+  overflow: auto;
+  box-sizing: border-box;
+  transition-property: border-color, background, outline;
+  transition-duration: 150ms;
+  forced-color-adjust: none;
+
+  &:not(:first-child) {
+    margin-inline-start: var(--spacing-4);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -1px;
+  }
+
+  &[aria-disabled='true'] {
+    border-color: var(--border-color-disabled);
+    background: var(--gray-100);
+    color: var(--text-color-disabled);
+  }
 }
 
 .droppable.target {
-  border: 2px solid var(--blue);
+  border-style: solid;
+  border-color: var(--highlight-background);
+  background: var(--highlight-overlay);
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -1px;
+}
+
+@media (forced-colors: active) {
+  .draggable {
+    background: ButtonFace;
+    color: ButtonText;
+    box-shadow: inset 0 0 0 1px ButtonBorder;
+
+    &[aria-disabled='true'] {
+      color: GrayText;
+      box-shadow: inset 0 0 0 1px GrayText;
+    }
+  }
+
+  .droppable {
+    background: Canvas;
+    color: CanvasText;
+    border-color: ButtonBorder;
+
+    &.target {
+      border-color: Highlight;
+      outline-color: Highlight;
+    }
+  }
 }

@@ -28,7 +28,7 @@ import {classNames} from '../utils/classNames';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {FocusRing} from 'react-aria/FocusRing';
 import {Item} from 'react-stately/Item';
-import {ListCollection} from 'react-stately/private/list/ListCollection';
+import {ListCollection} from 'react-stately/useListState';
 import {mergeProps} from 'react-aria/mergeProps';
 import {Picker, SpectrumPickerProps} from '../picker/Picker';
 import React, {
@@ -53,7 +53,7 @@ import {useId} from 'react-aria/useId';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useProvider, useProviderProps} from '../provider/Provider';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useStyleProps} from '../utils/styleProps';
 
 export interface SpectrumTabsProps<T>

@@ -9,62 +9,122 @@ governing permissions and limitations under the License. */}
 
 import {Layout} from '../../src/Layout';
 export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
 import docs from 'docs:@react-aria/label';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import {InterfaceType} from '../../src/types';
 
-export const section = 'Utilities';
+export const section = 'Accessibility & Forms';
+export const group = 'Utilities';
 export const description = 'Provides accessibility and labeling support for form field components.';
+export const tags = ['useField', 'label', 'description', 'error message', 'aria-describedby', 'forms', 'accessibility'];
 
 # useField
 
 <PageDescription>{docs.exports.useField.description}</PageDescription>
 
-## Introduction
-
-The `useField` hook associates a form control with a label, and an optional description and/or error message. This is useful for providing context about how users should fill in a field, or a validation message. `useField` takes care of creating ids for each element and associating them with the correct ARIA attributes (`aria-labelledby` and `aria-describedby`).
-
-By default, `useField` assumes that the label is a native HTML `<label>` element. However, if you are labeling a non-native form element, be sure to use an element other than a `<label>` and set the `labelElementType` prop appropriately.
-
-**Note**: Many other React Aria hooks such as [useTextField](TextField/useTextField.html), [useSelect](Select/useSelect.html), and [useComboBox](ComboBox/useComboBox.html) already include support for description and error message elements. If you're using one of those hooks, there's no need to use `useField`.
-
-## Example
-
 ```tsx render
-'use client';
-import {useField} from 'react-aria/useField';
+"use client";
+import React from 'react';
+import {useField, type AriaFieldProps} from 'react-aria/useField';
 
-function ContactPicker(props) {
+interface ContactPickerProps extends Omit<AriaFieldProps, 'errorMessage'> {
+  value: string;
+  onChange: (value: string) => void;
+  errorMessage?: React.ReactNode;
+}
+
+function ContactPicker(props: ContactPickerProps) {
+  /*- begin focus -*/
   let {labelProps, fieldProps, descriptionProps, errorMessageProps} = useField(props);
+  /*- end focus -*/
 
   return (
-    <div style={{display: 'flex', flexDirection: 'column', width: 200, marginBottom: 20}}>
-      <label {...labelProps}>{props.label}</label>
-      <select {...fieldProps}>
-        <option>Email</option>
-        <option>Phone</option>
-        <option>Fax</option>
-        <option>Carrier pigeon</option>
+    <div className="demo-field">
+      <label {...labelProps} className="demo-title">{props.label}</label>
+      <select
+        {...fieldProps}
+        value={props.value}
+        onChange={e => props.onChange(e.target.value)}
+        aria-invalid={props.isInvalid || undefined}
+        className="demo-input">
+        <option value="">Select a contact method…</option>
+        <option value="email">Email</option>
+        <option value="phone">Phone</option>
+        <option value="sms">SMS</option>
+        <option value="pigeon">Carrier pigeon</option>
       </select>
-      {props.description &&
-        <div {...descriptionProps} style={{fontSize: 12}}>{props.description}</div>
-      }
-      {props.errorMessage &&
-        <div {...errorMessageProps} style={{color: '#b00020', fontSize: 12}}>{props.errorMessage}</div>
-      }
+      <div className="demo-feedback">
+        {props.description && !props.isInvalid && (
+          <div {...descriptionProps} className="demo-muted">{props.description}</div>
+        )}
+        {props.isInvalid && props.errorMessage && (
+          <div {...errorMessageProps} className="demo-error">{props.errorMessage}</div>
+        )}
+      </div>
     </div>
   );
 }
 
-<>
-  <ContactPicker
-    label="Preferred contact method"
-    description="Select the best way to contact you about issues with your account." />
-  <ContactPicker
-    label="Preferred contact method"
-    errorMessage="Select a contact method." />
-</>
+function Example() {
+  let [primary, setPrimary] = React.useState('email');
+  let [backup, setBackup] = React.useState('');
+
+  return (
+    <div className="demo-stack">
+      <ContactPicker
+        label="Primary contact method"
+        value={primary}
+        onChange={setPrimary}
+        description="Select the best way to reach you about account updates."
+      />
+      <ContactPicker
+        label="Backup contact method"
+        value={backup}
+        onChange={setBackup}
+        isInvalid={!backup}
+        errorMessage="Select a backup contact method."
+        description="Used only if your primary contact method is unreachable."
+      />
+    </div>
+  );
+}
 ```
+
+Choose a backup contact method to clear the validation error and watch `useField` switch `aria-describedby` from the error message to the description.
+
+`useField` generates stable IDs and connects a form control to its label (`htmlFor` / `aria-labelledby`), optional help text, and optional error message (`aria-describedby`).
+
+## Non-native form controls
+
+By default, `useField` assumes the label is a native HTML `<label>` element. When labeling a custom non-native control—such as a custom select trigger or combobox button—render a non-`<label>` element like `<span>` and pass `labelElementType: 'span'` so the control is labeled via `aria-labelledby`.
+
+```tsx
+import {useField, type AriaFieldProps} from 'react-aria/useField';
+
+function CustomSelectField(props: AriaFieldProps & {value: string, onOpen: () => void}) {
+  let {labelProps, fieldProps, descriptionProps, errorMessageProps} = useField({
+    ...props,
+    labelElementType: 'span'
+  });
+
+  return (
+    <div>
+      <span {...labelProps}>{props.label}</span>
+      <button {...fieldProps} type="button" onClick={props.onOpen}>
+        {props.value}
+      </button>
+      {props.description && <div {...descriptionProps}>{props.description}</div>}
+      {props.isInvalid && props.errorMessage && (
+        <div {...errorMessageProps}>{props.errorMessage}</div>
+      )}
+    </div>
+  );
+}
+```
+
+Higher-level React Aria hooks such as [useTextField](TextField/useTextField), [useSelect](Select/useSelect), and [useComboBox](ComboBox/useComboBox) already integrate `useField` internally, so you do not need to call it separately when using them.
 
 ## API
 

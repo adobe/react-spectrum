@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/button';
 import statelyDocs from 'docs:@react-stately/toggle';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ToggleButtonGroupAnatomy2.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/ToggleButtonGroupAna
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a group of toggle buttons.';
 export const isSubpage = true;
+export const tags = ['toggle', 'button', 'group', 'toolbar', 'radiogroup', 'hooks'];
 
 # useToggleButtonGroup
 
@@ -33,6 +35,43 @@ import {ToggleButtonGroup, ToggleButton} from 'hooks-starter/ToggleButtonGroup';
   <ToggleButton id="right">Right</ToggleButton>
 </ToggleButtonGroup>
 ```
+
+## Behavior
+
+`useToggleButtonGroup` delegates orientation, RTL handling, and roving focus to [useToolbar](../Toolbar/useToolbar), while `useToggleButtonGroupItem` binds each item's `id` to `ToggleGroupState` via [useToggleButton](../ToggleButton/useToggleButton). Single-selection groups use `role="radiogroup"` and `role="radio"` (`aria-checked`); multi-selection groups use `role="toolbar"` (or `role="group"` when nested) with `aria-pressed`.
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus between buttons when horizontal (reversed in RTL).'],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, <>Moves focus between buttons when <code>orientation="vertical"</code>.</>],
+    [<><Keyboard>Tab</Keyboard> / <Keyboard>Shift+Tab</Keyboard></>, 'Moves focus out of the group as a single tab stop and restores the last focused button on re-entry.'],
+    [<><Keyboard>Space</Keyboard> / <Keyboard>Enter</Keyboard></>, <>Toggles the focused item, respecting <code>disallowEmptySelection</code>.</>]
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...groupProps} ref={groupRef}>
+  <button {...buttonProps} ref={buttonRef}>{children}</button>
+</div>
+```
+
+Share `state` with items via React context and pass each item a unique `id` matching keys in `selectedKeys`; group-level `isDisabled` is inherited automatically.
+
+## Composing with React Aria Components
+
+Use `Provider` or `useContextProps` (see [Contexts](../customization#contexts)) to connect React Aria Components children such as [ToggleButton](../ToggleButton) to your group:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['ToggleButtonGroupContext', 'react-aria-components/ToggleButtonGroup', <>Group props and <code>ref</code> consumed via <code>useContextProps</code></>],
+    ['ToggleGroupStateContext', 'react-aria-components/ToggleButtonGroup', <><code>state</code> from <code>useToggleGroupState</code></>]
+  ]}
+/>
 
 ## API
 

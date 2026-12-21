@@ -1,0 +1,339 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+import {FunctionAPIGroup} from '../../src/FunctionAPI';
+import builderDocs from 'docs:react-aria/CollectionBuilder';
+import collectionDocs from 'docs:react-aria/Collection';
+import baseCollectionDocs from 'docs:react-aria/CollectionBuilder';
+
+export const section = 'Collections & Selection';
+export const group = 'Interactions';
+export const description = 'Builds reactive, immutable Collection objects from custom JSX components with CollectionBuilder, Collection, createLeafComponent, and createBranchComponent.';
+export const tags = ['collection', 'CollectionBuilder', 'Collection', 'createLeafComponent', 'createBranchComponent', 'BaseCollection', 'ItemNode', 'SectionNode', 'JSX', 'dynamic collections', 'custom components'];
+
+# CollectionBuilder
+
+<PageDescription>Turns arbitrary JSX—static items, sections, custom wrapper components, and dynamic item renderers—into an immutable `Collection` that plugs directly into `useListState`, `useSelectableList`, `useSelectableCollection`, or `Virtualizer`.</PageDescription>
+
+```tsx render
+"use client";
+import React, {createContext, useContext, useMemo, useRef, useState} from 'react';
+import {
+  CollectionBuilder,
+  createBranchComponent,
+  createLeafComponent
+} from 'react-aria/CollectionBuilder';
+import {Collection} from 'react-aria/Collection';
+import {BaseCollection, ItemNode, SectionNode} from 'react-aria/CollectionBuilder';
+import {useListState, type ListState} from 'react-stately/useListState';
+import {useSelectableList, useSelectableItem} from 'react-aria/useSelectableList';
+import {useFilter} from 'react-aria/useFilter';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useObjectRef} from 'react-aria/useObjectRef';
+import {mergeProps} from 'react-aria/mergeProps';
+import {SearchField} from 'vanilla-starter/SearchField';
+import type {Key, Node} from '@react-types/shared';
+
+const PaletteContext = createContext<ListState<any> | null>(null);
+
+interface ActionSectionProps {
+  id?: Key;
+  title: string;
+  children?: React.ReactNode;
+}
+
+/*- begin focus -*/
+const ActionSection = createBranchComponent(
+  SectionNode,
+  function ActionSection(
+    props: ActionSectionProps,
+    ref: React.ForwardedRef<HTMLLIElement>,
+    node: Node<unknown>
+  ) {
+    let state = useContext(PaletteContext)!;
+    return (
+      <li ref={ref} role="presentation">
+        <div className="demo-section-header">{props.title}</div>
+        <ul role="group" aria-label={props.title} className="demo-sublist">
+          {[...(state.collection.getChildren?.(node.key) ?? [])].map(child => (
+            <React.Fragment key={child.key}>{child.render?.(child)}</React.Fragment>
+          ))}
+        </ul>
+      </li>
+    );
+  }
+);
+
+interface ActionItemProps {
+  id?: Key;
+  textValue?: string;
+  shortcut?: string;
+  isDisabled?: boolean;
+  children: React.ReactNode;
+}
+
+const ActionItem = createLeafComponent(
+  ItemNode,
+  function ActionItem(
+    props: ActionItemProps,
+    ref: React.ForwardedRef<HTMLLIElement>,
+    node: Node<unknown>
+  ) {
+    let state = useContext(PaletteContext)!;
+    let itemRef = useObjectRef(ref);
+    let {itemProps, isSelected, isDisabled} = useSelectableItem({
+      key: node.key,
+      ref: itemRef,
+      selectionManager: state.selectionManager
+    });
+    let {isFocusVisible, focusProps} = useFocusRing();
+
+    return (
+      <li
+        {...mergeProps(itemProps, focusProps)}
+        ref={itemRef}
+        role="option"
+        aria-selected={isSelected}
+        aria-disabled={isDisabled || undefined}
+        className="demo-item"
+        data-selected={isSelected || undefined}
+        data-disabled={isDisabled || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <span>{props.children}</span>
+        {props.shortcut && <kbd className="demo-item-meta">{props.shortcut}</kbd>}
+      </li>
+    );
+  }
+);
+
+interface ActionPaletteProps {
+  'aria-label': string;
+  defaultSelectedKeys?: Iterable<Key>;
+  children: React.ReactNode;
+}
+
+function ActionPalette(props: ActionPaletteProps) {
+  return (
+    <CollectionBuilder content={<Collection>{props.children}</Collection>}>
+      {collection => <ActionPaletteInner {...props} collection={collection} />}
+    </CollectionBuilder>
+  );
+}
+/*- end focus -*/
+
+function ActionPaletteInner({
+  collection,
+  defaultSelectedKeys,
+  'aria-label': ariaLabel
+}: ActionPaletteProps & {collection: BaseCollection<any>}) {
+  let [query, setQuery] = useState('');
+  let {contains} = useFilter({sensitivity: 'base'});
+  let trimmed = query.trim();
+
+  let filteredCollection = useMemo(
+    () => (trimmed ? collection.filter(text => contains(text, trimmed)) : collection),
+    [collection, trimmed, contains]
+  );
+
+  let state = useListState({
+    collection: filteredCollection,
+    selectionMode: 'single',
+    defaultSelectedKeys
+  });
+
+  let listRef = useRef<HTMLUListElement>(null);
+  let {listProps} = useSelectableList({
+    ref: listRef,
+    collection: state.collection,
+    disabledKeys: state.disabledKeys,
+    selectionManager: state.selectionManager
+  });
+
+  let selectedKey = [...state.selectionManager.selectedKeys][0];
+  let selectedItem = selectedKey != null ? collection.getItem(selectedKey) : null;
+
+  return (
+    <div className="demo-stack">
+      <SearchField
+        aria-label="Filter actions"
+        placeholder="Filter actions and files..."
+        value={query}
+        onChange={setQuery}
+      />
+      <PaletteContext.Provider value={state}>
+        <ul
+          {...listProps}
+          ref={listRef}
+          role="listbox"
+          aria-label={ariaLabel}
+          className="demo-list"
+          data-scrollable>
+          {state.collection.size > 0 ? (
+            [...state.collection].map(node => (
+              <React.Fragment key={node.key}>{node.render?.(node)}</React.Fragment>
+            ))
+          ) : (
+            <li className="demo-muted" style={{padding: 10}}>
+              No matching actions
+            </li>
+          )}
+        </ul>
+      </PaletteContext.Provider>
+      <div className="demo-status">
+        <span><strong>Selected:</strong> {selectedItem?.textValue ?? 'None'}</span>
+        <span>{state.collection.size} visible</span>
+      </div>
+    </div>
+  );
+}
+
+interface RecentFile {
+  id: string;
+  name: string;
+  folder: string;
+}
+
+const RECENT_FILES: RecentFile[] = [
+  {id: 'tokens', name: 'design-tokens.json', folder: 'styles/'},
+  {id: 'layout', name: 'SidebarLayout.tsx', folder: 'src/'},
+  {id: 'readme', name: 'ReleaseNotes.mdx', folder: 'docs/'}
+];
+
+<ActionPalette aria-label="Workspace actions" defaultSelectedKeys={['new-doc']}>
+  <ActionSection title="Commands">
+    <ActionItem id="new-doc" shortcut="⌘N">New document</ActionItem>
+    <ActionItem id="format" shortcut="⇧⌥F">Format workspace</ActionItem>
+    <ActionItem id="deploy" isDisabled shortcut="⌘⇧D">Deploy to production</ActionItem>
+  </ActionSection>
+  <ActionSection title="Recent files">
+    <Collection items={RECENT_FILES}>
+      {file => (
+        <ActionItem textValue={file.name} shortcut={file.folder}>
+          {file.name}
+        </ActionItem>
+      )}
+    </Collection>
+  </ActionSection>
+</ActionPalette>
+```
+
+*Type to filter across static and dynamic sections, click an action to select it, or tab into the list and navigate with ArrowUp / ArrowDown.*
+
+## How CollectionBuilder works
+
+`CollectionBuilder` uses a two-pass render model so custom components can accept normal React composition—conditionals, wrappers, context, and fragments—without losing access to the full collection up front. On the first pass, `content` renders into a hidden portal backed by an internal fake document (or synchronously through context during SSR), collecting leaf and branch nodes into a frozen, immutable `BaseCollection`. Your render-prop child then receives that collection and passes it to hooks like [`useListState`](useSelectableList), [`useSelectableCollection`](useSelectableCollection), or [`Virtualizer`](Virtualizer/useVirtualizer), rendering real DOM nodes on demand with `node.render(node)` and reading nested children with `collection.getChildren(node.key)`.
+
+Because `BaseCollection` links nodes in a flat key map rather than allocating child arrays on every node, reading `node.childNodes` throws—always iterate children through `collection.getChildren(node.key)`.
+
+## Defining leaf and branch components
+
+Use `createLeafComponent` for items with no collection children and `createBranchComponent` for containers like sections, rows, or tree nodes. Pass either a string node type (such as `'item'`) or a `CollectionNode` subclass (`ItemNode`, `SectionNode`, `HeaderNode`) when you want built-in `collection.filter()` behavior that filters items and drops empty sections automatically.
+
+```tsx
+import {createBranchComponent, createLeafComponent, ItemNode, SectionNode} from 'react-aria/CollectionBuilder';
+
+const CommandItem = createLeafComponent(ItemNode, (props: ItemProps, ref, node) => {
+  // Runs during the real DOM pass with the finalized Node<T>.
+  return <li ref={ref} data-key={node.key}>{props.children}</li>;
+});
+
+const CommandSection = createBranchComponent(SectionNode, (props: SectionProps, ref, node) => {
+  let state = useContext(CommandContext)!;
+  return (
+    <section ref={ref} aria-label={props.title}>
+      {[...(state.collection.getChildren?.(node.key) ?? [])].map(child => (
+        <React.Fragment key={child.key}>{child.render?.(child)}</React.Fragment>
+      ))}
+    </section>
+  );
+});
+```
+
+During the hidden pass, `CollectionBuilder` automatically extracts `id` (falling back to a generated key), `value`, `aria-label`, and `textValue` (falling back to string `children` or `aria-label`) onto each node, and stores remaining props—including `isDisabled`—on `node.props`. Leaf render callbacks with three parameters `(props, ref, node)` throw if rendered outside a `CollectionBuilder`, while two-parameter `(props, ref)` leaves can also render standalone. Branch components run `useCachedChildren` by default so they accept both static children and dynamic `items` renderers, or you can supply a custom third `useChildren` hook.
+
+## Dynamic collections and caching with Collection
+
+Wrap dynamic data in `<Collection>` to map an `items` iterable into cached React elements. Each rendered element is memoized in a `WeakMap` by item object identity, with React keys and `id`/`value` props inferred automatically from each item's `key` or `id` property.
+
+```tsx
+import {Collection} from 'react-aria/Collection';
+
+<ActionSection title="Pinned files">
+  <Collection items={files} dependencies={[showExtensions]} idScope="pinned">
+    {file => (
+      <ActionItem textValue={file.name}>
+        {showExtensions ? file.name : stripExtension(file.name)}
+      </ActionItem>
+    )}
+  </Collection>
+</ActionSection>
+```
+
+Pass `dependencies` whenever the render function closes over external state so cached elements invalidate when those values change. When the same data objects appear in more than one section, pass `idScope` to prefix inferred keys (`${idScope}:${id}`) and prevent duplicate-key errors; both `dependencies` and `idScope` propagate automatically to nested `<Collection>` elements.
+
+## Customizing the collection class
+
+Pass a `createCollection` factory to `CollectionBuilder` to back the tree with a custom `BaseCollection` subclass—useful for attaching domain-specific indexes, custom `CollectionNode` subclasses, or tailored `filter()` rules.
+
+```tsx
+import {BaseCollection, CollectionNode} from 'react-aria/CollectionBuilder';
+
+class CommandNode<T> extends CollectionNode<T> {
+  static readonly type = 'item';
+}
+
+class CommandCollection<T> extends BaseCollection<T> {
+  getByShortcut(shortcut: string) {
+    for (let key of this.getKeys()) {
+      let node = this.getItem(key);
+      if (node?.props?.shortcut === shortcut) return node;
+    }
+    return null;
+  }
+}
+
+<CollectionBuilder content={<Collection>{children}</Collection>} createCollection={() => new CommandCollection()}>
+  {collection => <PaletteView collection={collection} />}
+</CollectionBuilder>
+```
+
+The fake document calls `clone()` on your collection instance whenever the tree updates, preserving your subclass prototype automatically.
+
+## Examples
+
+<ExampleList tag="CollectionBuilder" pages={props.pages} />
+
+## API
+
+<FunctionAPIGroup
+  functions={[
+    {function: builderDocs.exports.createLeafComponent, links: builderDocs.links},
+    {function: builderDocs.exports.createBranchComponent, links: builderDocs.links}
+  ]}
+/>
+
+### CollectionBuilder
+
+<PropTable component={builderDocs.exports.CollectionBuilder} links={builderDocs.links} showDescription />
+
+### Collection
+
+<PropTable component={collectionDocs.exports.Collection} links={collectionDocs.links} showDescription />
+
+### BaseCollection
+
+<ClassAPI class={baseCollectionDocs.exports.BaseCollection} links={baseCollectionDocs.links} />
+
+### CollectionNode
+
+<ClassAPI class={baseCollectionDocs.exports.CollectionNode} links={baseCollectionDocs.links} />

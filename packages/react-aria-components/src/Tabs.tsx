@@ -45,8 +45,7 @@ import {
   useSlottedContext
 } from './utils';
 import {Collection} from 'react-aria/Collection';
-import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
-import {CollectionNode} from 'react-aria/private/collections/BaseCollection';
+import {CollectionBuilder, CollectionNode, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {
   CollectionProps,
   CollectionRendererContext,
@@ -72,7 +71,7 @@ import React, {
 import {SelectionIndicatorContext} from './SelectionIndicator';
 import {SharedElementTransition} from './SharedElementTransition';
 import {TabListState, useTabListState} from 'react-stately/useTabListState';
-import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
+import {useEnterAnimation, useExitAnimation} from 'react-aria/animations';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';

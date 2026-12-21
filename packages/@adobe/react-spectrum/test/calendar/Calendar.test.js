@@ -13,7 +13,7 @@
 import {act} from '@testing-library/react';
 
 jest.mock('react-aria/src/live-announcer/LiveAnnouncer');
-import {announce} from 'react-aria/private/live-announcer/LiveAnnouncer';
+import {announce} from 'react-aria/LiveAnnouncer';
 import {Calendar} from '../../src/calendar/Calendar';
 import {CalendarDate, isWeekend} from '@internationalized/date';
 import {pointerMap, render} from '@react-spectrum/test-utils-internal';

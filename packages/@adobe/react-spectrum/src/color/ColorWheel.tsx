@@ -25,7 +25,7 @@ import {useFocusableRef} from '../utils/useDOMRef';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useProviderProps} from '../provider/Provider';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 
 export interface SpectrumColorWheelProps
   extends AriaColorWheelProps, Omit<StyleProps, 'width' | 'height'> {

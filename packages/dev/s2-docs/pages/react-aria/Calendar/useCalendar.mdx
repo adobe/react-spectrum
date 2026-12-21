@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/calendar';
 import statelyDocs from 'docs:@react-stately/calendar';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/CalendarAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/CalendarAnatomy.svg'
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a calendar component.';
 export const isSubpage = true;
+export const tags = ['calendar', 'date', 'grid', 'internationalization', 'hooks'];
 
 # useCalendar
 
@@ -29,6 +31,66 @@ import {Calendar} from 'hooks-starter/Calendar';
 
 <Calendar aria-label="Event date" />
 ```
+
+## Behavior
+
+`useCalendar`, `useCalendarGrid`, and `useCalendarCell` coordinate an accessible calendar grid with international calendar systems, 2D keyboard navigation, and optional month/year pickers (`useCalendarMonthPicker` and `useCalendarYearPicker`).
+
+<StaticTable
+  headers={['Key', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, 'Moves focus to the previous or next day (flipped in RTL locales).'],
+    [<><Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard></>, 'Moves focus to the same weekday in the previous or next week.'],
+    [<><Keyboard>PageUp</Keyboard> / <Keyboard>PageDown</Keyboard></>, 'Moves focus to the previous or next visible month.'],
+    [<><Keyboard>Shift+PageUp</Keyboard> / <Keyboard>Shift+PageDown</Keyboard></>, 'Moves focus to the previous or next year.'],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last day of the current month.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard></>, 'Selects the focused date.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div {...calendarProps}>
+  <header>
+    <Button {...prevButtonProps} />
+    <h2>{title}</h2>
+    <Button {...nextButtonProps} />
+  </header>
+  <table {...gridProps}>
+    <thead {...headerProps}>
+      <tr>{weekDays.map((day, i) => <th key={i}>{day}</th>)}</tr>
+    </thead>
+    <tbody>
+      {/* For each week and date: */}
+      <td {...cellProps}>
+        <div {...buttonProps} ref={cellRef} hidden={isOutsideVisibleRange}>
+          {formattedDate}
+        </div>
+      </td>
+    </tbody>
+  </table>
+  <div {...errorMessageProps} />
+</div>
+```
+
+Pass `locale` from [useLocale](../useLocale) and `createCalendar` from [@internationalized/date](../internationalized/date/) to `useCalendarState`, and wire `prevButtonProps` and `nextButtonProps` through [useButton](../Button/useButton). For multi-month views, pass `visibleDuration` to `useCalendarState` and distinct `startDate`/`endDate` ranges to each `useCalendarGrid`.
+
+## Composing with React Aria Components
+
+Provide these contexts via `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components such as `CalendarGrid`, `CalendarHeading`, `CalendarMonthPicker`, `CalendarYearPicker`, and `Button`:
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['CalendarStateContext', 'react-aria-components/Calendar', 'state'],
+    ['CalendarContext', 'react-aria-components/Calendar', 'props'],
+    ['ButtonContext', 'react-aria-components/Button', '{slots: {previous: prevButtonProps, next: nextButtonProps}}'],
+    ['HeadingContext', 'react-aria-components/Heading', "{'aria-hidden': true, level: 2, children: title}"],
+    ['TextContext', 'react-aria-components/Text', '{slots: {errorMessage: errorMessageProps}}']
+  ]}
+/>
 
 ## API
 

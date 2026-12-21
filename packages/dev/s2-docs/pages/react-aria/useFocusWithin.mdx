@@ -1,4 +1,4 @@
-{/* Copyright 2025 Adobe. All rights reserved.
+{/* Copyright 2026 Adobe. All rights reserved.
 This file is licensed to you under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License. You may obtain a copy
 of the License at http://www.apache.org/licenses/LICENSE-2.0
@@ -12,8 +12,13 @@ export default Layout;
 import {InterfaceType} from '../../src/types';
 import {FunctionAPI} from '../../src/FunctionAPI';
 import docs from 'docs:@react-aria/interactions';
-export const section = 'Interactions';
+import 'vanilla-starter/theme.css';
+import './behaviors.css';
+
+export const section = 'Focus';
+export const group = 'Interactions';
 export const description = 'Handles focus interactions for an element and its descendants.';
+export const tags = ['focus', 'focus-within', 'blur', 'subtree', 'composite', 'interactions'];
 
 # useFocusWithin
 
@@ -23,58 +28,83 @@ export const description = 'Handles focus interactions for an element and its de
 "use client";
 import React from 'react';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
+import {TextField} from 'vanilla-starter/TextField';
 
 function Example() {
-  let [events, setEvents] = React.useState<string[]>([]);
   let [isFocusWithin, setFocusWithin] = React.useState(false);
+  let [events, setEvents] = React.useState<string[]>([]);
+  let log = (entry: string) => setEvents(prev => [entry, ...prev].slice(0, 8));
+
+  /*- begin focus -*/
   let {focusWithinProps} = useFocusWithin({
-    onFocusWithin: e => setEvents(
-      events => [...events, 'focus within']
-    ),
-    onBlurWithin: e => setEvents(
-      events => [...events, 'blur within']
-    ),
-    onFocusWithinChange: isFocusWithin => setFocusWithin(isFocusWithin)
+    onFocusWithin: () => log('onFocusWithin'),
+    onBlurWithin: () => log('onBlurWithin'),
+    onFocusWithinChange: focused => setFocusWithin(focused)
   });
+  /*- end focus -*/
 
   return (
-    <>
+    <div className="demo-stack">
       <div
         {...focusWithinProps}
-        style={{
-          display: 'inline-block',
-          border: '1px solid gray',
-          padding: 10,
-          background: isFocusWithin ? 'goldenrod' : '',
-          color: isFocusWithin ? 'black' : ''
-        }}>
-        <label style={{display: 'block'}}>
-          First Name: <input />
-        </label>
-        <label style={{display: 'block'}}>
-          Last Name: <input />
-        </label>
+        className="demo-card"
+        data-active={isFocusWithin || undefined}>
+        <div className="demo-between">
+          <span className="demo-title">Contact details</span>
+          <span className="demo-badge" data-active={isFocusWithin || undefined}>
+            {isFocusWithin ? 'Focus within' : 'Idle'}
+          </span>
+        </div>
+        <TextField label="First name" placeholder="Ada" />
+        <TextField label="Last name" placeholder="Lovelace" />
       </div>
-      <ul
-        style={{
-          maxHeight: '200px',
-          overflow: 'auto'
-        }}>
-        {events.map((e, i) => <li key={i}>{e}</li>)}
+      <div className="demo-status">
+        {isFocusWithin
+          ? 'Focus is inside the group — moving between fields stays active.'
+          : 'Focus either field to activate the group.'}
+      </div>
+      <ul className="demo-log" aria-label="Focus within event log">
+        {events.length === 0 ? (
+          <li className="demo-muted">No subtree focus events yet.</li>
+        ) : (
+          events.map((event, i) => <li key={i}>{event}</li>)
+        )}
       </ul>
-    </>
+    </div>
   );
 }
 ```
 
-## Features
+*Tab between First name and Last name—the card stays active and only logs a new event when focus enters or leaves the entire group.*
 
-`useFocusWithin` handles focus interactions for an element and its descendants. Focus is "within"
-an element when either the element itself or a descendant element has focus. This is similar to
-the [:focus-within](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-within) pseudo class
-in CSS.
+## Tracking focus across a subtree
 
-To handle focus events on only the target element, and not descendants, see [useFocus](useFocus).
+`useFocusWithin` mirrors the CSS `:focus-within` pseudo-class in JavaScript. `onFocusWithin` fires once when focus moves into the container or any descendant, and `onBlurWithin` only fires once focus leaves the entire subtree—moving between sibling inputs inside the group will not trigger redundant blur and focus transitions.
+
+```tsx
+import {useFocusWithin} from 'react-aria/useFocusWithin';
+
+function EditableCard({children}: {children: React.ReactNode}) {
+  let [showActions, setShowActions] = useState(false);
+  let {focusWithinProps} = useFocusWithin({
+    onFocusWithin: () => setShowActions(true),
+    onBlurWithin: () => setShowActions(false),
+    onFocusWithinChange: isFocused => {
+      // Called whenever focus enters or leaves the subtree.
+      setShowActions(isFocused);
+    }
+  });
+
+  return (
+    <div {...focusWithinProps}>
+      {children}
+      {showActions && <div role="toolbar">Inline actions</div>}
+    </div>
+  );
+}
+```
+
+Pass `isDisabled: true` to ignore focus transitions while a container is inactive. To handle focus on the target element alone without descendants, see [useFocus](useFocus).
 
 ## API
 

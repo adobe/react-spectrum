@@ -67,7 +67,7 @@ import {useId} from 'react-aria/useId';
 import {useLabels} from 'react-aria/private/utils/useLabels';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLocale} from 'react-aria/I18nProvider';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useSpectrumContextProps} from './useSpectrumContextProps';
 
 export interface TabsProps

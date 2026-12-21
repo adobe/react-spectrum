@@ -1,0 +1,62 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../src/Layout';
+export default Layout;
+import {FunctionAPI} from '../../src/FunctionAPI';
+import docs from 'docs:react-aria/chain';
+
+export const section = 'Composition & State';
+export const group = 'Utilities';
+export const description = 'Combines multiple callback functions into one that calls each in order with the same arguments.';
+export const tags = ['chain', 'callbacks', 'event handlers', 'compose', 'utilities'];
+
+# chain
+
+<PageDescription>{docs.exports.chain.description}</PageDescription>
+
+## Chaining event handlers
+
+`chain` invokes each callback left to right with the same arguments, skipping any `undefined`, `null`, or non-function values so optional props can be passed directly. Return values are discarded, and calling `event.preventDefault()` in an earlier handler does not stop later callbacks from running.
+
+```tsx
+import {chain} from 'react-aria/chain';
+
+function FocusableInput({onFocus, ...props}: React.ComponentProps<'input'>) {
+  let onLocalFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.select();
+  };
+
+  return <input {...props} onFocus={chain(onFocus, onLocalFocus)} />;
+}
+```
+
+## Combining cleanup functions
+
+`chain` also works well for combining multiple unsubscribe or teardown callbacks returned from `useEffect`.
+
+```tsx
+import {chain} from 'react-aria/chain';
+
+React.useEffect(() => {
+  window.addEventListener('resize', onResize);
+  window.addEventListener('scroll', onScroll);
+
+  return chain(
+    () => window.removeEventListener('resize', onResize),
+    () => window.removeEventListener('scroll', onScroll)
+  );
+}, [onResize, onScroll]);
+```
+
+When merging complete prop objects from React Aria hooks (including `className`, `style`, and multiple `on*` handlers), use [`mergeProps`](mergeProps) instead—it automatically chains matching event handlers for you.
+
+## API
+
+<FunctionAPI function={docs.exports.chain} links={docs.links} />

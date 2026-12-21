@@ -16,8 +16,7 @@ import {Meta, StoryObj} from '@storybook/react';
 import React, {JSX, useMemo, useRef} from 'react';
 import {TreeCollection} from '../../src/tree/TreeCollection';
 import {usePress} from 'react-aria/usePress';
-import {useSelectableCollection} from 'react-aria/private/selection/useSelectableCollection';
-import {useSelectableItem} from 'react-aria/private/selection/useSelectableItem';
+import {useSelectableCollection, useSelectableItem} from 'react-aria/useSelectableCollection';
 import {useTreeState} from '../../src/tree/useTreeState';
 
 export default {

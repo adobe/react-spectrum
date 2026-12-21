@@ -11,6 +11,7 @@ import {Layout} from '../../../src/Layout';
 export default Layout;
 import {FunctionAPIGroup} from '../../../src/FunctionAPI';
 import {InterfaceType} from '../../../src/types';
+import {StaticTable} from '../../../src/StaticTable';
 import docs from 'docs:@react-aria/tabs';
 import statelyDocs from 'docs:@react-stately/tabs';
 import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TabsAnatomy.svg';
@@ -18,6 +19,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/TabsAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a tabs component.';
 export const isSubpage = true;
+export const tags = ['tabs', 'tablist', 'tabpanel', 'hooks'];
 
 # useTabList
 
@@ -33,6 +35,53 @@ import {Tab, Tabs} from 'hooks-starter/Tabs';
   <Tab id="Emp" title="Empire">Alea jacta est.</Tab>
 </Tabs>
 ```
+
+## Behavior
+
+`useTabList`, `useTab`, and `useTabPanel` coordinate keyboard navigation, selection, and linked `aria-controls`/`aria-labelledby` relationships across tabs and panels.
+
+<StaticTable
+  headers={['Key / Interaction', 'Behavior']}
+  rows={[
+    [<><Keyboard>ArrowLeft</Keyboard> / <Keyboard>ArrowRight</Keyboard></>, <>Moves focus between enabled horizontal tabs (<Keyboard>ArrowUp</Keyboard> / <Keyboard>ArrowDown</Keyboard> when vertical), wrapping by default.</>],
+    [<><Keyboard>Home</Keyboard> / <Keyboard>End</Keyboard></>, 'Moves focus to the first or last enabled tab.'],
+    [<><Keyboard>Enter</Keyboard> / <Keyboard>Space</Keyboard></>, <>Selects the focused tab when <code>keyboardActivation="manual"</code> (in default <code>"automatic"</code> mode, arrow keys select immediately).</>],
+    [<Keyboard>Tab</Keyboard>, 'Moves focus out of the tablist directly to the active tab panel or its first focusable descendant.'],
+    ['Pointer press', 'Selects the pressed tab and displays its panel.']
+  ]}
+/>
+
+## DOM structure
+
+```tsx
+<div>
+  <div {...tabListProps} ref={tabListRef}>
+    {[...state.collection].map(item => (
+      <div {...tabProps} ref={tabRef} key={item.key}>
+        {item.props.title}
+      </div>
+    ))}
+  </div>
+  <div {...tabPanelProps} ref={panelRef} key={state.selectedItem?.key}>
+    {state.selectedItem?.props.children}
+  </div>
+</div>
+```
+
+Pass the same `TabListState` instance to `useTabList`, every `useTab`, and `useTabPanel` so their generated ARIA IDs stay synchronized. Key the active panel by `state.selectedItem?.key` if switching tabs should reset local panel DOM state; `useTabPanel` automatically sets `tabIndex={0}` only when the panel has no tabbable children.
+
+## Composing with React Aria Components
+
+Pass hook props and state through `Provider` (see [Contexts](../customization#contexts)) to compose with React Aria Components like `TabList`, `Tab`, `TabPanel`, and `SelectionIndicator`.
+
+<StaticTable
+  headers={['Context', 'Import', 'Value']}
+  codeColumns={[0, 1]}
+  rows={[
+    ['TabsContext', 'react-aria-components/Tabs', <>Tabs props such as <code>orientation</code> and <code>keyboardActivation</code></>],
+    ['TabListStateContext', 'react-aria-components/Tabs', <><code>state</code> from <code>useTabListState</code></>]
+  ]}
+/>
 
 ## API
 

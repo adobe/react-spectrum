@@ -12,7 +12,7 @@
 
 import {DOMAttributes, FocusableElement, RefObject} from '@react-types/shared';
 import {getCellId} from './utils';
-import {GridNode} from 'react-stately/private/grid/GridCollection';
+import {GridNode} from 'react-stately/useGridState';
 import {TableState} from 'react-stately/useTableState';
 import {useGridCell} from '../grid/useGridCell';
 

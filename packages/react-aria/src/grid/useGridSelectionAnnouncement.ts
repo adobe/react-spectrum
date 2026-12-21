@@ -13,7 +13,7 @@
 import {announce} from '../live-announcer/LiveAnnouncer';
 import {Collection, Key, Node, Selection} from '@react-types/shared';
 import intlMessages from '../../intl/grid/*.json';
-import {SelectionManager} from 'react-stately/private/selection/SelectionManager';
+import {SelectionManager} from 'react-stately/useMultipleSelectionState';
 import {useCallback, useRef} from 'react';
 import {useLocalizedStringFormatter} from '../i18n/useLocalizedStringFormatter';
 import {useUpdateEffect} from '../utils/useUpdateEffect';

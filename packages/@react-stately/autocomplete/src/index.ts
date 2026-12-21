@@ -10,10 +10,10 @@
  * governing permissions and limitations under the License.
  */
 
-export {useAutocompleteState} from 'react-stately/private/autocomplete/useAutocompleteState';
+export {useAutocompleteState} from 'react-stately/useAutocompleteState';
 
 export type {
   AutocompleteProps,
   AutocompleteStateOptions,
   AutocompleteState
-} from 'react-stately/private/autocomplete/useAutocompleteState';
+} from 'react-stately/useAutocompleteState';

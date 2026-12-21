@@ -1,0 +1,372 @@
+{/* Copyright 2026 Adobe. All rights reserved.
+This file is licensed to you under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under
+the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR REPRESENTATIONS
+OF ANY KIND, either express or implied. See the License for the specific language
+governing permissions and limitations under the License. */}
+
+import {Layout} from '../../../src/Layout';
+export default Layout;
+import 'vanilla-starter/theme.css';
+import '../behaviors.css';
+
+export const section = 'Interactions';
+export const description = 'Architecture guide for composing React Aria pointer, keyboard, focus, and state hooks into custom interactive controls.';
+export const tags = ['interactions', 'architecture', 'composition', 'mergeProps', 'mergeRefs', 'usePress', 'useHover', 'useFocusRing', 'useMove', 'modality', 'custom components'];
+
+# Building Interactions
+
+<PageDescription>React Aria normalizes cross-device mouse, touch, keyboard, and screen reader interactions into small, composable hooks. Combine them safely with `mergeProps` and `mergeRefs` to build custom controls that behave consistently on every platform.</PageDescription>
+
+```tsx render
+"use client";
+import React from 'react';
+import {useControlledState} from 'react-stately/useControlledState';
+import {useMove} from 'react-aria/useMove';
+import {useHover} from 'react-aria/useHover';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {useKeyboard} from 'react-aria/useKeyboard';
+import {usePress} from 'react-aria/usePress';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Volume2, RotateCcw} from 'lucide-react';
+
+const MIN_DB = -24;
+const MAX_DB = 12;
+
+function clampGain(v: number) {
+  return Math.min(MAX_DB, Math.max(MIN_DB, Math.round(v * 2) / 2));
+}
+
+function formatDb(v: number) {
+  let sign = v > 0 ? '+' : v < 0 ? '−' : '';
+  return `${sign}${Math.abs(v).toFixed(1)} dB`;
+}
+
+interface ScrubbableGainProps {
+  label: string;
+  value?: number;
+  defaultValue?: number;
+  onChange?: (value: number) => void;
+}
+
+function ScrubbableGain({
+  label,
+  value: controlledValue,
+  defaultValue = 0,
+  onChange
+}: ScrubbableGainProps) {
+  /*- begin focus -*/
+  let [gain, setGain] = useControlledState(controlledValue, defaultValue, onChange);
+  let [isDragging, setDragging] = React.useState(false);
+  let rawGainRef = React.useRef(gain);
+  let pillRef = React.useRef<HTMLDivElement>(null);
+
+  let {hoverProps, isHovered} = useHover({});
+  let {focusProps, isFocusVisible} = useFocusRing();
+  let {moveProps} = useMove({
+    onMoveStart(e) {
+      rawGainRef.current = gain;
+      if (e.pointerType !== 'keyboard') {
+        setDragging(true);
+      }
+    },
+    onMove(e) {
+      if (e.pointerType === 'keyboard') {
+        let direction = e.deltaX - e.deltaY;
+        let step = e.shiftKey ? 0.5 : 1;
+        setGain(v => clampGain(v + direction * step));
+      } else {
+        rawGainRef.current += e.deltaX * (e.shiftKey ? 0.05 : 0.2);
+        setGain(clampGain(rawGainRef.current));
+      }
+    },
+    onMoveEnd() {
+      setDragging(false);
+    }
+  });
+  let {keyboardProps} = useKeyboard({
+    allowRepeats: true,
+    shortcuts: {
+      PageUp: () => setGain(v => clampGain(v + 3)),
+      PageDown: () => setGain(v => clampGain(v - 3)),
+      Home: () => setGain(MIN_DB),
+      End: () => setGain(MAX_DB),
+      '0': () => setGain(0)
+    }
+  });
+
+  let {pressProps: resetPressProps, isPressed: isResetPressed} = usePress({
+    isDisabled: gain === 0,
+    onPress: () => setGain(0)
+  });
+  let {focusProps: resetFocusProps, isFocusVisible: isResetFocusVisible} = useFocusRing();
+  /*- end focus -*/
+
+  let percent = ((gain - MIN_DB) / (MAX_DB - MIN_DB)) * 100;
+
+  let pill = (
+    <div
+      /*- begin highlight -*/
+      {...mergeProps(moveProps, hoverProps, focusProps, keyboardProps, {
+        onPointerDown: () => pillRef.current?.focus()
+      })}
+      /*- end highlight -*/
+      ref={pillRef}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={MIN_DB}
+      aria-valuemax={MAX_DB}
+      aria-valuenow={gain}
+      aria-valuetext={formatDb(gain)}
+      className="demo-scrubber"
+      data-hovered={isHovered || undefined}
+      data-dragging={isDragging || undefined}
+      data-focus-visible={isFocusVisible || undefined}
+      style={{touchAction: 'none'}}>
+      <div
+        aria-hidden="true"
+        className="demo-scrubber-fill"
+        data-dragging={isDragging || undefined}
+        style={{width: `${percent}%`}} />
+      <span className="demo-row demo-title">
+        <Volume2 size={15} />
+        {label}
+      </span>
+      <span className="demo-title">{formatDb(gain)}</span>
+    </div>
+  );
+
+  let statePills: Array<[string, string | boolean, boolean]> = [
+    ['isHovered', isHovered, isHovered],
+    ['isFocusVisible', isFocusVisible, isFocusVisible],
+    ['isDragging', isDragging, isDragging],
+    ['value', formatDb(gain), false]
+  ];
+
+  return (
+    <div className="demo-stack">
+      <div className="demo-row">
+        {pill}
+        <button
+          {...mergeProps(resetPressProps, resetFocusProps)}
+          type="button"
+          disabled={gain === 0}
+          aria-label={`Reset ${label} to 0 dB`}
+          className="demo-button"
+          data-pressed={isResetPressed || undefined}
+          data-focus-visible={isResetFocusVisible || undefined}>
+          <RotateCcw size={14} />
+          Reset
+        </button>
+      </div>
+      <div className="demo-row">
+        {statePills.map(([name, stateValue, active]) => (
+          <span
+            key={name}
+            className="demo-badge"
+            data-active={active || undefined}>
+            {name}{typeof stateValue === 'boolean' ? null : ': ' + stateValue}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Example() {
+  return <ScrubbableGain label="Channel gain" defaultValue={-3} />;
+}
+```
+
+Try dragging horizontally (hold <Keyboard>Shift</Keyboard> for fine steps), or press <Keyboard>Tab</Keyboard> to focus and use arrow keys, <Keyboard>PageUp</Keyboard>/<Keyboard>PageDown</Keyboard>, <Keyboard>Home</Keyboard>/<Keyboard>End</Keyboard>, or <Keyboard>0</Keyboard> to reset.
+
+## Modality-aware press, hover, and focus
+
+React Aria shares a lightweight modality tracker (`'pointer'`, `'keyboard'`, or `'virtual'`) across [usePress](../usePress), [useHover](../useHover), [useFocusRing](../useFocusRing), and [useFocusVisible](../useFocusVisible). Hover ignores emulated mouse events after touch taps, focus rings appear only for keyboard and screen reader focus, and press activation behaves consistently across mouse, touch, keyboard, and virtual clicks.
+
+Higher-level hooks like [useButton](../Button/useButton) and [useSlider](../Slider/useSlider) already compose these primitives internally. Reach for these lower-level hooks when building custom widgets.
+
+```tsx render
+"use client";
+import React from 'react';
+import {usePress} from 'react-aria/usePress';
+import {useHover} from 'react-aria/useHover';
+import {useFocusRing} from 'react-aria/useFocusRing';
+import {mergeProps} from 'react-aria/mergeProps';
+import {Sparkles, ArrowRight} from 'lucide-react';
+
+function Example() {
+  let [count, setCount] = React.useState(0);
+  let [lastModality, setLastModality] = React.useState<string | null>(null);
+
+  /*- begin focus -*/
+  let {pressProps, isPressed} = usePress({
+    onPress: e => {
+      setCount(c => c + 1);
+      setLastModality(e.pointerType);
+    }
+  });
+  let {hoverProps, isHovered} = useHover({});
+  let {focusProps, isFocusVisible} = useFocusRing();
+  /*- end focus -*/
+
+  let states: Array<[string, boolean]> = [
+    ['hovered', isHovered],
+    ['pressed', isPressed],
+    ['focus-visible', isFocusVisible]
+  ];
+
+  return (
+    <div className="demo-stack">
+      <div
+        /*- begin highlight -*/
+        {...mergeProps(pressProps, hoverProps, focusProps)}
+        /*- end highlight -*/
+        role="button"
+        tabIndex={0}
+        className="demo-action-tile demo-between"
+        data-hovered={isHovered || undefined}
+        data-pressed={isPressed || undefined}
+        data-focus-visible={isFocusVisible || undefined}>
+        <div className="demo-row">
+          <span aria-hidden="true" className="demo-avatar">
+            <Sparkles size={16} />
+          </span>
+          <div className="demo-field">
+            <span className="demo-title">Publish preview</span>
+            <span className="demo-muted">
+              {count === 0 ? 'Ready to deploy' : `Activated ${count}× via ${lastModality}`}
+            </span>
+          </div>
+        </div>
+        <ArrowRight size={16} />
+      </div>
+      <div className="demo-row">
+        {states.map(([name, active]) => (
+          <span
+            key={name}
+            className="demo-badge"
+            data-active={active || undefined}>
+            {name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+```
+
+Try hovering and clicking the tile, then press <Keyboard>Tab</Keyboard> to focus it—notice `focus-visible` turns on for keyboard navigation and stays off on mouse clicks.
+
+For text fields, pass `{isTextInput: true}` to [useFocusRing](../useFocusRing) so typing in a clicked input does not flash a focus ring. When focusing an element programmatically, call `setInteractionModality('keyboard')` from [useFocusVisible](../useFocusVisible) if you want the ring to appear.
+
+## Combining hooks safely
+
+Multiple interaction hooks often listen to the same DOM events—such as `onPointerDown`, `onKeyDown`, or `onBlur`. Spreading their prop objects separately lets later spreads silently overwrite earlier handlers.
+
+### Merging props
+
+```tsx
+import {mergeProps} from 'react-aria/mergeProps';
+
+// Don't: later spreads overwrite matching handlers from pressProps
+<div {...pressProps} {...hoverProps} {...focusProps} />
+
+// Do: mergeProps chains every matching handler in order
+<div {...mergeProps(pressProps, hoverProps, focusProps)} />
+```
+
+[mergeProps](../mergeProps) chains matching `on*` event handlers, concatenates `className`, links conflicting `id` attributes, and merges `ref` props—while all other props (including `style`) use last-write-wins.
+
+### Merging refs
+
+```tsx
+import React from 'react';
+import {mergeRefs} from 'react-aria/mergeRefs';
+
+function CustomTile({ref, ...props}: React.ComponentProps<'div'>) {
+  let internalRef = React.useRef<HTMLDivElement>(null);
+  return <div {...props} ref={mergeRefs(internalRef, ref)} />;
+}
+```
+
+[mergeRefs](../mergeRefs) keeps object and callback refs synchronized (including React 19 cleanup functions); when a React Aria hook expects a `RefObject` with `.current`, bridge a forwarded ref with [useObjectRef](../useObjectRef) instead.
+
+### Chaining callbacks
+
+```tsx
+import {chain} from 'react-aria/chain';
+
+<button onClick={chain(trackClick, props.onClick)}>Save</button>
+```
+
+[chain](../chain) runs multiple callbacks left to right with the same arguments, skipping `null` and `undefined`.
+
+## Turning a custom control into a form field
+
+Interaction hooks stay focused on input behavior. Pair them with [useControlledState](../useControlledState), [useField](../useField), [useDescription](../useDescription), [useFormValidation](../useFormValidation), and [LiveAnnouncer](../LiveAnnouncer) to support controlled or uncontrolled state, labels, native form validation, and screen reader feedback.
+
+```tsx
+import {useControlledState} from 'react-stately/useControlledState';
+import {useFormValidationState} from 'react-stately/useFormValidationState';
+import {useField} from 'react-aria/useField';
+import {useDescription} from 'react-aria/useDescription';
+import {useFormValidation} from 'react-aria/useFormValidation';
+import {announce} from 'react-aria/LiveAnnouncer';
+
+function GainField(props: GainFieldProps) {
+  let inputRef = React.useRef<HTMLInputElement>(null);
+  let [value, setValue] = useControlledState(props.value, props.defaultValue ?? 0, props.onChange);
+  let validation = useFormValidationState({...props, value});
+  useFormValidation(props, validation, inputRef);
+
+  let {isInvalid, validationErrors} = validation.displayValidation;
+  let hintProps = useDescription('Drag horizontally or use arrow keys to adjust gain.');
+  let {labelProps, fieldProps, errorMessageProps} = useField({
+    ...props, ...hintProps, isInvalid, errorMessage: validationErrors.join(' ')
+  });
+
+  return (
+    <div>
+      <label {...labelProps}>{props.label}</label>
+      <input {...fieldProps} ref={inputRef} name={props.name} value={value}
+        aria-invalid={isInvalid || undefined} onChange={e => setValue(Number(e.target.value))} />
+      <button type="button" onClick={() => { setValue(0); announce('Gain reset to 0 dB'); }}>Reset</button>
+      {isInvalid && <div {...errorMessageProps}>{validationErrors.join(' ')}</div>}
+    </div>
+  );
+}
+```
+
+## Things to watch out for
+
+* **Always combine hook props with `mergeProps`.** Spreading multiple hook results separately overwrites overlapping handlers like `onPointerDown` and `onKeyDown`.
+* **Add `role` and `tabIndex` to non-native elements.** Interaction hooks handle events, not semantics—give custom elements an interactive role, focusability, and an accessible name.
+* **Set `touchAction: 'none'` with `useMove`.** Without it (or a single-axis value like `pan-y`), mobile browsers hijack drag gestures to scroll the page.
+* **Handle activation in `onPress`, not `onClick`.** Adding a separate `onClick` alongside `pressProps` overrides `usePress` and breaks touch normalization and screen reader virtual clicks.
+* **Forward refs and DOM props inside `Focusable` and `Pressable`.** Wrapping a component that drops its ref or swallows props prevents parent triggers like tooltips and menus from attaching.
+
+## Hook reference
+
+### Events
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Events" pages={props.pages} />
+
+### Focus
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Focus" pages={props.pages} />
+
+### Drag and Drop
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Drag and Drop" pages={props.pages} />
+
+### Collections & Selection
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Collections & Selection" pages={props.pages} />
+
+### Overlays
+
+<SectionCardGrid size="XS" library="react-aria" group="Interactions" section="Overlays" pages={props.pages} />

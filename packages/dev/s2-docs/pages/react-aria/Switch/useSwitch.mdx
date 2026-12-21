@@ -18,6 +18,7 @@ import Anatomy from '/packages/dev/s2-docs/pages/react-aria/SwitchAnatomy.svg';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a switch.';
 export const isSubpage = true;
+export const tags = ['switch', 'toggle', 'form', 'hooks'];
 
 # useSwitch
 
@@ -28,6 +29,40 @@ export const isSubpage = true;
 import {Switch} from 'hooks-starter/Switch';
 
 <Switch>Low power mode</Switch>
+```
+
+## Behavior
+
+`useSwitch` pairs with `useToggleState` to wire a visually hidden `<input type="checkbox" role="switch">` inside a `<label>`, synchronizing pointer press, <Keyboard>Space</Keyboard> toggling, form reset, and [useFormValidation](../useFormValidation). It returns `labelProps`, `inputProps`, `descriptionProps`, `errorMessageProps`, and interaction states.
+
+## DOM structure
+
+```tsx
+<div>
+  <label {...labelProps}>
+    <VisuallyHidden>
+      <input {...inputProps} ref={inputRef} />
+    </VisuallyHidden>
+    <span>{children}</span>
+  </label>
+  <div {...descriptionProps}>{description}</div>
+  <div {...errorMessageProps}>{errorMessage}</div>
+</div>
+```
+
+Always provide visible `children` or an `aria-label` / `aria-labelledby`.
+
+## Composing with React Aria Components
+
+To plug a custom `useSwitch` component into React Aria Components, consume `SwitchContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {SwitchContext} from 'react-aria-components/Switch';
+import {useContextProps} from 'react-aria-components/slots';
+
+let labelRef = useRef<HTMLLabelElement>(null);
+[props, labelRef] = useContextProps(props, labelRef, SwitchContext);
+let {labelProps, inputProps} = useSwitch(props, state, inputRef);
 ```
 
 ## API

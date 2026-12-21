@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {FocusableProvider} from 'react-aria/private/interactions/useFocusable';
+import {FocusableProvider} from 'react-aria/useFocusable';
 import {Overlay} from '../overlays/Overlay';
 import {Placement, PositionProps, useOverlayPosition} from 'react-aria/useOverlayPosition';
 import React, {JSX, ReactElement, useRef, useState} from 'react';

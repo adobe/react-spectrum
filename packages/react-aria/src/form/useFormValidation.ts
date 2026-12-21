@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {FormValidationState} from 'react-stately/private/form/useFormValidationState';
+import {FormValidationState} from 'react-stately/useFormValidationState';
 
 import {getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {RefObject, Validation, ValidationResult} from '@react-types/shared';

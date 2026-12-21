@@ -22,7 +22,7 @@ import {
 } from '@react-types/shared';
 import {classNames} from '../utils/classNames';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {FormValidationContext} from 'react-stately/private/form/useFormValidationState';
+import {FormValidationContext} from 'react-stately/useFormValidationState';
 import {Provider, useProviderProps} from '../provider/Provider';
 import React, {ReactElement, useContext} from 'react';
 import styles from '@adobe/spectrum-css-temp/components/fieldlabel/vars.css';

@@ -22,7 +22,7 @@ import textfieldStyles from '@adobe/spectrum-css-temp/components/textfield/vars.
 import {useEvent} from 'react-aria/private/utils/useEvent';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
-import {useResizeObserver} from 'react-aria/private/utils/useResizeObserver';
+import {useResizeObserver} from 'react-aria/useResizeObserver';
 import {useValueEffect} from 'react-aria/private/utils/useValueEffect';
 
 export const Input = React.forwardRef(function Input(props: any, ref: any) {

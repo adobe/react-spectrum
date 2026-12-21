@@ -16,6 +16,7 @@ import docs from 'docs:@react-aria/link';
 export const section = 'Hooks';
 export const description = 'Provides the behavior and accessibility implementation for a link.';
 export const isSubpage = true;
+export const tags = ['link', 'navigation', 'router', 'hooks'];
 
 # useLink
 
@@ -26,6 +27,33 @@ export const isSubpage = true;
 import {Link} from 'hooks-starter/Link';
 
 <Link href="https://adobe.com" target="_blank">Adobe</Link>
+```
+
+## Behavior
+
+`useLink` normalizes mouse, touch, and keyboard (<Keyboard>Enter</Keyboard>) activation via [usePress](../usePress) and focus handling via [useFocusable](../useFocusable), integrating with `RouterProvider` for [Client Side Routing](../frameworks). When `elementType` is not `'a'`, it adds `role="link"` and manages `tabIndex` and `aria-disabled`.
+
+## DOM structure
+
+```tsx
+<a {...linkProps} ref={ref}>
+  {children}
+</a>
+```
+
+Pass `elementType` whenever rendering a non-anchor element, and omit `href` when `isDisabled` so disabled native `<a>` elements are excluded from the tab order. Merge [useHover](../useHover) and [useFocusRing](../useFocusRing) with `linkProps` via [mergeProps](../mergeProps).
+
+## Composing with React Aria Components
+
+To use a custom `useLink` component inside React Aria Components (such as [Breadcrumbs](../Breadcrumbs)), consume `LinkContext` with `useContextProps` (see [Contexts](../customization#contexts)):
+
+```tsx
+import {LinkContext} from 'react-aria-components/Link';
+import {useContextProps} from 'react-aria-components/slots';
+
+let ref = useRef<HTMLAnchorElement>(null);
+[props, ref] = useContextProps(props, ref, LinkContext);
+let {linkProps} = useLink(props, ref);
 ```
 
 ## API

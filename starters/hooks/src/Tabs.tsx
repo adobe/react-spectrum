@@ -11,10 +11,16 @@ import {useObjectRef} from 'react-aria/useObjectRef';
 import {useHover} from 'react-aria/useHover';
 import {CollectionBuilder, createLeafComponent} from 'react-aria/CollectionBuilder';
 import {Collection} from 'react-aria-components/Collection';
-import {ItemNode} from 'react-aria/private/collections/BaseCollection';
+import {ItemNode} from 'react-aria/CollectionBuilder';
 import type {Collection as ICollection, Key, Node} from '@react-types/shared';
-import {createContext, Fragment, useContext, useRef} from 'react';
-import type {ForwardedRef, ReactNode} from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useRef,
+  type ForwardedRef,
+  type ReactNode
+} from 'react';
 import './Tabs.css';
 
 let TabListStateContext = createContext<TabListState<object> | null>(null);

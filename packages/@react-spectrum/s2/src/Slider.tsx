@@ -42,7 +42,7 @@ import {FormContext, useFormProps} from './Form';
 import {mergeStyles} from '../style/runtime';
 import {pressScale} from './pressScale';
 import type {SliderState} from 'react-stately/useSliderState';
-import {snapValueToStep} from 'react-stately/private/utils/number';
+import {snapValueToStep} from 'react-stately/snapValueToStep';
 import {useFocusableRef} from './useDOMRef';
 import {useSpectrumContextProps} from './useSpectrumContextProps';
 
