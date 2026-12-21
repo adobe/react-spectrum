@@ -504,9 +504,10 @@ describe('queries', function () {
       // getWeekInfo numbers the days from 1 (Monday) to 7 (Sunday).
       let getWeekInfo = jest
         .spyOn(Intl.Locale.prototype, 'getWeekInfo')
-        .mockReturnValue({firstDay: 1, weekend: [7], minimalDays: 1});
+        .mockReturnValue({weekend: [7]});
       try {
         expect(weekendDays('de-DE')).toEqual([20]);
+        expect(getWeekInfo).toHaveBeenCalled();
       } finally {
         getWeekInfo.mockRestore();
       }
