@@ -1,0 +1,68 @@
+.slider2d-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  width: 100%;
+  max-width: 440px;
+  font: var(--font-size) system-ui;
+  color: var(--text-color);
+}
+
+.slider2d-track {
+  width: 280px;
+  height: 160px;
+  border-radius: var(--radius-sm);
+  margin: 0 auto;
+}
+
+.slider2d-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  user-select: none;
+  cursor: grab;
+
+  &[data-dragging] {
+    cursor: grabbing;
+  }
+}
+
+.slider2d-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-1) var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-3);
+  min-height: var(--spacing-8);
+  border-radius: var(--radius);
+  border: 0.5px solid var(--border-color);
+  background: var(--gray-100);
+  font: var(--font-size-sm) system-ui;
+  color: var(--text-color);
+  box-sizing: border-box;
+}
+
+.slider2d-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding: 2px var(--spacing-2);
+  border-radius: 9999px;
+  font: var(--font-size-sm) system-ui;
+  font-weight: 500;
+  background: var(--gray-100);
+  border: 0.5px solid var(--border-color);
+  color: var(--text-color);
+
+  &[data-active] {
+    border-color: var(--highlight-background);
+    background: var(--highlight-background);
+    color: var(--highlight-foreground);
+  }
+}
