@@ -147,6 +147,7 @@ export {
 export {useTab} from '../src/tabs/useTab';
 export {useTabList} from '../src/tabs/useTabList';
 export {useTabPanel} from '../src/tabs/useTabPanel';
+export {useTabs} from '../src/tabs/useTabs';
 export {useTag} from '../src/tag/useTag';
 export {useTagGroup} from '../src/tag/useTagGroup';
 export {useTextField} from '../src/textfield/useTextField';
@@ -476,6 +477,7 @@ export type {TableHeaderRowAria} from '../src/table/useTableHeaderRow';
 export type {AriaTabListProps, AriaTabListOptions, TabListAria} from '../src/tabs/useTabList';
 export type {AriaTabPanelProps, TabPanelAria} from '../src/tabs/useTabPanel';
 export type {AriaTabProps, TabAria} from '../src/tabs/useTab';
+export type {AriaTabsProps, TabsAria} from '../src/tabs/useTabs';
 export type {AriaTagGroupProps, AriaTagGroupOptions, TagGroupAria} from '../src/tag/useTagGroup';
 export type {AriaTagProps, TagAria} from '../src/tag/useTag';
 export type {

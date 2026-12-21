@@ -89,7 +89,7 @@ export function useTabList<T>(
 
   // Compute base id for all tabs
   let tabsId = useId();
-  // RAC's TabsInner registers an id before its children render, so panels can come before the list.
+  // useTabs registers an id before its children render, so panels can come before the list.
   if (!tabsIds.has(state)) {
     tabsIds.set(state, tabsId);
   }

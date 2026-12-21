@@ -27,7 +27,8 @@ import {
   AriaTabPanelProps,
   useTab,
   useTabList,
-  useTabPanel
+  useTabPanel,
+  useTabs
 } from 'react-aria/useTabList';
 import {
   ClassNameOrFunction,
@@ -72,11 +73,9 @@ import React, {
 import {SelectionIndicatorContext} from './SelectionIndicator';
 import {SharedElementTransition} from './SharedElementTransition';
 import {TabListState, useTabListState} from 'react-stately/useTabListState';
-import {tabsIds} from 'react-aria/private/tabs/utils';
 import {useEnterAnimation, useExitAnimation} from 'react-aria/private/utils/animation';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
-import {useId} from 'react-aria/useId';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useObjectRef} from 'react-aria/useObjectRef';
 
@@ -291,9 +290,8 @@ export function TabsInner({props, tabsRef: ref, collection}: TabsInnerProps): JS
     collection,
     children: undefined
   });
-  // Register the base id for tabs and panels before children render, so panels can come before the tab list.
-  let tabsId = useId();
-  tabsIds.set(state, tabsId);
+  let objectRef = useObjectRef(ref);
+  let {tabsProps} = useTabs(props, state, objectRef);
   let {focusProps, isFocused, isFocusVisible} = useFocusRing({within: true});
   let values = useMemo(
     () => ({
@@ -313,8 +311,8 @@ export function TabsInner({props, tabsRef: ref, collection}: TabsInnerProps): JS
 
   return (
     <dom.div
-      {...mergeProps(DOMProps, renderProps, focusProps)}
-      ref={ref}
+      {...mergeProps(DOMProps, renderProps, focusProps, tabsProps)}
+      ref={objectRef}
       slot={props.slot || undefined}
       data-focused={isFocused || undefined}
       data-orientation={orientation}
