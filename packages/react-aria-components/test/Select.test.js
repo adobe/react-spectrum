@@ -931,22 +931,36 @@ describe('Select', () => {
     expect(formData.getAll('select')).toEqual(['cat', 'dog']);
   });
 
-  it('should select all enabled options with the keyboard in multiple selection mode', async () => {
-    let onChange = jest.fn();
-    let {getByTestId} = render(
-      <TestSelect selectionMode="multiple" disabledKeys={['kangaroo']} onChange={onChange} />
-    );
-    let selectTester = testUtilUser.createTester('Select', {root: getByTestId('select')});
+  it.each([
+    ['Mac', 'Meta'],
+    ['Win32', 'Control']
+  ])(
+    'should select all enabled options with the keyboard in multiple selection mode on %s',
+    async (platform, modifier) => {
+      let platformMock = jest.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
 
-    await selectTester.open();
-    expect(selectTester.getListbox()).toContainElement(document.activeElement);
+      try {
+        let onChange = jest.fn();
+        let {getByTestId} = render(
+          <TestSelect selectionMode="multiple" disabledKeys={['kangaroo']} onChange={onChange} />
+        );
 
-    let modifier = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
-    await user.keyboard(`{${modifier}>}a{/${modifier}}`);
+        let selectTester = testUtilUser.createTester('Select', {
+          root: getByTestId('select')
+        });
 
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenLastCalledWith(['cat', 'dog']);
-  });
+        await selectTester.open();
+        expect(selectTester.getListbox()).toContainElement(document.activeElement);
+
+        await user.keyboard(`{${modifier}>}a{/${modifier}}`);
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenLastCalledWith(['cat', 'dog']);
+      } finally {
+        platformMock.mockRestore();
+      }
+    }
+  );
 
   it('should allow deselecting an option after calling selectAll', async () => {
     function SelectAllButton() {
