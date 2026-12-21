@@ -71,7 +71,7 @@ function ensureCacheRoot(cacheDir: string): void {
     try {
       fs.writeFileSync(
         markerPath,
-        'Cache directory for @react-spectrum/cli, @react-aria/cli, and the React Spectrum MCP servers.\n'
+        'Cache directory for @react-spectrum/cli and @react-aria/cli.\n'
       );
     } catch {
       // A missing marker only makes `cache clear` stricter; never fail a query over it.

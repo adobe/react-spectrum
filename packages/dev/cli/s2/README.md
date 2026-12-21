@@ -33,4 +33,4 @@ npx @react-spectrum/cli read s2:ComboBox --section "Asynchronous loading"
 
 `read --json` includes the structured entry by default. Use `--json-content markdown` to return rendered Markdown in its place. JSON queries include per-result provenance. Use `--include-resolution` to include the full workspace resolution, or `resolve --json` to inspect it separately.
 
-Use `--snapshot <id>` to pin an immutable documentation revision. Saved SDK/MCP resolutions keep their original snapshot and integrity hash even after a newer revision is published.
+Use `--snapshot <id>` to pin an immutable documentation revision. Saved SDK resolutions keep their original snapshot and integrity hash even after a newer revision is published.
