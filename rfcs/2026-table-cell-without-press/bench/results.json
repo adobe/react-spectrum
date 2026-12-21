@@ -1,0 +1,806 @@
+{
+  "100x10": {
+    "base": [
+      {
+        "mount": 60.800000071525574,
+        "update": 73.80000001192093,
+        "retainedBytes": 24197264,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 59.39999997615814,
+        "update": 73.60000002384186,
+        "retainedBytes": 24198696,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 59.39999997615814,
+        "update": 77.19999998807907,
+        "retainedBytes": 24195176,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 57.299999952316284,
+        "update": 82.65000003576279,
+        "retainedBytes": 24196960,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 59.5,
+        "update": 79,
+        "retainedBytes": 24197264,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 59.39999997615814,
+        "update": 82.59999996423721,
+        "retainedBytes": 24198696,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 59,
+        "update": 78.59999996423721,
+        "retainedBytes": 24198408,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 57.300000071525574,
+        "update": 75.5,
+        "retainedBytes": 24196624,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 56.89999997615814,
+        "update": 76.59999996423721,
+        "retainedBytes": 24196520,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 65.19999992847443,
+        "update": 89.40000003576279,
+        "retainedBytes": 24195092,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 1000
+      }
+    ],
+    "lite": [
+      {
+        "mount": 46.40000009536743,
+        "update": 51.75,
+        "retainedBytes": 14874592,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 45,
+        "update": 52.15000003576279,
+        "retainedBytes": 14874888,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 44.89999997615814,
+        "update": 51.300000071525574,
+        "retainedBytes": 14872712,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 46.10000002384186,
+        "update": 51.84999996423721,
+        "retainedBytes": 14871832,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 45.40000009536743,
+        "update": 48.75,
+        "retainedBytes": 14874040,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 49.39999997615814,
+        "update": 50.59999996423721,
+        "retainedBytes": 14873704,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 44.300000071525574,
+        "update": 48.84999996423721,
+        "retainedBytes": 14874940,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 46.5,
+        "update": 49.5,
+        "retainedBytes": 14874096,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 54.10000002384186,
+        "update": 56.09999996423721,
+        "retainedBytes": 14873344,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      },
+      {
+        "mount": 48.800000071525574,
+        "update": 55.05000001192093,
+        "retainedBytes": 14872924,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 1000
+      }
+    ]
+  },
+  "500x10": {
+    "base": [
+      {
+        "mount": 238.60000002384186,
+        "update": 322.94999998807907,
+        "retainedBytes": 118809040,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 237.20000004768372,
+        "update": 315.75,
+        "retainedBytes": 118807316,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 235.39999997615814,
+        "update": 315.49999994039536,
+        "retainedBytes": 118802692,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 257.10000002384186,
+        "update": 319.75000005960464,
+        "retainedBytes": 118806700,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 233.80000007152557,
+        "update": 312.6000000834465,
+        "retainedBytes": 118801656,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 237.70000004768372,
+        "update": 334.5500000715256,
+        "retainedBytes": 118804912,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 264.7999999523163,
+        "update": 314.99999994039536,
+        "retainedBytes": 118812636,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 233.60000002384186,
+        "update": 312.4000000357628,
+        "retainedBytes": 118809672,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 232,
+        "update": 307.14999997615814,
+        "retainedBytes": 118801464,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 233,
+        "update": 310.30000001192093,
+        "retainedBytes": 118803480,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 5000
+      }
+    ],
+    "lite": [
+      {
+        "mount": 185.39999997615814,
+        "update": 209.79999995231628,
+        "retainedBytes": 72218536,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 184.39999997615814,
+        "update": 214,
+        "retainedBytes": 72215808,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 193.5,
+        "update": 209.94999998807907,
+        "retainedBytes": 72220396,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 186.79999995231628,
+        "update": 217.05000001192093,
+        "retainedBytes": 72219072,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 184.39999997615814,
+        "update": 206.14999997615814,
+        "retainedBytes": 72220220,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 183.29999995231628,
+        "update": 206.95000004768372,
+        "retainedBytes": 72219544,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 184,
+        "update": 211,
+        "retainedBytes": 72218232,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 191.39999997615814,
+        "update": 213.69999998807907,
+        "retainedBytes": 72219696,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 184,
+        "update": 206.75,
+        "retainedBytes": 72214244,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      },
+      {
+        "mount": 188.89999997615814,
+        "update": 208.0999999642372,
+        "retainedBytes": 72221568,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 5000
+      }
+    ]
+  },
+  "1000x10": {
+    "base": [
+      {
+        "mount": 415,
+        "update": 659.25,
+        "retainedBytes": 237000748,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 426.1999999284744,
+        "update": 641.9000000357628,
+        "retainedBytes": 236992664,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 416.8000000715256,
+        "update": 629.3999999761581,
+        "retainedBytes": 236990504,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 415.39999997615814,
+        "update": 647.25,
+        "retainedBytes": 236993588,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 507.7000000476837,
+        "update": 680.25,
+        "retainedBytes": 237004892,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 491.10000002384186,
+        "update": 680.75,
+        "retainedBytes": 236993220,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 418.60000002384186,
+        "update": 654,
+        "retainedBytes": 236991032,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 434.3000000715256,
+        "update": 623.9499999880791,
+        "retainedBytes": 236994544,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 407.1999999284744,
+        "update": 668.7999999523163,
+        "retainedBytes": 236988824,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 456.5,
+        "update": 710.8499999642372,
+        "retainedBytes": 236999444,
+        "scroll": null,
+        "hooksPerCell": 127,
+        "hooksPerRow": 196,
+        "cells": 10000
+      }
+    ],
+    "lite": [
+      {
+        "mount": 353.5,
+        "update": 448.35000002384186,
+        "retainedBytes": 143845288,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 326.2000000476837,
+        "update": 407.39999997615814,
+        "retainedBytes": 143840720,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 325.5,
+        "update": 406.0999999642372,
+        "retainedBytes": 143841716,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 327,
+        "update": 417.5999999642372,
+        "retainedBytes": 143830704,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 335.59999990463257,
+        "update": 459.2000000476837,
+        "retainedBytes": 143839680,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 355.7000000476837,
+        "update": 431.94999998807907,
+        "retainedBytes": 143832296,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 345.5,
+        "update": 466,
+        "retainedBytes": 143846628,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 340.1999999284744,
+        "update": 435.4000000357628,
+        "retainedBytes": 143842176,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 340.3000000715256,
+        "update": 437.60000002384186,
+        "retainedBytes": 143830652,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      },
+      {
+        "mount": 341.8000000715256,
+        "update": 424.6500000357628,
+        "retainedBytes": 143839616,
+        "scroll": null,
+        "hooksPerCell": 60,
+        "hooksPerRow": 196,
+        "cells": 10000
+      }
+    ]
+  },
+  "10000x10-virtualized": {
+    "base": [
+      {
+        "mount": 227,
+        "update": 222.19999998807907,
+        "retainedBytes": 116207256,
+        "scroll": {
+          "taskMs": 751.213,
+          "scriptMs": 621.728
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 222.60000002384186,
+        "update": 222.99999994039536,
+        "retainedBytes": 116208584,
+        "scroll": {
+          "taskMs": 745.9850000000001,
+          "scriptMs": 614.189
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 219,
+        "update": 218.70000004768372,
+        "retainedBytes": 116207460,
+        "scroll": {
+          "taskMs": 761.0829999999997,
+          "scriptMs": 629.776
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 224.90000009536743,
+        "update": 229.89999997615814,
+        "retainedBytes": 116208984,
+        "scroll": {
+          "taskMs": 758.6690000000002,
+          "scriptMs": 626.6959999999999
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 225.5,
+        "update": 220.64999997615814,
+        "retainedBytes": 116209428,
+        "scroll": {
+          "taskMs": 744.4450000000003,
+          "scriptMs": 619.443
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 267.5,
+        "update": 258.44999998807907,
+        "retainedBytes": 116211300,
+        "scroll": {
+          "taskMs": 887.4590000000002,
+          "scriptMs": 729.491
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 266.09999990463257,
+        "update": 265.1999999284744,
+        "retainedBytes": 116213248,
+        "scroll": {
+          "taskMs": 937.4259999999998,
+          "scriptMs": 780.4060000000001
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 233.10000002384186,
+        "update": 244.64999997615814,
+        "retainedBytes": 116206764,
+        "scroll": {
+          "taskMs": 856.9830000000001,
+          "scriptMs": 705.5530000000001
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 264.7000000476837,
+        "update": 229.25,
+        "retainedBytes": 116209680,
+        "scroll": {
+          "taskMs": 857.8390000000003,
+          "scriptMs": 711.525
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 273.2999999523163,
+        "update": 247.80000001192093,
+        "retainedBytes": 116209152,
+        "scroll": {
+          "taskMs": 838.8670000000001,
+          "scriptMs": 683.574
+        },
+        "hooksPerCell": 135,
+        "hooksPerRow": 204,
+        "cells": 300
+      }
+    ],
+    "lite": [
+      {
+        "mount": 228.70000004768372,
+        "update": 215.55000001192093,
+        "retainedBytes": 113404068,
+        "scroll": {
+          "taskMs": 612.2030000000001,
+          "scriptMs": 492.90900000000005
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 224.19999992847443,
+        "update": 216.4000000357628,
+        "retainedBytes": 113403436,
+        "scroll": {
+          "taskMs": 605.2999999999997,
+          "scriptMs": 485.895
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 224.5,
+        "update": 214.10000002384186,
+        "retainedBytes": 113403584,
+        "scroll": {
+          "taskMs": 604.9199999999998,
+          "scriptMs": 485.80999999999995
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 227.39999997615814,
+        "update": 217.14999997615814,
+        "retainedBytes": 113404116,
+        "scroll": {
+          "taskMs": 607.9159999999999,
+          "scriptMs": 488.73699999999997
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 224.70000004768372,
+        "update": 216.1500000357628,
+        "retainedBytes": 113404092,
+        "scroll": {
+          "taskMs": 680.0550000000003,
+          "scriptMs": 546.612
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 230.10000002384186,
+        "update": 230.24999994039536,
+        "retainedBytes": 113402992,
+        "scroll": {
+          "taskMs": 690.6729999999999,
+          "scriptMs": 554.591
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 236.10000002384186,
+        "update": 259.19999998807907,
+        "retainedBytes": 113401672,
+        "scroll": {
+          "taskMs": 767.7,
+          "scriptMs": 619.503
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 250.39999997615814,
+        "update": 243.9000000357628,
+        "retainedBytes": 113405864,
+        "scroll": {
+          "taskMs": 755.5959999999997,
+          "scriptMs": 609.1419999999999
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 259.39999997615814,
+        "update": 245.74999994039536,
+        "retainedBytes": 113406032,
+        "scroll": {
+          "taskMs": 734.3699999999998,
+          "scriptMs": 588.215
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      },
+      {
+        "mount": 246.89999997615814,
+        "update": 235.94999998807907,
+        "retainedBytes": 113403004,
+        "scroll": {
+          "taskMs": 747.4429999999996,
+          "scriptMs": 603.441
+        },
+        "hooksPerCell": 68,
+        "hooksPerRow": 204,
+        "cells": 300
+      }
+    ]
+  }
+}
