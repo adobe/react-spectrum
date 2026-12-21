@@ -105,16 +105,9 @@ Follow Windsurf MCP [documentation](https://docs.windsurf.com/windsurf/cascade/m
 
 | Tool | Input | Description |
 | --- | --- | --- |
-| `resolve_versions` | `{ cwd?: string, version?: string, snapshot?: string }` | Resolve exact installed/lockfile `react-aria-components`, `react-aria`, `react-stately`, and `@internationalized/*` package versions and return a reusable `resolution` context. |
-| `search_docs` | `{ query: string, cwd?: string, resolution?: object, library?: string, version?: string, snapshot?: string, limit?: number }` | Search version-matched React Aria Components, hooks, guides, and patterns (defaults to ranking React Aria first). |
-| `read_docs` | `{ ids: string \| string[], sections?: string[], maxTokens?: number, cursor?: string, cwd?: string, resolution?: object, version?: string, snapshot?: string }` | Batch-read multiple version-matched components, hooks, or guides in a single call with per-entry provenance and partial-batch resilience. |
-| `get_component_api` | `{ id: string, exportName?: string, props?: string[], format?: 'markdown' \| 'json', cwd?: string, resolution?: object, version?: string, snapshot?: string }` | Inspect structured TypeScript API definitions (props, events, render props, generics, overloads) for a React Aria component or hook. |
-
-Set `listSections: true` to retrieve headings and section IDs without their content. Pass `sectionHeadings` with the exact headings or IDs to read, for example `["Value"]` on `rac:ComboBox`.
-
-`read_docs` measures `maxTokens` against the selected output format. To resume a truncated read, pass its `nextCursor` as `cursor` with that document ID and the same section and version options. Set `format: "json"` for a structured entry, or add `jsonContent: "markdown"` to receive rendered Markdown in the JSON envelope. Query tools accept `includeResolution: true` to include the full resolution in JSON output.
-
-The server also exposes the evergreen MCP-first skill via MCP resource `skills://react-aria/SKILL.md` (`SEP-2640`) and discovers workspace roots via MCP `roots/list` (or `--cwd <dir>`).
+| `list_react_aria_pages` | `{ includeDescription?: boolean }` | List available pages in the React Aria docs. |
+| `get_react_aria_page_info` | `{ page_name: string }` | Return page description and list of section titles. |
+| `get_react_aria_page` | `{ page_name: string, section_name?: string }` | Return full page markdown, or only the specified section. |
 
 ## Privacy Policy
 
@@ -124,11 +117,12 @@ See [Adobe's privacy policy](https://www.adobe.com/privacy/policy.html).
 
 ### Testing locally
 
-Generate a local documentation snapshot and build the MCP server:
+Build the docs and MCP server locally, then start the docs server.
 
 ```bash
-yarn generate:snapshots
+yarn workspace @react-spectrum/s2-docs generate:md
 yarn workspace @react-aria/mcp build
+yarn start:s2-docs
 ```
 
 Update your MCP client configuration to use the local MCP server:
@@ -138,11 +132,26 @@ Update your MCP client configuration to use the local MCP server:
   "mcpServers": {
     "React Aria": {
       "command": "node",
-      "args": ["{your path here}/react-spectrum/packages/dev/mcp/react-aria/dist/mcp/react-aria/src/index.js"],
+      "args": ["{your path here}/react-spectrum/packages/dev/mcp/react-aria/dist/index.js"],
       "env": {
-        "RSP_AGENT_DOCS_SNAPSHOT_SOURCE": "{your path here}/react-spectrum/packages/dev/s2-docs/dist/snapshots"
+        "DOCS_CDN_BASE": "http://localhost:1234"
       }
     }
   }
 }
+```
+
+## Bundling
+
+To build an [MCP Bundle (MCPB)](https://github.com/modelcontextprotocol/mcpb), first prepare the staging directory:
+
+```bash
+yarn workspace @react-spectrum/s2-docs generate:mcpb
+```
+
+Then validate and pack using the [`@anthropic-ai/mcpb`](https://www.npmjs.com/package/@anthropic-ai/mcpb) CLI (paths are printed by the script above):
+
+```bash
+npx @anthropic-ai/mcpb validate <staging-dir>
+npx @anthropic-ai/mcpb pack <staging-dir> <output-path>
 ```

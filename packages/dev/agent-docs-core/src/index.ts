@@ -19,4 +19,3 @@ export * from './query.js';
 export * from './format.js';
 export * from './cliCommands.js';
 export * from './cliRunner.js';
-export * from './skillsContent.js';

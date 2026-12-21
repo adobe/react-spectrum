@@ -423,11 +423,7 @@ jobs:
           key: react-spectrum-{{ .Environment.CACHE_VERSION }}-{{ .Environment.CIRCLE_SHA1 }}
 
       - run:
-          name: validate agent plugins
-          command: yarn generate:plugins --check
-
-      - run:
-          name: build and test agent docs CLI and MCP
+          name: build and test agent docs CLI
           command: yarn test:agent-docs
 
   test-browser:

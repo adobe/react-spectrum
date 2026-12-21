@@ -26,6 +26,7 @@ import {
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 
 const SNAPSHOT_SOURCE = getSnapshotSource();
@@ -1133,4 +1134,45 @@ test('CLI supports illustration --style filters and cache path/status/clear comm
   const badCacheAction = await run(['cache', 'prune', '--cache-dir', cacheDir]);
   assert.equal(badCacheAction.code, 2);
   assert.match(badCacheAction.stderr, /Unknown cache action 'prune'/);
+});
+
+test('CLI SDK entrypoints export only the curated public API without internal helpers', async () => {
+  const s2Sdk = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/cli/s2/dist/cli/s2/src/sdk.js')).href
+  );
+  const racSdk = await import(
+    pathToFileURL(
+      path.join(REPO_ROOT, 'packages/dev/cli/react-aria/dist/cli/react-aria/src/sdk.js')
+    ).href
+  );
+
+  for (const sdk of [s2Sdk, racSdk]) {
+    for (const expected of [
+      'resolveWorkspace',
+      'searchDocs',
+      'listDocs',
+      'listVersions',
+      'readDocs',
+      'queryApi',
+      'queryApis',
+      'diffDocs',
+      'prefetchDocs',
+      'getCapabilityManifest'
+    ]) {
+      assert.equal(typeof sdk[expected], 'function', `Expected SDK export ${expected}`);
+    }
+    for (const internal of [
+      'runAgentDocsCli',
+      'unpackTarGzBufferToDir',
+      'parseLockfilesInWorkspace',
+      'readPackageVersion'
+    ]) {
+      assert.equal(sdk[internal], undefined, `Internal helper ${internal} leaked from SDK`);
+    }
+  }
+
+  assert.equal(typeof s2Sdk.queryTokens, 'function');
+  assert.equal(typeof s2Sdk.queryIcons, 'function');
+  assert.equal(racSdk.queryTokens, undefined);
+  assert.equal(racSdk.queryIcons, undefined);
 });

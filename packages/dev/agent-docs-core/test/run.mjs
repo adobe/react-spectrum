@@ -21,9 +21,7 @@ const repoRoot = path.resolve(testDir, '../../../..');
 const snapshotSource = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-agent-docs-tests-'));
 
 try {
-  for (const script of ['build:cli', 'build:mcp']) {
-    execFileSync('yarn', [script], {cwd: repoRoot, stdio: 'inherit'});
-  }
+  execFileSync('yarn', ['build:cli'], {cwd: repoRoot, stdio: 'inherit'});
   const {generateSnapshotFromTarget, updateSnapshotsIndex} = await import(
     new URL('../../s2-docs/scripts/lib/snapshotExtractor.mjs', import.meta.url).href
   );

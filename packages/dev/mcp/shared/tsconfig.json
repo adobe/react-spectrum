@@ -2,17 +2,17 @@
   "extends": "../../../../tsconfig.json",
   "compilerOptions": {
     "outDir": "dist",
-    "rootDir": "../..",
-    "noEmit": true,
+    "rootDir": "src",
+    "noEmit": false,
     "module": "esnext",
     "moduleResolution": "bundler",
-    "target": "es2022",
+    "target": "es2020",
     "types": ["node"],
     "declaration": false,
     "sourceMap": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true
   },
-  "include": ["src/**/*", "../../agent-docs-core/src/**/*"],
+  "include": ["src/**/*"],
   "exclude": ["dist", "node_modules", "s2/dist", "react-aria/dist"]
 }

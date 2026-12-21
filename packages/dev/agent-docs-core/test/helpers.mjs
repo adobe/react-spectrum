@@ -35,10 +35,6 @@ export function getCliBin(brand = 's2') {
   return path.join(REPO_ROOT, `packages/dev/cli/${brand}/dist/cli/${brand}/src/index.js`);
 }
 
-export function getMcpBin(brand = 's2') {
-  return path.join(REPO_ROOT, `packages/dev/mcp/${brand}/dist/mcp/${brand}/src/index.js`);
-}
-
 let corePromise;
 export function loadCore() {
   corePromise ||= import(
@@ -71,14 +67,6 @@ export function loadPublishSnapshots() {
     pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/publishSnapshots.mjs')).href
   );
   return publishModPromise;
-}
-
-let pluginModPromise;
-export function loadGeneratePlugins() {
-  pluginModPromise ||= import(
-    pathToFileURL(path.join(REPO_ROOT, 'scripts/generateAgentPlugins.mjs')).href
-  );
-  return pluginModPromise;
 }
 
 export function makeTempDir(t, prefix = 'rsp-test-') {
@@ -166,82 +154,6 @@ export async function runCliInProcess(brand, args, {version = '0.1.0', cwd} = {}
     }
   });
   return {code, stdout, stderr};
-}
-
-export async function connectMcpClient(
-  t,
-  {
-    brand = 's2',
-    cwd = REPO_ROOT,
-    args = [],
-    snapshotSource = getSnapshotSource(),
-    cacheDir,
-    roots,
-    onListRoots,
-    clientName = 'mcp-test-client'
-  } = {}
-) {
-  const {Client} = await import('@modelcontextprotocol/sdk/client/index.js');
-  const {StdioClientTransport} = await import('@modelcontextprotocol/sdk/client/stdio.js');
-  const {ListRootsRequestSchema} = await import('@modelcontextprotocol/sdk/types.js');
-
-  const resolvedCacheDir = cacheDir ?? makeTempDir(t, `rsp-test-mcp-cache-${brand}-`);
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [getMcpBin(brand), ...args],
-    cwd,
-    env: {
-      ...process.env,
-      RSP_AGENT_DOCS_SNAPSHOT_SOURCE: snapshotSource,
-      RSP_AGENT_DOCS_CACHE_DIR: resolvedCacheDir
-    }
-  });
-
-  const hasRoots = Boolean(roots || onListRoots);
-  const client = new Client(
-    {name: clientName, version: '1.0.0'},
-    hasRoots ? {capabilities: {roots: {listChanged: true}}} : {}
-  );
-
-  let currentRoots = roots ?? [];
-  const normalizeRoots = list =>
-    list.map(item =>
-      typeof item === 'string'
-        ? {uri: pathToFileURL(item).href, name: path.basename(item)}
-        : item.path
-          ? {uri: pathToFileURL(item.path).href, name: item.name ?? path.basename(item.path)}
-          : item
-    );
-
-  if (hasRoots) {
-    client.setRequestHandler(ListRootsRequestSchema, async () => {
-      if (onListRoots) {
-        return onListRoots();
-      }
-      return {roots: normalizeRoots(currentRoots)};
-    });
-  }
-
-  await client.connect(transport);
-  if (t?.after) {
-    t.after(async () => {
-      try {
-        await client.close();
-      } catch {
-        // ignore already-closed transport
-      }
-    });
-  }
-
-  return {
-    client,
-    transport,
-    cacheDir: resolvedCacheDir,
-    async setRoots(nextRoots) {
-      currentRoots = nextRoots;
-      await client.sendRootsListChanged();
-    }
-  };
 }
 
 export function buildSyntheticEntry({

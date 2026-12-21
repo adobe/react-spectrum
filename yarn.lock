@@ -6846,16 +6846,11 @@ __metadata:
   resolution: "@react-aria/mcp@workspace:packages/dev/mcp/react-aria"
   dependencies:
     "@modelcontextprotocol/sdk": "npm:^1.17.3"
-    "@types/semver": "npm:^7.8.0"
-    colorjs.io: "npm:^0.7.1"
-    oxc-parser: "npm:^0.162.0"
-    semver: "npm:^7.7.3"
-    tar: "npm:^8.1.9"
+    "@swc/helpers": "npm:^0.5.0"
     typescript: "npm:^7.0.2"
-    yaml: "npm:^2.9.1"
     zod: "npm:^3.23.8"
   bin:
-    mcp: dist/mcp/react-aria/src/index.js
+    mcp: dist/react-aria/src/index.js
   languageName: unknown
   linkType: soft
 
@@ -7849,16 +7844,12 @@ __metadata:
   resolution: "@react-spectrum/mcp@workspace:packages/dev/mcp/s2"
   dependencies:
     "@modelcontextprotocol/sdk": "npm:^1.17.3"
-    "@types/semver": "npm:^7.8.0"
-    colorjs.io: "npm:^0.7.1"
-    oxc-parser: "npm:^0.162.0"
-    semver: "npm:^7.7.3"
-    tar: "npm:^8.1.9"
-    typescript: "npm:^7.0.2"
-    yaml: "npm:^2.9.1"
+    "@swc/helpers": "npm:^0.5.0"
+    fast-glob: "npm:^3.3.3"
+    typescript: "npm:^6.0.3"
     zod: "npm:^3.23.8"
   bin:
-    mcp: dist/mcp/s2/src/index.js
+    mcp: dist/s2/src/index.js
   languageName: unknown
   linkType: soft
 

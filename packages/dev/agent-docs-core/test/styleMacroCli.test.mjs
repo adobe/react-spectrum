@@ -11,15 +11,7 @@
  */
 
 import assert from 'node:assert/strict';
-import {
-  connectMcpClient,
-  createCliRunner,
-  getSnapshotSource,
-  loadCore,
-  makeTempDir,
-  REPO_ROOT,
-  writeFile
-} from './helpers.mjs';
+import {createCliRunner, getSnapshotSource, loadCore, REPO_ROOT} from './helpers.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -329,46 +321,6 @@ test('spectrum check detects all 8 static macro rules, respects filters/exit cod
   // 7. react-aria CLI rejects S2-only check command
   const raCli = makeCliRunner(t, 'react-aria');
   assert.equal(raCli.spawn('check', cleanFile).status, 2);
-});
-
-test('MCP S2 server supports search_s2_tokens match and check_s2_styles', async t => {
-  const {client} = await connectMcpClient(t, {
-    brand: 's2',
-    args: ['--version', 'latest', '--cwd', REPO_ROOT],
-    clientName: 'mcp-macro-test-client'
-  });
-
-  // 1. search_s2_tokens with visual color match
-  const matchRes = await client.callTool({
-    name: 'search_s2_tokens',
-    arguments: {match: '#3B63FB', property: 'backgroundColor', mode: 'light'}
-  });
-  assert.ok(!matchRes.isError, matchRes.content?.[0]?.text);
-  assert.match(matchRes.content[0].text, /accent/);
-
-  // 2. check_s2_styles
-  const checkDir = makeTempDir(t, 'rsp-test-mcp-check-');
-  const badStyleFile = writeFile(
-    checkDir,
-    'Bad.tsx',
-    [
-      "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
-      'export const cls = style({paddingLeft: 16});'
-    ].join('\n')
-  );
-  const checkRes = await client.callTool({
-    name: 'check_s2_styles',
-    arguments: {paths: [badStyleFile], format: 'json'}
-  });
-  assert.ok(!checkRes.isError, checkRes.content?.[0]?.text);
-  const checkJson = JSON.parse(checkRes.content[0].text);
-  assert.equal(checkJson.filesChecked, 1);
-  assert.ok(
-    checkJson.diagnostics.some(
-      d => d.rule === 'macro/unknown-property' && d.suggestion?.includes('paddingStart')
-    ),
-    `Expected macro/unknown-property for paddingLeft, got: ${JSON.stringify(checkJson.diagnostics)}`
-  );
 });
 
 test('check deduplicates + chains, allows static local consts, emits s2:styling docsId, and validates catalog tokens', async () => {

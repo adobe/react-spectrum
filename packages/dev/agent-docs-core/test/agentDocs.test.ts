@@ -15,7 +15,7 @@ import {spawnSync} from 'child_process';
 
 jest.setTimeout(120000);
 
-describe('agent-docs version-aware SDK, CLIs, MCP v2, publisher, and plugins', () => {
+describe('agent-docs version-aware SDK, CLIs, and snapshot publisher', () => {
   it('passes all ESM unit and integration suites', () => {
     const testDir = __dirname;
     const result = spawnSync(process.execPath, [path.join(testDir, 'run.mjs')], {
