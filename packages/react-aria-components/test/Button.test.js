@@ -213,6 +213,7 @@ describe('Button', () => {
     expect(button).toHaveAttribute('data-focused');
     expect(button).not.toHaveAttribute('data-focus-visible');
 
+    // Guard against a modality change arriving in the same batch as blur before useFocusVisibleListener unsubscribes.
     act(() => {
       button.blur();
       fireEvent.keyDown(document.activeElement, {key: 'Tab'});

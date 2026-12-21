@@ -10,14 +10,20 @@
  * governing permissions and limitations under the License.
  */
 
-import React, {useRef} from 'react';
-import {render} from '@react-spectrum/test-utils-internal';
+import {fireEvent, render} from '@react-spectrum/test-utils-internal';
+import React, {useRef, useState} from 'react';
 import {useLoadMore} from '../../src/utils/useLoadMore';
 
 function Example({options}) {
   let ref = useRef(null);
+  let [, setCount] = useState(0);
   useLoadMore(options, ref);
-  return <div ref={ref} />;
+  return (
+    <>
+      <div ref={ref} />
+      <button onClick={() => setCount(count => count + 1)}>Rerender</button>
+    </>
+  );
 }
 
 describe('useLoadMore', () => {
@@ -46,10 +52,11 @@ describe('useLoadMore', () => {
   it('keeps a pending request guarded during local renders when items are omitted', () => {
     let onLoadMore = jest.fn();
     let options = {onLoadMore};
-    let {rerender} = render(<Example options={options} />);
+    let {getByRole, rerender} = render(<Example options={options} />);
     expect(onLoadMore).toHaveBeenCalledTimes(1);
 
-    rerender(<Example options={options} />);
+    // A local state re-render keeps the same options reference, so isLoadingRef stays guarded.
+    fireEvent.click(getByRole('button', {name: 'Rerender'}));
     expect(onLoadMore).toHaveBeenCalledTimes(1);
 
     rerender(<Example options={{...options, isLoading: true}} />);

@@ -35,7 +35,7 @@ export function useControlledState<T, C = T>(
 ): [T, (value: SetStateAction<T>, ...args: any[]) => void] {
   // Store the value in both state and a ref. The state value will only be used when uncontrolled.
   // The ref is used to track the most current value, which is passed to the function setState callback.
-  let [state, setState] = useState({value: value || defaultValue});
+  let [state, setState] = useState(() => ({value: value || defaultValue}));
   let valueRef = useRef(state.value);
 
   let isControlledRef = useRef(value !== undefined);

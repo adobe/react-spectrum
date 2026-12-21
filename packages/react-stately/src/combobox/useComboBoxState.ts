@@ -357,7 +357,7 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
       closedDueToEmpty.current = false;
       updateLastCollection();
       setFocusStrategy(focusStrategy);
-      triggerState.toggle();
+      triggerState.close();
     }
   };
 

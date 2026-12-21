@@ -23,20 +23,31 @@ describe('useUpdateEffect', () => {
   it('skips mounting and unchanged dependencies, and calls the latest callback on updates', () => {
     let onUpdate = jest.fn();
     let nextOnUpdate = jest.fn();
-    let {rerender} = render(<Example value={NaN} onUpdate={onUpdate} />);
+    let {rerender} = render(<Example value={1} onUpdate={onUpdate} />);
     expect(onUpdate).not.toHaveBeenCalled();
 
-    rerender(<Example value={NaN} onUpdate={nextOnUpdate} />);
+    rerender(<Example value={1} onUpdate={nextOnUpdate} />);
     expect(nextOnUpdate).not.toHaveBeenCalled();
 
-    rerender(<Example value={0} onUpdate={nextOnUpdate} />);
+    rerender(<Example value={2} onUpdate={nextOnUpdate} />);
     expect(nextOnUpdate).toHaveBeenCalledTimes(1);
-    expect(nextOnUpdate).toHaveBeenLastCalledWith(0);
-
-    rerender(<Example value={-0} onUpdate={nextOnUpdate} />);
-    expect(nextOnUpdate).toHaveBeenCalledTimes(2);
-    expect(nextOnUpdate).toHaveBeenLastCalledWith(-0);
+    expect(nextOnUpdate).toHaveBeenLastCalledWith(2);
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('compares dependencies with Object.is', () => {
+    let onUpdate = jest.fn();
+    let {rerender} = render(<Example value={NaN} onUpdate={onUpdate} />);
+    rerender(<Example value={NaN} onUpdate={onUpdate} />);
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    rerender(<Example value={0} onUpdate={onUpdate} />);
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate).toHaveBeenLastCalledWith(0);
+
+    rerender(<Example value={-0} onUpdate={onUpdate} />);
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+    expect(onUpdate).toHaveBeenLastCalledWith(-0);
   });
 
   let Activity = React.Activity;
