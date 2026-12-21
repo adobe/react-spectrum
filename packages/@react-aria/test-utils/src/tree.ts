@@ -73,7 +73,9 @@ export class TreeTester {
     if (typeof indexOrText === 'number') {
       row = this.getRows()[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      row = within(this.getTree()!).getByText(indexOrText).closest('[role=row]') as HTMLElement | null;
+      row = within(this.getTree()!)
+        .getByText(indexOrText)
+        .closest('[role=row]') as HTMLElement | null;
     }
 
     return assertFound(row, 'row', indexOrText);

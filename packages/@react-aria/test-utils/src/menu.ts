@@ -166,7 +166,9 @@ export class MenuTester {
     } else if (typeof indexOrText === 'string' && menu != null) {
       option = within(menu)
         .getByText(indexOrText)
-        .closest('[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]') as HTMLElement | null;
+        .closest(
+          '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]'
+        ) as HTMLElement | null;
     }
 
     return assertFound(option, 'option', indexOrText);

@@ -131,7 +131,9 @@ export class SelectTester {
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && listbox != null) {
-      option = within(listbox).getByText(indexOrText).closest('[role=option]') as HTMLElement | null;
+      option = within(listbox)
+        .getByText(indexOrText)
+        .closest('[role=option]') as HTMLElement | null;
     }
 
     return assertFound(option, 'option', indexOrText);
