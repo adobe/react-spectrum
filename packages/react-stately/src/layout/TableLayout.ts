@@ -69,12 +69,6 @@ export interface TableLayoutProps extends Omit<
   emptyBodyHeight?: 'fill' | 'content';
 }
 
-interface EmptyRowGroupSize {
-  node: GridNode<unknown>;
-  height: number;
-  isMeasured: boolean;
-}
-
 const DEFAULT_ROW_HEIGHT = 48;
 
 /**
@@ -91,7 +85,6 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
   private lastPersistedKeys: Set<Key> | null = null;
   private persistedIndices: Map<Key, number[]> = new Map();
   private emptyBodyHeight: 'fill' | 'content';
-  private emptyRowGroupSizes: Map<Key, EmptyRowGroupSize> = new Map();
 
   constructor(options?: TableLayoutProps) {
     super(options);
@@ -430,12 +423,15 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
     // Make sure that the table body gets a height if empty or performing initial load
     let isEmptyOrLoading = collection?.size === 0;
     if (isEmptyOrLoading) {
-      let size = this.getEmptyRowGroupSize(node);
-      let fillHeight = this.virtualizer!.size.height - startY;
-      y =
-        startY +
-        (this.emptyBodyHeight === 'fill' ? Math.max(size.height, fillHeight) : size.height);
-      layoutInfo.estimatedSize = !size.isMeasured;
+      // Measured like a row: updateItemSize stores the content height in the previous rect.
+      let previous = this.layoutNodes.get(node.key);
+      let height = previous?.layoutInfo.rect.height ?? 0;
+      if (this.emptyBodyHeight === 'fill') {
+        height = Math.max(height, this.virtualizer!.size.height - startY);
+      }
+      y = startY + height;
+      layoutInfo.estimatedSize =
+        !previous || previous.node !== node || previous.layoutInfo.estimatedSize;
     } else {
       y -= this.gap;
     }
@@ -449,28 +445,6 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
       validRect: layoutInfo.rect.intersection(this.requestedRect),
       node
     };
-  }
-
-  private getEmptyRowGroupSize(node: GridNode<T>): EmptyRowGroupSize {
-    let size = this.emptyRowGroupSizes.get(node.key);
-    if (size?.node !== node) {
-      // Keep the last measured height as the estimate until the new content is measured.
-      size = {node, height: size?.height ?? 0, isMeasured: false};
-      this.emptyRowGroupSizes.set(node.key, size);
-    }
-    return size;
-  }
-
-  updateItemSize(key: Key, size: Size): boolean {
-    let emptySize = this.emptyRowGroupSizes.get(key);
-    if (emptySize && this.virtualizer!.collection.size === 0) {
-      let changed = !emptySize.isMeasured || emptySize.height !== size.height;
-      emptySize.height = size.height;
-      emptySize.isMeasured = true;
-      return changed;
-    }
-
-    return super.updateItemSize(key, size);
   }
 
   protected buildLoader(node: GridNode<T>, x: number, y: number): LayoutNode {
