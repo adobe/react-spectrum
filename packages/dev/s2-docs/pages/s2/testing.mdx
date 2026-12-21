@@ -1,4 +1,3 @@
-import {VersionBadge} from '../../src/VersionBadge';
 import {InstallCommand} from '../../src/InstallCommand';
 import {Layout} from '../../src/Layout';
 export default Layout;
@@ -131,7 +130,7 @@ installPointerEvent();
 
 // In test case
 let button = getByRole('button');
-triggerLongPress(button);
+await triggerLongPress({element: button, advanceTimer: jest.advanceTimersByTime});
 ```
 
 ### Simulating move event
@@ -159,7 +158,6 @@ fireEvent.mouseUp(thumb, {pageX: 50});
 
 
 ## React Spectrum test utils
-<VersionBadge version="rc" />
 
 In addition to the test utilities mentioned above, [@react-spectrum/test-utils](https://www.npmjs.com/package/@react-spectrum/test-utils) re-exports the same test utils available in `@react-aria/test-utils`, including
 the ARIA pattern testers. These testers are set of testing utilities that aims to make writing unit tests easier for consumers of React Spectrum.
@@ -170,7 +168,7 @@ the ARIA pattern testers. These testers are set of testing utilities that aims t
 
 <InlineAlert variant="notice">
   <Heading>Requirements</Heading>
-  <Content>Please note that this library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event). This means that you need to be on React 18+ in order for these utilities to work.</Content>
+  <Content>This library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event), and requires React 18+ and Node 22+.</Content>
 </InlineAlert>
 
 
@@ -198,6 +196,11 @@ it('my test case', async function () {
   // ...
 });
 ```
+
+### Error handling and disabled items
+
+- `find*` methods (such as `findOption`, `findRow`, and `findTab`) throw an error when no matching element is found. Use plural getters (e.g. `getOptions()`, `getRows()`) when you need nullable lookups.
+- Interacting with a disabled option, row, tab, checkbox, or radio throws an error across all interaction types (`mouse`, `touch`, and `keyboard`). To assert that a disabled item ignores pointer events, find it with the tester and interact via `userEvent` directly. Calling `open()` on a disabled trigger is a no-op so you can assert that the overlay stays closed.
 
 ### User API
 

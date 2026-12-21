@@ -53,6 +53,9 @@ use the tester to query for the component's state or trigger a different interac
 - Some testers may support the notion of "long press" for certain interactions (e.g. long pressing a button to trigger its menu). To simulate this, you will need mock PointerEvent globally (see the installPointerEvent util) and provide a way to advance timers to the User via `advanceTimer`.
 - These test utils are compatible with not only JSDOM unit tests but browser tests as well (e.g. vitest-browser-react).
 - Methods that accept a target (`option`, `row`, `column`, `checkbox`, `radio`, `tab`) take a `number` (index), `string` (text content), or `HTMLElement`. Use the tester's own query methods (e.g. `getRows()`, `getOptions()`) to obtain an `HTMLElement` when you need one.
+- `find*` methods (`findOption`, `findRow`, `findTab`, `findCheckbox`, `findRadio`, `findCell`) throw when no matching element is found. Use plural getters (`getOptions()`, `getRows()`, etc.) when you need nullable lookups.
+- Interacting with a disabled option, row, tab, checkbox, or radio throws across all modalities (`mouse`, `touch`, `keyboard`). Calling `open()` on a disabled trigger is a no-op so you can assert the overlay remains closed.
+- In `TableTester`, `getRows()` returns all non-header rows (across multiple bodies and any footer), and `getFooterRows()` auto-detects `<tfoot>` or accepts `{element}` for virtualized/div-based tables whose footers render as `role="rowgroup"`.
 - Link navigation assertions must be simulated manually. The testers do not assert navigation side effects.
 
 ### When not to use the testers
