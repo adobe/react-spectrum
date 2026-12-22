@@ -10,8 +10,12 @@
  * governing permissions and limitations under the License.
  */
 
+import {Button} from '../src/Button';
+import {Dialog, DialogTrigger} from '../src/Dialog';
 import {expect, it} from 'vitest';
 import {ListBox, ListBoxItem} from '../src/ListBox';
+import {page, userEvent} from 'vitest/browser';
+import {Popover} from '../src/Popover';
 import React from 'react';
 import {render} from 'vitest-browser-react';
 import {User} from '@react-aria/test-utils';
@@ -67,3 +71,38 @@ it.each`
     expect(document.activeElement).toBe(options[8]);
   }
 );
+
+it('keeps the focused option visible when focus returns to it during a smooth scroll', async () => {
+  await render(
+    <DialogTrigger defaultOpen>
+      <Button>Open</Button>
+      <Popover>
+        <Dialog aria-label="Fruit">
+          <ListBox
+            aria-label="Fruit"
+            autoFocus="first"
+            style={{height: 200, overflow: 'auto', scrollBehavior: 'smooth'}}>
+            {Array.from({length: 200}, (_, i) => (
+              <ListBoxItem key={i} style={{height: 30}}>
+                {i === 4 ? 'Zucchini' : `Apple ${i}`}
+              </ListBoxItem>
+            ))}
+          </ListBox>
+        </Dialog>
+      </Popover>
+    </DialogTrigger>
+  );
+  await expect.element(page.getByRole('option', {name: 'Apple 0'})).toHaveFocus();
+
+  // End starts a long smooth scroll. Typing moves focus back to an option that is still in view.
+  await userEvent.keyboard('{End}z');
+  let option = page.getByRole('option', {name: 'Zucchini'});
+  await expect.element(option).toHaveFocus();
+
+  // Give the smooth scroll time to carry the option away, if it is still running.
+  await new Promise(resolve => setTimeout(resolve, 500));
+  let listbox = page.getByRole('listbox').element();
+  expect(option.element().getBoundingClientRect().bottom).toBeGreaterThan(
+    listbox.getBoundingClientRect().top
+  );
+});
