@@ -174,6 +174,11 @@ export class RadioGroupTester {
    * Returns the currently selected radio in the radiogroup if any.
    */
   getSelectedRadio(): HTMLElement | null {
-    return this.getRadios().find(radio => (radio as HTMLInputElement).checked) || null;
+    return (
+      this.getRadios().find(
+        radio =>
+          (radio as HTMLInputElement).checked || radio.getAttribute('aria-checked') === 'true'
+      ) || null
+    );
   }
 }

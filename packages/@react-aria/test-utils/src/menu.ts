@@ -310,7 +310,7 @@ export class MenuTester {
       );
     }
     if (!trigger.getAttribute('aria-controls')) {
-      await this.open({needsLongPress});
+      await this.open({needsLongPress, interactionType});
     }
     let menu = this.getMenu();
     if (!menu) {
@@ -332,7 +332,7 @@ export class MenuTester {
 
     let submenuTriggerTester = new MenuTester({
       user: this.user,
-      interactionType: this._interactionType,
+      interactionType,
       root: submenuTrigger,
       isSubmenu: true,
       advanceTimer: this._advanceTimer,
@@ -344,7 +344,7 @@ export class MenuTester {
       await this.keyboardNavigateToOption({option: submenuTrigger});
       await this.user.keyboard('[ArrowRight]');
     } else {
-      await submenuTriggerTester.open();
+      await submenuTriggerTester.open({interactionType});
     }
 
     await waitFor(() => {
