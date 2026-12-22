@@ -47,6 +47,20 @@ describe('useTreeData', function () {
     expect(result.current.selectedKeys).toEqual(new Set(['John', 'Stacy']));
   });
 
+  it('should forget descendants that update removes', () => {
+    let {result} = renderHook(() => useTreeData({initialItems: initial, getChildren, getKey}));
+    act(() => {
+      result.current.update('John', {name: 'John', children: []});
+    });
+
+    expect(result.current.getItem('John').children).toHaveLength(0);
+    expect(result.current.getItem('Suzie')).toBeUndefined();
+    act(() => {
+      result.current.move('Suzie', null, 0);
+    });
+    expect(result.current.items.map(node => node.key)).toEqual(['David']);
+  });
+
   describe.each([0, ''])('with parent key %p', parentKey => {
     let initialItems;
     beforeEach(() => {
