@@ -147,9 +147,8 @@ function getContainerDimensions(
       left = Math.max(0, visualViewport.pageLeft - (scroll.left ?? 0));
     }
   } else {
-    ({width, height, top, left} = getOffset(containerNode, false));
-    // Unlike top, this doesn't include the page scroll. It is 0 for BODY/HTML, where scroll already accounts for it.
-    viewportTop = getRect(containerNode, false).top;
+    ({width, height, top, left} = getRect(containerNode, false));
+    viewportTop = top;
     scroll.top = containerNode.scrollTop;
     scroll.left = containerNode.scrollLeft;
     totalWidth = width;

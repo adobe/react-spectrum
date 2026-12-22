@@ -686,3 +686,40 @@ export const ScrolledPortalContainer: StoryObj<typeof ScrolledPortalContainerExa
     shouldFlip: false
   }
 };
+
+function ScrolledBoundaryExample() {
+  let [boundary, setBoundary] = useState<HTMLDivElement | null>(null);
+  return (
+    <div style={{height: '200vh'}}>
+      <div
+        ref={setBoundary}
+        style={{position: 'fixed', inset: '10vh 10vw', outline: '1px dashed currentColor'}}>
+        Scroll the page, then open the popover. It should stay above the button and inside the
+        dashed boundary.
+        <DialogTrigger>
+          <Button style={{position: 'absolute', bottom: 24, left: '40%'}}>Open popover</Button>
+          <Popover
+            boundaryElement={boundary ?? undefined}
+            placement="bottom"
+            style={{
+              background: 'Canvas',
+              color: 'CanvasText',
+              border: '1px solid',
+              overflow: 'auto',
+              width: 180
+            }}>
+            <Dialog aria-label="Details">
+              {Array.from({length: 50}, (_, i) => (
+                <div key={i}>Line {i + 1}</div>
+              ))}
+            </Dialog>
+          </Popover>
+        </DialogTrigger>
+      </div>
+    </div>
+  );
+}
+
+export const ScrolledBoundary: StoryObj<typeof ScrolledBoundaryExample> = {
+  render: () => <ScrolledBoundaryExample />
+};
