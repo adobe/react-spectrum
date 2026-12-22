@@ -2,10 +2,14 @@
   "name": "react-aria-local-benchmarks",
   "private": true,
   "dependencies": {
+    "@internationalized/date": "^3.12.4",
     "@parcel/core": "^2.16.3",
+    "@react-types/shared": "^3.37.1",
     "playwright": "^1.45.3",
     "react": "^19.3.0",
+    "react-aria": "3.54.0",
     "react-aria-components": "1.22.1",
-    "react-dom": "^19.3.0"
+    "react-dom": "^19.3.0",
+    "react-stately": "3.52.0"
   }
 }

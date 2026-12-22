@@ -502,6 +502,20 @@ describe('useListData', function () {
     expect(result.current.items[2]).toBe(initialResult.items[2]);
   });
 
+  it.each(['moveBefore', 'moveAfter'])('should move a large group with %s', function (method) {
+    let initialItems = Array.from({length: 150000}, (_, id) => ({id}));
+    let {result} = renderHook(() => useListData({initialItems}));
+    let keys = initialItems.slice(1).map(item => item.id);
+
+    act(() => {
+      result.current[method](0, keys);
+    });
+
+    expect(result.current.items).toEqual(
+      method === 'moveBefore' ? [...initialItems.slice(1), initialItems[0]] : initialItems
+    );
+  });
+
   describe('moveBefore', function () {
     it('should move an item before another item from before', function () {
       let {result} = renderHook(() => useListData({initialItems: many, getKey}));
@@ -664,6 +678,27 @@ describe('useListData', function () {
         many[9],
         many[10]
       ]);
+    });
+
+    it('should retain relative order when the target is also moved', function () {
+      let {result} = renderHook(() => useListData({initialItems: initial, getKey}));
+
+      act(() => {
+        result.current.moveBefore('David', ['David', 'Julia']);
+      });
+
+      expect(result.current.items).toEqual([initial[0], initial[2], initial[1]]);
+    });
+
+    it('should ignore keys that are not in the list', function () {
+      let {result} = renderHook(() => useListData({initialItems: initial, getKey}));
+      let items = result.current.items;
+
+      act(() => {
+        result.current.moveBefore('Sam', ['missing']);
+      });
+
+      expect(result.current.items).toBe(items);
     });
   });
 
@@ -891,6 +926,16 @@ describe('useListData', function () {
         many[10],
         many[7]
       ]);
+    });
+
+    it('should retain relative order when the target is also moved', function () {
+      let {result} = renderHook(() => useListData({initialItems: initial, getKey}));
+
+      act(() => {
+        result.current.moveAfter('David', ['David', 'Julia']);
+      });
+
+      expect(result.current.items).toEqual([initial[0], initial[2], initial[1]]);
     });
   });
 

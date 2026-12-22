@@ -96,6 +96,35 @@ A PR that claims a performance improvement must show it with results from this s
 
 Report results as measured, including any regressions. If a scenario your change targets is inconclusive, within the practical threshold, or not confirmed, say so rather than claiming an improvement. `smoke` compares a build with itself and `run` measures a single build, so neither can show an improvement.
 
+## Verify targeted performance findings
+
+Finding scenarios isolate suspected complexity problems while still running in the same production browser harness. Use `--size` for one exact workload or `sweep` for a geometric before/after series.
+
+```sh
+yarn perf compare --base baseline --candidate candidate \
+  --scenario finding-list-move.move-half --size 10000
+
+yarn perf sweep --base baseline --candidate candidate \
+  --scenario finding-list-move.move-half \
+  --sizes 10,100,1000,10000,100000
+```
+
+A sweep writes `summary.md` and `summary.json` containing timings, paired verdicts, deterministic work counters, and descriptive log-log slopes. Treat timing slopes as supporting evidence. Counters such as collection iterations, key lookups, containment checks, and column-span reads provide machine-independent evidence of growth.
+
+Available finding fixtures:
+
+- `finding-list-move` — one item, ten percent, or half of an immutable list.
+- `finding-tree-mutation` — remove or move ten percent of tree roots.
+- `tree-expanded.mount` — render all tree rows and calculate accessibility metadata.
+- `finding-grid-accessors.read` — repeated grid size and boundary accessors.
+- `finding-table-headers.build` — wide table-header construction.
+- `finding-aria-hide.run` — DOM hiding with many visible targets.
+- `finding-drop-lookup.run` — repeated pointer drop-target lookup.
+- `finding-intl-cache.create` — unique formatter construction and cache growth workload.
+- `finding-textarea` — controlled edits at the start, middle, or end of a large value.
+
+Run each finding across sizes before changing production code. A finding is reproduced only when completion assertions pass, deterministic counters show the suspected growth, and timing follows the same trend. Rebuild both snapshots whenever fixture code changes.
+
 ## Choose a workload
 
 A filter accepts an exact scenario ID or a whole fixture, separated by commas. For example, `--scenario table.scroll,collection` runs one table action and all collection-mutation actions.
