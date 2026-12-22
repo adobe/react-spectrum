@@ -12,7 +12,7 @@ type useResizeObserverOptionsType<T> = {
   onResize: () => void;
 };
 
-function getObservedSize(element: Element, box?: ResizeObserverBoxOptions): string {
+function getObservedSize(element: Element, box: ResizeObserverBoxOptions | undefined): string {
   let {width, height} = element.getBoundingClientRect();
   if (box === 'border-box') {
     return `${width} ${height}`;
