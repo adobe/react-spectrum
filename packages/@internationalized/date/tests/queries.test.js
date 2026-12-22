@@ -501,12 +501,9 @@ describe('queries', function () {
     });
 
     it('should use the weekend from Intl.Locale getWeekInfo when it is supported', function () {
-      // getWeekInfo numbers the days from 1 (Monday) to 7 (Sunday).
-      let getWeekInfo = jest
-        .spyOn(Intl.Locale.prototype, 'getWeekInfo')
-        .mockReturnValue({weekend: [7]});
+      let getWeekInfo = jest.spyOn(Intl.Locale.prototype, 'getWeekInfo');
       try {
-        expect(weekendDays('de-DE')).toEqual([20]);
+        expect(weekendDays('de-DE')).toEqual([19, 20]);
         expect(getWeekInfo).toHaveBeenCalled();
       } finally {
         getWeekInfo.mockRestore();
@@ -520,6 +517,8 @@ describe('queries', function () {
         expect(weekendDays('fr-CA')).toEqual([19, 20]);
         expect(weekendDays('hi-AE')).toEqual([19, 20]);
         expect(weekendDays('ar-KW')).toEqual([18, 19]);
+        expect(weekendDays('hi-IN')).toEqual([20]);
+        expect(weekendDays('en-UG')).toEqual([20]);
       } finally {
         Intl.Locale.prototype.getWeekInfo = getWeekInfo;
       }

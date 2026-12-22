@@ -381,6 +381,7 @@ const WEEKEND_DATA = {
   DZ: [5, 6],
   EG: [5, 6],
   IL: [5, 6],
+  IN: [0, 0],
   IQ: [5, 6],
   IR: [5, 5],
   JO: [5, 6],
@@ -391,6 +392,7 @@ const WEEKEND_DATA = {
   SA: [5, 6],
   SD: [5, 6],
   SY: [5, 6],
+  UG: [0, 0],
   YE: [5, 6]
 };
 
