@@ -117,6 +117,12 @@ const getOgImageUrl = (currentPage: Page): string => {
   let currentURL = new URL(currentPage.url);
   let publicUrl = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   let path = currentURL.pathname || '/';
+  if (publicUrl && path.startsWith(`${publicUrl}/`)) {
+    path = path.slice(publicUrl.length);
+  } else if (publicUrl && path === publicUrl) {
+    path = '/';
+  }
+  path = path.replace(/\.html$/, '');
   if (path.endsWith('/')) {
     path += 'index';
   }
@@ -169,6 +175,7 @@ let articleStyles = style({
 });
 
 function Footer() {
+  // oxlint-disable-next-line react/purity
   const year = new Date().getFullYear();
   return (
     <footer

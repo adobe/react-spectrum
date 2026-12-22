@@ -163,7 +163,6 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
 
   let [selectedKeys, setSelectedKeys] = useState(new Set<Key>(initialSelectedKeys || []));
 
-  // oxlint-disable-next-line react/react-compiler
   function buildTree(
     initialItems: T[] | null = [],
     map: Map<Key, TreeNode<T>>,
@@ -210,7 +209,7 @@ export function useTreeData<T extends object>(options: TreeOptions<T>): TreeData
     }
 
     // Walk up the tree and update each parent to refer to the new children.
-    while (node && node.parentKey) {
+    while (node && node.parentKey != null) {
       let nextParent = map.get(node.parentKey)!;
       let copy: TreeNode<T> = {
         key: nextParent.key,

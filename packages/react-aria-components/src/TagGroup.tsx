@@ -10,12 +10,23 @@
  * governing permissions and limitations under the License.
  */
 
+import {
+  AriaLabelingProps,
+  FocusEvents,
+  forwardRefType,
+  GlobalDOMAttributes,
+  HoverEvents,
+  Key,
+  LinkDOMProps,
+  PressEvents,
+  RefObject
+} from '@react-types/shared';
 import {AriaTagGroupProps, useTag, useTagGroup} from 'react-aria/useTagGroup';
-
 import {ButtonContext} from './Button';
 import {
   ClassNameOrFunction,
   ContextValue,
+  DEFAULT_SLOT,
   dom,
   DOMProps,
   DOMRenderProps,
@@ -37,16 +48,6 @@ import {
   usePersistedKeys
 } from './Collection';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {
-  FocusEvents,
-  forwardRefType,
-  GlobalDOMAttributes,
-  HoverEvents,
-  Key,
-  LinkDOMProps,
-  PressEvents,
-  RefObject
-} from '@react-types/shared';
 import {ItemNode} from 'react-aria/private/collections/BaseCollection';
 import {LabelContext} from './Label';
 import {ListState, UNSTABLE_useFilteredListState, useListState} from 'react-stately/useListState';
@@ -172,7 +173,6 @@ function TagGroupInner<T>({props, forwardedRef: ref, collection}: TagGroupInnerP
     collection
   });
 
-  // oxlint-disable-next-line react/react-compiler
   let filteredState = UNSTABLE_useFilteredListState(tagGroupState as ListState<T>, filter);
 
   // Prevent DOM props from going to two places.
@@ -294,6 +294,7 @@ export interface TagProps
     LinkDOMProps,
     HoverEvents,
     FocusEvents,
+    AriaLabelingProps,
     PressEvents,
     Omit<GlobalDOMAttributes<HTMLDivElement>, 'onClick'> {
   /**
@@ -328,7 +329,11 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
     let state = useContext(ListStateContext)!;
     let ref = useObjectRef<HTMLDivElement>(forwardedRef);
     let {focusProps, isFocusVisible} = useFocusRing({within: false});
-    let {rowProps, gridCellProps, removeButtonProps, ...states} = useTag({item}, state, ref);
+    let {rowProps, gridCellProps, removeButtonProps, descriptionProps, ...states} = useTag(
+      {item},
+      state,
+      ref
+    );
 
     let {hoverProps, isHovered} = useHover({
       isDisabled: !states.allowsSelection && !states.hasAction,
@@ -359,7 +364,7 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
       }
     }, [item.textValue]);
 
-    let DOMProps = filterDOMProps(props as any, {global: true});
+    let DOMProps = filterDOMProps(props as any, {global: true, labelable: true});
     delete DOMProps.id;
     delete DOMProps.onClick;
 
@@ -391,6 +396,15 @@ export const Tag = /*#__PURE__*/ createLeafComponent(
                 }
               ],
               [CollectionRendererContext, DefaultCollectionRenderer],
+              [
+                TextContext,
+                {
+                  slots: {
+                    [DEFAULT_SLOT]: {},
+                    description: descriptionProps
+                  }
+                }
+              ],
               [SelectionIndicatorContext, {isSelected: states.isSelected}]
             ]}>
             {renderProps.children}

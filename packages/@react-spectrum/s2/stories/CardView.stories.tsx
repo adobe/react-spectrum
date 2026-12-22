@@ -181,14 +181,14 @@ export const ExampleRender = (args: CardViewProps<any> & {interactive?: React.Re
           {() => (
             <PhotoCard
               item={{
-                // oxlint-disable-next-line react/react-compiler
+                // oxlint-disable-next-line react/purity
                 id: Math.random(),
                 user: {name: 'Devon Govett', profile_image: {small: ''}},
                 urls: {regular: ''},
                 description: 'This is a fake description. Kinda long so it wraps to a new line.',
                 alt_description: '',
                 width: 400,
-                // oxlint-disable-next-line react/react-compiler
+                // oxlint-disable-next-line react/purity
                 height: 200 + Math.max(0, Math.round(Math.random() * 400))
               }}
               layout={args.layout || 'grid'}
@@ -283,7 +283,7 @@ const CollectionCardsRender = (args: CardViewProps<any>) => {
           {() => (
             <TopicCard
               topic={{
-                // oxlint-disable-next-line react/react-compiler
+                // oxlint-disable-next-line react/purity
                 id: Math.random().toString(36),
                 title: 'Topic title',
                 total_photos: 80,
@@ -322,14 +322,16 @@ export const CardViewWithTextField: Story = {
   }
 };
 
-export function NestedCards() {
-  return (
-    <CardView aria-label="Nature photos" size="XL" styles={style({width: 'full', height: 600})}>
-      <ProjectCard />
-      <ProjectCard />
-    </CardView>
-  );
-}
+export const NestedCards = {
+  render: function NestedCards() {
+    return (
+      <CardView aria-label="Nature photos" size="XL" styles={style({width: 'full', height: 600})}>
+        <ProjectCard />
+        <ProjectCard />
+      </CardView>
+    );
+  }
+};
 
 function ProjectCard() {
   return (

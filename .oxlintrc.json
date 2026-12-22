@@ -40,6 +40,7 @@
     }
   },
   "ignorePatterns": [
+    "perf/.local/**",
     "packages/@react-aria/i18n/server",
     "packages/@spectrum-icons/color/**/*",
     "packages/@spectrum-icons/ui/**/*",
@@ -165,7 +166,23 @@
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "warn",
 
-    "react/react-compiler": "error",
+    // React Compiler rules.
+    // These are correctness-category rules (plus react/hooks and react/unsupported-syntax),
+    // which are disabled globally above, so they are enabled explicitly here.
+    "react/error-boundaries": "error",
+    "react/globals": "error",
+    "react/hooks": "error",
+    "react/immutability": "error",
+    "react/incompatible-library": "error",
+    "react/preserve-manual-memoization": "error",
+    "react/purity": "error",
+    "react/refs": "error",
+    "react/set-state-in-effect": "error",
+    "react/set-state-in-render": "error",
+    "react/static-components": "error",
+    "react/unsupported-syntax": "error",
+    "react/use-memo": "error",
+    "react/void-use-memo": "error",
 
     "rsp-rules/no-react-key": ["error"],
     "rsp-rules/add-event-non-composing": ["error"],
@@ -174,6 +191,8 @@
     "rsp-rules/no-non-shadow-contains": ["error"],
     "rsp-rules/safe-event-target": ["error"],
     "rsp-rules/shadow-safe-active-element": ["error"],
+    "rsp-rules/shadow-safe-parent-element": ["error"],
+    "rsp-rules/shadow-safe-parent-node": ["error"],
     "rsp-rules/faster-node-contains": ["error"],
     "rsp-rules/imports": ["error"],
     "rsp-rules/use-layout-effect-rule": ["error"],
@@ -277,6 +296,8 @@
         "rsp-rules/no-non-shadow-contains": "off",
         "rsp-rules/safe-event-target": "off",
         "rsp-rules/shadow-safe-active-element": "off",
+        "rsp-rules/shadow-safe-parent-element": "off",
+        "rsp-rules/shadow-safe-parent-node": "off",
         "rsp-rules/faster-node-contains": "off",
         "rsp-rules/imports": "off",
         "monorepo/no-internal-import": "off",
@@ -358,7 +379,9 @@
       "rules": {
         "rsp-rules/faster-node-contains": "off",
         "rsp-rules/no-non-shadow-contains": "off",
-        "rsp-rules/shadow-safe-active-element": "off"
+        "rsp-rules/shadow-safe-active-element": "off",
+        "rsp-rules/shadow-safe-parent-element": "off",
+        "rsp-rules/shadow-safe-parent-node": "off"
       }
     },
     {

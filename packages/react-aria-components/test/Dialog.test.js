@@ -17,11 +17,13 @@ import {Dialog, DialogTrigger} from '../src/Dialog';
 import {Heading} from '../src/Heading';
 import {Input} from '../src/Input';
 import {Label} from '../src/Label';
+import {ListBox, ListBoxItem} from '../src/ListBox';
 import {Menu, MenuItem, MenuTrigger} from '../src/Menu';
 import {Modal, ModalOverlay} from '../src/Modal';
 import {OverlayArrow} from '../src/OverlayArrow';
 import {Popover} from '../src/Popover';
 import React, {useRef} from 'react';
+import {Select, SelectValue} from '../src/Select';
 import * as stories from '../stories/Modal.stories';
 import {Text} from '../src/Text';
 import {TextField} from '../src/TextField';
@@ -525,6 +527,25 @@ describe('Dialog', () => {
       expect(overlay).not.toBeInTheDocument();
     });
 
+    it('unmounts when the exit animation is cancelled', async () => {
+      let {getByRole, getByTestId} = render(<TestModal />);
+
+      await user.click(getByRole('button'));
+      let overlay = getByTestId('overlay');
+
+      let reject;
+      let finished = new Promise((_, r) => (reject = r));
+      overlay.getAnimations = () => [{playState: 'running', finished}];
+
+      await user.click(getByRole('button', {name: 'Close'}));
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveAttribute('data-exiting');
+
+      // Cancelling an animation rejects its finished promise.
+      await act(async () => reject(new DOMException('The animation was cancelled', 'AbortError')));
+      expect(overlay).not.toBeInTheDocument();
+    });
+
     it('calls the latest onEnter and onExit callbacks', async () => {
       let enterPromise = deferred();
       let exitPromise = deferred();
@@ -840,5 +861,204 @@ describe('Dialog', () => {
       /Unable to determine the Modal trigger\. Found 2 buttons/
     );
     r2.unmount();
+  });
+
+  describe('restoreFocus', () => {
+    function Rows({kind, restoreFocus}) {
+      let [rows, setRows] = React.useState(['Alpha', 'Beta']);
+      let listRef = useRef(null);
+      let remove = row => setRows(rows => rows.filter(r => r !== row));
+      return (
+        <div role="group" aria-label="Rows" tabIndex={-1} ref={listRef}>
+          {rows.map(row => (
+            <div key={row}>
+              {row}
+              {kind === 'menu' ? (
+                <MenuTrigger>
+                  <Button aria-label={`Actions for ${row}`}>⋯</Button>
+                  <Popover restoreFocus={restoreFocus?.(listRef)}>
+                    <Menu onAction={() => remove(row)}>
+                      <MenuItem>Delete</MenuItem>
+                    </Menu>
+                  </Popover>
+                </MenuTrigger>
+              ) : (
+                <DialogTrigger>
+                  <Button aria-label={`Actions for ${row}`}>Delete</Button>
+                  <Modal restoreFocus={restoreFocus?.(listRef)}>
+                    <Dialog aria-label="Confirm">
+                      <Button onPress={() => remove(row)}>Confirm</Button>
+                    </Dialog>
+                  </Modal>
+                </DialogTrigger>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    it.each([
+      ['menu', 'without restoreFocus', 'body', undefined],
+      ['menu', 'with a restoreFocus ref', 'list', listRef => listRef],
+      ['modal', 'without restoreFocus', 'body', undefined],
+      ['modal', 'with a restoreFocus ref', 'list', listRef => listRef]
+    ])(
+      'a %s %s sends focus to the %s when its row is deleted from it',
+      async (kind, _, expected, restoreFocus) => {
+        let {getByRole, queryByText} = render(<Rows kind={kind} restoreFocus={restoreFocus} />);
+        await user.tab();
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Actions for Alpha'}));
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+
+        if (kind === 'modal') {
+          await user.tab();
+          expect(document.activeElement).toBe(getByRole('button', {name: 'Confirm'}));
+        } else {
+          expect(document.activeElement).toBe(getByRole('menuitem'));
+        }
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+
+        expect(queryByText('Alpha')).toBeNull();
+        expect(document.activeElement).toBe(
+          expected === 'list' ? getByRole('group') : document.body
+        );
+      }
+    );
+
+    it.each(['Popover', 'Modal', 'ModalOverlay'])(
+      'a %s restores focus to the element returned by a restoreFocus function',
+      async component => {
+        function Test() {
+          let [showTrigger, setShowTrigger] = React.useState(true);
+          let fallbackRef = useRef(null);
+          let restoreFocus = ({defaultTarget}) => defaultTarget ?? fallbackRef.current;
+          let dialog = (
+            <Dialog aria-label="Dialog">
+              <Button onPress={() => setShowTrigger(false)}>Remove trigger</Button>
+            </Dialog>
+          );
+          let overlay = {
+            Popover: <Popover restoreFocus={restoreFocus}>{dialog}</Popover>,
+            Modal: <Modal restoreFocus={restoreFocus}>{dialog}</Modal>,
+            ModalOverlay: (
+              <ModalOverlay restoreFocus={restoreFocus}>
+                <Modal>{dialog}</Modal>
+              </ModalOverlay>
+            )
+          }[component];
+          return (
+            <>
+              <Button ref={fallbackRef}>Fallback</Button>
+              {showTrigger && (
+                <DialogTrigger>
+                  <Button>Open</Button>
+                  {overlay}
+                </DialogTrigger>
+              )}
+            </>
+          );
+        }
+
+        let {getByRole} = render(<Test />);
+        await user.click(getByRole('button', {name: 'Open'}));
+        act(() => jest.runAllTimers());
+        await user.click(getByRole('button', {name: 'Remove trigger'}));
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Fallback'}));
+      }
+    );
+
+    it('does not restore focus when restoreFocus is false', async () => {
+      let {getByRole} = render(
+        <DialogTrigger>
+          <Button>Open</Button>
+          <ModalOverlay restoreFocus={false}>
+            <Modal>
+              <Dialog aria-label="Dialog">
+                <Button slot="close">Close</Button>
+              </Dialog>
+            </Modal>
+          </ModalOverlay>
+        </DialogTrigger>
+      );
+      await user.tab();
+      await user.keyboard('{Enter}');
+      act(() => jest.runAllTimers());
+      expect(getByRole('dialog')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      act(() => jest.runAllTimers());
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    function OpenAtMount({type}) {
+      if (type === 'Select') {
+        return (
+          <Select aria-label="Animal" defaultOpen>
+            <Button>
+              <SelectValue />
+            </Button>
+            <Popover>
+              <ListBox>
+                <ListBoxItem id="cat">Cat</ListBoxItem>
+              </ListBox>
+            </Popover>
+          </Select>
+        );
+      }
+
+      let Overlay = type === 'Modal' ? Modal : Popover;
+      return (
+        <DialogTrigger defaultOpen>
+          <Button>Open</Button>
+          <Overlay>
+            <Dialog aria-label="Dialog">
+              <Button slot="close">Close</Button>
+            </Dialog>
+          </Overlay>
+        </DialogTrigger>
+      );
+    }
+
+    it.each(['Popover', 'Select', 'Modal'])(
+      'a %s that was open on mount restores focus to its trigger',
+      async type => {
+        let {getByRole} = render(<OpenAtMount type={type} />);
+        act(() => jest.runAllTimers());
+        expect(getByRole('dialog')).toContainElement(document.activeElement);
+
+        await user.keyboard('{Escape}');
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('button'));
+      }
+    );
+
+    it.each(['Popover', 'Select', 'Modal'])(
+      'a %s that was open on mount restores focus to the element focused before it',
+      async type => {
+        function Test() {
+          let [isShown, setShown] = React.useState(false);
+          return (
+            <>
+              <Button onPress={() => setShown(true)}>Show</Button>
+              {isShown && <OpenAtMount type={type} />}
+            </>
+          );
+        }
+
+        let {getByRole} = render(<Test />);
+        await user.tab();
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+        expect(getByRole('dialog')).toContainElement(document.activeElement);
+
+        await user.keyboard('{Escape}');
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Show'}));
+      }
+    );
   });
 });

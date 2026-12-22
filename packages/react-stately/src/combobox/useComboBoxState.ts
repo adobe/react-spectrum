@@ -326,9 +326,8 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
   });
   let open = (focusStrategy: FocusStrategy | null = null, trigger?: MenuTriggerAction) => {
     let displayAllItems = trigger === 'manual' || (trigger === 'focus' && menuTrigger === 'focus');
-    // Prevent open operations from triggering if there is nothing to display
-    // Also prevent open operations from triggering if items are uncontrolled but defaultItems is empty, even if displayAllItems is true.
-    // This is to prevent comboboxes with empty defaultItems from opening but allow controlled items comboboxes to open even if the inital list is empty (assumption is user will provide swap the empty list with a base list via onOpenChange returning `menuTrigger` manual)
+    // Only open if there are items to display, unless empty collections are allowed or items are controlled.
+    // Controlled items may initially be empty and populated by the application in onOpenChange.
     if (
       allowsEmptyCollection ||
       filteredCollection.size > 0 ||
@@ -336,7 +335,7 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
       props.items
     ) {
       if (displayAllItems && !triggerState.isOpen && props.items === undefined) {
-        // Show all items if menu is manually opened. Only care about this if items are undefined
+        // Show all items when opening manually or on focus, unless items are controlled.
         setShowAllItems(true);
       }
 
@@ -346,51 +345,21 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
     }
   };
 
-  let toggle = (focusStrategy: FocusStrategy | null = null, trigger?: MenuTriggerAction) => {
-    let displayAllItems = trigger === 'manual' || (trigger === 'focus' && menuTrigger === 'focus');
-    // If the menu is closed and there is nothing to display, early return so toggle isn't called to prevent extraneous onOpenChange
-    if (
-      !(
-        allowsEmptyCollection ||
-        filteredCollection.size > 0 ||
-        (displayAllItems && originalCollection.size > 0) ||
-        props.items
-      ) &&
-      !triggerState.isOpen
-    ) {
-      return;
-    }
-
-    if (displayAllItems && !triggerState.isOpen && props.items === undefined) {
-      // Show all items if menu is toggled open. Only care about this if items are undefined
-      setShowAllItems(true);
-    }
-
-    // Only update the menuOpenTrigger if menu is currently closed
-    if (!triggerState.isOpen) {
-      menuOpenTrigger.current = trigger;
-    }
-
-    toggleMenu(focusStrategy);
-  };
-
+  // Save the current collection before closing so the menu contents stay frozen as the popover closes.
   let updateLastCollection = useCallback(() => {
     setLastCollection(showAllItems ? originalCollection : filteredCollection);
   }, [showAllItems, originalCollection, filteredCollection]);
 
-  // If menu is going to close, save the current collection so we can freeze the displayed collection when the
-  // user clicks outside the popover to close the menu. Prevents the menu contents from updating as the menu closes.
-  let toggleMenu = useCallback(
-    (focusStrategy: FocusStrategy | null = null) => {
-      if (triggerState.isOpen) {
-        updateLastCollection();
-      }
-
+  let toggle = (focusStrategy: FocusStrategy | null = null, trigger?: MenuTriggerAction) => {
+    if (!triggerState.isOpen) {
+      open(focusStrategy, trigger);
+    } else {
+      closedDueToEmpty.current = false;
+      updateLastCollection();
       setFocusStrategy(focusStrategy);
-      triggerState.toggle();
-    },
-    [triggerState, updateLastCollection]
-  );
+      triggerState.close();
+    }
+  };
 
   let closeMenu = useCallback(() => {
     if (triggerState.isOpen) {
@@ -415,15 +384,15 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
   useEffect(() => {
     // Open and close menu automatically when the input value changes if the input is focused,
     // and there are items in the collection or allowEmptyCollection is true.
-    if (
-      isFocused &&
-      (filteredCollection.size > 0 || allowsEmptyCollection) &&
-      !triggerState.isOpen &&
-      inputValue !== lastValue &&
-      menuTrigger !== 'manual'
-    ) {
-      // oxlint-disable-next-line react/react-compiler
-      open(null, 'input');
+    if (isFocused && !triggerState.isOpen && inputValue !== lastValue && menuTrigger !== 'manual') {
+      if (filteredCollection.size > 0 || allowsEmptyCollection) {
+        closedDueToEmpty.current = false;
+        // oxlint-disable-next-line react/set-state-in-effect
+        open(null, 'input');
+      } else {
+        // Track pending empty collection so async items arriving on a later render open the menu.
+        closedDueToEmpty.current = true;
+      }
     }
 
     // Close the menu if the collection is empty. Don't close menu if filtered collection size is 0
@@ -438,8 +407,8 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
       closeMenu();
     }
 
-    // Re-open the menu when items become non-empty after being auto-closed due to
-    // an empty collection (e.g. async load completed with results after a previous empty response).
+    // Open or re-open the menu when items become non-empty after being skipped or auto-closed
+    // due to an empty collection (e.g. initially-empty or subsequent async searches).
     // This works for both controlled items on ComboBox and Collection patterns
     // (where items are provided on the ListBox rather than the ComboBox).
     if (
@@ -459,6 +428,7 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
       displayValue !== lastValueRef.current &&
       selectionMode === 'single'
     ) {
+      closedDueToEmpty.current = false;
       closeMenu();
     }
 
@@ -602,7 +572,8 @@ export function useComboBoxState<T, M extends SelectionMode = 'single'>(
         open(null, 'focus');
       }
     } else {
-      if (shouldCloseOnBlur) {
+      closedDueToEmpty.current = false;
+      if (shouldCloseOnBlur && !props.isReadOnly) {
         commitValue();
       }
 

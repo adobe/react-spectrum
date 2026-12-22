@@ -72,7 +72,13 @@ export const ColorSwatch = forwardRef(function ColorSwatch(
   [props, ref] = useSpectrumContextProps(props, ref, ColorSwatchContext);
   let domRef = useDOMRef(ref);
   let ctx = useContext(InternalColorSwatchContext);
-  let {size = ctx?.size || 'M', rounding = ctx?.rounding || 'default', color} = props;
+  let {
+    size = ctx?.size || 'M',
+    rounding = ctx?.rounding || 'default',
+    color,
+    UNSAFE_className = '',
+    UNSAFE_style
+  } = props;
   let nonNullValue = color || '#fff0';
   color = useMemo(
     () => (typeof nonNullValue === 'string' ? parseColor(nonNullValue) : nonNullValue),
@@ -90,43 +96,47 @@ export const ColorSwatch = forwardRef(function ColorSwatch(
           color.getChannelValue('alpha') > 0
             ? `linear-gradient(${color}, ${color}), repeating-conic-gradient(#e6e6e6 0% 25%, white 0% 50%) 0% 50% / 16px 16px`
             : // Red slash to indicate there is no selected color.
-              'linear-gradient(to bottom right, transparent calc(50% - 2px), var(--slash-color) calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)) no-repeat'
+              'linear-gradient(to bottom right, transparent calc(50% - 2px), var(--slash-color) calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)) no-repeat',
+        ...UNSAFE_style
       })}
-      className={style(
-        {
-          size: {
+      className={
+        UNSAFE_className +
+        style(
+          {
             size: {
-              XS: 16,
-              S: 24,
-              M: 32,
-              L: 40
+              size: {
+                XS: 16,
+                S: 24,
+                M: 32,
+                L: 40
+              }
+            },
+            borderRadius: {
+              rounding: {
+                default: 'sm',
+                none: 'none',
+                full: 'full'
+              }
+            },
+            borderColor: 'gray-1000/42',
+            borderWidth: 1,
+            borderStyle: 'solid',
+            boxSizing: 'border-box',
+            forcedColorAdjust: 'none',
+            '--slash-color': {
+              type: 'color',
+              value: 'red-900'
             }
           },
-          borderRadius: {
-            rounding: {
-              default: 'sm',
-              none: 'none',
-              full: 'full'
-            }
-          },
-          borderColor: 'gray-1000/42',
-          borderWidth: 1,
-          borderStyle: 'solid',
-          boxSizing: 'border-box',
-          forcedColorAdjust: 'none',
-          '--slash-color': {
-            type: 'color',
-            value: 'red-900'
-          }
-        },
-        getAllowedOverrides({height: true})
-      )({size, rounding}, props.styles)}
+          getAllowedOverrides({height: true})
+        )({size, rounding}, props.styles)
+      }
     />
   );
 
   // ColorSwatchPicker needs to wrap the swatch in a ListBoxItem.
   if (ctx) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     return ctx.useWrapper(swatch, color, rounding);
   }
 

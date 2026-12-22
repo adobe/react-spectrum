@@ -52,6 +52,7 @@ import {
   DisabledBehavior,
   DragPreviewRenderer,
   Expandable,
+  FocusEvents,
   forwardRefType,
   GlobalDOMAttributes,
   HoverEvents,
@@ -65,10 +66,11 @@ import {
 import {
   DragAndDropContext,
   DropIndicatorContext,
+  getDraggableItemSlotProps,
   useDndPersistedKeys,
   useRenderDropIndicator
 } from './DragAndDrop';
-import {DragAndDropHooks} from './useDragAndDrop';
+import {DragAndDropHooks, flattenSections} from './useDragAndDrop';
 import {DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
 import {DraggableItemResult} from 'react-aria/useDraggableCollection';
 import {
@@ -107,11 +109,13 @@ import React, {
 } from 'react';
 import {SelectionIndicatorContext} from './SelectionIndicator';
 import {SharedElementTransition} from './SharedElementTransition';
+import {TextContext} from './Text';
 import {TreeDropTargetDelegate} from './TreeDropTargetDelegate';
 import {TreeState, useTreeState} from 'react-stately/useTreeState';
 import {useCachedChildren} from 'react-aria/private/collections/useCachedChildren';
 import {useCollator} from 'react-aria/useCollator';
 import {useControlledState} from 'react-stately/useControlledState';
+import {useFocus} from 'react-aria/useFocus';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useGridListSection, useGridListSelectionCheckbox} from 'react-aria/useGridList';
 import {useHover} from 'react-aria/useHover';
@@ -484,13 +488,13 @@ function TreeInner<T>({props, collection, treeRef: ref}: TreeInnerProps<T>) {
   let preview = useRef<DragPreviewRenderer>(null);
 
   if (hasDragHooks && dragAndDropHooks) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection: state.collection,
       selectionManager: state.selectionManager,
       preview: dragAndDropHooks.renderDragPreview ? preview : undefined
     });
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, ref);
 
     let DragPreview = dragAndDropHooks.DragPreview!;
@@ -501,7 +505,7 @@ function TreeInner<T>({props, collection, treeRef: ref}: TreeInnerProps<T>) {
 
   let [treeDropTargetDelegate] = useState(() => new TreeDropTargetDelegate());
   if (hasDropHooks && dragAndDropHooks) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection: state.collection,
       selectionManager: state.selectionManager
@@ -509,7 +513,9 @@ function TreeInner<T>({props, collection, treeRef: ref}: TreeInnerProps<T>) {
     let dropTargetDelegate =
       dragAndDropHooks.dropTargetDelegate ||
       ctxDropTargetDelegate ||
-      new dragAndDropHooks.ListDropTargetDelegate(state.collection, ref, {direction});
+      new dragAndDropHooks.ListDropTargetDelegate(flattenSections(state.collection), ref, {
+        direction
+      });
     treeDropTargetDelegate.setup(dropTargetDelegate, state, direction);
 
     let keyboardDelegate = new ListKeyboardDelegate({
@@ -522,7 +528,7 @@ function TreeInner<T>({props, collection, treeRef: ref}: TreeInnerProps<T>) {
       layoutDelegate
     });
 
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate,
@@ -732,6 +738,7 @@ export interface TreeItemProps<T = object>
     LinkDOMProps,
     HoverEvents,
     PressEvents,
+    FocusEvents<HTMLDivElement>,
     Pick<AriaTreeItemOptions, 'hasChildItems' | 'focusMode' | 'allowsArrowNavigation'>,
     Omit<GlobalDOMAttributes<HTMLDivElement>, 'onClick'> {
   /**
@@ -782,12 +789,10 @@ export const TreeItem = /*#__PURE__*/ createBranchComponent(
     let isDraggable =
       dragState && !(dragState.isDisabled || dragState.selectionManager.isDisabled(item.key));
 
-    // TODO: remove this when we support description in tree row
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     let {rowProps, gridCellProps, expandButtonProps, descriptionProps, ...states} = useTreeItem(
       {
         node: item,
-        shouldSelectOnPressUp: !!dragState,
+        shouldSelectOnPressUp: !!dragState && dragAndDropHooks?.pointerDragSource !== 'handle',
         focusMode: props.focusMode,
         allowsArrowNavigation: props.allowsArrowNavigation,
         hasChildItems: props.hasChildItems
@@ -809,6 +814,7 @@ export const TreeItem = /*#__PURE__*/ createBranchComponent(
       onHoverEnd: props.onHoverEnd
     });
 
+    let {focusProps: focusEventProps} = useFocus(props);
     let {isFocusVisible, focusProps} = useFocusRing();
     let {isFocusVisible: isFocusVisibleWithin, focusProps: focusWithinProps} = useFocusRing({
       within: true
@@ -940,6 +946,11 @@ export const TreeItem = /*#__PURE__*/ createBranchComponent(
     let DOMProps = filterDOMProps(props as any, {global: true});
     delete DOMProps.id;
     delete DOMProps.onClick;
+    let draggableSlotProps = getDraggableItemSlotProps(
+      draggableItem,
+      dragAndDropHooks,
+      dragButtonRef
+    );
 
     return (
       <>
@@ -976,9 +987,10 @@ export const TreeItem = /*#__PURE__*/ createBranchComponent(
             DOMProps,
             rowProps,
             focusProps,
+            focusEventProps,
             hoverProps,
             focusWithinProps,
-            draggableItem?.dragProps
+            draggableSlotProps.itemProps
           )}
           {...renderProps}
           ref={ref}
@@ -1021,7 +1033,7 @@ export const TreeItem = /*#__PURE__*/ createBranchComponent(
                     }
                   }
                 ],
-                // TODO: support description in the tree row
+                [TextContext, {slots: {[DEFAULT_SLOT]: {}, description: descriptionProps}}],
                 // TODO: don't think I need to pass isExpanded to the button here since it can be sourced from the renderProps? Might be worthwhile passing it down?
                 [
                   ButtonContext,
@@ -1033,11 +1045,8 @@ export const TreeItem = /*#__PURE__*/ createBranchComponent(
                         ref: expandButtonRef
                       },
                       drag: {
-                        ...draggableItem?.dragButtonProps,
-                        ref: dragButtonRef,
-                        style: {
-                          pointerEvents: 'none'
-                        }
+                        ...draggableSlotProps.dragButtonProps,
+                        ref: dragButtonRef
                       }
                     }
                   }
@@ -1169,7 +1178,7 @@ function TreeDropIndicatorWrapper(
   ref = useObjectRef(ref);
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
   let buttonRef = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps, isHidden, isDropTarget} = dragAndDropHooks!.useDropIndicator!(
     props,
     dropState!,
@@ -1239,7 +1248,7 @@ const TreeDropIndicatorForwardRef = forwardRef(TreeDropIndicator);
 function RootDropIndicator() {
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext);
   let ref = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps} = dragAndDropHooks!.useDropIndicator!(
     {
       target: {type: 'root'}
@@ -1273,6 +1282,7 @@ export const TreeSection = /*#__PURE__*/ createBranchComponent(
   <T extends any>(props: TreeSectionProps<T>, ref: ForwardedRef<HTMLDivElement>, item: Node<T>) => {
     let state = useContext(TreeStateContext)!;
     let {CollectionBranch} = useContext(CollectionRendererContext);
+    let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
     let headingRef = useRef(null);
     ref = useObjectRef<HTMLDivElement>(ref);
     let {rowHeaderProps, rowProps, rowGroupProps} = useGridListSection(
@@ -1300,7 +1310,11 @@ export const TreeSection = /*#__PURE__*/ createBranchComponent(
             [GridListHeaderContext, {...rowProps, ref: headingRef}],
             [GridListHeaderInnerContext, {...rowHeaderProps}]
           ]}>
-          <CollectionBranch collection={state.collection} parent={item} />
+          <CollectionBranch
+            collection={state.collection}
+            parent={item}
+            renderDropIndicator={useRenderDropIndicator(dragAndDropHooks, dropState)}
+          />
         </Provider>
       </dom.div>
     );

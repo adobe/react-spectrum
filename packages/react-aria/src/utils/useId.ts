@@ -10,17 +10,19 @@
  * governing permissions and limitations under the License.
  */
 
+import {idsUpdaterMap} from './mergeIds';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLayoutEffect} from './useLayoutEffect';
 import {useSSRSafeId} from '../ssr/SSRProvider';
 import {useValueEffect} from './useValueEffect';
+
+export {mergeIds, idsUpdaterMap} from './mergeIds';
 
 // copied from SSRProvider.tsx to reduce exports, if needed again, consider sharing
 let canUseDOM = Boolean(
   typeof window !== 'undefined' && window.document && window.document.createElement
 );
 
-export let idsUpdaterMap: Map<string, {current: string | null}[]> = new Map();
 // This allows us to clean up the idsUpdaterMap when the id is no longer used.
 // Map is a strong reference, so unused ids wouldn't be cleaned up otherwise.
 // This can happen in suspended components where mount/unmount is not called.
@@ -46,27 +48,27 @@ export function useId(defaultId?: string): string {
 
   // These are intentionally disabled the compiler, these functions just read the identity
   // of the ref, not the value inside current.
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/refs
   let registeredId = registeredIds.get(cleanupRef);
   if (registry && registeredId !== res) {
     if (registeredId != null) {
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/refs
       registry.unregister(cleanupRef);
     }
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     registry.register(cleanupRef, res, cleanupRef);
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     registeredIds.set(cleanupRef, res);
   }
 
   if (canUseDOM) {
     const cacheIdRef = idsUpdaterMap.get(res);
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     if (cacheIdRef && !cacheIdRef.includes(nextId)) {
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/refs
       cacheIdRef.push(nextId);
     } else {
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/refs
       idsUpdaterMap.set(res, [nextId]);
     }
   }
@@ -103,30 +105,6 @@ export function useId(defaultId?: string): string {
 }
 
 /**
- * Merges two ids.
- * Different ids will trigger a side-effect and re-render components hooked up with `useId`.
- */
-export function mergeIds(idA: string, idB: string): string {
-  if (idA === idB) {
-    return idA;
-  }
-
-  let setIdsA = idsUpdaterMap.get(idA);
-  if (setIdsA) {
-    setIdsA.forEach(ref => (ref.current = idB));
-    return idB;
-  }
-
-  let setIdsB = idsUpdaterMap.get(idB);
-  if (setIdsB) {
-    setIdsB.forEach(ref => (ref.current = idA));
-    return idA;
-  }
-
-  return idB;
-}
-
-/**
  * Used to generate an id, and after render, check if that id is rendered so we know
  * if we can use it in places such as labelledby.
  *
@@ -141,7 +119,6 @@ export function useSlotId(depArray: ReadonlyArray<any> = []): string {
 
       yield document.getElementById(id) ? id : undefined;
     });
-    // oxlint-disable-next-line react/react-compiler
   }, [id, setResolvedId]);
 
   useLayoutEffect(updateId, [id, updateId, ...depArray]);

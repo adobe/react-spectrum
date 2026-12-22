@@ -22,6 +22,14 @@ import {
   useDroppableItem
 } from 'react-aria/useDroppableCollection';
 import {
+  Collection,
+  DraggableCollectionProps,
+  DroppableCollectionProps,
+  Key,
+  Node,
+  RefObject
+} from '@react-types/shared';
+import {
   DraggableCollectionOptions,
   DraggableItemProps,
   DraggableItemResult,
@@ -29,12 +37,6 @@ import {
   useDraggableCollection,
   useDraggableItem
 } from 'react-aria/useDraggableCollection';
-import {
-  DraggableCollectionProps,
-  DroppableCollectionProps,
-  Key,
-  RefObject
-} from '@react-types/shared';
 import {
   DraggableCollectionState,
   DraggableCollectionStateOptions,
@@ -46,6 +48,7 @@ import {
   DroppableCollectionStateOptions,
   useDroppableCollectionState
 } from 'react-stately/useDroppableCollectionState';
+import {getChildNodes} from 'react-stately/private/collections/getChildNodes';
 import {isVirtualDragging} from 'react-aria/private/dnd/DragManager';
 import {JSX, useMemo} from 'react';
 import {ListDropTargetDelegate} from 'react-aria/ListDropTargetDelegate';
@@ -76,6 +79,7 @@ interface DragHooks<T = object> {
     items: DragItem[]
   ) => JSX.Element | {element: JSX.Element; x: number; y: number};
   isVirtualDragging?: () => boolean;
+  pointerDragSource?: 'item' | 'handle';
 }
 
 interface DropHooks {
@@ -138,6 +142,14 @@ export interface DragAndDropOptions<T = object>
   dropTargetDelegate?: DropTargetDelegate;
   /** Whether the drag and drop events should be disabled. */
   isDisabled?: boolean;
+  /**
+   * Controls where mouse and touch dragging can start. `'item'` allows dragging from anywhere on
+   * an item. `'handle'` restricts dragging to the drag handle, enabling interactive content such
+   * as text fields within draggable items. Keyboard and screen reader dragging are unaffected.
+   *
+   * @default 'item'
+   */
+  pointerDragSource?: 'item' | 'handle';
 }
 
 /**
@@ -156,7 +168,8 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
       getItems,
       renderDragPreview,
       renderDropIndicator,
-      dropTargetDelegate
+      dropTargetDelegate,
+      pointerDragSource = 'item'
     } = options;
 
     let isDraggable = !!getItems;
@@ -167,39 +180,40 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
       hooks.useDraggableCollectionState = function useDraggableCollectionStateOverride(
         props: DraggableCollectionStateOpts
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDraggableCollectionState({
           ...props,
           ...options
         } as DraggableCollectionStateOptions);
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDraggableCollection = useDraggableCollection;
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDraggableItem = useDraggableItem;
       hooks.DragPreview = DragPreview;
       hooks.renderDragPreview = renderDragPreview;
       hooks.isVirtualDragging = isVirtualDragging;
+      hooks.pointerDragSource = pointerDragSource;
     }
 
     if (isDroppable) {
       hooks.useDroppableCollectionState = function useDroppableCollectionStateOverride(
         props: DroppableCollectionStateOptions
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDroppableCollectionState({...props, ...options});
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDroppableItem = useDroppableItem;
       hooks.useDroppableCollection = function useDroppableCollectionOverride(
         props: DroppableCollectionOptions,
         state: DroppableCollectionState,
         ref: RefObject<HTMLElement | null>
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDroppableCollection({...props, ...options}, state, ref);
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDropIndicator = useDropIndicator;
       hooks.renderDropIndicator = renderDropIndicator;
       hooks.dropTargetDelegate = dropTargetDelegate;
@@ -212,4 +226,20 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
   return {
     dragAndDropHooks
   };
+}
+
+export function flattenSections<T>(collection: Collection<Node<T>>) {
+  return {
+    [Symbol.iterator]: () => flattenSectionsInner(collection, collection)
+  };
+}
+
+function* flattenSectionsInner<T>(nodes: Iterable<Node<T>>, collection: Collection<Node<T>>) {
+  for (let node of nodes) {
+    if (node.type === 'section') {
+      yield* flattenSectionsInner(getChildNodes(node, collection), collection);
+    } else {
+      yield node;
+    }
+  }
 }

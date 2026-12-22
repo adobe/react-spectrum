@@ -40,6 +40,7 @@ import intlMessages from '../intl/*.json';
 import {isFileDropItem, useDrop} from 'react-aria-components/useDrop';
 import {Link} from '@react-spectrum/s2/Link';
 import {LinkButtonContext} from '@react-spectrum/s2/LinkButton';
+import {matchMimeType} from './mimeType';
 import {Menu, MenuItem, MenuItemProps, MenuTrigger} from '@react-spectrum/s2/Menu';
 import {mergeStyles} from '@react-spectrum/s2/mergeStyles';
 import Microphone from '@react-spectrum/s2/icons/Microphone';
@@ -71,6 +72,7 @@ import {
 import {Tooltip, TooltipTrigger} from '@react-spectrum/s2/Tooltip';
 import {useControlledState} from 'react-stately/useControlledState';
 import {useEffectEvent} from 'react-aria/private/utils/useEffectEvent';
+import {useEvent} from 'react-aria/private/utils/useEvent';
 import {useFocusableRef} from './useDOMRef';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
 import {useKeyboard} from 'react-aria/useKeyboard';
@@ -260,61 +262,6 @@ const PromptFieldContext = createContext<PromptFieldState & {size: 'S' | 'M'}>({
 // need this so we can replace the inline filter text rather than inserting it at the current caret
 // aka the difference between a slash command and using the + menu which won't have filter text
 const PromptCompletionAnchorContext = createContext<Position | null>(null);
-
-export function matchMimeType(mimeType: string | undefined, acceptedMimeTypes: string[]): boolean {
-  if (!mimeType) {
-    return false;
-  }
-
-  return acceptedMimeTypes.some(type => {
-    if (type === '*/*') {
-      return true;
-    }
-    if (type.endsWith('/*')) {
-      return mimeType.startsWith(type.slice(0, -2));
-    }
-    return mimeType === type;
-  });
-}
-
-const MIME_TYPE_LABELS: Record<string, string> = {
-  'application/json': 'JSON',
-  'application/msword': 'DOC',
-  'application/pdf': 'PDF',
-  'application/vnd.ms-excel': 'XLS',
-  'application/vnd.ms-powerpoint': 'PPT',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PPTX',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'XLSX',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
-  'application/zip': 'ZIP',
-  'audio/mpeg': 'MP3',
-  'image/gif': 'GIF',
-  'image/jpeg': 'JPG',
-  'image/png': 'PNG',
-  'image/svg+xml': 'SVG',
-  'image/webp': 'WEBP',
-  'text/csv': 'CSV',
-  'text/plain': 'TXT'
-};
-
-export function getMimeTypeLabel(mimeType: string): string | null {
-  let mappedLabel = MIME_TYPE_LABELS[mimeType];
-  if (mappedLabel) {
-    return mappedLabel;
-  }
-
-  let subtype = mimeType.split('/')[1];
-  if (!subtype) {
-    return null;
-  }
-
-  subtype =
-    subtype
-      .replace(/^(x-|vnd\.)/, '')
-      .split(/[+.]/)
-      .pop() || subtype;
-  return subtype.slice(0, 4).toUpperCase();
-}
 
 /**
  * A PromptField allows users to compose and submit prompts containing text, tokens, and
@@ -680,12 +627,15 @@ export function PromptTokenField(props: PromptTokenFieldProps) {
         />
       </CenterBaseline>
       <Autocomplete>
-        <div role="presentation" onKeyDown={onKeyDownProp} onKeyUp={onKeyUpProp}>
+        <div
+          role="presentation"
+          onKeyDown={onKeyDownProp}
+          onKeyUp={onKeyUpProp}
+          className={style({flexGrow: 1, minWidth: 0})}>
           <TokenField
             value={prompt}
             onChange={setPrompt}
             allowsNewlines
-            className={style({flexGrow: 1})}
             aria-label={stringFormatter.format('promptfield.label')}
             isReadOnly={isListening}
             onSubmit={onSubmit}
@@ -851,14 +801,6 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
   let {inputRef, prompt} = useContext(PromptFieldContext);
 
   let resolvedItems = items instanceof Promise ? use(items) : items;
-  let isOpen =
-    isFocused && filterAnchor != null && resolvedItems != null && resolvedItems.length > 0;
-
-  // Cache items so that popover content doesn't flicker to empty while animating out
-  let [menuItems, setMenuItems] = useState(resolvedItems);
-  if (resolvedItems !== menuItems && resolvedItems != null && resolvedItems.length > 0) {
-    setMenuItems(resolvedItems);
-  }
 
   let key = 'popover';
   if (filterAnchor) {
@@ -873,10 +815,44 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
     key = `${filterAnchor.index}:${filterAnchor.offset}`;
   }
 
+  // Keep completions closed across caret and focus changes until the prompt text changes.
+  let [lastClosedWith, setLastClosedWith] = useState<{
+    segments: typeof prompt.segments;
+  } | null>(null);
+  let isClosed = lastClosedWith != null && lastClosedWith.segments === prompt.segments;
+  if (lastClosedWith != null && lastClosedWith.segments !== prompt.segments) {
+    setLastClosedWith(null);
+  }
+
+  let isOpen =
+    !isClosed &&
+    isFocused &&
+    filterAnchor != null &&
+    resolvedItems != null &&
+    resolvedItems.length > 0;
+
+  // Blur hides the controlled popover without calling onOpenChange.
+  useEvent(inputRef, 'blur', e => {
+    if (e.isTrusted && isOpen) {
+      setLastClosedWith({segments: prompt.segments});
+    }
+  });
+
+  // Cache items so that popover content doesn't flicker to empty while animating out
+  let [menuItems, setMenuItems] = useState(resolvedItems);
+  if (resolvedItems !== menuItems && resolvedItems != null && resolvedItems.length > 0) {
+    setMenuItems(resolvedItems);
+  }
+
   return (
     <Popover
       triggerRef={inputRef}
       isOpen={isOpen}
+      onOpenChange={open => {
+        if (!open) {
+          setLastClosedWith({segments: prompt.segments});
+        }
+      }}
       isNonModal
       hideArrow
       placement="bottom start"

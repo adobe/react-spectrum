@@ -73,6 +73,7 @@ export function usePreviewTrigger(
 ): PreviewTriggerTriggerAria {
   let {triggerRef, popoverRef, isDisabled} = props;
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-aria/link-preview');
+  let triggerId = useId();
   let popoverId = useId();
 
   // Suppresses the next focus from reopening the preview (e.g. when restoring focus on Escape).
@@ -177,7 +178,9 @@ export function usePreviewTrigger(
         first.focus();
       }
     } else if (e.key === 'Escape') {
-      e.preventDefault();
+      if (state.isOpen) {
+        e.preventDefault();
+      }
       state.close(true);
     }
   };
@@ -185,6 +188,7 @@ export function usePreviewTrigger(
   let {hoverProps} = useHover({isDisabled, onHoverStart, onHoverEnd});
   let focusableProps = {
     onFocus: onTriggerFocus,
+    // oxlint-disable-next-line react-hooks/rules-of-hooks
     onBlur: checkClose,
     onKeyDown: onTriggerKeyDown
   };
@@ -226,14 +230,16 @@ export function usePreviewTrigger(
       }
       pointerInSafeArea.current = isInSafeArea;
       if (isInSafeArea) {
+        // oxlint-disable-next-line react-hooks/rules-of-hooks
         keepOpen();
       } else {
+        // oxlint-disable-next-line react-hooks/rules-of-hooks
         checkClose();
       }
     }
   });
 
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/refs
   let triggerProps = mergeProps(focusableProps, hoverProps, longPressProps);
   let describedBy = [triggerProps['aria-describedby'], state.isOpen ? popoverId : null]
     .filter(Boolean)
@@ -242,6 +248,7 @@ export function usePreviewTrigger(
   return {
     triggerProps: {
       ...triggerProps,
+      id: triggerId,
       'aria-haspopup': 'dialog',
       'aria-expanded': state.isOpen,
       'aria-controls': state.isOpen ? popoverId : undefined,
@@ -254,7 +261,10 @@ export function usePreviewTrigger(
     },
     popoverProps: {
       id: popoverId,
+      'aria-labelledby': triggerId,
+      // oxlint-disable-next-line react-hooks/rules-of-hooks
       onFocusWithin: keepOpen,
+      // oxlint-disable-next-line react-hooks/rules-of-hooks
       onBlurWithin: checkClose
     }
   };

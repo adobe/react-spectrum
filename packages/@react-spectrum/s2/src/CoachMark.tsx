@@ -248,7 +248,6 @@ let keyboard = style({
   gridArea: 'keyboard',
   font: 'ui',
   color: 'gray-600',
-  background: 'gray-25',
   unicodeBidi: 'plaintext'
 });
 
@@ -401,9 +400,9 @@ export function CoachMarkTrigger(props: CoachMarkTriggerProps): ReactNode {
   // This is done in RAC instead of hooks because otherwise we cannot distinguish
   // between context and props. Normally aria-labelledby overrides the title
   // but when sent by context we want the title to win.
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   triggerProps.id = useId();
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   overlayProps['aria-labelledby'] = triggerProps.id;
 
   return (
@@ -447,10 +446,7 @@ const indicator = style({
   position: 'relative',
   '--activeElement': {
     type: 'outlineColor',
-    value: {
-      default: 'focus-ring',
-      forcedColors: 'Highlight'
-    }
+    value: 'focus-ring'
   },
   '--borderOffset': {
     type: 'top',

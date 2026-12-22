@@ -13,6 +13,7 @@
 import {Alignment, DOMProps, DOMRef, Orientation, StyleProps} from '@react-types/shared';
 import {classNames} from '../utils/classNames';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
+import {getParentElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {Provider, useProvider, useProviderProps} from '../provider/Provider';
 import React, {ReactNode, useCallback, useRef} from 'react';
 import {SlotProvider, useSlotProps} from '../utils/Slots';
@@ -60,7 +61,7 @@ export const ButtonGroup = React.forwardRef(function ButtonGroup(
   let domRef = useDOMRef(ref);
   let [hasOverflow, setHasOverflow] = useValueEffect(false);
 
-  // oxlint-disable react/react-compiler, react-hooks/exhaustive-deps
+  // oxlint-disable react-hooks/exhaustive-deps
   let checkForOverflow = useCallback(() => {
     let computeHasOverflow = () => {
       if (domRef.current && orientation === 'horizontal') {
@@ -88,7 +89,7 @@ export const ButtonGroup = React.forwardRef(function ButtonGroup(
       });
     }
   }, [domRef, orientation, scale, setHasOverflow, children]);
-  // oxlint-enable react/react-compiler, react-hooks/exhaustive-deps
+  // oxlint-enable react-hooks/exhaustive-deps
 
   // There are two main reasons we need to remeasure:
   // 1. Internal changes: Check for initial overflow or when orientation/scale/children change (from checkForOverflow dep array)
@@ -98,13 +99,13 @@ export const ButtonGroup = React.forwardRef(function ButtonGroup(
 
   // 2. External changes: buttongroup won't change size due to any parents changing size, so listen to its container for size changes to figure out if we should remeasure
   let parent = useRef<HTMLElement>(undefined);
-  // oxlint-disable react/react-compiler, react-hooks/exhaustive-deps
+  // oxlint-disable react-hooks/exhaustive-deps, react/refs
   useLayoutEffect(() => {
     if (domRef.current) {
-      parent.current = domRef.current.parentElement as HTMLElement;
+      parent.current = getParentElement(domRef.current) as HTMLElement;
     }
   }, [domRef.current]);
-  // oxlint-enable react/react-compiler, react-hooks/exhaustive-deps
+  // oxlint-enable react-hooks/exhaustive-deps, react/refs
   useResizeObserver({ref: parent, onResize: checkForOverflow});
 
   return (

@@ -23,6 +23,7 @@ import {Checkbox as AriaCheckbox, CheckboxButton, CheckboxField} from '../src/Ch
 import {Button} from '../src/Button';
 import {Collection} from 'react-aria/Collection';
 import {ComboBox} from '../src/ComboBox';
+import {DataTransfer, DragEvent} from 'react-aria/test/dnd/mocks';
 import {Dialog, DialogTrigger} from '../src/Dialog';
 import {DropIndicator, useDragAndDrop} from '../src/useDragAndDrop';
 import {getFocusableTreeWalker} from 'react-aria/private/focus/FocusScope';
@@ -437,6 +438,27 @@ describe('GridList', () => {
 
     await user.keyboard('{Escape}');
     expect(gridListTester.getSelectedRows()).toHaveLength(2);
+  });
+
+  it('should not handle Escape when the selection cannot be emptied', async () => {
+    let keys = [];
+    let {getByRole} = render(
+      <div role="presentation" onKeyDown={e => keys.push(e.key)}>
+        <TestGridList
+          listBoxProps={{
+            selectionMode: 'single',
+            disallowEmptySelection: true,
+            defaultSelectedKeys: ['cat']
+          }}
+        />
+      </div>
+    );
+    let gridListTester = testUtilUser.createTester('GridList', {root: getByRole('grid')});
+
+    await user.tab();
+    await user.keyboard('{Escape}');
+    expect(gridListTester.getSelectedRows()).toHaveLength(1);
+    expect(keys).toContain('Escape');
   });
 
   it('should support disabled state', async () => {
@@ -1337,6 +1359,314 @@ describe('GridList', () => {
       expect(button).toHaveAttribute('aria-label', 'Drag Cat');
     });
 
+    it('should start after the last item when all items are selected', async () => {
+      function SelectAllGridList() {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': key})),
+          onReorder: () => {}
+        });
+        return (
+          <GridList
+            aria-label="Test"
+            selectionMode="multiple"
+            defaultSelectedKeys="all"
+            dragAndDropHooks={dragAndDropHooks}>
+            <GridListItem id="cat" textValue="Cat">
+              <Button slot="drag">≡</Button>
+              Cat
+            </GridListItem>
+            <GridListItem id="dog" textValue="Dog">
+              <Button slot="drag">≡</Button>
+              Dog
+            </GridListItem>
+            <GridListItem id="kangaroo" textValue="Kangaroo">
+              <Button slot="drag">≡</Button>
+              Kangaroo
+            </GridListItem>
+          </GridList>
+        );
+      }
+
+      let {getAllByRole} = render(<SelectAllGridList />);
+      let rows = getAllByRole('row');
+      act(() => rows[2].focus());
+      await user.keyboard('{ArrowRight}{Enter}');
+      act(() => jest.runAllTimers());
+
+      expect(document.activeElement).toHaveAttribute('aria-label', 'Insert after Kangaroo');
+      await user.keyboard('{Escape}');
+    });
+
+    describe('pointerDragSource', () => {
+      describe('after touch selection', () => {
+        installPointerEvent();
+
+        it.each([
+          ['item', 'touch'],
+          ['item', 'mouse'],
+          ['handle', 'touch'],
+          ['handle', 'mouse']
+        ])(
+          'should drag from the %s with %s after long pressing to select',
+          async (pointerDragSource, pointerType) => {
+            let onDragStart = jest.fn();
+            let onDragEnd = jest.fn();
+            let onAction = jest.fn();
+            function SelectableGridList() {
+              let {dragAndDropHooks} = useDragAndDrop({
+                pointerDragSource,
+                getItems: keys => [...keys].map(key => ({'text/plain': key})),
+                onDragStart,
+                onDragEnd
+              });
+              return (
+                <GridList
+                  aria-label="Test"
+                  selectionMode="multiple"
+                  onAction={onAction}
+                  dragAndDropHooks={dragAndDropHooks}>
+                  <GridListItem id="cat" textValue="Cat">
+                    <Button slot="drag">≡</Button>
+                    Cat
+                  </GridListItem>
+                </GridList>
+              );
+            }
+
+            let {getByRole} = render(<SelectableGridList />);
+            let row = getByRole('row');
+            await user.pointer({target: row, keys: '[TouchA>]'});
+            act(() => jest.advanceTimersByTime(800));
+            expect(row).toHaveAttribute('aria-selected', 'true');
+
+            let dataTransfer = new DataTransfer();
+            if (pointerDragSource === 'item') {
+              for (let target of [row, within(row).getByRole('gridcell')]) {
+                let event = new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0});
+                fireEvent(target, event);
+                expect(event.defaultPrevented).toBe(true);
+                expect(onDragStart).not.toHaveBeenCalled();
+              }
+            }
+            await user.pointer({target: row, keys: '[/TouchA]'});
+
+            let source = pointerDragSource === 'handle' ? within(row).getByRole('button') : row;
+            let pointer = pointerType === 'touch' ? 'TouchA' : 'MouseLeft';
+            await user.pointer({target: source, keys: `[${pointer}>]`});
+            fireEvent(source, new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0}));
+            act(() => jest.runAllTimers());
+            expect(onDragStart).toHaveBeenCalledTimes(1);
+            expect(onDragStart).toHaveBeenCalledWith(
+              expect.objectContaining({keys: new Set(['cat'])})
+            );
+            expect(row).toHaveAttribute('data-dragging', 'true');
+            expect(row).toHaveAttribute('aria-selected', 'true');
+
+            fireEvent(source, new DragEvent('dragend', {dataTransfer, clientX: 0, clientY: 0}));
+            await user.pointer({target: source, keys: `[/${pointer}]`});
+            act(() => jest.runAllTimers());
+            expect(onDragEnd).toHaveBeenCalledTimes(1);
+            expect(row).not.toHaveAttribute('data-dragging');
+            expect(onAction).not.toHaveBeenCalled();
+          }
+        );
+
+        it.each(['none', 'handle'])(
+          'should prevent native dragging of item content on touch when long press selects (dnd: %s)',
+          async mode => {
+            function SelectableGridList() {
+              let {dragAndDropHooks} = useDragAndDrop({
+                pointerDragSource: 'handle',
+                getItems: keys => [...keys].map(key => ({'text/plain': key}))
+              });
+              return (
+                <GridList
+                  aria-label="Test"
+                  selectionMode="multiple"
+                  onAction={() => {}}
+                  dragAndDropHooks={mode === 'handle' ? dragAndDropHooks : undefined}>
+                  <GridListItem id="cat" textValue="Cat">
+                    {mode === 'handle' && <Button slot="drag">≡</Button>}
+                    <img alt="Cat" />
+                  </GridListItem>
+                </GridList>
+              );
+            }
+
+            let {getByRole} = render(<SelectableGridList />);
+            let img = getByRole('img');
+            await user.pointer({target: img, keys: '[TouchA>]'});
+            let event = new DragEvent('dragstart', {
+              dataTransfer: new DataTransfer(),
+              clientX: 0,
+              clientY: 0
+            });
+            fireEvent(img, event);
+            expect(event.defaultPrevented).toBe(true);
+            await user.pointer({target: img, keys: '[/TouchA]'});
+          }
+        );
+      });
+
+      it('should allow dragging from anywhere on the item by default', () => {
+        let onDragStart = jest.fn();
+        let {getAllByRole} = render(<DraggableGridList onDragStart={onDragStart} />);
+        let row = getAllByRole('row')[0];
+        let button = within(row).getAllByRole('button')[0];
+        expect(button).toHaveAttribute('aria-label', 'Drag Cat');
+        expect(row).toHaveAttribute('draggable', 'true');
+        expect(button).not.toHaveAttribute('draggable');
+        expect(button).toHaveStyle({pointerEvents: 'none'});
+
+        let dataTransfer = new DataTransfer();
+        fireEvent(row, new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0}));
+        act(() => jest.runAllTimers());
+        expect(onDragStart).toHaveBeenCalledTimes(1);
+      });
+
+      it('should only allow pointer dragging from the drag button when set to "handle"', () => {
+        let onDragStart = jest.fn();
+        let {getAllByRole} = render(
+          <DraggableGridList pointerDragSource="handle" onDragStart={onDragStart} />
+        );
+        let row = getAllByRole('row')[0];
+        let button = within(row).getAllByRole('button')[0];
+        expect(button).toHaveAttribute('aria-label', 'Drag Cat');
+        expect(row).not.toHaveAttribute('draggable');
+        expect(button).toHaveAttribute('draggable', 'true');
+        expect(button).not.toHaveStyle({pointerEvents: 'none'});
+
+        for (let pointerType of ['mouse', 'touch']) {
+          let content = within(row).getByText('Cat');
+          let dataTransfer = new DataTransfer();
+          fireEvent.pointerDown(content, {pointerType, button: 0, pointerId: 1});
+          fireEvent(content, new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0}));
+          act(() => jest.runAllTimers());
+          expect(onDragStart).not.toHaveBeenCalled();
+          expect(row).not.toHaveAttribute('data-dragging');
+        }
+
+        let dataTransfer = new DataTransfer();
+        fireEvent.pointerDown(button, {pointerType: 'mouse', button: 0, pointerId: 1});
+        fireEvent(button, new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0}));
+        act(() => jest.runAllTimers());
+        expect(onDragStart).toHaveBeenCalledTimes(1);
+        expect(onDragStart).toHaveBeenCalledWith(expect.objectContaining({keys: new Set(['cat'])}));
+        expect(row).toHaveAttribute('data-dragging', 'true');
+        expect(dataTransfer._dragImage.node).toBe(row);
+
+        fireEvent(button, new DragEvent('dragend', {dataTransfer, clientX: 0, clientY: 0}));
+        act(() => jest.runAllTimers());
+        expect(row).not.toHaveAttribute('data-dragging');
+      });
+
+      it('should position custom drag previews relative to the item when set to "handle"', () => {
+        // Place the handle at the item's far edge (e.g. RTL) so item and handle offsets differ.
+        jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+          if (this.getAttribute('role') === 'row') {
+            return {x: 100, y: 50, width: 300, height: 40, top: 50, left: 100};
+          }
+          if (this.getAttribute('slot') === 'drag') {
+            return {x: 380, y: 60, width: 20, height: 20, top: 60, left: 380};
+          }
+          return {x: 0, y: 0, width: 300, height: 40, top: 0, left: 0};
+        });
+
+        try {
+          let {getAllByRole} = render(
+            <DraggableGridList
+              pointerDragSource="handle"
+              renderDragPreview={() => <div>Drag preview</div>}
+            />
+          );
+          let row = getAllByRole('row')[0];
+          let button = within(row).getAllByRole('button')[0];
+
+          let dataTransfer = new DataTransfer();
+          fireEvent(button, new DragEvent('dragstart', {dataTransfer, clientX: 390, clientY: 70}));
+          expect(dataTransfer._dragImage.node.textContent).toBe('Drag preview');
+          expect(dataTransfer._dragImage.x).toBe(290);
+          expect(dataTransfer._dragImage.y).toBe(20);
+
+          fireEvent(button, new DragEvent('dragend', {dataTransfer, clientX: 390, clientY: 70}));
+          act(() => jest.runAllTimers());
+        } finally {
+          jest.restoreAllMocks();
+        }
+      });
+
+      it('should ignore native drag events from item content when set to "handle"', () => {
+        let onDragStart = jest.fn();
+        let onDragEnd = jest.fn();
+        let {getAllByRole} = render(
+          <DraggableGridList
+            pointerDragSource="handle"
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
+          />
+        );
+        let row = getAllByRole('row')[0];
+        let content = within(row).getByText('Cat');
+        let dataTransfer = new DataTransfer();
+        let event = new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0});
+        fireEvent(content, event);
+        fireEvent(content, new DragEvent('drag', {dataTransfer, clientX: 1, clientY: 1}));
+        fireEvent(content, new DragEvent('dragend', {dataTransfer, clientX: 1, clientY: 1}));
+        act(() => jest.runAllTimers());
+        expect(event.defaultPrevented).toBe(false);
+        expect(dataTransfer._dragImage).toBeUndefined();
+        expect(onDragStart).not.toHaveBeenCalled();
+        expect(onDragEnd).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['item', 'false'],
+        ['handle', 'true']
+      ])(
+        'should select on mouse down only when pointerDragSource is "handle" (%s)',
+        async (pointerDragSource, selectedOnPressStart) => {
+          function SelectableGridList() {
+            let {dragAndDropHooks} = useDragAndDrop({
+              pointerDragSource,
+              getItems: keys => [...keys].map(key => ({'text/plain': key}))
+            });
+            return (
+              <GridList
+                aria-label="Test"
+                selectionMode="multiple"
+                dragAndDropHooks={dragAndDropHooks}>
+                <GridListItem id="cat" textValue="Cat">
+                  <Button slot="drag">≡</Button>
+                  Cat
+                </GridListItem>
+              </GridList>
+            );
+          }
+
+          let {getByRole, getByText} = render(<SelectableGridList />);
+          let row = getByRole('row');
+          await user.pointer({target: getByText('Cat'), keys: '[MouseLeft>]'});
+          expect(row).toHaveAttribute('aria-selected', selectedOnPressStart);
+          await user.pointer({target: getByText('Cat'), keys: '[/MouseLeft]'});
+          expect(row).toHaveAttribute('aria-selected', 'true');
+        }
+      );
+
+      it('should support keyboard dragging via the drag button when set to "handle"', async () => {
+        let onDragStart = jest.fn();
+        let {getAllByRole} = render(
+          <DraggableGridList pointerDragSource="handle" onDragStart={onDragStart} />
+        );
+        let button = within(getAllByRole('row')[0]).getAllByRole('button')[0];
+        act(() => button.focus());
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+        expect(onDragStart).toHaveBeenCalledTimes(1);
+        await user.keyboard('{Escape}');
+        act(() => jest.runAllTimers());
+      });
+    });
+
     it('should render drop indicators', async () => {
       let onReorder = jest.fn();
       let {getAllByRole} = render(
@@ -1508,6 +1838,144 @@ describe('GridList', () => {
       act(() => jest.runAllTimers());
 
       expect(onReorder).toHaveBeenCalledTimes(1);
+    });
+
+    it('should support drag and drop with sections', async () => {
+      let onReorder = jest.fn();
+      let onMove = jest.fn();
+      let SectionedDraggableGridList = () => {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': key})),
+          onReorder,
+          onMove,
+          renderDropIndicator: target => <DropIndicator target={target} />
+        });
+
+        return (
+          <GridList aria-label="Test" dragAndDropHooks={dragAndDropHooks}>
+            <GridListSection id="animals">
+              <GridListHeader>Animals</GridListHeader>
+              <GridListItem id="cat" textValue="Cat">
+                <Button slot="drag">≡</Button> Cat
+              </GridListItem>
+              <GridListItem id="dog" textValue="Dog">
+                <Button slot="drag">≡</Button> Dog
+              </GridListItem>
+            </GridListSection>
+            <GridListSection id="ice-cream">
+              <GridListHeader>Ice Cream</GridListHeader>
+              <GridListItem id="vanilla" textValue="Vanilla">
+                <Button slot="drag">≡</Button> Vanilla
+              </GridListItem>
+              <GridListItem id="chocolate" textValue="Chocolate">
+                <Button slot="drag">≡</Button> Chocolate
+              </GridListItem>
+            </GridListSection>
+          </GridList>
+        );
+      };
+
+      let {getByRole, getAllByRole} = render(<SectionedDraggableGridList />);
+
+      let rects = {
+        cat: {x: 0, y: 20, top: 20, left: 0, bottom: 50, right: 100, width: 100, height: 30},
+        dog: {x: 0, y: 50, top: 50, left: 0, bottom: 80, right: 100, width: 100, height: 30},
+        vanilla: {x: 0, y: 100, top: 100, left: 0, bottom: 130, right: 100, width: 100, height: 30},
+        chocolate: {
+          x: 0,
+          y: 130,
+          top: 130,
+          left: 0,
+          bottom: 160,
+          right: 100,
+          width: 100,
+          height: 30
+        }
+      };
+
+      let spy = jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function () {
+          if (this.getAttribute('role') === 'grid') {
+            return {x: 0, y: 0, top: 0, left: 0, bottom: 200, right: 100, width: 100, height: 200};
+          }
+          return (
+            rects[this.getAttribute('data-key')] || {
+              x: 0,
+              y: 0,
+              top: 0,
+              left: 0,
+              bottom: 0,
+              right: 0,
+              width: 0,
+              height: 0
+            }
+          );
+        });
+
+      try {
+        let grid = getByRole('grid');
+        let rows = getAllByRole('row').filter(r => r.hasAttribute('data-key'));
+        let dataTransfer = new DataTransfer();
+
+        // Reorder within the same section
+        fireEvent(rows[1], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 60}));
+        act(() => jest.runAllTimers());
+
+        fireEvent(grid, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 22}));
+        fireEvent(grid, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 22}));
+
+        expect(grid).not.toHaveAttribute('data-drop-target', 'true');
+        let activeIndicator = grid.querySelector('.react-aria-DropIndicator[data-drop-target]');
+        expect(activeIndicator).not.toBeNull();
+
+        await act(async () => {
+          fireEvent(grid, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 22}));
+        });
+        act(() => jest.runAllTimers());
+
+        expect(onReorder).toHaveBeenCalledTimes(1);
+        expect(onReorder).toHaveBeenCalledWith(
+          expect.objectContaining({
+            keys: new Set(['dog']),
+            target: {
+              type: 'item',
+              key: 'cat',
+              dropPosition: 'before'
+            }
+          })
+        );
+
+        // Move across sections
+        dataTransfer = new DataTransfer();
+        fireEvent(rows[0], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 30}));
+        act(() => jest.runAllTimers());
+
+        fireEvent(grid, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 102}));
+        fireEvent(grid, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 102}));
+
+        expect(grid).not.toHaveAttribute('data-drop-target', 'true');
+        activeIndicator = grid.querySelector('.react-aria-DropIndicator[data-drop-target]');
+        expect(activeIndicator).not.toBeNull();
+
+        await act(async () => {
+          fireEvent(grid, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 102}));
+        });
+        act(() => jest.runAllTimers());
+
+        expect(onMove).toHaveBeenCalledWith(
+          expect.objectContaining({
+            keys: new Set(['cat']),
+            target: {
+              type: 'item',
+              key: 'vanilla',
+              dropPosition: 'before'
+            }
+          })
+        );
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 

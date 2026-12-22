@@ -21,6 +21,7 @@ import './styles.css';
 export default {
   title: 'React Aria Components/ScrollIntoView',
   component: Button,
+  excludeStories: ['ScrollIntoViewExample'],
   parameters: {
     layout: 'fullscreen',
     description: {

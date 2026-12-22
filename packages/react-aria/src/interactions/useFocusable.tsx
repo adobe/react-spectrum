@@ -151,7 +151,10 @@ export const Focusable: React.ForwardRefExoticComponent<
         return;
       }
 
-      if (!props.isDisabled && !isFocusable(el, {skipVisibilityCheck: true})) {
+      if (
+        !props.isDisabled &&
+        !isFocusable(el, {skipVisibilityCheck: true, skipInertAncestorCheck: true})
+      ) {
         console.warn(
           '<Focusable> child must be focusable. Please ensure the tabIndex prop is passed through.'
         );
@@ -210,7 +213,7 @@ export const Focusable: React.ForwardRefExoticComponent<
     return React.cloneElement(child, {
       ...mergeProps(focusableProps, child.props),
       // @ts-ignore
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/refs
       ref: mergeRefs(childRef, ref)
     });
   }

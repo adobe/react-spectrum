@@ -310,9 +310,18 @@ export class BaseLayout<T>
 
     let collection = this.collection;
     let key = fromKey ?? this.getFirstKey();
+    if (key == null) {
+      return null;
+    }
 
     let startItem = collection.getItem(key);
+    if (!startItem) {
+      return null;
+    }
     key = startItem.parentKey;
+    if (fromKey != null && key != null) {
+      key = this.collection.getKeyAfter(key);
+    }
 
     while (key != null) {
       let item = collection.getItem(key);

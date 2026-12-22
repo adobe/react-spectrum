@@ -86,6 +86,7 @@ interface PressState {
   userSelect?: string;
   metaKeyEvents?: Map<string, globalThis.KeyboardEvent>;
   disposables: Array<() => void>;
+  defaultKeyboardClickEvent: globalThis.KeyboardEvent | null;
 }
 
 interface EventBase {
@@ -217,7 +218,8 @@ export function usePress(props: PressHookProps): PressResult {
     target: null,
     isOverTarget: false,
     pointerType: null,
-    disposables: []
+    disposables: [],
+    defaultKeyboardClickEvent: null
   });
 
   let {addGlobalListener, removeAllGlobalListeners} = useGlobalListeners();
@@ -391,6 +393,11 @@ export function usePress(props: PressHookProps): PressResult {
           isValidKeyboardEvent(e.nativeEvent, e.currentTarget as Element) &&
           nodeContains(e.currentTarget as Element, getEventTarget(e) as Element)
         ) {
+          // If the key's default behavior is allowed, the browser performs the element's
+          // activation behavior and fires its own click event. Enter does this on key down;
+          // Space does it on key up (see below).
+          state.defaultKeyboardClickEvent = e.key === 'Enter' ? e.nativeEvent : null;
+
           if (shouldPreventDefaultKeyboard(getEventTarget(e) as Element, e)) {
             e.preventDefault();
           }
@@ -417,6 +424,7 @@ export function usePress(props: PressHookProps): PressResult {
               nodeContains(originalTarget, getEventTarget(e) as Element) &&
               state.target
             ) {
+              // oxlint-disable-next-line react-hooks/rules-of-hooks
               triggerPressUpEvent(createEvent(state.target, e), 'keyboard');
             }
           };
@@ -457,15 +465,24 @@ export function usePress(props: PressHookProps): PressResult {
             e.preventDefault();
           }
 
+          // A click fired by the browser as a key's default behavior is indistinguishable from a
+          // virtual click, so skip the virtual handling below. It only occurs if nothing prevented
+          // the key event's default behavior, and unlike element.click() it is always trusted.
+          let isDefaultKeyboardClick =
+            e.nativeEvent.isTrusted && state.defaultKeyboardClickEvent?.defaultPrevented === false;
+
           // If triggered from a screen reader or by using element.click(),
           // trigger as if it were a keyboard click.
           if (
             !state.ignoreEmulatedMouseEvents &&
+            !isDefaultKeyboardClick &&
             !state.isPressed &&
             (state.pointerType === 'virtual' || isVirtualClick(e.nativeEvent))
           ) {
             let stopPressStart = triggerPressStart(e, 'virtual');
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             let stopPressUp = triggerPressUpEvent(e, 'virtual');
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             let stopPressEnd = triggerPressEndEvent(e, 'virtual');
             triggerClick(e);
             shouldStopPropagation = stopPressStart && stopPressUp && stopPressEnd;
@@ -474,7 +491,9 @@ export function usePress(props: PressHookProps): PressResult {
               state.pointerType ||
               ((e.nativeEvent as PointerEvent).pointerType as PointerType) ||
               'virtual';
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             let stopPressUp = triggerPressUpEvent(createEvent(e.currentTarget, e), pointerType);
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             let stopPressEnd = triggerPressEndEvent(
               createEvent(e.currentTarget, e),
               pointerType,
@@ -483,11 +502,12 @@ export function usePress(props: PressHookProps): PressResult {
             shouldStopPropagation = stopPressUp && stopPressEnd;
             state.isOverTarget = false;
             triggerClick(e);
-            // oxlint-disable-next-line react/react-compiler
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             cancelEvent(e);
           }
 
           state.ignoreEmulatedMouseEvents = false;
+          state.defaultKeyboardClickEvent = null;
           if (shouldStopPropagation) {
             e.stopPropagation();
           }
@@ -500,9 +520,15 @@ export function usePress(props: PressHookProps): PressResult {
         if (shouldPreventDefaultKeyboard(getEventTarget(e) as Element, e)) {
           e.preventDefault();
         }
-
         let target = getEventTarget(e);
         let wasPressed = nodeContains(state.target, target as Element);
+        // Space performs the element's activation behavior on key up. This listener is capturing,
+        // so another handler may still prevent the default behavior. Store the event and read
+        // defaultPrevented later, once it has finished propagating. Only store it if the key
+        // was released on the pressed target, where the browser can fire its click.
+        state.defaultKeyboardClickEvent = e.key !== 'Enter' && wasPressed ? e : null;
+
+        // oxlint-disable-next-line react-hooks/rules-of-hooks
         triggerPressEndEvent(createEvent(state.target, e), 'keyboard', wasPressed);
         if (wasPressed) {
           triggerSyntheticClick(e, state.target);
@@ -620,6 +646,7 @@ export function usePress(props: PressHookProps): PressResult {
 
         // Only handle left clicks. If isPressed is true, delay until onClick.
         if (e.button === 0 && !state.isPressed) {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           triggerPressUpEvent(e, state.pointerType || e.pointerType);
         }
       };
@@ -644,6 +671,7 @@ export function usePress(props: PressHookProps): PressResult {
           state.pointerType != null
         ) {
           state.isOverTarget = false;
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           triggerPressEndEvent(createEvent(state.target, e), state.pointerType, false);
           cancelOnPointerExit(e);
         }
@@ -674,6 +702,7 @@ export function usePress(props: PressHookProps): PressResult {
             let timeout = setTimeout(() => {
               if (state.isPressed && state.target instanceof HTMLElement) {
                 if (clicked) {
+                  // oxlint-disable-next-line react-hooks/rules-of-hooks
                   cancelEvent(e);
                 } else {
                   focusWithoutScrolling(state.target);
@@ -686,6 +715,7 @@ export function usePress(props: PressHookProps): PressResult {
             addGlobalListener(e.currentTarget as Document, 'click', () => (clicked = true), true);
             state.disposables.push(() => clearTimeout(timeout));
           } else {
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             cancelEvent(e);
           }
 
@@ -695,6 +725,7 @@ export function usePress(props: PressHookProps): PressResult {
       };
 
       let onPointerCancel = (e: PointerEvent) => {
+        // oxlint-disable-next-line react-hooks/rules-of-hooks
         cancelEvent(e);
       };
 
@@ -704,6 +735,7 @@ export function usePress(props: PressHookProps): PressResult {
         }
 
         // Safari does not call onPointerCancel when a drag starts, whereas Chrome and Firefox do.
+        // oxlint-disable-next-line react-hooks/rules-of-hooks
         cancelEvent(e);
       };
     } else if (process.env.NODE_ENV === 'test') {
@@ -765,6 +797,7 @@ export function usePress(props: PressHookProps): PressResult {
         let shouldStopPropagation = true;
         if (state.isPressed && !state.ignoreEmulatedMouseEvents && state.pointerType != null) {
           state.isOverTarget = false;
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           shouldStopPropagation = triggerPressEndEvent(e, state.pointerType, false);
           cancelOnPointerExit(e);
         }
@@ -780,6 +813,7 @@ export function usePress(props: PressHookProps): PressResult {
         }
 
         if (!state.ignoreEmulatedMouseEvents && e.button === 0 && !state.isPressed) {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           triggerPressUpEvent(e, state.pointerType || 'mouse');
         }
       };
@@ -803,6 +837,7 @@ export function usePress(props: PressHookProps): PressResult {
           // Wait for onClick to fire onPress. This avoids browser issues when the DOM
           // is mutated between onMouseUp and onClick, and is more compatible with third party libraries.
         } else {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           cancelEvent(e);
         }
 
@@ -861,6 +896,7 @@ export function usePress(props: PressHookProps): PressResult {
           }
         } else if (state.isOverTarget && state.pointerType != null) {
           state.isOverTarget = false;
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           shouldStopPropagation = triggerPressEndEvent(
             createTouchEvent(state.target!, e),
             state.pointerType,
@@ -887,13 +923,16 @@ export function usePress(props: PressHookProps): PressResult {
         let touch = getTouchById(e.nativeEvent, state.activePointerId);
         let shouldStopPropagation = true;
         if (touch && isOverTarget(touch, e.currentTarget) && state.pointerType != null) {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           triggerPressUpEvent(createTouchEvent(state.target!, e), state.pointerType);
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           shouldStopPropagation = triggerPressEndEvent(
             createTouchEvent(state.target!, e),
             state.pointerType
           );
           triggerSyntheticClick(e.nativeEvent, state.target!);
         } else if (state.isOverTarget && state.pointerType != null) {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           shouldStopPropagation = triggerPressEndEvent(
             createTouchEvent(state.target!, e),
             state.pointerType,
@@ -922,12 +961,14 @@ export function usePress(props: PressHookProps): PressResult {
 
         e.stopPropagation();
         if (state.isPressed) {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           cancelEvent(createTouchEvent(state.target!, e));
         }
       };
 
       let onScroll = (e: Event) => {
         if (state.isPressed && nodeContains(getEventTarget(e) as Element, state.target)) {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
           cancelEvent({
             currentTarget: state.target,
             shiftKey: false,
@@ -943,6 +984,7 @@ export function usePress(props: PressHookProps): PressResult {
           return;
         }
 
+        // oxlint-disable-next-line react-hooks/rules-of-hooks
         cancelEvent(e);
       };
     }
@@ -1006,7 +1048,7 @@ export function usePress(props: PressHookProps): PressResult {
 
   return {
     isPressed: isPressedProp || isPressed,
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     pressProps: mergeProps(domProps, pressProps, {[PRESSABLE_ATTRIBUTE]: true})
   };
 }

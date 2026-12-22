@@ -33,6 +33,7 @@ import {ListLayout} from 'react-stately/useVirtualizerState';
 import {Modal} from '../src/Modal';
 import React, {useEffect, useState} from 'react';
 import {Selection} from 'react-stately/src/selection/Selection';
+import {Separator} from '../src/Separator';
 import {Text} from '../src/Text';
 import {User} from '@react-aria/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -122,6 +123,22 @@ describe('ListBox', () => {
     for (let option of options) {
       expect(option).toHaveAttribute('data-rac');
     }
+  });
+
+  it('should not expose separators as role="separator" inside the listbox', () => {
+    let {getByRole, getAllByRole} = render(
+      <ListBox aria-label="Test">
+        <ListBoxItem id="cat">Cat</ListBoxItem>
+        <Separator />
+        <ListBoxItem id="dog">Dog</ListBoxItem>
+      </ListBox>
+    );
+    let listbox = getByRole('listbox');
+    expect(within(listbox).queryByRole('separator')).toBeNull();
+    let separator = listbox.querySelector('.react-aria-Separator');
+    expect(separator.tagName).toBe('DIV');
+    expect(separator).toHaveAttribute('role', 'presentation');
+    expect(getAllByRole('option')).toHaveLength(2);
   });
 
   it('should render with default classes', () => {
@@ -270,6 +287,35 @@ describe('ListBox', () => {
 
     expect(groups[0]).toHaveAttribute('data-test-prop', 'test-section-1');
     expect(groups[1]).toHaveAttribute('data-test-prop', 'test-section-2');
+  });
+
+  it('should warn once when a DOM element is rendered inside a collection', () => {
+    let warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let Veggie = props => <ListBoxItem {...props} />;
+    let items = [{id: 'lettuce'}, {id: 'tomato'}];
+    let renderSection = (extra, items) => (
+      <ListBox aria-label="Sandwich contents">
+        <ListBoxSection>
+          <Header>Veggies</Header>
+          {extra}
+          <Collection items={items}>{item => <Veggie>{item.id}</Veggie>}</Collection>
+        </ListBoxSection>
+      </ListBox>
+    );
+
+    let {getAllByRole, rerender} = render(renderSection(null, items));
+    expect(getAllByRole('option')).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+
+    rerender(renderSection(<div>Remove me!!</div>, items));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      'Unsupported element <div> found in collection. Only collection components such as items, sections, and headers can be rendered inside a collection. The <div> and its children will not be rendered.'
+    );
+
+    rerender(renderSection(<span>Remove me too!!</span>, [...items, {id: 'onion'}]));
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it('should support dynamic collections', () => {
@@ -1797,6 +1843,130 @@ describe('ListBox', () => {
         options.filter(opt => opt.classList.contains('react-aria-DropIndicator'))
       ).toHaveLength(0);
     });
+
+    it('should support drag and drop with sections', async () => {
+      let onReorder = jest.fn();
+      let onMove = jest.fn();
+      let SectionedDraggableListBox = () => {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': key})),
+          onReorder,
+          onMove,
+          renderDropIndicator: target => <DropIndicator target={target} />
+        });
+
+        return (
+          <ListBox aria-label="Test" dragAndDropHooks={dragAndDropHooks}>
+            <ListBoxSection id="animals">
+              <Header>Animals</Header>
+              <ListBoxItem id="cat">Cat</ListBoxItem>
+              <ListBoxItem id="dog">Dog</ListBoxItem>
+            </ListBoxSection>
+            <ListBoxSection id="ice-cream">
+              <Header>Ice Cream</Header>
+              <ListBoxItem id="vanilla">Vanilla</ListBoxItem>
+              <ListBoxItem id="chocolate">Chocolate</ListBoxItem>
+            </ListBoxSection>
+          </ListBox>
+        );
+      };
+
+      let {getByRole, getAllByRole} = render(<SectionedDraggableListBox />);
+
+      let rects = {
+        cat: {x: 0, y: 20, top: 20, left: 0, bottom: 50, right: 100, width: 100, height: 30},
+        dog: {x: 0, y: 50, top: 50, left: 0, bottom: 80, right: 100, width: 100, height: 30},
+        vanilla: {x: 0, y: 100, top: 100, left: 0, bottom: 130, right: 100, width: 100, height: 30},
+        chocolate: {
+          x: 0,
+          y: 130,
+          top: 130,
+          left: 0,
+          bottom: 160,
+          right: 100,
+          width: 100,
+          height: 30
+        }
+      };
+
+      jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        if (this.getAttribute('role') === 'listbox') {
+          return {x: 0, y: 0, top: 0, left: 0, bottom: 200, right: 100, width: 100, height: 200};
+        }
+        return (
+          rects[this.getAttribute('data-key')] || {
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            bottom: 0,
+            right: 0,
+            width: 0,
+            height: 0
+          }
+        );
+      });
+
+      let listbox = getByRole('listbox');
+      let options = getAllByRole('option');
+      let dataTransfer = new DataTransfer();
+
+      // Reorder within the same section (drag dog before cat)
+      fireEvent(options[1], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 60}));
+      act(() => jest.runAllTimers());
+
+      fireEvent(listbox, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 22}));
+      fireEvent(listbox, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 22}));
+
+      expect(listbox).not.toHaveAttribute('data-drop-target', 'true');
+      let activeIndicator = listbox.querySelector('.react-aria-DropIndicator[data-drop-target]');
+      expect(activeIndicator).not.toBeNull();
+
+      await act(async () => {
+        fireEvent(listbox, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 22}));
+      });
+      act(() => jest.runAllTimers());
+
+      expect(onReorder).toHaveBeenCalledTimes(1);
+      expect(onReorder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keys: new Set(['dog']),
+          target: {
+            type: 'item',
+            key: 'cat',
+            dropPosition: 'before'
+          }
+        })
+      );
+
+      // Move across sections (drag cat before vanilla)
+      dataTransfer = new DataTransfer();
+      fireEvent(options[0], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 30}));
+      act(() => jest.runAllTimers());
+
+      fireEvent(listbox, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 102}));
+      fireEvent(listbox, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 102}));
+
+      expect(listbox).not.toHaveAttribute('data-drop-target', 'true');
+      activeIndicator = listbox.querySelector('.react-aria-DropIndicator[data-drop-target]');
+      expect(activeIndicator).not.toBeNull();
+
+      await act(async () => {
+        fireEvent(listbox, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 102}));
+      });
+      act(() => jest.runAllTimers());
+
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keys: new Set(['cat']),
+          target: {
+            type: 'item',
+            key: 'vanilla',
+            dropPosition: 'before'
+          }
+        })
+      );
+    });
   });
 
   describe('inside modals', () => {
@@ -2500,6 +2670,27 @@ describe('ListBox', () => {
       expect(() => revealed.rerender(<Reveal mode="visible" />)).toThrow(
         'Duplicate key "a" found in collection.'
       );
+    });
+
+    it('should not warn about collection components inside a hidden Activity', () => {
+      function App({mode}) {
+        return (
+          <ListBox aria-label="Test">
+            <React.Activity mode={mode}>
+              <ListBoxSection>
+                <Header>Veggies</Header>
+                <ListBoxItem id="lettuce">Lettuce</ListBoxItem>
+              </ListBoxSection>
+            </React.Activity>
+            <ListBoxItem id="ham">Ham</ListBoxItem>
+          </ListBox>
+        );
+      }
+
+      let {getAllByRole, rerender} = render(<App mode="hidden" />);
+      expect(getAllByRole('option').map(o => o.textContent)).toEqual(['Ham']);
+      rerender(<App mode="visible" />);
+      expect(getAllByRole('option').map(o => o.textContent)).toEqual(['Lettuce', 'Ham']);
     });
   }
 });

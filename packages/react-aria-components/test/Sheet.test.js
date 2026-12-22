@@ -292,6 +292,32 @@ describe('Sheet', () => {
     expect(document.activeElement).toBe(tree.getByRole('button', {name: 'Open sheet'}));
   });
 
+  it('restores focus to the element returned by a restoreFocus function', async () => {
+    function Test() {
+      let [showTrigger, setShowTrigger] = React.useState(true);
+      let fallbackRef = React.useRef(null);
+      return (
+        <>
+          <Button ref={fallbackRef}>Fallback</Button>
+          {showTrigger && (
+            <TestSheet
+              overlayProps={{
+                restoreFocus: ({defaultTarget}) => defaultTarget ?? fallbackRef.current
+              }}>
+              <Button onPress={() => setShowTrigger(false)}>Remove trigger</Button>
+            </TestSheet>
+          )}
+        </>
+      );
+    }
+
+    let tree = render(<Test />);
+    await open(tree);
+    await user.click(tree.getByRole('button', {name: 'Remove trigger'}));
+    act(() => jest.runAllTimers());
+    expect(document.activeElement).toBe(tree.getByRole('button', {name: 'Fallback'}));
+  });
+
   it('defers hiding outside content and focusing the dialog until the enter animation completes', async () => {
     // jsdom skips enter animations unless getAnimations is implemented.
     Element.prototype.getAnimations = () => [];
@@ -315,6 +341,35 @@ describe('Sheet', () => {
       delete Element.prototype.getAnimations;
     }
   });
+
+  // useInsertionEffect, which installs the focus override before a native autoFocus, needs React 18.
+  if (parseInt(React.version, 10) >= 18) {
+    it('does not scroll the page when a native autoFocus field inside the sheet is focused', async () => {
+      let focus = HTMLElement.prototype.focus;
+      let focusSpy = jest.fn(function (opts) {
+        return focus.call(this, opts);
+      });
+      HTMLElement.prototype.focus = focusSpy;
+      try {
+        let tree = render(
+          <TestSheet>
+            <textarea aria-label="Message" autoFocus />
+          </TestSheet>
+        );
+        await open(tree);
+        let textarea = tree.getByRole('textbox', {name: 'Message'});
+        let calls = focusSpy.mock.contexts
+          .map((context, i) => [context, focusSpy.mock.calls[i][0]])
+          .filter(([context]) => context === textarea);
+        expect(calls.length).toBeGreaterThan(0);
+        for (let [, opts] of calls) {
+          expect(opts).toEqual(expect.objectContaining({preventScroll: true}));
+        }
+      } finally {
+        HTMLElement.prototype.focus = focus;
+      }
+    });
+  }
 
   describe('enter scroll', () => {
     let rect;
@@ -468,9 +523,9 @@ describe('Sheet', () => {
       observer = setupIntersectionObserverMock({observe});
     });
 
-    function intersect(intersectionRatio) {
+    function intersect(...ratios) {
       act(() => {
-        observer.instance.triggerCallback([{intersectionRatio}]);
+        observer.instance.triggerCallback(ratios.map(intersectionRatio => ({intersectionRatio})));
       });
     }
 
@@ -566,6 +621,33 @@ describe('Sheet', () => {
       expect(onOpenChange).not.toHaveBeenCalledWith(false);
       expect(tree.getByRole('dialog')).toBeInTheDocument();
     });
+
+    it('processes the latest entry when multiple entries are delivered in a single callback', async () => {
+      let onOpenChange = jest.fn();
+      let tree = render(<TestSheet triggerProps={{onOpenChange}} />);
+      await open(tree);
+
+      intersect(1);
+      intersect(0.5, 0);
+      act(() => jest.runAllTimers());
+      expect(onOpenChange).toHaveBeenCalledTimes(2);
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      expect(tree.queryByRole('dialog')).toBeNull();
+    });
+
+    it('does not close when the latest entry has a positive intersection ratio', async () => {
+      let onOpenChange = jest.fn();
+      let tree = render(<TestSheet triggerProps={{onOpenChange}} />);
+      await open(tree);
+
+      intersect(1);
+      intersect(0, 0.5);
+      act(() => jest.runAllTimers());
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenLastCalledWith(true);
+      expect(tree.getByRole('dialog')).toBeInTheDocument();
+      expect(tree.getByTestId('sheet')).not.toHaveAttribute('data-expanded');
+    });
   });
 
   describe('snap points', () => {
@@ -640,7 +722,7 @@ describe('Sheet', () => {
   });
 
   describe('stacking', () => {
-    function NestedSheets() {
+    function NestedSheets({childContentProps = {}}) {
       return (
         <TestSheet
           overlayProps={{'data-testid': 'parent-overlay'}}
@@ -655,7 +737,7 @@ describe('Sheet', () => {
             <SheetOverlay data-testid="child-overlay">
               <SheetBackdrop data-testid="child-backdrop" />
               <Sheet data-testid="child-sheet" stackAnimation="scaleBack">
-                <SheetContent>
+                <SheetContent {...childContentProps}>
                   {({close}) => (
                     <>
                       <Heading slot="title">Child sheet</Heading>
@@ -698,11 +780,56 @@ describe('Sheet', () => {
       }
     });
 
+    it('gives a nested sheet its own timeline before it registers in the stack', async () => {
+      let timelines = [];
+      let tree = render(
+        <NestedSheets
+          childContentProps={{
+            ref: element => {
+              if (element) {
+                timelines.push(element.style.viewTimelineName);
+              }
+            }
+          }}
+        />
+      );
+      let parent = await open(tree);
+      let parentTimeline = parent.style.viewTimelineName;
+      await user.click(tree.getByRole('button', {name: 'Open child'}));
+      let childTimeline = tree.getByRole('dialog', {name: 'Child sheet'}).style.viewTimelineName;
+      expect(timelines.length).toBeGreaterThan(0);
+      for (let timeline of timelines) {
+        expect(timeline).toBe(childTimeline);
+        expect(timeline).not.toBe(parentTimeline);
+      }
+    });
+
+    it('keeps a sheet timeline when an earlier sheet is removed', async () => {
+      let sheets = firstOpen => (
+        <>
+          <StandaloneSheet key="first" isOpen={firstOpen} data-testid="first-overlay" />
+          <StandaloneSheet key="second" defaultOpen data-testid="second-overlay" />
+        </>
+      );
+      let tree = render(sheets(true));
+      let second = tree.getByTestId('second-overlay');
+      let dialog = within(second).getByRole('dialog', {hidden: true});
+      let timeline = dialog.style.viewTimelineName;
+      expect(second).toHaveAttribute('data-stack-index', '1');
+
+      tree.rerender(sheets(false));
+      act(() => jest.runAllTimers());
+      expect(second).toHaveAttribute('data-stack-index', '0');
+      expect(dialog.style.viewTimelineName).toBe(timeline);
+      expect(document.documentElement.style.getPropertyValue('timeline-scope')).toBe(timeline);
+    });
+
     it('tracks the stack index and descendants of nested sheets', async () => {
       let tree = render(<NestedSheets />);
-      await open(tree);
+      let parent = await open(tree);
+      let parentTimeline = parent.style.viewTimelineName;
       expect(document.documentElement.style.getPropertyValue('timeline-scope')).toBe(
-        '--sheet-timeline-0'
+        parentTimeline
       );
 
       await user.click(tree.getByRole('button', {name: 'Open child'}));
@@ -720,7 +847,7 @@ describe('Sheet', () => {
         expect(el).not.toHaveAttribute('data-has-descendants');
       }
       expect(document.documentElement.style.getPropertyValue('timeline-scope')).toBe(
-        '--sheet-timeline-0, --sheet-timeline-1'
+        `${parentTimeline}, ${child.style.viewTimelineName}`
       );
 
       await user.click(within(child).getByRole('button', {name: 'Close child'}));
@@ -730,7 +857,7 @@ describe('Sheet', () => {
         expect(tree.getByTestId(testId)).not.toHaveAttribute('data-has-descendants');
       }
       expect(document.documentElement.style.getPropertyValue('timeline-scope')).toBe(
-        '--sheet-timeline-0'
+        parentTimeline
       );
 
       await user.keyboard('{Escape}');
@@ -741,14 +868,17 @@ describe('Sheet', () => {
 
     it('animates parent sheets along the view timelines of their descendants', async () => {
       let tree = render(<NestedSheets />);
-      await open(tree);
+      let parent = await open(tree);
+      let parentTimeline = parent.style.viewTimelineName;
       let parentSheet = tree.getByTestId('parent-sheet');
       expect(parentSheet.style.animationName).toBe('radius');
-      expect(parentSheet.style.animationTimeline).toBe('--sheet-timeline-0');
+      expect(parentSheet.style.animationTimeline).toBe(parentTimeline);
 
       await user.click(tree.getByRole('button', {name: 'Open child'}));
       expect(parentSheet.style.animationName).toBe('radius, scaleBack');
-      expect(parentSheet.style.animationTimeline).toBe('--sheet-timeline-0, --sheet-timeline-1');
+      expect(parentSheet.style.animationTimeline).toBe(
+        `${parentTimeline}, ${tree.getByRole('dialog', {name: 'Child sheet'}).style.viewTimelineName}`
+      );
       expect(parentSheet.style.animationRange).toBe('entry 0% entry 100%, entry');
       expect(parentSheet.style.animationDirection).toBe('normal, normal');
       expect(parentSheet.style.animationComposition).toBe('replace, accumulate');
@@ -759,7 +889,7 @@ describe('Sheet', () => {
       await user.click(tree.getByRole('button', {name: 'Close child'}));
       act(() => jest.runAllTimers());
       expect(parentSheet.style.animationName).toBe('radius');
-      expect(parentSheet.style.animationTimeline).toBe('--sheet-timeline-0');
+      expect(parentSheet.style.animationTimeline).toBe(parentTimeline);
     });
 
     it('closes only the topmost sheet on Escape', async () => {
@@ -838,7 +968,7 @@ describe('Sheet', () => {
         ]) {
           let style = tree.getByTestId(testId).style;
           expect(style.animationName).toBe(name);
-          expect(style.animationTimeline).toBe('--sheet-timeline-0');
+          expect(style.animationTimeline).toBe(tree.getByRole('dialog').style.viewTimelineName);
           expect(style.animationRange).toBe(range);
           expect(style.animationDirection).toBe(direction);
           expect(style.animationIterationCount).toBe(iterations);
@@ -870,10 +1000,10 @@ describe('Sheet', () => {
   });
 
   describe('view timelines', () => {
-    it('names the view timeline on SheetContent by stack index', async () => {
+    it('names the view timeline on SheetContent', async () => {
       let tree = render(<TestSheet />);
       let dialog = await open(tree);
-      expect(dialog.style.viewTimelineName).toBe('--sheet-timeline-0');
+      expect(dialog.style.viewTimelineName).toMatch(/^--sheet-timeline-/);
       expect(dialog.style.viewTimelineAxis).toBe('y');
     });
 

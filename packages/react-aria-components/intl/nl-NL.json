@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "kleurstalen",
   "dropzoneLabel": "DropZone",
+  "progressListItemCompleted": "Voltooid",
+  "progressListItemCurrent": "Actueel",
+  "progressListItemNotCompleted": "Niet voltooid",
+  "progressListItemRoleDescription": "stap",
   "selectPlaceholder": "Selecteer een item",
   "tableResizer": "Resizer"
 }

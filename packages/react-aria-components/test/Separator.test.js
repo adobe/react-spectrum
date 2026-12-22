@@ -57,4 +57,56 @@ describe('Separator', () => {
     let separator = getByRole('separator');
     expect(separator).toHaveAttribute('aria-label', 'label');
   });
+
+  it('should not add a redundant role to the default hr element', () => {
+    let {getByRole} = render(<Separator />);
+    let separator = getByRole('separator');
+    expect(separator.tagName).toBe('HR');
+    expect(separator).not.toHaveAttribute('role');
+    expect(separator).not.toHaveAttribute('aria-orientation');
+  });
+
+  it('should add role to a horizontal div element', () => {
+    let {getByRole} = render(<Separator elementType="div" />);
+    let separator = getByRole('separator');
+    expect(separator.tagName).toBe('DIV');
+    expect(separator).toHaveAttribute('role', 'separator');
+    expect(separator).not.toHaveAttribute('aria-orientation');
+  });
+
+  it.each([
+    ['default', {}],
+    ['hr', {elementType: 'hr'}],
+    ['div', {elementType: 'div'}]
+  ])('should expose role and orientation for a vertical separator (%s element)', (_, props) => {
+    let {getByRole} = render(<Separator {...props} orientation="vertical" />);
+    let separator = getByRole('separator');
+    expect(separator.tagName).toBe('DIV');
+    expect(separator).toHaveAttribute('role', 'separator');
+    expect(separator).toHaveAttribute('aria-orientation', 'vertical');
+  });
+  it.each([
+    ['hr', {}],
+    ['div', {elementType: 'div'}],
+    ['vertical', {orientation: 'vertical'}]
+  ])('should support role="presentation" (%s)', (_, props) => {
+    let {container, queryByRole} = render(<Separator {...props} role="presentation" />);
+    expect(queryByRole('separator')).toBeNull();
+    let separator = container.querySelector('.react-aria-Separator');
+    expect(separator).toHaveAttribute('role', 'presentation');
+    expect(separator).not.toHaveAttribute('aria-orientation');
+  });
+
+  it('should support role from context', () => {
+    let {container, queryByRole} = render(
+      <SeparatorContext.Provider value={{elementType: 'div', role: 'presentation'}}>
+        <Separator />
+      </SeparatorContext.Provider>
+    );
+    expect(queryByRole('separator')).toBeNull();
+    expect(container.querySelector('.react-aria-Separator')).toHaveAttribute(
+      'role',
+      'presentation'
+    );
+  });
 });

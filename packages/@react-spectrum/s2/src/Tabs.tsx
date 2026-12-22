@@ -181,7 +181,7 @@ const tabs = style(
  * content under the set of tabs should be related and form a coherent unit.
  */
 export const Tabs = forwardRef(function Tabs(props: TabsProps, ref: DOMRef<HTMLDivElement>) {
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useSpectrumContextProps(props, ref, TabsContext);
   let {
     density = 'regular',
@@ -298,7 +298,9 @@ export function TabList<T>(props: TabListProps<T>): ReactNode | null {
   }
 
   return (
-    <div className={tablistWrapper(null, props.styles)}>
+    <div
+      style={props.UNSAFE_style}
+      className={(props.UNSAFE_className || '') + tablistWrapper(null, props.styles)}>
       {listRef && (
         <div className={tablist({orientation, labelBehavior, density})}>
           <HiddenTabs items={tabs} density={density} listRef={listRef} />
