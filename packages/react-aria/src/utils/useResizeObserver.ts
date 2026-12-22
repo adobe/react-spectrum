@@ -32,6 +32,7 @@ export function useResizeObserver<T extends Element>(
         window.removeEventListener('resize', onResizeEvent, false);
       };
     } else {
+      let isActive = true;
       let frame: number | null = null;
       let observe = () => resizeObserverInstance.observe(element, {box});
       const resizeObserverInstance = new window.ResizeObserver(entries => {
@@ -41,6 +42,11 @@ export function useResizeObserver<T extends Element>(
 
         let before = element.getBoundingClientRect();
         onResizeEvent();
+        // onResize can clean up this effect synchronously, e.g. by unmounting inside flushSync.
+        if (!isActive) {
+          return;
+        }
+
         let after = element.getBoundingClientRect();
 
         // The browser reports a "ResizeObserver loop" error if onResize resizes the observed element.
@@ -53,6 +59,7 @@ export function useResizeObserver<T extends Element>(
       observe();
 
       return () => {
+        isActive = false;
         resizeObserverInstance.disconnect();
         if (frame != null) {
           cancelAnimationFrame(frame);
