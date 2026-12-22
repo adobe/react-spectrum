@@ -10,14 +10,20 @@
  * governing permissions and limitations under the License.
  */
 
+import {getMaxScrollLeft, getMaxScrollTop} from './getScrollOffset';
+import {getOwnerDocument, getOwnerWindow} from './domHelpers';
+import {getScrollingElement, getVisualViewport} from './layoutHelpers';
 import {getScrollParents} from './getScrollParents';
 import {isIOS, isWebKit} from '../utils/platform';
+import {nodeContains} from './shadowdom/DOMFunctions';
 
 interface ScrollIntoViewOpts {
   /** The position to align items along the block axis in. */
   block?: ScrollLogicalPosition;
   /** The position to align items along the inline axis in. */
   inline?: ScrollLogicalPosition;
+  /** Whether scrolling should be instant or smooth. */
+  behavior?: ScrollBehavior;
 }
 
 interface ScrollIntoViewportOpts {
@@ -25,10 +31,171 @@ interface ScrollIntoViewportOpts {
   containingElement?: Element | null;
 }
 
+interface ScrollPort {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  scaleX: number;
+  scaleY: number;
+}
+
+/**
+ * Returns the inner scrollport of `scrollView` in viewport coordinates
+ * (padding-box minus borders, scrollbar gutters, and scroll-padding),
+ * plus scale factors to convert viewport deltas back to local scroll offsets.
+ */
+function getScrollPortRect(scrollView: HTMLElement): ScrollPort {
+  let ownerWindow = getOwnerWindow(scrollView);
+  let ownerDocument = getOwnerDocument(scrollView);
+  let viewStyle = ownerWindow.getComputedStyle(scrollView);
+  let isRoot = scrollView === getScrollingElement(ownerDocument);
+
+  let padTop = parseFloat(viewStyle.scrollPaddingTop) || 0;
+  let padBottom = parseFloat(viewStyle.scrollPaddingBottom) || 0;
+  let padLeft = parseFloat(viewStyle.scrollPaddingLeft) || 0;
+  let padRight = parseFloat(viewStyle.scrollPaddingRight) || 0;
+
+  if (isRoot) {
+    let left = 0;
+    let top = 0;
+    let right = scrollView.clientWidth;
+    let bottom = scrollView.clientHeight;
+
+    // Intersect with visualViewport when zoomed or virtual keyboard is open.
+    // Clamping to clientWidth/Height excludes classic scrollbar gutters (incl. Chromium #503187943).
+    let vv = getVisualViewport(ownerDocument);
+    if (vv) {
+      let offsetLeft = Math.max(0, vv.pageLeft - ownerWindow.scrollX);
+      let offsetTop = Math.max(0, vv.pageTop - ownerWindow.scrollY);
+      left = Math.max(left, offsetLeft);
+      top = Math.max(top, offsetTop);
+      if (right > 0) {
+        right = Math.min(right, offsetLeft + vv.width);
+      }
+      if (bottom > 0) {
+        bottom = Math.min(bottom, offsetTop + vv.height);
+      }
+    }
+
+    return {
+      top: top + padTop,
+      bottom: bottom - padBottom,
+      left: left + padLeft,
+      right: right - padRight,
+      scaleX: 1,
+      scaleY: 1
+    };
+  }
+
+  let view = scrollView.getBoundingClientRect();
+  let scaleX =
+    scrollView.offsetWidth > 0 && view.width > 0 ? view.width / scrollView.offsetWidth : 1;
+  let scaleY =
+    scrollView.offsetHeight > 0 && view.height > 0 ? view.height / scrollView.offsetHeight : 1;
+
+  let borderTop = (parseFloat(viewStyle.borderTopWidth) || 0) * scaleY;
+  let borderBottom = (parseFloat(viewStyle.borderBottomWidth) || 0) * scaleY;
+  let borderLeft = (parseFloat(viewStyle.borderLeftWidth) || 0) * scaleX;
+  let borderRight = (parseFloat(viewStyle.borderRightWidth) || 0) * scaleX;
+
+  let innerWidth = Math.max(0, view.width - borderLeft - borderRight);
+  let innerHeight = Math.max(0, view.height - borderTop - borderBottom);
+  let gutterX = Math.max(0, innerWidth - scrollView.clientWidth * scaleX);
+  let gutterY = Math.max(0, innerHeight - scrollView.clientHeight * scaleY);
+
+  let bothEdges = /both-edges/.test(viewStyle.scrollbarGutter);
+  // https://bugs.webkit.org/show_bug.cgi?id=318043
+  if (bothEdges && isWebKit()) {
+    gutterX *= 2;
+  }
+
+  let gutterLeft = 0;
+  let gutterRight = gutterX;
+  if (bothEdges) {
+    gutterLeft = gutterX / 2;
+    gutterRight = gutterX / 2;
+  } else if (viewStyle.direction === 'rtl' && !(isIOS() && isWebKit())) {
+    gutterLeft = gutterX;
+    gutterRight = 0;
+  }
+
+  return {
+    top: view.top + borderTop + padTop * scaleY,
+    bottom: view.bottom - borderBottom - gutterY - padBottom * scaleY,
+    left: view.left + borderLeft + gutterLeft + padLeft * scaleX,
+    right: view.right - borderRight - gutterRight - padRight * scaleX,
+    scaleX,
+    scaleY
+  };
+}
+
+function getScrollArea(element: HTMLElement, rect: DOMRect) {
+  let style = getOwnerWindow(element).getComputedStyle(element);
+  return {
+    top: rect.top - (parseFloat(style.scrollMarginTop) || 0),
+    bottom: rect.bottom + (parseFloat(style.scrollMarginBottom) || 0),
+    left: rect.left - (parseFloat(style.scrollMarginLeft) || 0),
+    right: rect.right + (parseFloat(style.scrollMarginRight) || 0)
+  };
+}
+
+function getAxisDelta(
+  targetStart: number,
+  targetEnd: number,
+  portStart: number,
+  portEnd: number,
+  align: ScrollLogicalPosition
+): number {
+  let isBefore = targetStart < portStart;
+  let isAfter = targetEnd > portEnd;
+
+  if (!isBefore && !isAfter) {
+    return 0;
+  }
+
+  switch (align) {
+    case 'start':
+      return targetStart - portStart;
+    case 'end':
+      return targetEnd - portEnd;
+    case 'center':
+      return (targetStart + targetEnd) / 2 - (portStart + portEnd) / 2;
+    case 'nearest': {
+      // Matches CSSOM View: if target spans across both edges, don't jump.
+      if (isBefore && isAfter) {
+        return 0;
+      }
+      let start = targetStart - portStart;
+      let end = targetEnd - portEnd;
+      return Math.abs(start) <= Math.abs(end) ? start : end;
+    }
+  }
+}
+
+function clampScroll(value: number, max: number): number {
+  return max >= 0 ? Math.max(0, Math.min(value, max)) : Math.min(0, Math.max(value, max));
+}
+
+function applyScroll(
+  scrollView: HTMLElement,
+  left: number,
+  top: number,
+  behavior?: ScrollBehavior
+) {
+  if (typeof scrollView.scrollTo === 'function') {
+    scrollView.scrollTo({left, top, behavior});
+    return;
+  }
+
+  scrollView.scrollLeft = left;
+  scrollView.scrollTop = top;
+}
+
 /**
  * Scrolls `scrollView` so that `element` is visible.
- * Similar to `element.scrollIntoView({block: 'nearest'})` (not supported in Edge),
- * but doesn't affect parents above `scrollView`.
+ * Similar to `element.scrollIntoView({block: 'nearest', container: 'nearest'})`,
+ * but targets a specific `scrollView` without affecting ancestors above it.
  */
 export function scrollIntoView(
   scrollView: HTMLElement,
@@ -48,148 +215,139 @@ export function scrollRectIntoView(
   element: HTMLElement,
   target: DOMRect,
   opts: ScrollIntoViewOpts = {}
-) {
-  let {block = 'nearest', inline = 'nearest'} = opts;
-  let y = scrollView.scrollTop;
-  let x = scrollView.scrollLeft;
+): void {
+  let {block = 'nearest', inline = 'nearest', behavior} = opts;
+  let port = getScrollPortRect(scrollView);
+  let area = getScrollArea(element, target);
 
-  let view = scrollView.getBoundingClientRect();
-  let itemStyle = window.getComputedStyle(element);
-  let viewStyle = window.getComputedStyle(scrollView);
-  let root = document.scrollingElement || document.documentElement;
-  let isRoot = scrollView === root;
+  let deltaY = getAxisDelta(area.top, area.bottom, port.top, port.bottom, block) / port.scaleY;
+  let deltaX = getAxisDelta(area.left, area.right, port.left, port.right, inline) / port.scaleX;
 
-  let viewTop = scrollView === root ? 0 : view.top;
-  let viewBottom = scrollView === root ? scrollView.clientHeight : view.bottom;
-  let viewLeft = scrollView === root ? 0 : view.left;
-  let viewRight = scrollView === root ? scrollView.clientWidth : view.right;
-
-  let scrollMarginTop = parseFloat(itemStyle.scrollMarginTop) || 0;
-  let scrollMarginBottom = parseFloat(itemStyle.scrollMarginBottom) || 0;
-  let scrollMarginLeft = parseFloat(itemStyle.scrollMarginLeft) || 0;
-  let scrollMarginRight = parseFloat(itemStyle.scrollMarginRight) || 0;
-
-  let scrollPaddingTop = parseFloat(viewStyle.scrollPaddingTop) || 0;
-  let scrollPaddingBottom = parseFloat(viewStyle.scrollPaddingBottom) || 0;
-  let scrollPaddingLeft = parseFloat(viewStyle.scrollPaddingLeft) || 0;
-  let scrollPaddingRight = parseFloat(viewStyle.scrollPaddingRight) || 0;
-
-  let borderTopWidth = parseFloat(viewStyle.borderTopWidth) || 0;
-  let borderBottomWidth = parseFloat(viewStyle.borderBottomWidth) || 0;
-  let borderLeftWidth = parseFloat(viewStyle.borderLeftWidth) || 0;
-  let borderRightWidth = parseFloat(viewStyle.borderRightWidth) || 0;
-
-  let scrollAreaTop = target.top - scrollMarginTop;
-  let scrollAreaBottom = target.bottom + scrollMarginBottom;
-  let scrollAreaLeft = target.left - scrollMarginLeft;
-  let scrollAreaRight = target.right + scrollMarginRight;
-
-  let scrollBarOffsetX = scrollView === root ? 0 : borderLeftWidth + borderRightWidth;
-  let scrollBarOffsetY = scrollView === root ? 0 : borderTopWidth + borderBottomWidth;
-  let scrollBarWidth =
-    scrollView === root ? 0 : scrollView.offsetWidth - scrollView.clientWidth - scrollBarOffsetX;
-  let scrollBarHeight =
-    scrollView === root ? 0 : scrollView.offsetHeight - scrollView.clientHeight - scrollBarOffsetY;
-
-  let scrollPortTop = viewTop + (isRoot ? 0 : borderTopWidth) + scrollPaddingTop;
-  let scrollPortBottom =
-    viewBottom - (isRoot ? 0 : borderBottomWidth) - scrollPaddingBottom - scrollBarHeight;
-  let scrollPortLeft = viewLeft + (isRoot ? 0 : borderLeftWidth) + scrollPaddingLeft;
-  let scrollPortRight = viewRight - (isRoot ? 0 : borderRightWidth) - scrollPaddingRight;
-
-  // WebKit on iOS always positions the scrollbar on the right ¯\_(ツ)_/¯
-  if ((isIOS() && isWebKit()) || viewStyle.direction === 'ltr') {
-    scrollPortRight -= scrollBarWidth;
-  } else if (viewStyle.direction === 'rtl') {
-    scrollPortLeft += scrollBarWidth;
+  if (deltaX !== 0 || deltaY !== 0) {
+    applyScroll(
+      scrollView,
+      scrollView.scrollLeft + deltaX,
+      scrollView.scrollTop + deltaY,
+      behavior
+    );
   }
-
-  let shouldScrollBlock = scrollAreaTop < scrollPortTop || scrollAreaBottom > scrollPortBottom;
-  let shouldScrollInline = scrollAreaLeft < scrollPortLeft || scrollAreaRight > scrollPortRight;
-
-  if (shouldScrollBlock && block === 'start') {
-    y += scrollAreaTop - scrollPortTop;
-  } else if (shouldScrollBlock && block === 'center') {
-    y += (scrollAreaTop + scrollAreaBottom) / 2 - (scrollPortTop + scrollPortBottom) / 2;
-  } else if (shouldScrollBlock && block === 'end') {
-    y += scrollAreaBottom - scrollPortBottom;
-  } else if (shouldScrollBlock && block === 'nearest') {
-    let start = scrollAreaTop - scrollPortTop;
-    let end = scrollAreaBottom - scrollPortBottom;
-    y += Math.abs(start) <= Math.abs(end) ? start : end;
-  }
-
-  if (shouldScrollInline && inline === 'start') {
-    x += scrollAreaLeft - scrollPortLeft;
-  } else if (shouldScrollInline && inline === 'center') {
-    x += (scrollAreaLeft + scrollAreaRight) / 2 - (scrollPortLeft + scrollPortRight) / 2;
-  } else if (shouldScrollInline && inline === 'end') {
-    x += scrollAreaRight - scrollPortRight;
-  } else if (shouldScrollInline && inline === 'nearest') {
-    let start = scrollAreaLeft - scrollPortLeft;
-    let end = scrollAreaRight - scrollPortRight;
-    x += Math.abs(start) <= Math.abs(end) ? start : end;
-  }
-
-  if (process.env.NODE_ENV === 'test') {
-    scrollView.scrollLeft = x;
-    scrollView.scrollTop = y;
-    return;
-  }
-
-  scrollView.scrollTo({left: x, top: y});
 }
 
 /**
  * Scrolls the `targetElement` so it is visible in the viewport. Accepts an optional
- * `opts.containingElement` that will be centered in the viewport prior to scrolling the
- * targetElement into view. If scrolling is prevented on the body (e.g. targetElement is in a
+ * `opts.containingElement` that will be centered in outer scroll containers prior to scrolling
+ * the targetElement into view. If scrolling is prevented on the root (e.g. targetElement is in a
  * popover), this will only scroll the scroll parents of the targetElement up to but not including
- * the body itself.
+ * the root itself.
  */
 export function scrollIntoViewport(
   targetElement: Element | null,
   opts: ScrollIntoViewportOpts = {}
 ): void {
   let {containingElement} = opts;
-  if (targetElement && targetElement.isConnected) {
-    let root = document.scrollingElement || document.documentElement;
-    let isScrollPrevented = window.getComputedStyle(root).overflow === 'hidden';
-    if (!isScrollPrevented) {
-      let {left: originalLeft, top: originalTop} = targetElement.getBoundingClientRect();
+  if (!targetElement || !targetElement.isConnected) {
+    return;
+  }
 
-      // use scrollIntoView({block: 'nearest'}) instead of .focus to check if the element is fully in view or not since .focus()
-      // won't cause a scroll if the element is already focused and doesn't behave consistently when an element is partially out of view horizontally vs vertically
-      targetElement?.scrollIntoView?.({block: 'nearest'});
-      let {left: newLeft, top: newTop} = targetElement.getBoundingClientRect();
-      // Account for sub pixel differences from rounding
-      if (Math.abs(originalLeft - newLeft) > 1 || Math.abs(originalTop - newTop) > 1) {
-        containingElement?.scrollIntoView?.({block: 'center', inline: 'center'});
-        targetElement.scrollIntoView?.({block: 'nearest'});
-      }
+  let scrollParents = getScrollParents(targetElement, {scrollable: true});
+  let target = targetElement as HTMLElement;
+  let pendingTargetShiftX = 0;
+  let pendingTargetShiftY = 0;
+  let pendingContainerShiftX = 0;
+  let pendingContainerShiftY = 0;
+
+  for (let parent of scrollParents) {
+    let scrollView = parent as HTMLElement;
+    let port = getScrollPortRect(scrollView);
+    let targetRect = target.getBoundingClientRect();
+    let targetArea = getScrollArea(target, targetRect);
+    targetArea.top -= pendingTargetShiftY;
+    targetArea.bottom -= pendingTargetShiftY;
+    targetArea.left -= pendingTargetShiftX;
+    targetArea.right -= pendingTargetShiftX;
+
+    let deltaY = getAxisDelta(targetArea.top, targetArea.bottom, port.top, port.bottom, 'nearest');
+    let deltaX = getAxisDelta(targetArea.left, targetArea.right, port.left, port.right, 'nearest');
+    if (deltaX === 0 && deltaY === 0) {
+      continue;
+    }
+
+    // Only center `containingElement` in ancestors strictly outside it—and only on axes
+    // where `targetElement` is actually out of view.
+    let outerContainer =
+      containingElement instanceof HTMLElement &&
+      containingElement !== scrollView &&
+      nodeContains(scrollView, containingElement)
+        ? containingElement
+        : null;
+
+    let maxTop = getMaxScrollTop(scrollView);
+    let maxLeft = getMaxScrollLeft(scrollView);
+    let startY = scrollView.scrollTop;
+    let startX = scrollView.scrollLeft;
+    let nextX: number;
+    let nextY: number;
+
+    if (outerContainer) {
+      let containerArea = getScrollArea(outerContainer, outerContainer.getBoundingClientRect());
+      containerArea.top -= pendingContainerShiftY;
+      containerArea.bottom -= pendingContainerShiftY;
+      containerArea.left -= pendingContainerShiftX;
+      containerArea.right -= pendingContainerShiftX;
+
+      let centerY =
+        deltaY !== 0
+          ? getAxisDelta(containerArea.top, containerArea.bottom, port.top, port.bottom, 'center') /
+            port.scaleY
+          : 0;
+      let centerX =
+        deltaX !== 0
+          ? getAxisDelta(containerArea.left, containerArea.right, port.left, port.right, 'center') /
+            port.scaleX
+          : 0;
+
+      // Predict where target lands after centering containingElement so we issue one scrollTo()
+      // (works reliably even with `scroll-behavior: smooth`).
+      let centeredY = clampScroll(startY + centerY, maxTop);
+      let centeredX = clampScroll(startX + centerX, maxLeft);
+      let shiftedY = (centeredY - startY) * port.scaleY;
+      let shiftedX = (centeredX - startX) * port.scaleX;
+
+      let adjustY =
+        getAxisDelta(
+          targetArea.top - shiftedY,
+          targetArea.bottom - shiftedY,
+          port.top,
+          port.bottom,
+          'nearest'
+        ) / port.scaleY;
+      let adjustX =
+        getAxisDelta(
+          targetArea.left - shiftedX,
+          targetArea.right - shiftedX,
+          port.left,
+          port.right,
+          'nearest'
+        ) / port.scaleX;
+
+      nextX = clampScroll(centeredX + adjustX, maxLeft);
+      nextY = clampScroll(centeredY + adjustY, maxTop);
     } else {
-      let {left: originalLeft, top: originalTop} = targetElement.getBoundingClientRect();
+      nextX = clampScroll(startX + deltaX / port.scaleX, maxLeft);
+      nextY = clampScroll(startY + deltaY / port.scaleY, maxTop);
+    }
 
-      // If scrolling is prevented, we don't want to scroll the body since it might move the overlay partially offscreen and the user can't scroll it back into view.
-      let scrollParents = getScrollParents(targetElement, true);
-      for (let scrollParent of scrollParents) {
-        scrollIntoView(scrollParent as HTMLElement, targetElement as HTMLElement);
-      }
-      let {left: newLeft, top: newTop} = targetElement.getBoundingClientRect();
-      // Account for sub pixel differences from rounding
-      if (Math.abs(originalLeft - newLeft) > 1 || Math.abs(originalTop - newTop) > 1) {
-        scrollParents = containingElement ? getScrollParents(containingElement, true) : [];
-        // scroll containing element into view first, then rescroll target element into view like the non chrome flow above
-        for (let scrollParent of scrollParents) {
-          scrollIntoView(scrollParent as HTMLElement, containingElement as HTMLElement, {
-            block: 'center',
-            inline: 'center'
-          });
-        }
-        for (let scrollParent of getScrollParents(targetElement, true)) {
-          scrollIntoView(scrollParent as HTMLElement, targetElement as HTMLElement);
-        }
-      }
+    applyScroll(scrollView, nextX, nextY);
+
+    // If scroll-behavior is smooth, scrollTop/scrollLeft won't update synchronously,
+    // so carry the pending shift forward to outer scroll parents.
+    let remainingX = (nextX - scrollView.scrollLeft) * port.scaleX;
+    let remainingY = (nextY - scrollView.scrollTop) * port.scaleY;
+    pendingTargetShiftX += remainingX;
+    pendingTargetShiftY += remainingY;
+    if (outerContainer) {
+      pendingContainerShiftX += remainingX;
+      pendingContainerShiftY += remainingY;
     }
   }
 }

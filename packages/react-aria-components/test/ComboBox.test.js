@@ -24,11 +24,20 @@ import {ListBox, ListBoxItem, ListBoxLoadMoreItem, ListBoxSection} from '../src/
 import {ListLayout} from 'react-stately/useVirtualizerState';
 import {Popover} from '../src/Popover';
 import React, {useState} from 'react';
+import {scrollIntoViewport} from 'react-aria/private/utils/scrollIntoView';
 import {Text} from '../src/Text';
 import {useAsyncList} from 'react-stately/useAsyncList';
 import {User} from '@react-aria/test-utils';
 import userEvent from '@testing-library/user-event';
 import {Virtualizer} from '../src/Virtualizer';
+
+jest.mock('react-aria/src/utils/scrollIntoView', () => {
+  let actual = jest.requireActual('react-aria/src/utils/scrollIntoView');
+  return {
+    ...actual,
+    scrollIntoViewport: jest.fn(actual.scrollIntoViewport)
+  };
+});
 
 let renderEmptyState = () => {
   return <div>No results</div>;
@@ -501,8 +510,7 @@ describe('ComboBox', () => {
   });
 
   it('should scroll the first enabled option into view when opened with the keyboard', async () => {
-    let scrollIntoView = jest.fn();
-    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    scrollIntoViewport.mockClear();
     let items = [
       {id: '1', name: 'Disabled 1', isDisabled: true},
       {id: '2', name: 'Disabled 2', isDisabled: true},
@@ -528,11 +536,13 @@ describe('ComboBox', () => {
     await user.tab();
     await user.keyboard('{ArrowDown}');
     act(() => jest.runAllTimers());
-    delete window.HTMLElement.prototype.scrollIntoView;
 
     let option = within(getByRole('listbox')).getByRole('option', {name: 'Cat'});
     expect(input).toHaveAttribute('aria-activedescendant', option.id);
-    expect(scrollIntoView.mock.contexts).toContain(option);
+    expect(scrollIntoViewport).toHaveBeenCalledWith(
+      option,
+      expect.objectContaining({containingElement: getByRole('listbox')})
+    );
   });
 
   it('should not fire change events on blur when isReadOnly', async () => {
