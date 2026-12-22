@@ -23,17 +23,28 @@ interface VirtualizerItemProps extends Omit<VirtualizerItemOptions, 'ref'> {
   className?: string;
   children: ReactNode;
   shouldObserveItemSize?: boolean;
+  fillRef?: VirtualizerItemOptions['fillRef'];
 }
 
 export function VirtualizerItem(props: VirtualizerItemProps): JSX.Element {
-  let {style, className, layoutInfo, virtualizer, parent, children, shouldObserveItemSize} = props;
+  let {
+    style,
+    className,
+    layoutInfo,
+    virtualizer,
+    parent,
+    children,
+    shouldObserveItemSize,
+    fillRef
+  } = props;
   let {direction} = useLocale();
   let ref = useRef<HTMLDivElement | null>(null);
   useVirtualizerItem({
     layoutInfo,
     virtualizer,
     ref,
-    shouldObserveItemSize
+    shouldObserveItemSize,
+    fillRef
   });
 
   return (

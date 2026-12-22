@@ -82,3 +82,110 @@ describe('Table load more', () => {
     );
   });
 });
+
+function EmptyStateTable({
+  items,
+  parentStyle,
+  style,
+  emptyStateStyle = {height: 50},
+  layoutOptions = {rowHeight: 32, headingHeight: 32}
+}: {
+  items: {id: number}[];
+  parentStyle?: React.CSSProperties;
+  style?: React.CSSProperties;
+  emptyStateStyle?: React.CSSProperties;
+  layoutOptions?: React.ComponentProps<typeof Virtualizer>['layoutOptions'];
+}) {
+  return (
+    <div style={{width: 300, ...parentStyle}}>
+      <Virtualizer layout={TableLayout} layoutOptions={layoutOptions}>
+        <Table
+          aria-label="Empty state table"
+          style={{display: 'block', overflow: 'auto', minHeight: 0, ...style}}>
+          <TableHeader>
+            <Column isRowHeader>Name</Column>
+          </TableHeader>
+          <TableBody
+            items={items}
+            style={{height: '100%'}}
+            renderEmptyState={() => <div style={emptyStateStyle}>No rows</div>}>
+            {item => (
+              <Row>
+                <Cell>{`Row ${item.id}`}</Cell>
+              </Row>
+            )}
+          </TableBody>
+        </Table>
+      </Virtualizer>
+    </div>
+  );
+}
+
+function getTableHeight(container: HTMLElement) {
+  return container.querySelector('[role=grid]')!.getBoundingClientRect().height;
+}
+
+function getBodyHeight(container: HTMLElement) {
+  return container.querySelectorAll('[role=rowgroup]')[1].getBoundingClientRect().height;
+}
+
+let column: React.CSSProperties = {display: 'flex', flexDirection: 'column'};
+
+describe('Table empty state', () => {
+  describe.each<[string, number, React.CSSProperties, React.CSSProperties]>([
+    ['no height', 50, {}, {}],
+    ['a max height', 50, {}, {maxHeight: 400}],
+    ['a percentage height in a max height parent', 50, {maxHeight: 400}, {height: '100%'}],
+    ['a max height flex parent', 50, {...column, maxHeight: 400}, {}],
+    ['a fixed height', 268, {}, {height: 300}],
+    ['a percentage height in a fixed height parent', 268, {height: 300}, {height: '100%'}],
+    ['a flex rule in a fixed height parent', 268, {...column, height: 300}, {flex: 1}],
+    ['a min height', 168, {}, {minHeight: 200}]
+  ])('in a table with %s', (_, bodyHeight, parentStyle, style) => {
+    it('sizes the body when the table mounts empty', async () => {
+      let {container} = await render(
+        <EmptyStateTable items={[]} parentStyle={parentStyle} style={style} />
+      );
+
+      await vi.waitFor(() => expect(getBodyHeight(container)).toBe(bodyHeight));
+      expect(getTableHeight(container)).toBe(32 + bodyHeight);
+    });
+
+    it('sizes the body when the rows are removed', async () => {
+      let {container, rerender} = await render(
+        <EmptyStateTable items={rows} parentStyle={parentStyle} style={style} />
+      );
+      await vi.waitFor(() => expect(getTableHeight(container)).toBeGreaterThan(250));
+
+      await rerender(<EmptyStateTable items={[]} parentStyle={parentStyle} style={style} />);
+
+      await vi.waitFor(() => expect(getBodyHeight(container)).toBe(bodyHeight));
+      expect(getTableHeight(container)).toBe(32 + bodyHeight);
+    });
+  });
+
+  it('fills a fixed height table when the header height is measured', async () => {
+    let {container} = await render(
+      <EmptyStateTable
+        items={[]}
+        style={{height: 300}}
+        layoutOptions={{estimatedRowHeight: 32, estimatedHeadingHeight: 100}}
+      />
+    );
+
+    await vi.waitFor(() => {
+      let table = container.querySelector('[role=grid]')!.getBoundingClientRect();
+      let body = container.querySelectorAll('[role=rowgroup]')[1].getBoundingClientRect();
+      expect(body.top).toBeLessThan(table.top + 100);
+      expect(body.bottom).toBe(table.bottom);
+    });
+  });
+
+  it('measures the empty state at the width of the table', async () => {
+    let {container} = await render(
+      <EmptyStateTable items={[]} emptyStateStyle={{width: '100%', aspectRatio: '2'}} />
+    );
+
+    await vi.waitFor(() => expect(getTableHeight(container)).toBe(32 + 150));
+  });
+});

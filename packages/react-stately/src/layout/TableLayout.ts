@@ -76,6 +76,8 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
   private stickyColumnIndices: number[];
   private lastPersistedKeys: Set<Key> | null = null;
   private persistedIndices: Map<Key, number[]> = new Map();
+  // Where the empty body was last laid out. Subclasses can move its rect, so rect.y can differ.
+  private emptyBodyY: number | null = null;
 
   constructor(options?: TableLayoutProps) {
     super(options);
@@ -410,7 +412,15 @@ export class TableLayout<T, O extends TableLayoutProps = TableLayoutProps> exten
     // Make sure that the table body gets a height if empty or performing initial load
     let isEmptyOrLoading = collection?.size === 0;
     if (isEmptyOrLoading) {
-      y = this.virtualizer!.size.height;
+      // Measured like a row: updateItemSize stores the measured height in the previous rect.
+      let previous = this.layoutNodes.get(node.key);
+      let isMeasured =
+        previous?.node === node && this.emptyBodyY === startY && !previous.layoutInfo.estimatedSize;
+      y = isMeasured
+        ? startY + previous!.layoutInfo.rect.height
+        : Math.max(startY, this.virtualizer!.size.height);
+      layoutInfo.estimatedSize = !isMeasured;
+      this.emptyBodyY = startY;
     } else {
       y -= this.gap;
     }
