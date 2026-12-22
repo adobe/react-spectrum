@@ -100,7 +100,7 @@ export function useDatePicker<T extends DateValue>(
     errorMessage: props.errorMessage || validationErrors
   });
 
-  let groupProps = useDatePickerGroup(state, ref, false, props.keyboardNavigationBehavior);
+  let groupProps = useDatePickerGroup(props, state, ref);
 
   let labelledBy = fieldProps['aria-labelledby'] || fieldProps.id;
 

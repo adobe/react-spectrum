@@ -128,7 +128,7 @@ export function useDateRangePicker<T extends DateValue>(
   let buttonId = useId();
   let dialogId = useId();
 
-  let groupProps = useDatePickerGroup(state, ref, false, props.keyboardNavigationBehavior);
+  let groupProps = useDatePickerGroup(props, state, ref);
 
   let ariaDescribedBy =
     [descProps['aria-describedby'], fieldProps['aria-describedby']].filter(Boolean).join(' ') ||

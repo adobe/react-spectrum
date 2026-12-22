@@ -39,12 +39,7 @@ export interface TimeFieldProps<T extends TimeValue>
   extends
     Omit<
       AriaTimeFieldProps<T>,
-      | 'children'
-      | 'className'
-      | 'style'
-      | 'render'
-      | 'keyboardNavigationBehavior'
-      | keyof GlobalDOMAttributes
+      'children' | 'className' | 'style' | 'render' | keyof GlobalDOMAttributes
     >,
     StyleProps,
     SpectrumLabelableProps,

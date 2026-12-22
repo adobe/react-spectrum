@@ -71,10 +71,7 @@ export interface SpectrumDatePickerBase<T extends DateValue>
 
 export interface SpectrumDatePickerProps<T extends DateValue>
   extends
-    Omit<
-      AriaDatePickerProps<T>,
-      'isInvalid' | 'validationState' | 'autoComplete' | 'keyboardNavigationBehavior'
-    >,
+    Omit<AriaDatePickerProps<T>, 'isInvalid' | 'validationState' | 'autoComplete'>,
     SpectrumDatePickerBase<T> {}
 
 /**
@@ -236,6 +233,7 @@ export const DatePicker = React.forwardRef(function DatePicker<T extends DateVal
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                       marginTop="size-100"
                     />
                   </div>

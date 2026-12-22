@@ -1304,6 +1304,41 @@ describe('DateRangePicker', function () {
   });
 
   describe('focus management', function () {
+    it('should have a single tab stop per field when keyboardNavigationBehavior="arrow"', async function () {
+      let {getAllByRole, getByRole, getByTestId} = render(
+        <DateRangePicker
+          label="Date range"
+          granularity="minute"
+          defaultValue={{
+            start: new CalendarDateTime(2024, 8, 20, 8, 45),
+            end: new CalendarDateTime(2024, 8, 22, 9, 30)
+          }}
+          keyboardNavigationBehavior="arrow"
+        />
+      );
+      let button = getAllByRole('button')[0];
+      let startSegments = getAllByRoleInContainer(getByTestId('start-date'), 'spinbutton');
+      let endSegments = getAllByRoleInContainer(getByTestId('end-date'), 'spinbutton');
+
+      for (let element of [startSegments[0], endSegments[0], button]) {
+        await user.tab();
+        expect(element).toHaveFocus();
+      }
+
+      // The time fields in the popover behave the same way.
+      await user.click(button);
+      act(() => jest.runAllTimers());
+      let [startTime, endTime] = within(getByRole('dialog'))
+        .getAllByRole('group')
+        .map(group => within(group).queryAllByRole('spinbutton'))
+        .filter(segments => segments.length > 0);
+      act(() => startTime[0].focus());
+      await user.keyboard('{ArrowRight}');
+      expect(startTime[1]).toHaveFocus();
+      await user.tab();
+      expect(endTime[0]).toHaveFocus();
+    });
+
     it('should focus the first segment of each field on mouse down', async function () {
       let {getByTestId} = render(<DateRangePicker label="Date range" />);
       let startDate = getByTestId('start-date');

@@ -61,12 +61,7 @@ export interface DatePickerProps<T extends DateValue>
   extends
     Omit<
       AriaDatePickerProps<T>,
-      | 'children'
-      | 'className'
-      | 'style'
-      | 'render'
-      | 'keyboardNavigationBehavior'
-      | keyof GlobalDOMAttributes
+      'children' | 'className' | 'style' | 'render' | keyof GlobalDOMAttributes
     >,
     Pick<
       CalendarProps<T>,
@@ -276,6 +271,7 @@ export const DatePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(function 
                     maxValue={timeMaxValue}
                     hourCycle={props.hourCycle}
                     hideTimeZone={props.hideTimeZone}
+                    keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                   />
                 </div>
               )}

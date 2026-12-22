@@ -37,7 +37,7 @@ import {useTimeFieldState} from 'react-stately/useTimeFieldState';
 
 export interface SpectrumTimeFieldProps<T extends TimeValue>
   extends
-    Omit<AriaTimeFieldProps<T>, 'isInvalid' | 'validationState' | 'keyboardNavigationBehavior'>,
+    Omit<AriaTimeFieldProps<T>, 'isInvalid' | 'validationState'>,
     SpectrumFieldValidation<MappedTimeValue<T>>,
     SpectrumLabelableProps,
     StyleProps,

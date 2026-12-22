@@ -109,6 +109,20 @@ describe('TimeField', function () {
     }
   });
 
+  describe('focus management', function () {
+    it('should be a single tab stop when keyboardNavigationBehavior="arrow"', async function () {
+      let {getAllByRole} = render(<TimeField label="Time" keyboardNavigationBehavior="arrow" />);
+      let segments = getAllByRole('spinbutton');
+
+      await user.tab();
+      expect(segments[0]).toHaveFocus();
+      await user.keyboard('{ArrowRight}');
+      expect(segments[1]).toHaveFocus();
+      await user.tab();
+      expect(document.body).toHaveFocus();
+    });
+  });
+
   describe('events', function () {
     let onBlurSpy = jest.fn();
     let onFocusChangeSpy = jest.fn();

@@ -50,10 +50,7 @@ import {useProviderProps} from '../provider/Provider';
 
 export interface SpectrumDateRangePickerProps<T extends DateValue>
   extends
-    Omit<
-      AriaDateRangePickerProps<T>,
-      'isInvalid' | 'validationState' | 'keyboardNavigationBehavior'
-    >,
+    Omit<AriaDateRangePickerProps<T>, 'isInvalid' | 'validationState'>,
     Omit<SpectrumDatePickerBase<T>, 'validate'> {}
 
 /**
@@ -238,6 +235,7 @@ export const DateRangePicker = React.forwardRef(function DateRangePicker<T exten
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                       flex
                     />
                     <TimeField
@@ -250,6 +248,7 @@ export const DateRangePicker = React.forwardRef(function DateRangePicker<T exten
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                       flex
                     />
                   </Flex>

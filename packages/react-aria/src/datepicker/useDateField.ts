@@ -154,10 +154,12 @@ export function useDateField<T extends DateValue>(
     [propsFocusManager, ref]
   );
   let groupProps = useDatePickerGroup(
+    {
+      disableArrowNavigation: props[roleSymbol] === 'presentation',
+      keyboardNavigationBehavior
+    },
     state,
-    ref,
-    props[roleSymbol] === 'presentation',
-    keyboardNavigationBehavior
+    ref
   );
 
   // Pass labels and other information to segments.

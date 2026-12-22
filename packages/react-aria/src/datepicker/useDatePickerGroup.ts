@@ -10,12 +10,19 @@ import {useLocale} from '../i18n/I18nProvider';
 import {useMemo} from 'react';
 import {usePress} from '../interactions/usePress';
 
+interface DatePickerGroupProps {
+  /** Whether the arrow keys are handled by a parent group. */
+  disableArrowNavigation?: boolean;
+  /** Whether the tab key moves between the segments, or only the arrow keys. */
+  keyboardNavigationBehavior?: 'arrow' | 'tab';
+}
+
 export function useDatePickerGroup(
+  props: DatePickerGroupProps,
   state: DatePickerState | DateRangePickerState | DateFieldState,
-  ref: RefObject<Element | null>,
-  disableArrowNavigation?: boolean,
-  keyboardNavigationBehavior: 'arrow' | 'tab' = 'tab'
+  ref: RefObject<Element | null>
 ): DOMAttributes<FocusableElement> {
+  let {disableArrowNavigation, keyboardNavigationBehavior = 'tab'} = props;
   let {direction} = useLocale();
   // oxlint-disable-next-line react/refs
   let focusManager = useMemo(() => createFocusManager(ref), [ref]);
