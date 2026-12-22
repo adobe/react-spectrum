@@ -217,10 +217,6 @@ export class MenuTester {
       }
 
       if (interactionType === 'keyboard') {
-        if (document.activeElement !== menu && !menu.contains(document.activeElement)) {
-          act(() => menu.focus());
-        }
-
         await this.keyboardNavigateToOption({option});
         await this.user.keyboard(`[${keyboardActivation}]`);
       } else {
@@ -366,13 +362,17 @@ export class MenuTester {
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {
     let {option} = opts;
+    let menu = this.getMenu();
     let options = this.getOptions();
     let targetIndex = options.findIndex(opt => opt === option || opt.contains(option));
 
     if (targetIndex === -1) {
       throw new Error('Option provided is not in the menu');
     }
-    if (document.activeElement === this.getMenu()) {
+    if (menu && document.activeElement !== menu && !menu.contains(document.activeElement)) {
+      act(() => menu.focus());
+    }
+    if (document.activeElement === menu) {
       await this.user.keyboard('[ArrowDown]');
     }
     let currIndex = options.indexOf(document.activeElement as HTMLElement);

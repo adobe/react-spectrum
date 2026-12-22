@@ -197,6 +197,51 @@ it('my test case', async function () {
 });
 ```
 
+### Vitest
+
+`@react-spectrum/test-utils` works with Vitest in jsdom, happy-dom, and browser (`vitest-browser-react`) environments. Note that `simulateMobile` and `simulateDesktop` require Jest.
+
+With Vitest's default `globals: false`, import test hooks from `vitest`, call `cleanup` in `afterEach`, and wrap `installPointerEvent` in `beforeAll` so Vitest runs its returned teardown automatically. When using fake timers in jsdom or happy-dom, enable `shouldAdvanceTime: true` so `user-event` and `waitFor` do not hang. Importing `@testing-library/jest-dom/vitest` also polyfills `CSS.escape` in jsdom.
+
+```tsx
+import '@testing-library/jest-dom/vitest';
+import {act, cleanup, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-spectrum/test-utils';
+import {afterEach, beforeAll, beforeEach, expect, test, vi} from 'vitest';
+
+beforeAll(() => installPointerEvent());
+
+beforeEach(() => {
+  vi.useFakeTimers({shouldAdvanceTime: true});
+});
+
+afterEach(() => {
+  act(() => {
+    vi.runAllTimers();
+  });
+  cleanup();
+  vi.useRealTimers();
+});
+
+test('selects an option', async () => {
+  let testUtilUser = new User({advanceTimer: vi.advanceTimersByTime});
+  let {getByRole} = render(<MyPicker />);
+  let pickerTester = testUtilUser.createTester('Select', {root: getByRole('button')});
+
+  await pickerTester.toggleOptionSelection({option: 'Cat'});
+  expect(pickerTester.getListbox()).toBeNull();
+});
+```
+
+If you prefer strictly paused fake timers instead of `shouldAdvanceTime: true`, shim `jest.advanceTimersByTime` so `@testing-library/dom` and `user-event` detect Vitest's fake clock:
+
+```tsx
+vi.stubGlobal('jest', {
+  advanceTimersByTime: vi.advanceTimersByTime.bind(vi)
+});
+vi.useFakeTimers();
+```
+
 ### Error handling and disabled items
 
 - `find*` methods (such as `findOption`, `findRow`, and `findTab`) throw an error when no matching element is found. Use plural getters (e.g. `getOptions()`, `getRows()`) when you need nullable lookups.
