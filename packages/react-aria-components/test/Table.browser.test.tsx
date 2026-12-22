@@ -16,7 +16,6 @@ import {describe, expect, it, vi} from 'vitest';
 import React from 'react';
 import {render} from 'vitest-browser-react';
 import {TableLayout} from '../src/TableLayout';
-import {TableLayoutProps} from 'react-stately/useVirtualizerState';
 import {Virtualizer} from '../src/Virtualizer';
 
 let columns = Array.from({length: 12}, (_, i) => ({id: `c${i}`, name: `Column ${i}`}));
@@ -86,37 +85,39 @@ describe('Table load more', () => {
 
 function EmptyStateTable({
   items,
-  layoutOptions,
+  parentStyle,
   style,
-  emptyStateStyle = {height: 50}
+  emptyStateStyle = {height: 50},
+  layoutOptions = {rowHeight: 32, headingHeight: 32}
 }: {
   items: {id: number}[];
-  layoutOptions?: TableLayoutProps;
-  style: React.CSSProperties;
+  parentStyle?: React.CSSProperties;
+  style?: React.CSSProperties;
   emptyStateStyle?: React.CSSProperties;
+  layoutOptions?: React.ComponentProps<typeof Virtualizer>['layoutOptions'];
 }) {
   return (
-    <Virtualizer
-      layout={TableLayout}
-      layoutOptions={{rowHeight: 32, headingHeight: 32, ...layoutOptions}}>
-      <Table
-        aria-label="Empty state table"
-        style={{display: 'block', overflow: 'auto', width: 300, ...style}}>
-        <TableHeader>
-          <Column isRowHeader>Name</Column>
-        </TableHeader>
-        <TableBody
-          items={items}
-          style={{height: '100%'}}
-          renderEmptyState={() => <div style={emptyStateStyle}>No rows</div>}>
-          {item => (
-            <Row>
-              <Cell>{`Row ${item.id}`}</Cell>
-            </Row>
-          )}
-        </TableBody>
-      </Table>
-    </Virtualizer>
+    <div style={{width: 300, ...parentStyle}}>
+      <Virtualizer layout={TableLayout} layoutOptions={layoutOptions}>
+        <Table
+          aria-label="Empty state table"
+          style={{display: 'block', overflow: 'auto', minHeight: 0, ...style}}>
+          <TableHeader>
+            <Column isRowHeader>Name</Column>
+          </TableHeader>
+          <TableBody
+            items={items}
+            style={{height: '100%'}}
+            renderEmptyState={() => <div style={emptyStateStyle}>No rows</div>}>
+            {item => (
+              <Row>
+                <Cell>{`Row ${item.id}`}</Cell>
+              </Row>
+            )}
+          </TableBody>
+        </Table>
+      </Virtualizer>
+    </div>
   );
 }
 
@@ -128,52 +129,63 @@ function getBodyHeight(container: HTMLElement) {
   return container.querySelectorAll('[role=rowgroup]')[1].getBoundingClientRect().height;
 }
 
-describe('Table empty state', () => {
-  it('shows the header and the empty state when a table sized by its content mounts empty', async () => {
-    let {container} = await render(<EmptyStateTable items={[]} style={{maxHeight: 400}} />);
+let column: React.CSSProperties = {display: 'flex', flexDirection: 'column'};
 
-    await vi.waitFor(() => expect(getTableHeight(container)).toBe(82));
-    await new Promise(r => setTimeout(r, 100));
-    expect(getTableHeight(container)).toBe(82);
+describe('Table empty state', () => {
+  describe.each<[string, number, React.CSSProperties, React.CSSProperties]>([
+    ['no height', 50, {}, {}],
+    ['a max height', 50, {}, {maxHeight: 400}],
+    ['a percentage height in a max height parent', 50, {maxHeight: 400}, {height: '100%'}],
+    ['a max height flex parent', 50, {...column, maxHeight: 400}, {}],
+    ['a fixed height', 268, {}, {height: 300}],
+    ['a percentage height in a fixed height parent', 268, {height: 300}, {height: '100%'}],
+    ['a flex rule in a fixed height parent', 268, {...column, height: 300}, {flex: 1}],
+    ['a min height', 168, {}, {minHeight: 200}]
+  ])('in a table with %s', (_, bodyHeight, parentStyle, style) => {
+    it('sizes the body when the table mounts empty', async () => {
+      let {container} = await render(
+        <EmptyStateTable items={[]} parentStyle={parentStyle} style={style} />
+      );
+
+      await vi.waitFor(() => expect(getBodyHeight(container)).toBe(bodyHeight));
+      expect(getTableHeight(container)).toBe(32 + bodyHeight);
+    });
+
+    it('sizes the body when the rows are removed', async () => {
+      let {container, rerender} = await render(
+        <EmptyStateTable items={rows} parentStyle={parentStyle} style={style} />
+      );
+      await vi.waitFor(() => expect(getTableHeight(container)).toBeGreaterThan(250));
+
+      await rerender(<EmptyStateTable items={[]} parentStyle={parentStyle} style={style} />);
+
+      await vi.waitFor(() => expect(getBodyHeight(container)).toBe(bodyHeight));
+      expect(getTableHeight(container)).toBe(32 + bodyHeight);
+    });
   });
 
-  it('shrinks to the empty state when rows are removed and emptyBodyHeight is "content"', async () => {
-    let {container, rerender} = await render(
-      <EmptyStateTable
-        items={rows}
-        layoutOptions={{emptyBodyHeight: 'content'}}
-        style={{maxHeight: 400}}
-      />
-    );
-    await vi.waitFor(() => expect(getTableHeight(container)).toBe(400));
-
-    await rerender(
+  it('fills a fixed height table when the header height is measured', async () => {
+    let {container} = await render(
       <EmptyStateTable
         items={[]}
-        layoutOptions={{emptyBodyHeight: 'content'}}
-        style={{maxHeight: 400}}
+        style={{height: 300}}
+        layoutOptions={{estimatedRowHeight: 32, estimatedHeadingHeight: 100}}
       />
     );
 
-    await vi.waitFor(() => expect(getTableHeight(container)).toBe(82));
+    await vi.waitFor(() => {
+      let table = container.querySelector('[role=grid]')!.getBoundingClientRect();
+      let body = container.querySelectorAll('[role=rowgroup]')[1].getBoundingClientRect();
+      expect(body.top).toBeLessThan(table.top + 100);
+      expect(body.bottom).toBe(table.bottom);
+    });
   });
 
   it('measures the empty state at the width of the table', async () => {
     let {container} = await render(
-      <EmptyStateTable
-        items={[]}
-        layoutOptions={{emptyBodyHeight: 'content'}}
-        emptyStateStyle={{width: '100%', aspectRatio: '2'}}
-        style={{}}
-      />
+      <EmptyStateTable items={[]} emptyStateStyle={{width: '100%', aspectRatio: '2'}} />
     );
 
     await vi.waitFor(() => expect(getTableHeight(container)).toBe(32 + 150));
-  });
-
-  it('fills the visible area below the header when the table has a fixed height', async () => {
-    let {container} = await render(<EmptyStateTable items={[]} style={{height: 300}} />);
-
-    await vi.waitFor(() => expect(getBodyHeight(container)).toBe(268));
   });
 });

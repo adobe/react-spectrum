@@ -145,7 +145,13 @@ function CollectionRoot({
   return (
     <div {...contentProps}>
       <VirtualizerContext.Provider value={state}>
-        {renderChildren(null, state.visibleViews, renderDropIndicator, shouldObserveItemSize)}
+        {renderChildren(
+          null,
+          state.visibleViews,
+          renderDropIndicator,
+          shouldObserveItemSize,
+          scrollRef
+        )}
       </VirtualizerContext.Provider>
     </div>
   );
@@ -167,10 +173,11 @@ function renderChildren(
   parent: View | null,
   children: View[],
   renderDropIndicator?: (target: ItemDropTarget) => ReactNode,
-  shouldObserveItemSize?: boolean
+  shouldObserveItemSize?: boolean,
+  scrollRef?: CollectionRootProps['scrollRef']
 ) {
   return children.map(view =>
-    renderWrapper(parent, view, renderDropIndicator, shouldObserveItemSize)
+    renderWrapper(parent, view, renderDropIndicator, shouldObserveItemSize, scrollRef)
   );
 }
 
@@ -178,21 +185,24 @@ function renderWrapper(
   parent: View | null,
   reusableView: View,
   renderDropIndicator?: (target: ItemDropTarget) => ReactNode,
-  shouldObserveItemSize?: boolean
+  shouldObserveItemSize?: boolean,
+  scrollRef?: CollectionRootProps['scrollRef']
 ): ReactNode {
+  let {collection, layout} = reusableView.virtualizer;
+  let node = reusableView.content;
+  let isEmptyTableBody = node?.type === 'tablebody' && collection.size === 0;
   let rendered = (
     <VirtualizerItem
       key={reusableView.key}
       layoutInfo={reusableView.layoutInfo!}
       virtualizer={reusableView.virtualizer}
       parent={parent?.layoutInfo}
-      shouldObserveItemSize={shouldObserveItemSize}>
+      shouldObserveItemSize={shouldObserveItemSize}
+      fillRef={isEmptyTableBody ? scrollRef : undefined}>
       {reusableView.rendered}
     </VirtualizerItem>
   );
 
-  let {collection, layout} = reusableView.virtualizer;
-  let node = reusableView.content;
   if (node?.type === 'item' && renderDropIndicator && layout.getDropTargetLayoutInfo) {
     rendered = (
       <React.Fragment key={reusableView.key}>

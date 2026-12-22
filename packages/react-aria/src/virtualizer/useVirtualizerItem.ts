@@ -10,6 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
+import {getParentElement} from '../utils/shadowdom/DOMFunctions';
 import {isElementVisible} from '../utils/isElementVisible';
 import {Key, RefObject} from '@react-types/shared';
 import {LayoutInfo, Size} from 'react-stately/useVirtualizerState';
@@ -26,11 +27,14 @@ export interface VirtualizerItemOptions {
   virtualizer: IVirtualizer;
   ref: RefObject<HTMLElement | null>;
   shouldObserveItemSize?: boolean;
+  /** A scroll container whose remaining height the item fills when its content is shorter. */
+  fillRef?: RefObject<HTMLElement | null>;
 }
 
 export function useVirtualizerItem(options: VirtualizerItemOptions): {updateSize: () => void} {
-  let {layoutInfo, virtualizer, ref, shouldObserveItemSize} = options;
+  let {layoutInfo, virtualizer, ref, shouldObserveItemSize, fillRef} = options;
   let key = layoutInfo?.key;
+  let y = layoutInfo?.rect.y ?? 0;
 
   let updateSize = useCallback(() => {
     if (key != null && ref.current) {
@@ -41,9 +45,12 @@ export function useVirtualizerItem(options: VirtualizerItemOptions): {updateSize
         return;
       }
       let size = getSize(ref.current);
+      if (fillRef?.current) {
+        size.height = Math.max(size.height, getDefiniteHeight(fillRef.current, ref.current) - y);
+      }
       virtualizer.updateItemSize(key, size);
     }
-  }, [virtualizer, key, ref]);
+  }, [virtualizer, key, ref, fillRef, y]);
 
   let updateSizeEvent = useEffectEvent(updateSize);
 
@@ -96,4 +103,14 @@ function getSize(node: HTMLElement): Size {
   let size = new Size(node.scrollWidth, node.scrollHeight);
   node.style.height = height;
   return size;
+}
+
+/** Returns the height the container has without its content, e.g. from a fixed height or flex. */
+function getDefiniteHeight(container: HTMLElement, item: HTMLElement): number {
+  let content = getParentElement(item) as HTMLElement;
+  let height = content.style.height;
+  content.style.height = '0px';
+  let definiteHeight = container.clientHeight;
+  content.style.height = height;
+  return definiteHeight;
 }
