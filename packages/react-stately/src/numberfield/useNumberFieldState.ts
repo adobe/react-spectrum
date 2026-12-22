@@ -51,6 +51,10 @@ export interface NumberFieldProps
    * @default 'snap'
    */
   commitBehavior?: 'snap' | 'validate';
+  /**
+   * The amount to increment or decrement the value by when pressing the PageUp or PageDown keys.
+   */
+  pageSize?: number;
 }
 
 export interface NumberFieldState extends FormValidationState {
@@ -97,6 +101,10 @@ export interface NumberFieldState extends FormValidationState {
   increment(): void;
   /** Decrements the current input value to the next step boundary, and fires `onChange`. */
   decrement(): void;
+  /** Increments the current input value by the page size, and fires `onChange`. */
+  incrementPage(): void;
+  /** Decrements the current input value by the page size, and fires `onChange`. */
+  decrementPage(): void;
   /** Sets the current value to the `maxValue` if any, and fires `onChange`. */
   incrementToMax(): void;
   /** Sets the current value to the `minValue` if any, and fires `onChange`. */
@@ -121,6 +129,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     minValue,
     maxValue,
     step,
+    pageSize,
     formatOptions,
     value,
     defaultValue = NaN,
@@ -189,6 +198,8 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   if (intlOptions.style === 'percent' && (step === undefined || isNaN(step))) {
     clampStep = 0.01;
   }
+  let clampPageSize =
+    pageSize !== undefined && !isNaN(pageSize) && pageSize > clampStep ? pageSize : clampStep;
 
   // Update the input value when the number value or format options change. This is done
   // in a useEffect so that the controlled behavior is correct and we only update the
@@ -240,7 +251,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     }
   };
 
-  let safeNextStep = (operation: '+' | '-', minMax: number = 0) => {
+  let safeNextStep = (operation: '+' | '-', minMax: number = 0, stepSize: number = clampStep) => {
     let prev = parsedValue;
 
     if (isNaN(prev)) {
@@ -252,12 +263,15 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
       // otherwise, first snap the current value to the nearest step. if it moves in the direction
       // we're going, use that value, otherwise add the step and snap that value.
       let newValue = snapValueToStep(prev, minValue, maxValue, clampStep);
-      if ((operation === '+' && newValue > prev) || (operation === '-' && newValue < prev)) {
+      if (
+        stepSize === clampStep &&
+        ((operation === '+' && newValue > prev) || (operation === '-' && newValue < prev))
+      ) {
         return newValue;
       }
 
       return snapValueToStep(
-        handleDecimalOperation(operation, prev, clampStep),
+        handleDecimalOperation(operation, prev, stepSize),
         minValue,
         maxValue,
         clampStep
@@ -282,6 +296,28 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
 
   let decrement = () => {
     let newValue = safeNextStep('-', maxValue);
+
+    if (newValue === numberValue) {
+      setInputValue(format(newValue));
+    }
+
+    setNumberValue(newValue);
+    validation.commitValidation();
+  };
+
+  let incrementPage = () => {
+    let newValue = safeNextStep('+', minValue, clampPageSize);
+
+    if (newValue === numberValue) {
+      setInputValue(format(newValue));
+    }
+
+    setNumberValue(newValue);
+    validation.commitValidation();
+  };
+
+  let decrementPage = () => {
+    let newValue = safeNextStep('-', maxValue, clampPageSize);
 
     if (newValue === numberValue) {
       setInputValue(format(newValue));
@@ -335,8 +371,10 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     ...validation,
     validate,
     increment,
+    incrementPage,
     incrementToMax,
     decrement,
+    decrementPage,
     decrementToMin,
     canIncrement,
     canDecrement,
