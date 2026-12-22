@@ -11,8 +11,28 @@
  */
 
 import {act} from '../src/act';
-import {createRoot} from 'react-dom/client';
 import React, {useState} from 'react';
+import ReactDOM from 'react-dom';
+
+function mountTestElement(container: HTMLElement) {
+  try {
+    let {createRoot} = require('react-dom/client');
+    let root = createRoot(container);
+    return {
+      render: (element: React.ReactElement) => root.render(element),
+      unmount: () => root.unmount()
+    };
+  } catch {
+    return {
+      render: (element: React.ReactElement) => {
+        (ReactDOM as any).render(element, container);
+      },
+      unmount: () => {
+        (ReactDOM as any).unmountComponentAtNode(container);
+      }
+    };
+  }
+}
 
 describe('act', () => {
   it('sets and restores IS_REACT_ACT_ENVIRONMENT when undefined in Vitest Node environment', async () => {
@@ -28,7 +48,7 @@ describe('act', () => {
 
     let container = document.createElement('div');
     document.body.appendChild(container);
-    let root = createRoot(container);
+    let root = mountTestElement(container);
 
     let setCountRef: React.Dispatch<React.SetStateAction<number>> | null = null;
     function Counter() {
