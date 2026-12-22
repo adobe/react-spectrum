@@ -9,7 +9,7 @@
  * OF ANY KIND, either express or implied. See the License for the specific language
  * governing permissions and limitations under the License.
  */
-export {useTab, useTabPanel, useTabList} from 'react-aria/useTabList';
+export {useTab, useTabPanel, useTabList, useTabs} from 'react-aria/useTabList';
 
 export type {
   AriaTabProps,
@@ -18,6 +18,8 @@ export type {
   TabPanelAria,
   AriaTabListProps,
   AriaTabListOptions,
-  TabListAria
+  TabListAria,
+  AriaTabsProps,
+  TabsAria
 } from 'react-aria/useTabList';
 export type {Orientation} from '@react-types/shared';

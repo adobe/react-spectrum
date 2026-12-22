@@ -27,7 +27,8 @@ import {
   AriaTabPanelProps,
   useTab,
   useTabList,
-  useTabPanel
+  useTabPanel,
+  useTabs
 } from 'react-aria/useTabList';
 import {
   ClassNameOrFunction,
@@ -289,6 +290,8 @@ export function TabsInner({props, tabsRef: ref, collection}: TabsInnerProps): JS
     collection,
     children: undefined
   });
+  let objectRef = useObjectRef(ref);
+  let {tabsProps} = useTabs(props, state, objectRef);
   let {focusProps, isFocused, isFocusVisible} = useFocusRing({within: true});
   let values = useMemo(
     () => ({
@@ -308,8 +311,8 @@ export function TabsInner({props, tabsRef: ref, collection}: TabsInnerProps): JS
 
   return (
     <dom.div
-      {...mergeProps(DOMProps, renderProps, focusProps)}
-      ref={ref}
+      {...mergeProps(DOMProps, renderProps, focusProps, tabsProps)}
+      ref={objectRef}
       slot={props.slot || undefined}
       data-focused={isFocused || undefined}
       data-orientation={orientation}
