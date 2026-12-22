@@ -82,3 +82,53 @@ describe('Table load more', () => {
     );
   });
 });
+
+describe('Table with variable row heights', () => {
+  it('centers short cells in their row when itemClassName aligns the cell wrappers', async () => {
+    let {container} = await render(
+      <>
+        <style>{'.cell-wrapper { display: grid; align-items: center; }'}</style>
+        <Virtualizer
+          layout={TableLayout}
+          layoutOptions={{estimatedRowHeight: 40, headingHeight: 32}}
+          shouldObserveItemSize
+          itemClassName={layoutInfo => (layoutInfo.type === 'cell' ? 'cell-wrapper' : undefined)}>
+          <Table aria-label="Resizing cells" style={{width: 600, height: 300, overflow: 'auto'}}>
+            <TableHeader>
+              <Column isRowHeader>Name</Column>
+              <Column>Status</Column>
+              <Column>Details</Column>
+            </TableHeader>
+            <TableBody>
+              <Row data-testid="row" style={{height: 'inherit'}}>
+                <Cell data-testid="centered">
+                  <div style={{height: 20}} />
+                </Cell>
+                <Cell data-testid="top" style={{alignSelf: 'start'}}>
+                  <div style={{height: 20}} />
+                </Cell>
+                <Cell>
+                  <div data-testid="details" style={{height: 60}} />
+                </Cell>
+              </Row>
+            </TableBody>
+          </Table>
+        </Virtualizer>
+      </>
+    );
+
+    let rect = (testId: string) =>
+      container.querySelector(`[data-testid=${testId}]`)!.getBoundingClientRect();
+    let layout = () => ({
+      rowHeight: rect('row').height,
+      centered: rect('centered').top - rect('row').top,
+      top: rect('top').top - rect('row').top
+    });
+
+    await vi.waitFor(() => expect(layout()).toEqual({rowHeight: 60, centered: 20, top: 0}));
+
+    let details = container.querySelector('[data-testid=details]') as HTMLElement;
+    details.style.height = '120px';
+    await vi.waitFor(() => expect(layout()).toEqual({rowHeight: 120, centered: 50, top: 0}));
+  });
+});

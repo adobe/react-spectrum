@@ -20,6 +20,7 @@ import {
 import {DropTargetDelegate, ItemDropTarget, Node} from '@react-types/shared';
 import {
   Layout,
+  LayoutInfo,
   ReusableView,
   useVirtualizerState,
   VirtualizerState
@@ -41,6 +42,8 @@ interface LayoutClass<O> {
   new (): ILayout<O>;
 }
 
+type ItemClassName = string | ((layoutInfo: LayoutInfo) => string | undefined);
+
 export interface VirtualizerProps<O> {
   /** The child collection to virtualize (e.g. ListBox, GridList, or Table). */
   children: ReactNode;
@@ -52,12 +55,20 @@ export interface VirtualizerProps<O> {
    * Whether to observe each item's size with a ResizeObserver and re-measure when it changes.
    */
   shouldObserveItemSize?: boolean;
+  /**
+   * The CSS [className](https://developer.mozilla.org/en-US/docs/Web/API/Element/className) for the
+   * element that wraps each item. Use it to align content within the wrapper, whose size and
+   * position are controlled by the layout. A function may be provided to compute the class based on
+   * the item's layout info, e.g. its `type`.
+   */
+  itemClassName?: ItemClassName;
 }
 
 interface VirtualizerOptionsContextValue {
   layout: ILayout<any>;
   layoutOptions?: any;
   shouldObserveItemSize?: boolean;
+  itemClassName?: ItemClassName;
 }
 
 const VirtualizerContext = createContext<VirtualizerState<any, any> | null>(null);
@@ -69,7 +80,7 @@ const VirtualizerOptionsContext = createContext<VirtualizerOptionsContextValue |
  * them as the user scrolls.
  */
 export function Virtualizer<O>(props: VirtualizerProps<O>): JSX.Element {
-  let {children, layout: layoutProp, layoutOptions, shouldObserveItemSize} = props;
+  let {children, layout: layoutProp, layoutOptions, shouldObserveItemSize, itemClassName} = props;
   let layout = useMemo(
     () => (typeof layoutProp === 'function' ? new layoutProp() : layoutProp),
     [layoutProp]
@@ -89,7 +100,8 @@ export function Virtualizer<O>(props: VirtualizerProps<O>): JSX.Element {
 
   return (
     <CollectionRendererContext.Provider value={renderer}>
-      <VirtualizerOptionsContext.Provider value={{layout, layoutOptions, shouldObserveItemSize}}>
+      <VirtualizerOptionsContext.Provider
+        value={{layout, layoutOptions, shouldObserveItemSize, itemClassName}}>
         {children}
       </VirtualizerOptionsContext.Provider>
     </CollectionRendererContext.Provider>
@@ -102,7 +114,8 @@ function CollectionRoot({
   scrollRef,
   renderDropIndicator
 }: CollectionRootProps) {
-  let {layout, layoutOptions, shouldObserveItemSize} = useContext(VirtualizerOptionsContext)!;
+  let {layout, layoutOptions, shouldObserveItemSize, itemClassName} =
+    useContext(VirtualizerOptionsContext)!;
   // oxlint-disable-next-line react/hooks
   let layoutOptions2 = layout.useLayoutOptions?.();
   let state = useVirtualizerState({
@@ -145,7 +158,13 @@ function CollectionRoot({
   return (
     <div {...contentProps}>
       <VirtualizerContext.Provider value={state}>
-        {renderChildren(null, state.visibleViews, renderDropIndicator, shouldObserveItemSize)}
+        {renderChildren(
+          null,
+          state.visibleViews,
+          renderDropIndicator,
+          shouldObserveItemSize,
+          itemClassName
+        )}
       </VirtualizerContext.Provider>
     </div>
   );
@@ -154,12 +173,13 @@ function CollectionRoot({
 function CollectionBranch({parent, renderDropIndicator}: CollectionBranchProps) {
   let virtualizer = useContext(VirtualizerContext);
   let parentView = virtualizer!.virtualizer.getVisibleView(parent.key)!;
-  let {shouldObserveItemSize} = useContext(VirtualizerOptionsContext)!;
+  let {shouldObserveItemSize, itemClassName} = useContext(VirtualizerOptionsContext)!;
   return renderChildren(
     parentView,
     Array.from(parentView.children),
     renderDropIndicator,
-    shouldObserveItemSize
+    shouldObserveItemSize,
+    itemClassName
   );
 }
 
@@ -167,10 +187,11 @@ function renderChildren(
   parent: View | null,
   children: View[],
   renderDropIndicator?: (target: ItemDropTarget) => ReactNode,
-  shouldObserveItemSize?: boolean
+  shouldObserveItemSize?: boolean,
+  itemClassName?: ItemClassName
 ) {
   return children.map(view =>
-    renderWrapper(parent, view, renderDropIndicator, shouldObserveItemSize)
+    renderWrapper(parent, view, renderDropIndicator, shouldObserveItemSize, itemClassName)
   );
 }
 
@@ -178,12 +199,15 @@ function renderWrapper(
   parent: View | null,
   reusableView: View,
   renderDropIndicator?: (target: ItemDropTarget) => ReactNode,
-  shouldObserveItemSize?: boolean
+  shouldObserveItemSize?: boolean,
+  itemClassName?: ItemClassName
 ): ReactNode {
+  let layoutInfo = reusableView.layoutInfo!;
   let rendered = (
     <VirtualizerItem
       key={reusableView.key}
-      layoutInfo={reusableView.layoutInfo!}
+      className={typeof itemClassName === 'function' ? itemClassName(layoutInfo) : itemClassName}
+      layoutInfo={layoutInfo}
       virtualizer={reusableView.virtualizer}
       parent={parent?.layoutInfo}
       shouldObserveItemSize={shouldObserveItemSize}>
