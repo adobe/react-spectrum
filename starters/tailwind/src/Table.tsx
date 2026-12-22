@@ -22,8 +22,8 @@ import {
   TableFooter as AriaTableFooter,
   type TableFooterProps
 } from 'react-aria-components/Table';
-import {Group} from 'react-aria-components/Group';
 import {composeRenderProps} from 'react-aria-components/composeRenderProps';
+import {useFocusRing} from 'react-aria/useFocusRing';
 import {twMerge} from 'tailwind-merge';
 import {tv} from 'tailwind-variants';
 import {Checkbox} from './Checkbox';
@@ -59,6 +59,25 @@ const resizerStyles = tv({
   base: 'w-px px-[8px] translate-x-[8px] box-content py-1 h-5 bg-clip-content bg-neutral-400 dark:bg-neutral-500 forced-colors:bg-[ButtonBorder] cursor-col-resize rounded-xs resizing:bg-blue-600 forced-colors:resizing:bg-[Highlight] resizing:w-[2px] resizing:pl-[7px] -outline-offset-2'
 });
 
+function ColumnName({
+  allowsSorting,
+  children
+}: {
+  allowsSorting: boolean;
+  children?: React.ReactNode;
+}) {
+  let {focusProps, isFocusVisible} = useFocusRing();
+  return (
+    <div
+      {...focusProps}
+      role={allowsSorting ? 'button' : 'presentation'}
+      tabIndex={-1}
+      className={columnStyles({isFocusVisible})}>
+      {children}
+    </div>
+  );
+}
+
 export function Column(props: ColumnProps) {
   return (
     <AriaColumn
@@ -69,7 +88,7 @@ export function Column(props: ColumnProps) {
       )}>
       {composeRenderProps(props.children, (children, {allowsSorting, sortDirection}) => (
         <div className="flex items-center">
-          <Group role="presentation" tabIndex={-1} className={columnStyles}>
+          <ColumnName allowsSorting={allowsSorting}>
             <span className="truncate">{children}</span>
             {allowsSorting && (
               <span
@@ -84,7 +103,7 @@ export function Column(props: ColumnProps) {
                 )}
               </span>
             )}
-          </Group>
+          </ColumnName>
           {!props.width && <ColumnResizer className={resizerStyles} />}
         </div>
       ))}
