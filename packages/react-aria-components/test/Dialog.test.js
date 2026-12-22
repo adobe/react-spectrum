@@ -25,6 +25,7 @@ import {Popover} from '../src/Popover';
 import React, {useRef} from 'react';
 import {Select, SelectValue} from '../src/Select';
 import * as stories from '../stories/Modal.stories';
+import {Tab, TabList, TabPanel, Tabs} from '../src/Tabs';
 import {Text} from '../src/Text';
 import {TextField} from '../src/TextField';
 import {UNSAFE_PortalProvider} from 'react-aria/PortalProvider';
@@ -246,6 +247,69 @@ describe('Dialog', () => {
 
     await user.click(document.body);
     expect(dialog).not.toBeInTheDocument();
+  });
+
+  it('should be labelled by a title heading inside a tab panel', async () => {
+    let {getByRole} = render(
+      <DialogTrigger>
+        <Button>Settings</Button>
+        <Modal>
+          <Dialog>
+            <Tabs>
+              <TabList aria-label="Sections">
+                <Tab id="general">General</Tab>
+                <Tab id="advanced">Advanced</Tab>
+              </TabList>
+              <TabPanel id="general">
+                <Heading slot="title">General settings</Heading>
+              </TabPanel>
+              <TabPanel id="advanced">
+                <Heading slot="title">Advanced settings</Heading>
+              </TabPanel>
+            </Tabs>
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    await user.click(getByRole('button'));
+    let dialog = getByRole('dialog');
+    expect(dialog).toHaveAccessibleName('General settings');
+
+    await user.click(within(dialog).getByRole('tab', {name: 'Advanced'}));
+    expect(dialog).toHaveAccessibleName('Advanced settings');
+  });
+
+  it('should warn once renders settle when a Dialog has no title', () => {
+    let warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Dialog>Test</Dialog>);
+    expect(warn).not.toHaveBeenCalled();
+
+    act(() => jest.runAllTimers());
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('If a Dialog does not contain a <Heading slot="title">')
+    );
+    warn.mockRestore();
+  });
+
+  it('should not warn when the title renders after the Dialog mounts', () => {
+    let warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <Dialog>
+        <Tabs>
+          <TabList aria-label="Sections">
+            <Tab id="general">General</Tab>
+          </TabList>
+          <TabPanel id="general">
+            <Heading slot="title">General settings</Heading>
+          </TabPanel>
+        </Tabs>
+      </Dialog>
+    );
+
+    act(() => jest.runAllTimers());
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('should support render props', async () => {

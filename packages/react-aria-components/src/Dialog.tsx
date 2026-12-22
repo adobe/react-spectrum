@@ -38,6 +38,7 @@ import React, {
   JSX,
   ReactNode,
   useContext,
+  useEffect,
   useRef
 } from 'react';
 import {RootMenuTriggerStateContext} from './Menu';
@@ -140,7 +141,7 @@ export const Dialog = /*#__PURE__*/ (forwardRef as forwardRefType)(function Dial
 ) {
   let originalAriaLabelledby = props['aria-labelledby'];
   [props, ref] = useContextProps(props, ref, DialogContext);
-  let {dialogProps, titleProps, contentProps} = useDialog(
+  let {dialogProps, titleProps, titleRef, contentProps} = useDialog(
     {
       ...props,
       // Only pass aria-labelledby from props, not context.
@@ -156,12 +157,25 @@ export const Dialog = /*#__PURE__*/ (forwardRef as forwardRefType)(function Dial
     // Use that as a fallback in case there is no title slot.
     if (props['aria-labelledby']) {
       dialogProps['aria-labelledby'] = props['aria-labelledby'];
-    } else if (process.env.NODE_ENV !== 'production') {
-      console.warn(
-        'If a Dialog does not contain a <Heading slot="title">, it must have an aria-label or aria-labelledby attribute for accessibility.'
-      );
     }
   }
+
+  // A title inside a tab panel renders in a later commit than the dialog, so check once renders settle.
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') {
+      return;
+    }
+
+    let timeout = setTimeout(() => {
+      let el = ref.current;
+      if (el && !el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby')) {
+        console.warn(
+          'If a Dialog does not contain a <Heading slot="title">, it must have an aria-label or aria-labelledby attribute for accessibility.'
+        );
+      }
+    });
+    return () => clearTimeout(timeout);
+  });
 
   let renderProps = useRenderProps({
     defaultClassName: 'react-aria-Dialog',
@@ -188,7 +202,7 @@ export const Dialog = /*#__PURE__*/ (forwardRef as forwardRefType)(function Dial
             {
               slots: {
                 [DEFAULT_SLOT]: {},
-                title: {...titleProps, level: 2}
+                title: {...titleProps, ref: titleRef, level: 2}
               }
             }
           ],

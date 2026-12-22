@@ -111,6 +111,23 @@ export function useId(defaultId?: string): string {
  * @param depArray - When to recalculate if the id is in the DOM.
  */
 export function useSlotId(depArray: ReadonlyArray<any> = []): string {
+  return useSlotIdWithRef(depArray).resolvedId;
+}
+
+interface SlotIdWithRef {
+  /** The id to render on the slot element, whether or not it is in the DOM yet. */
+  id: string;
+  /** The id once it is found in the DOM, otherwise undefined. */
+  resolvedId: string;
+  /** Rechecks the DOM when the slot element mounts after the owner, e.g. inside a tab panel. */
+  ref: (element: Element | null) => void;
+}
+
+/**
+ * Like `useSlotId`, but also returns a ref for the slot element, so that an element that mounts
+ * in a later commit than the owner still resolves the id.
+ */
+export function useSlotIdWithRef(depArray: ReadonlyArray<any> = []): SlotIdWithRef {
   let id = useId();
   let [resolvedId, setResolvedId] = useValueEffect(id);
   let updateId = useCallback(() => {
@@ -123,5 +140,14 @@ export function useSlotId(depArray: ReadonlyArray<any> = []): string {
 
   useLayoutEffect(updateId, [id, updateId, ...depArray]);
 
-  return resolvedId;
+  let ref = useCallback(
+    (element: Element | null) => {
+      if (element) {
+        updateId();
+      }
+    },
+    [updateId]
+  );
+
+  return {id, resolvedId, ref};
 }
