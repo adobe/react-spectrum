@@ -1130,6 +1130,36 @@ describe('DatePicker', function () {
   });
 
   describe('focus management', function () {
+    it('should have a single tab stop per field when keyboardNavigationBehavior="arrow"', async function () {
+      let {getAllByRole, getByRole} = render(
+        <DatePicker
+          label="Date"
+          granularity="minute"
+          defaultValue={new CalendarDateTime(2024, 8, 20, 8, 45)}
+          keyboardNavigationBehavior="arrow"
+        />
+      );
+      let button = getAllByRole('button')[0];
+      let segments = getAllByRole('spinbutton');
+
+      await user.tab();
+      expect(segments[0]).toHaveFocus();
+      await user.keyboard('{ArrowRight}');
+      expect(segments[1]).toHaveFocus();
+      await user.tab();
+      expect(button).toHaveFocus();
+
+      // The time field in the popover behaves the same way.
+      await user.click(button);
+      act(() => jest.runAllTimers());
+      let timeSegments = within(getByRole('dialog')).getAllByRole('spinbutton');
+      act(() => timeSegments[0].focus());
+      await user.keyboard('{ArrowRight}');
+      expect(timeSegments[1]).toHaveFocus();
+      await user.tab();
+      expect(timeSegments).not.toContain(document.activeElement);
+    });
+
     it('should focus the first segment on mouse down in the field', async function () {
       let {getAllByRole, getByTestId} = render(<DatePicker label="Date" />);
       let field = getByTestId('date-field');

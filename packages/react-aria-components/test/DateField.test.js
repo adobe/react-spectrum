@@ -755,4 +755,187 @@ describe('DateField', () => {
     expect(collapse).not.toHaveBeenCalled();
     jest.restoreAllMocks();
   });
+
+  describe('keyboardNavigationBehavior', () => {
+    let renderDateField = (props, locale = 'en-US') => {
+      let {getByRole, getAllByRole, queryAllByRole} = render(
+        <I18nProvider locale={locale}>
+          <button>Before</button>
+          <DateField {...props}>
+            <Label>Birth date</Label>
+            <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+          </DateField>
+          <button>After</button>
+        </I18nProvider>
+      );
+
+      return {
+        before: getByRole('button', {name: 'Before'}),
+        after: getByRole('button', {name: 'After'}),
+        group: getByRole('group'),
+        segments: getAllByRole('spinbutton'),
+        queryAllByRole
+      };
+    };
+
+    it('should move between segments with both the tab and arrow keys by default', async () => {
+      let {before, after, segments} = renderDateField();
+
+      await user.tab();
+      expect(before).toHaveFocus();
+      for (let segment of segments) {
+        await user.tab();
+        expect(segment).toHaveFocus();
+      }
+      await user.tab();
+      expect(after).toHaveFocus();
+
+      for (let segment of [...segments].reverse()) {
+        await user.tab({shift: true});
+        expect(segment).toHaveFocus();
+      }
+
+      await user.keyboard('{ArrowRight}');
+      expect(segments[1]).toHaveFocus();
+      await user.keyboard('{ArrowLeft}');
+      expect(segments[0]).toHaveFocus();
+    });
+
+    it('should be a single tab stop when set to "arrow"', async () => {
+      let {before, after, segments} = renderDateField({keyboardNavigationBehavior: 'arrow'});
+
+      await user.tab();
+      expect(before).toHaveFocus();
+      await user.tab();
+      expect(segments[0]).toHaveFocus();
+      await user.tab();
+      expect(after).toHaveFocus();
+
+      await user.tab({shift: true});
+      expect(segments[0]).toHaveFocus();
+      await user.keyboard('{ArrowRight}');
+      expect(segments[1]).toHaveFocus();
+      await user.keyboard('{ArrowRight}');
+      expect(segments[2]).toHaveFocus();
+      await user.keyboard('{ArrowLeft}');
+      expect(segments[1]).toHaveFocus();
+      await user.tab();
+      expect(after).toHaveFocus();
+    });
+
+    it('should leave the field from any segment with shift + tab when set to "arrow"', async () => {
+      let {before, segments} = renderDateField({keyboardNavigationBehavior: 'arrow'});
+
+      for (let segment of segments) {
+        await user.click(segment);
+        expect(segment).toHaveFocus();
+        await user.tab({shift: true});
+        expect(before).toHaveFocus();
+      }
+    });
+
+    it('should move between segments while editing when set to "arrow"', async () => {
+      let {after, segments} = renderDateField({keyboardNavigationBehavior: 'arrow'});
+
+      await user.click(segments[0]);
+      await user.keyboard('12');
+      expect(segments[1]).toHaveFocus();
+      await user.keyboard('31');
+      expect(segments[2]).toHaveFocus();
+      await user.keyboard('{Backspace}');
+      expect(segments[1]).toHaveFocus();
+      await user.tab();
+      expect(after).toHaveFocus();
+    });
+
+    it.each(['tab', 'arrow'])(
+      'should focus the closest segment when clicking between segments when set to "%s"',
+      async keyboardNavigationBehavior => {
+        let {group, segments} = renderDateField({
+          keyboardNavigationBehavior,
+          defaultValue: new CalendarDate(2024, 12, 31)
+        });
+
+        await user.click(group);
+        expect(segments[2]).toHaveFocus();
+        await user.click(group.querySelectorAll('[data-type=literal]')[1]);
+        expect(segments[1]).toHaveFocus();
+      }
+    );
+
+    it('should be a single tab stop when set to "arrow" and read only', async () => {
+      let {after, segments} = renderDateField({
+        keyboardNavigationBehavior: 'arrow',
+        defaultValue: new CalendarDate(2024, 12, 31),
+        isReadOnly: true
+      });
+
+      await user.tab();
+      await user.tab();
+      expect(segments[0]).toHaveFocus();
+      await user.keyboard('{ArrowRight}');
+      expect(segments[1]).toHaveFocus();
+      await user.tab();
+      expect(after).toHaveFocus();
+    });
+
+    it('should not be focusable when set to "arrow" and disabled', async () => {
+      let {before, after, segments} = renderDateField({
+        keyboardNavigationBehavior: 'arrow',
+        isDisabled: true
+      });
+
+      for (let segment of segments) {
+        expect(segment).not.toHaveAttribute('tabindex');
+      }
+
+      await user.tab();
+      expect(before).toHaveFocus();
+      await user.tab();
+      expect(after).toHaveFocus();
+    });
+
+    it('should use the first editable segment as the tab stop when set to "arrow"', async () => {
+      // The Buddhist calendar only has one era, so it is displayed but cannot be edited.
+      let {segments} = renderDateField(
+        {keyboardNavigationBehavior: 'arrow', defaultValue: new CalendarDate(2024, 12, 31)},
+        'ja-JP-u-ca-buddhist'
+      );
+      expect(segments.map(s => s.getAttribute('data-type'))).toEqual([
+        'era',
+        'year',
+        'month',
+        'day'
+      ]);
+
+      await user.tab();
+      await user.tab();
+      expect(segments[1]).toHaveFocus();
+      await user.keyboard('{ArrowLeft}');
+      expect(segments[0]).toHaveFocus();
+    });
+
+    it.each(['tab', 'arrow'])(
+      'should move between segments with the arrow keys in RTL when set to "%s"',
+      async keyboardNavigationBehavior => {
+        let {segments} = renderDateField({keyboardNavigationBehavior}, 'ar-EG');
+        let getBoundingClientRect = jest
+          .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+          .mockImplementation(function () {
+            let left = -10 * segments.indexOf(this);
+            return {left, right: left + 10, top: 0, bottom: 10, width: 10, height: 10};
+          });
+
+        await user.click(segments[0]);
+        await user.keyboard('{ArrowLeft}');
+        expect(segments[1]).toHaveFocus();
+        await user.keyboard('{ArrowLeft}');
+        expect(segments[2]).toHaveFocus();
+        await user.keyboard('{ArrowRight}');
+        expect(segments[1]).toHaveFocus();
+
+        getBoundingClientRect.mockRestore();
+      }
+    );
+  });
 });

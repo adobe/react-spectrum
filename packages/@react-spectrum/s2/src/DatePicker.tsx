@@ -271,6 +271,7 @@ export const DatePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(function 
                     maxValue={timeMaxValue}
                     hourCycle={props.hourCycle}
                     hideTimeZone={props.hideTimeZone}
+                    keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                   />
                 </div>
               )}

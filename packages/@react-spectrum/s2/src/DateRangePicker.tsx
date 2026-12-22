@@ -218,6 +218,7 @@ export const DateRangePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                     />
                     <TimeField
                       styles={timeField}
@@ -230,6 +231,7 @@ export const DateRangePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                     />
                   </div>
                 )}

@@ -418,4 +418,84 @@ describe('DatePicker', () => {
     await user.keyboard('15');
     expect(segments[0]).toHaveTextContent('15');
   });
+
+  describe('keyboardNavigationBehavior', () => {
+    let renderDatePicker = (props, locale = 'en-US') => {
+      let {getByRole, getAllByRole} = render(
+        <I18nProvider locale={locale}>
+          <button>Before</button>
+          <TestDatePicker {...props} />
+          <button>After</button>
+        </I18nProvider>
+      );
+
+      return {
+        before: getByRole('button', {name: 'Before'}),
+        after: getByRole('button', {name: 'After'}),
+        button: within(getByRole('group')).getByRole('button'),
+        segments: getAllByRole('spinbutton')
+      };
+    };
+
+    it('should move between segments with the tab key by default', async () => {
+      let {before, after, button, segments} = renderDatePicker();
+
+      for (let element of [before, ...segments, button, after]) {
+        await user.tab();
+        expect(element).toHaveFocus();
+      }
+    });
+
+    it('should have a single tab stop for the segments when set to "arrow"', async () => {
+      let {before, after, button, segments} = renderDatePicker({
+        keyboardNavigationBehavior: 'arrow'
+      });
+
+      for (let element of [before, segments[0], button, after]) {
+        await user.tab();
+        expect(element).toHaveFocus();
+      }
+
+      await user.tab({shift: true});
+      expect(button).toHaveFocus();
+      await user.tab({shift: true});
+      expect(segments[0]).toHaveFocus();
+
+      // The arrow keys move through all of the segments, and the button.
+      for (let element of [segments[1], segments[2], button]) {
+        await user.keyboard('{ArrowRight}');
+        expect(element).toHaveFocus();
+      }
+
+      await user.keyboard('{ArrowLeft}');
+      expect(segments[2]).toHaveFocus();
+      await user.tab({shift: true});
+      expect(before).toHaveFocus();
+    });
+
+    it.each(['tab', 'arrow'])(
+      'should move between segments with the arrow keys in RTL when set to "%s"',
+      async keyboardNavigationBehavior => {
+        let {button, segments} = renderDatePicker({keyboardNavigationBehavior}, 'ar-EG');
+        let elements = [...segments, button];
+        let getBoundingClientRect = jest
+          .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+          .mockImplementation(function () {
+            let left = -10 * elements.indexOf(this);
+            return {left, right: left + 10, top: 0, bottom: 10, width: 10, height: 10};
+          });
+
+        await user.click(segments[0]);
+        for (let element of elements.slice(1)) {
+          await user.keyboard('{ArrowLeft}');
+          expect(element).toHaveFocus();
+        }
+
+        await user.keyboard('{ArrowRight}');
+        expect(segments[2]).toHaveFocus();
+
+        getBoundingClientRect.mockRestore();
+      }
+    );
+  });
 });

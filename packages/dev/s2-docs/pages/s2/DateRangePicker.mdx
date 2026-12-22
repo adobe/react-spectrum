@@ -95,6 +95,22 @@ import {parseDate} from '@internationalized/date';
 </Provider>
 ```
 
+## Keyboard navigation
+
+By default, both <Keyboard>Tab</Keyboard> and the left and right arrow keys move focus between segments. Set `keyboardNavigationBehavior="arrow"` to make the start and end date fields a single tab stop each, so that <Keyboard>Tab</Keyboard> moves focus between the fields and the calendar button, and only the arrow keys move between segments. Use this in long forms, where pressing <Keyboard>Tab</Keyboard> for every segment slows down data entry.
+
+```tsx render
+"use client";
+import {DateRangePicker} from '@react-spectrum/s2/DateRangePicker';
+
+<DateRangePicker
+  label="Trip dates"
+  /*- begin highlight -*/
+  keyboardNavigationBehavior="arrow"
+  /*- end highlight -*/
+/>
+```
+
 ## Forms
 
 Use the `name` prop to submit the selected date to the server as an [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601) string. Set the `isRequired`, `minValue`, or `maxValue` props to validate the value, or implement custom client or server-side validation. The `isDateUnavailable` callback prevents certain dates from being selected. Use `allowsNonContiguousRanges` to allow selecting ranges containing unavailable dates. See the [Forms](forms) guide to learn more.

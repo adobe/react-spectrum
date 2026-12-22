@@ -233,6 +233,7 @@ export const DatePicker = React.forwardRef(function DatePicker<T extends DateVal
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                       marginTop="size-100"
                     />
                   </div>

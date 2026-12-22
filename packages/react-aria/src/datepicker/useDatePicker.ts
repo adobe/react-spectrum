@@ -48,6 +48,14 @@ export interface AriaDatePickerProps<T extends DateValue>
    * [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input#htmlattrdefautocomplete).
    */
   autoComplete?: string;
+  /**
+   * Whether keyboard navigation between segments is via the left/right arrow keys or the tab key.
+   * When set to `'arrow'`, the date field is a single tab stop. The arrow keys move between
+   * segments in both cases.
+   *
+   * @default 'tab'
+   */
+  keyboardNavigationBehavior?: 'arrow' | 'tab';
 }
 
 export interface DatePickerAria extends ValidationResult {
@@ -92,7 +100,7 @@ export function useDatePicker<T extends DateValue>(
     errorMessage: props.errorMessage || validationErrors
   });
 
-  let groupProps = useDatePickerGroup(state, ref);
+  let groupProps = useDatePickerGroup(props, state, ref);
 
   let labelledBy = fieldProps['aria-labelledby'] || fieldProps.id;
 
@@ -180,6 +188,7 @@ export function useDatePicker<T extends DateValue>(
       // DatePicker owns the validation state for the date field.
       [privateValidationStateProp]: state,
       autoFocus: props.autoFocus,
+      keyboardNavigationBehavior: props.keyboardNavigationBehavior,
       name: props.name,
       form: props.form
     },

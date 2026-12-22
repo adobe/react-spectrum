@@ -235,6 +235,7 @@ export const DateRangePicker = React.forwardRef(function DateRangePicker<T exten
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                       flex
                     />
                     <TimeField
@@ -247,6 +248,7 @@ export const DateRangePicker = React.forwardRef(function DateRangePicker<T exten
                       maxValue={timeMaxValue}
                       hourCycle={props.hourCycle}
                       hideTimeZone={props.hideTimeZone}
+                      keyboardNavigationBehavior={props.keyboardNavigationBehavior}
                       flex
                     />
                   </Flex>
