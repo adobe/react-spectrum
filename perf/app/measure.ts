@@ -52,6 +52,7 @@ interface ArmOptions {
     viewport: string;
     width: number;
     total: number;
+    contentSized?: boolean;
     atTop?: boolean;
     columns?: number[];
   };

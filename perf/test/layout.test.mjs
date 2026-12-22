@@ -31,6 +31,20 @@ test('a measured variable-height window fills the viewport without rendering the
   assert.equal(validLayout(null, expected), false);
 });
 
+test('a content-sized table renders the whole dataset', () => {
+  let contentSized = {...expected, contentSized: true};
+  let s = snapshot();
+  s.scrollTop = 0;
+  s.height = 340;
+  s.rows.forEach((row, i) => {
+    row.id = `item-${i}`;
+    row.index = i;
+    row.top += 20;
+  });
+  assert.equal(validLayout(s, {...contentSized, total: 4}), true);
+  assert.equal(validLayout(s, {...contentSized, total: 5}), false);
+});
+
 test('gaps, overlaps, clipped content, and missing or reordered visible records invalidate layout', () => {
   for (let corrupt of [
     s => {

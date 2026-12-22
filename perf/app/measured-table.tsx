@@ -18,7 +18,7 @@ import {
   TableLayout,
   Virtualizer
 } from 'react-aria-components';
-import React, {useState} from 'react';
+import React, {ComponentProps, useState} from 'react';
 
 interface RecordItem {
   id: string;
@@ -31,12 +31,21 @@ interface RecordItem {
   category: string;
 }
 
-export function MeasuredTableFixture({items}: {items: RecordItem[]}) {
+export function MeasuredTableFixture({
+  items,
+  isContentSized
+}: {
+  items: RecordItem[];
+  isContentSized?: boolean;
+}) {
   // A fitted labels column shares the flexible width, so container resizes rewrap it.
   let [labelsWidth, setLabelsWidth] = useState<number | '1fr'>(300);
   let [nameWidth, setNameWidth] = useState(150);
   let [width, setWidth] = useState(1000);
   let [animation, setAnimation] = useState('idle');
+  // ResizableTableContainer and shouldObserveItemSize both defer the table's growth to a later update.
+  // Without them, a content-sized table grows inside its own ResizeObserver callback.
+  let Container = isContentSized ? 'div' : ResizableTableContainer;
   return (
     <>
       <div className="collection-toolbar">
@@ -59,17 +68,20 @@ export function MeasuredTableFixture({items}: {items: RecordItem[]}) {
           Animate side panel
         </Button>
       </div>
-      <ResizableTableContainer
+      <Container
         className="measured-table-container"
         style={{width}}
         data-resize-animation={animation}
-        // Widths are controlled, so dragging the resizer updates the labels column here.
-        onResize={widths => {
-          let width = widths.get('labels');
-          if (typeof width === 'number') {
-            setLabelsWidth(width);
-          }
-        }}
+        {...(!isContentSized &&
+          ({
+            // Widths are controlled, so dragging the resizer updates the labels column here.
+            onResize: widths => {
+              let width = widths.get('labels');
+              if (typeof width === 'number') {
+                setLabelsWidth(width);
+              }
+            }
+          } satisfies ComponentProps<typeof ResizableTableContainer>))}
         onAnimationEnd={event => {
           if (event.target === event.currentTarget && event.animationName === 'benchmark-resize') {
             setWidth(800);
@@ -79,15 +91,17 @@ export function MeasuredTableFixture({items}: {items: RecordItem[]}) {
         <Virtualizer
           layout={TableLayout}
           layoutOptions={{estimatedRowHeight: 32, headingHeight: 32}}
-          shouldObserveItemSize>
-          <Table aria-label="Measured records" className="measured-table">
+          shouldObserveItemSize={!isContentSized}>
+          <Table
+            aria-label="Measured records"
+            className={isContentSized ? 'measured-table content-sized' : 'measured-table'}>
             <TableHeader>
               <Column id="name" data-column="name" isRowHeader width={nameWidth}>
                 Name
               </Column>
               <Column id="labels" data-column="labels" width={labelsWidth}>
                 Labels
-                <ColumnResizer aria-label="Resize labels" />
+                {!isContentSized && <ColumnResizer aria-label="Resize labels" />}
               </Column>
               <Column id="owner" width={90}>
                 Team
@@ -142,7 +156,7 @@ export function MeasuredTableFixture({items}: {items: RecordItem[]}) {
             </TableBody>
           </Table>
         </Virtualizer>
-      </ResizableTableContainer>
+      </Container>
     </>
   );
 }

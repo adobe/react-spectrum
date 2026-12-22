@@ -141,6 +141,17 @@ export const scenarios = [
     label: 'Continuously resize a measured-height table',
     metric: 'frameMean'
   },
+  {
+    id: 'table-content-sized.container',
+    fixture: 'table-content-sized',
+    label: 'Resize the container of a table that grows with its rows'
+  },
+  {
+    id: 'table-content-sized.resize-animation',
+    fixture: 'table-content-sized',
+    label: 'Continuously resize a table that grows with its rows',
+    metric: 'frameMean'
+  },
   {id: 'variable.mount', fixture: 'variable', label: 'Mount a variable-height virtualized list'},
   {
     id: 'variable.scroll',
@@ -211,6 +222,7 @@ export const sizes = {
   'table-cells': 100,
   table: 10000,
   'table-measured': 1000,
+  'table-content-sized': 6,
   variable: 10000,
   collection: 100,
   tree: 1000,
