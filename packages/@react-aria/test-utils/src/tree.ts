@@ -70,15 +70,16 @@ export class TreeTester {
     let {indexOrText} = opts;
 
     let row: HTMLElement | null | undefined;
+    let rows = this.getRows();
     if (typeof indexOrText === 'number') {
-      row = this.getRows()[indexOrText];
+      row = rows[indexOrText];
     } else if (typeof indexOrText === 'string') {
       row = within(this.getTree()!)
-        .getByText(indexOrText)
-        .closest('[role=row]') as HTMLElement | null;
+        .queryByText(indexOrText)
+        ?.closest('[role=row]') as HTMLElement | null;
     }
 
-    return assertFound(row, 'row', indexOrText);
+    return assertFound(row, 'row', indexOrText, rows);
   }
 
   private async keyboardNavigateToRow(opts: {

@@ -60,10 +60,11 @@ export class RadioGroupTester {
     let {indexOrText} = opts;
 
     let radio: HTMLElement | null | undefined;
+    let radios = this.getRadios();
     if (typeof indexOrText === 'number') {
-      radio = this.getRadios()[indexOrText];
+      radio = radios[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      let label = within(this.getRadioGroup()).getByText(indexOrText);
+      let label = within(this.getRadioGroup()).queryByText(indexOrText);
       // Label may wrap the radio, or the actual label may be a sibling span, or the radio div could have the label within it
       if (label) {
         radio = within(label).queryByRole('radio');
@@ -78,7 +79,7 @@ export class RadioGroupTester {
       }
     }
 
-    return assertFound(radio, 'radio', indexOrText);
+    return assertFound(radio, 'radio', indexOrText, radios);
   }
 
   private async keyboardNavigateToRadio(opts: {radio: HTMLElement; orientation?: Orientation}) {

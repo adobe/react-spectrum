@@ -111,11 +111,11 @@ export class ListBoxTester {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string') {
       option = within(this.getListbox()!)
-        .getByText(indexOrText)
-        .closest('[role=option]') as HTMLElement | null;
+        .queryByText(indexOrText)
+        ?.closest('[role=option]') as HTMLElement | null;
     }
 
-    return assertFound(option, 'option', indexOrText);
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   private async keyboardNavigateToOption(opts: {

@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger, isDisabled} from './utils';
+import {describeElement, findTrigger, isDisabled} from './utils';
 import {ModalTesterOpts, UserOpts} from './types';
 import {waitFor} from '@testing-library/dom';
 
@@ -85,7 +85,7 @@ export class ModalTester {
         modal = dialogs.reverse().find(candidate => candidate.contains(activeElement));
         if (!modal || activeElement === trigger) {
           throw new Error(
-            'No modal dialog containing the active element was found after pressing the trigger. Uncertain if the proper modal dialog was found.'
+            `No modal dialog containing document.activeElement (${describeElement(activeElement)}) was found after pressing ${describeElement(trigger)}.`
           );
         }
 

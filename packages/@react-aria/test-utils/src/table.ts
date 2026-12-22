@@ -13,6 +13,8 @@
 import {act} from './act';
 import {
   assertFound,
+  describeElement,
+  formatAriaAttrs,
   formatTargetNode,
   getAltKey,
   getMetaKey,
@@ -257,12 +259,15 @@ export class TableTester {
 
     let columnheader;
     if (typeof column === 'number') {
-      columnheader = this.getColumns()[column];
+      columnheader = assertFound(this.getColumns()[column], 'column', column, this.getColumns());
     } else if (typeof column === 'string') {
-      columnheader = within(this.getRowGroups()[0]).getByText(column);
-      while (columnheader && !/columnheader/.test(columnheader.getAttribute('role'))) {
-        columnheader = columnheader.parentElement;
-      }
+      let headerGroup = this.getRowGroups()[0];
+      columnheader = headerGroup
+        ? (within(headerGroup)
+            .queryByText(column)
+            ?.closest('[role=columnheader]') as HTMLElement | null)
+        : null;
+      columnheader = assertFound(columnheader, 'column', column, this.getColumns());
     } else {
       columnheader = column;
     }
@@ -281,7 +286,9 @@ export class TableTester {
 
       await waitFor(() => {
         if (menuButton.getAttribute('aria-controls') == null) {
-          throw new Error('No aria-controls found on table column dropdown menu trigger element.');
+          throw new Error(
+            `No aria-controls found on table column dropdown menu trigger ${describeElement(menuButton)} (${formatAriaAttrs(menuButton, ['aria-expanded', 'aria-haspopup'])}).`
+          );
         } else {
           return true;
         }
@@ -290,7 +297,9 @@ export class TableTester {
       let menuId = menuButton.getAttribute('aria-controls');
       await waitFor(() => {
         if (!menuId || document.getElementById(menuId) == null) {
-          throw new Error(`Table column header menu with id of ${menuId} not found in document.`);
+          throw new Error(
+            `Table column header menu with id "${menuId}" (from aria-controls on ${describeElement(menuButton)}) not found in document.`
+          );
         } else {
           return true;
         }
@@ -333,7 +342,7 @@ export class TableTester {
       await waitFor(() => {
         if (document.activeElement !== menuButton) {
           throw new Error(
-            `Expected the document.activeElement to be the table column menu button but got ${document.activeElement}`
+            `Expected document.activeElement to be the table column menu button ${describeElement(menuButton)}, but got ${describeElement(document.activeElement)}.`
           );
         } else {
           return true;
@@ -353,12 +362,15 @@ export class TableTester {
 
     let columnheader;
     if (typeof column === 'number') {
-      columnheader = this.getColumns()[column];
+      columnheader = assertFound(this.getColumns()[column], 'column', column, this.getColumns());
     } else if (typeof column === 'string') {
-      columnheader = within(this.getRowGroups()[0]).getByText(column);
-      while (columnheader && !/columnheader/.test(columnheader.getAttribute('role'))) {
-        columnheader = columnheader.parentElement;
-      }
+      let headerGroup = this.getRowGroups()[0];
+      columnheader = headerGroup
+        ? (within(headerGroup)
+            .queryByText(column)
+            ?.closest('[role=columnheader]') as HTMLElement | null)
+        : null;
+      columnheader = assertFound(columnheader, 'column', column, this.getColumns());
     } else {
       columnheader = column;
     }
@@ -376,7 +388,9 @@ export class TableTester {
 
       await waitFor(() => {
         if (menuButton.getAttribute('aria-controls') == null) {
-          throw new Error('No aria-controls found on table column dropdown menu trigger element.');
+          throw new Error(
+            `No aria-controls found on table column dropdown menu trigger ${describeElement(menuButton)} (${formatAriaAttrs(menuButton, ['aria-expanded', 'aria-haspopup'])}).`
+          );
         } else {
           return true;
         }
@@ -385,7 +399,9 @@ export class TableTester {
       let menuId = menuButton.getAttribute('aria-controls');
       await waitFor(() => {
         if (!menuId || document.getElementById(menuId) == null) {
-          throw new Error(`Table column header menu with id of ${menuId} not found in document.`);
+          throw new Error(
+            `Table column header menu with id "${menuId}" (from aria-controls on ${describeElement(menuButton)}) not found in document.`
+          );
         } else {
           return true;
         }
@@ -420,7 +436,7 @@ export class TableTester {
       await waitFor(() => {
         if (document.activeElement !== menuButton) {
           throw new Error(
-            `Expected the document.activeElement to be the table column menu button but got ${document.activeElement}`
+            `Expected document.activeElement to be the table column menu button ${describeElement(menuButton)}, but got ${describeElement(document.activeElement)}.`
           );
         } else {
           return true;
@@ -501,7 +517,7 @@ export class TableTester {
       }
     }
 
-    return assertFound(row, 'row', indexOrText);
+    return assertFound(row, 'row', indexOrText, rows);
   }
 
   /**
@@ -511,10 +527,10 @@ export class TableTester {
     let {text} = opts;
 
     let cell = within(this.getTable())
-      .getByText(text)
-      .closest('[role=gridcell], [role=rowheader], [role=columnheader]') as HTMLElement | null;
+      .queryByText(text)
+      ?.closest('[role=gridcell], [role=rowheader], [role=columnheader]') as HTMLElement | null;
 
-    return assertFound(cell, 'cell', text);
+    return assertFound(cell, 'cell', text, this.getCells());
   }
 
   /**

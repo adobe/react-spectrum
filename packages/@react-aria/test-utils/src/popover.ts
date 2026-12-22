@@ -11,7 +11,7 @@
  */
 
 import {act} from './act';
-import {findTrigger, isDisabled} from './utils';
+import {describeElement, findTrigger, formatAriaAttrs, isDisabled} from './utils';
 import {PopoverTesterOpts, UserOpts} from './types';
 import {waitFor} from '@testing-library/dom';
 
@@ -62,7 +62,9 @@ export class PopoverTester {
 
       await waitFor(() => {
         if (trigger.getAttribute('aria-controls') == null) {
-          throw new Error('No aria-controls found on popover trigger element.');
+          throw new Error(
+            `No aria-controls found on popover trigger ${describeElement(trigger)} (${formatAriaAttrs(trigger, ['aria-expanded', 'aria-haspopup'])}).`
+          );
         } else {
           return true;
         }
@@ -71,7 +73,9 @@ export class PopoverTester {
       let popoverId = trigger.getAttribute('aria-controls');
       await waitFor(() => {
         if (!popoverId || document.getElementById(popoverId) == null) {
-          throw new Error(`Popover with id of ${popoverId} not found in document.`);
+          throw new Error(
+            `Popover with id "${popoverId}" (from aria-controls on ${describeElement(trigger)}) not found in document.`
+          );
         } else {
           return true;
         }

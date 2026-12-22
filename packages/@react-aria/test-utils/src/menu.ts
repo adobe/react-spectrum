@@ -11,7 +11,15 @@
  */
 
 import {act} from './act';
-import {assertFound, findTrigger, formatTargetNode, isDisabled, triggerLongPress} from './utils';
+import {
+  assertFound,
+  describeElement,
+  findTrigger,
+  formatAriaAttrs,
+  formatTargetNode,
+  isDisabled,
+  triggerLongPress
+} from './utils';
 import {MenuTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -134,7 +142,9 @@ export class MenuTester {
 
     await waitFor(() => {
       if (trigger.getAttribute('aria-controls') == null && !triggerDisabled) {
-        throw new Error('No aria-controls found on menu trigger element.');
+        throw new Error(
+          `No aria-controls found on menu trigger ${describeElement(trigger)} (${formatAriaAttrs(trigger, ['aria-expanded', 'aria-haspopup'])}).`
+        );
       } else {
         return true;
       }
@@ -143,7 +153,9 @@ export class MenuTester {
       let menuId = trigger.getAttribute('aria-controls');
       await waitFor(() => {
         if (!menuId || document.getElementById(menuId) == null) {
-          throw new Error(`Menu with id of ${menuId} not found in document.`);
+          throw new Error(
+            `Menu with id "${menuId}" (from aria-controls on ${describeElement(trigger)}) not found in document.`
+          );
         } else {
           return true;
         }
@@ -165,13 +177,13 @@ export class MenuTester {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && menu != null) {
       option = within(menu)
-        .getByText(indexOrText)
-        .closest(
+        .queryByText(indexOrText)
+        ?.closest(
           '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]'
         ) as HTMLElement | null;
     }
 
-    return assertFound(option, 'option', indexOrText);
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   /**
@@ -319,9 +331,15 @@ export class MenuTester {
       );
     }
     if (typeof submenuTrigger === 'string') {
-      submenuTrigger = within(menu!)
-        .getByText(submenuTrigger)
-        .closest('[role=menuitem]')! as HTMLElement;
+      let match = within(menu)
+        .queryByText(submenuTrigger)
+        ?.closest('[role=menuitem]') as HTMLElement | null;
+      submenuTrigger = assertFound(
+        match,
+        'submenu trigger',
+        submenuTrigger,
+        this.getSubmenuTriggers()
+      );
     }
 
     if (isDisabled(submenuTrigger)) {
@@ -350,7 +368,7 @@ export class MenuTester {
     await waitFor(() => {
       if (submenuTriggerTester._trigger?.getAttribute('aria-expanded') !== 'true') {
         throw new Error(
-          'aria-expanded for the submenu trigger wasn\'t changed to "true", unable to confirm the existance of the submenu'
+          `aria-expanded on submenu trigger ${describeElement(submenuTrigger)} was not changed to "true" (${formatAriaAttrs(submenuTrigger, ['aria-expanded', 'aria-haspopup', 'aria-controls'])}), unable to confirm the existence of the submenu.`
         );
       } else {
         return true;
@@ -367,7 +385,7 @@ export class MenuTester {
     let targetIndex = options.findIndex(opt => opt === option || opt.contains(option));
 
     if (targetIndex === -1) {
-      throw new Error('Option provided is not in the menu');
+      throw new Error(`Option ${describeElement(option)} is not in the menu.`);
     }
     if (menu && document.activeElement !== menu && !menu.contains(document.activeElement)) {
       act(() => menu.focus());
@@ -377,7 +395,9 @@ export class MenuTester {
     }
     let currIndex = options.indexOf(document.activeElement as HTMLElement);
     if (currIndex === -1) {
-      throw new Error('ActiveElement is not in the menu');
+      throw new Error(
+        `Active element ${describeElement(document.activeElement)} is not in the menu ${describeElement(menu)}.`
+      );
     }
     let direction = targetIndex > currIndex ? 'down' : 'up';
 
@@ -398,7 +418,7 @@ export class MenuTester {
       await waitFor(() => {
         if (document.activeElement !== this.getTrigger()) {
           throw new Error(
-            `Expected the document.activeElement after closing the menu to be the menu trigger but got ${document.activeElement}`
+            `Expected document.activeElement after closing the menu to be the menu trigger ${describeElement(this.getTrigger())}, but got ${describeElement(document.activeElement)}.`
           );
         } else {
           return true;

@@ -11,7 +11,14 @@
  */
 
 import {act} from './act';
-import {assertFound, findTrigger, formatTargetNode, isDisabled} from './utils';
+import {
+  assertFound,
+  describeElement,
+  findTrigger,
+  formatAriaAttrs,
+  formatTargetNode,
+  isDisabled
+} from './utils';
 import {SelectTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -76,7 +83,9 @@ export class SelectTester {
 
     await waitFor(() => {
       if (!triggerDisabled && trigger.getAttribute('aria-controls') == null) {
-        throw new Error('No aria-controls found on select element trigger.');
+        throw new Error(
+          `No aria-controls found on select trigger ${describeElement(trigger)} (${formatAriaAttrs(trigger, ['aria-expanded', 'aria-haspopup'])}).`
+        );
       } else {
         return true;
       }
@@ -84,7 +93,9 @@ export class SelectTester {
     let listBoxId = trigger.getAttribute('aria-controls');
     await waitFor(() => {
       if (!triggerDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
-        throw new Error(`ListBox with id of ${listBoxId} not found in document.`);
+        throw new Error(
+          `ListBox with id "${listBoxId}" (from aria-controls on ${describeElement(trigger)}) not found in document.`
+        );
       } else {
         return true;
       }
@@ -104,7 +115,7 @@ export class SelectTester {
     await waitFor(() => {
       if (document.activeElement !== this._trigger) {
         throw new Error(
-          `Expected the document.activeElement after closing the select dropdown to be the select component trigger but got ${document.activeElement}`
+          `Expected document.activeElement after closing the select dropdown to be the select trigger ${describeElement(this._trigger)}, but got ${describeElement(document.activeElement)}.`
         );
       } else {
         return true;
@@ -132,11 +143,11 @@ export class SelectTester {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && listbox != null) {
       option = within(listbox)
-        .getByText(indexOrText)
-        .closest('[role=option]') as HTMLElement | null;
+        .queryByText(indexOrText)
+        ?.closest('[role=option]') as HTMLElement | null;
     }
 
-    return assertFound(option, 'option', indexOrText);
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {
@@ -144,14 +155,16 @@ export class SelectTester {
     let options = this.getOptions();
     let targetIndex = options.indexOf(option);
     if (targetIndex === -1) {
-      throw new Error('Option provided is not in the listbox');
+      throw new Error(`Option ${describeElement(option)} is not in the listbox.`);
     }
     if (document.activeElement === this.getListbox()) {
       await this.user.keyboard('[ArrowDown]');
     }
     let currIndex = options.indexOf(document.activeElement as HTMLElement);
     if (currIndex === -1) {
-      throw new Error('ActiveElement is not in the listbox');
+      throw new Error(
+        `Active element ${describeElement(document.activeElement)} is not in the listbox ${describeElement(this.getListbox())}.`
+      );
     }
     let direction = targetIndex > currIndex ? 'down' : 'up';
 
@@ -211,7 +224,7 @@ export class SelectTester {
       await waitFor(() => {
         if (document.activeElement !== this._trigger) {
           throw new Error(
-            `Expected the document.activeElement after selecting an option to be the select component trigger but got ${document.activeElement}`
+            `Expected document.activeElement after selecting an option to be the select trigger ${describeElement(this._trigger)}, but got ${describeElement(document.activeElement)}.`
           );
         } else {
           return true;

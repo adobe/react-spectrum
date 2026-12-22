@@ -69,11 +69,11 @@ export class TabsTester {
       tab = tabs[indexOrText];
     } else if (typeof indexOrText === 'string') {
       tab = within(this._tablist)
-        .getByText(indexOrText)
-        .closest('[role=tab]') as HTMLElement | null;
+        .queryByText(indexOrText)
+        ?.closest('[role=tab]') as HTMLElement | null;
     }
 
-    return assertFound(tab, 'tab', indexOrText);
+    return assertFound(tab, 'tab', indexOrText, tabs);
   }
 
   private async keyboardNavigateToTab(opts: {tab: HTMLElement; orientation?: Orientation}) {

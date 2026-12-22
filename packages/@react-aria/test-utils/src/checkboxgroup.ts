@@ -58,10 +58,11 @@ export class CheckboxGroupTester {
     let {indexOrText} = opts;
 
     let checkbox: HTMLElement | null | undefined;
+    let checkboxes = this.getCheckboxes();
     if (typeof indexOrText === 'number') {
-      checkbox = this.getCheckboxes()[indexOrText];
+      checkbox = checkboxes[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      let label = within(this.getCheckboxGroup()).getByText(indexOrText);
+      let label = within(this.getCheckboxGroup()).queryByText(indexOrText);
 
       // Label may wrap the checkbox, or the actual label may be a sibling span, or the checkbox div could have the label within it
       if (label) {
@@ -77,7 +78,7 @@ export class CheckboxGroupTester {
       }
     }
 
-    return assertFound(checkbox, 'checkbox', indexOrText);
+    return assertFound(checkbox, 'checkbox', indexOrText, checkboxes);
   }
 
   private async keyboardNavigateToCheckbox(opts: {checkbox: HTMLElement}) {
