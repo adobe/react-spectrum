@@ -49,3 +49,4 @@ export interface SpectrumSelectionProps {
 
 export type FocusStrategy = 'first' | 'last';
 export type DisabledBehavior = 'selection' | 'all';
+export type NestedSelectionBehavior = 'independent' | 'linked';

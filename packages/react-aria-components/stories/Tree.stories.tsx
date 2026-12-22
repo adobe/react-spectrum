@@ -403,6 +403,71 @@ export const TreeExampleStatic: StoryObj<typeof TreeExampleStaticRender> = {
   }
 };
 
+const TreeLinkedSelectionRender = <T extends any>(args: TreeProps<T>): JSX.Element => (
+  <Tree
+    className={styles.tree}
+    defaultExpandedKeys={['documents', 'project']}
+    defaultSelectedKeys={['report']}
+    disabledKeys={['archive']}
+    {...args}
+    aria-label="Files"
+    onExpandedChange={action('onExpandedChange')}
+    onSelectionChange={action('onSelectionChange')}>
+    <StaticTreeItemNoActions id="documents" textValue="Documents" title="Documents">
+      <StaticTreeItemNoActions id="project" textValue="Project" title="Project">
+        <StaticTreeItemNoActions id="report" textValue="Report">
+          Report
+        </StaticTreeItemNoActions>
+        <StaticTreeItemNoActions id="budget" textValue="Budget">
+          Budget
+        </StaticTreeItemNoActions>
+        <StaticTreeItemNoActions id="archive" textValue="Archive (disabled)">
+          Archive (disabled)
+        </StaticTreeItemNoActions>
+      </StaticTreeItemNoActions>
+      <StaticTreeItemNoActions id="resume" textValue="Resume">
+        Resume
+      </StaticTreeItemNoActions>
+    </StaticTreeItemNoActions>
+    <StaticTreeItemNoActions id="photos" textValue="Photos" title="Photos">
+      <StaticTreeItemNoActions id="image-1" textValue="Image 1">
+        Image 1
+      </StaticTreeItemNoActions>
+      <StaticTreeItemNoActions id="image-2" textValue="Image 2">
+        Image 2
+      </StaticTreeItemNoActions>
+    </StaticTreeItemNoActions>
+  </Tree>
+);
+
+export const TreeWithLinkedSelection: StoryObj<typeof TreeLinkedSelectionRender> = {
+  render: args => <TreeLinkedSelectionRender {...args} />,
+  args: {
+    selectionMode: 'multiple',
+    selectionBehavior: 'toggle',
+    nestedSelectionBehavior: 'linked',
+    disabledBehavior: 'selection'
+  },
+  argTypes: {
+    selectionMode: {
+      control: 'radio',
+      options: ['none', 'single', 'multiple']
+    },
+    selectionBehavior: {
+      control: 'radio',
+      options: ['toggle', 'replace']
+    },
+    nestedSelectionBehavior: {
+      control: 'radio',
+      options: ['independent', 'linked']
+    },
+    disabledBehavior: {
+      control: 'radio',
+      options: ['selection', 'all']
+    }
+  }
+};
+
 const TreeExampleSectionRender = args => (
   <Tree
     className={styles.tree}
