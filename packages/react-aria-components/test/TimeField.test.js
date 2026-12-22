@@ -438,4 +438,47 @@ describe('TimeField', () => {
     composition('a');
     expect(dayPeriod).toHaveTextContent('AM');
   });
+
+  it('should move between segments with the tab key by default', async () => {
+    let {getByRole, getAllByRole} = render(
+      <>
+        <TimeField>
+          <Label>Time</Label>
+          <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+        </TimeField>
+        <button>After</button>
+      </>
+    );
+
+    for (let segment of getAllByRole('spinbutton')) {
+      await user.tab();
+      expect(segment).toHaveFocus();
+    }
+    await user.tab();
+    expect(getByRole('button')).toHaveFocus();
+  });
+
+  it('should be a single tab stop when keyboardNavigationBehavior="arrow"', async () => {
+    let {getByRole, getAllByRole} = render(
+      <>
+        <TimeField keyboardNavigationBehavior="arrow">
+          <Label>Time</Label>
+          <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+        </TimeField>
+        <button>After</button>
+      </>
+    );
+
+    let segments = getAllByRole('spinbutton');
+    await user.tab();
+    expect(segments[0]).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(segments[1]).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(segments[2]).toHaveFocus();
+    await user.tab();
+    expect(getByRole('button')).toHaveFocus();
+    await user.tab({shift: true});
+    expect(segments[0]).toHaveFocus();
+  });
 });

@@ -474,4 +474,82 @@ describe('DateRangePicker', () => {
     await user.keyboard('15');
     expect(segments[0]).toHaveTextContent('15');
   });
+
+  describe('keyboardNavigationBehavior', () => {
+    let renderDateRangePicker = props => {
+      let {getByRole, getAllByRole, getByText} = render(
+        <>
+          <button>Before</button>
+          <TestDateRangePicker {...props} />
+          <button>After</button>
+        </>
+      );
+
+      return {
+        before: getByRole('button', {name: 'Before'}),
+        after: getByRole('button', {name: 'After'}),
+        button: within(getByRole('group')).getByRole('button'),
+        separator: getByText('–'),
+        segments: getAllByRole('spinbutton')
+      };
+    };
+
+    it('should move between segments with the tab key by default', async () => {
+      let {before, after, button, segments} = renderDateRangePicker();
+
+      for (let element of [before, ...segments, button, after]) {
+        await user.tab();
+        expect(element).toHaveFocus();
+      }
+    });
+
+    it('should have a single tab stop for each date field when set to "arrow"', async () => {
+      let {before, after, button, segments} = renderDateRangePicker({
+        keyboardNavigationBehavior: 'arrow'
+      });
+
+      for (let element of [before, segments[0], segments[3], button, after]) {
+        await user.tab();
+        expect(element).toHaveFocus();
+      }
+
+      for (let element of [button, segments[3]]) {
+        await user.tab({shift: true});
+        expect(element).toHaveFocus();
+      }
+
+      // Shift + Tab moves to the start field from any segment in the end field.
+      await user.keyboard('{ArrowRight}');
+      expect(segments[4]).toHaveFocus();
+      await user.tab({shift: true});
+      expect(segments[0]).toHaveFocus();
+
+      // The arrow keys move through the segments of both fields, and the button.
+      for (let element of [...segments.slice(1), button]) {
+        await user.keyboard('{ArrowRight}');
+        expect(element).toHaveFocus();
+      }
+    });
+
+    it('should move from the start field to the end field while editing when set to "arrow"', async () => {
+      let {segments} = renderDateRangePicker({keyboardNavigationBehavior: 'arrow'});
+
+      await user.click(segments[0]);
+      await user.keyboard('12312024');
+      expect(segments[3]).toHaveFocus();
+    });
+
+    it.each(['tab', 'arrow'])(
+      'should focus the closest segment when clicking between the fields when set to "%s"',
+      async keyboardNavigationBehavior => {
+        let {segments, separator} = renderDateRangePicker({
+          keyboardNavigationBehavior,
+          defaultValue: {start: new CalendarDate(2024, 12, 30), end: new CalendarDate(2024, 12, 31)}
+        });
+
+        await user.click(separator);
+        expect(segments[2]).toHaveFocus();
+      }
+    );
+  });
 });

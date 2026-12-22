@@ -20,14 +20,20 @@ import './styles.css';
 
 export default {
   title: 'React Aria Components/TimeField',
-  component: TimeField
+  component: TimeField,
+  argTypes: {
+    keyboardNavigationBehavior: {
+      control: 'radio',
+      options: ['tab', 'arrow']
+    }
+  }
 } as Meta<typeof TimeField>;
 
 export type TimeFieldStory = StoryObj<typeof TimeField>;
 
 export const TimeFieldExample: TimeFieldStory = {
-  render: () => (
-    <TimeField data-testid="time-field-example">
+  render: args => (
+    <TimeField data-testid="time-field-example" {...args}>
       <Label style={{display: 'block'}}>Time</Label>
       <DateInput className={styles.field}>
         {segment => (

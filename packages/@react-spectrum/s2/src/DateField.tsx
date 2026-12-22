@@ -43,7 +43,12 @@ export interface DateFieldProps<T extends DateValue>
   extends
     Omit<
       AriaDateFieldProps<T>,
-      'children' | 'className' | 'style' | 'render' | keyof GlobalDOMAttributes
+      | 'children'
+      | 'className'
+      | 'style'
+      | 'render'
+      | 'keyboardNavigationBehavior'
+      | keyof GlobalDOMAttributes
     >,
     StyleProps,
     SpectrumLabelableProps,

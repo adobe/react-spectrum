@@ -42,6 +42,14 @@ export interface AriaDateFieldProps<T extends DateValue>
    * [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input#htmlattrdefautocomplete).
    */
   autoComplete?: string;
+  /**
+   * Whether keyboard navigation between segments is via the left/right arrow keys or the tab key.
+   * When set to `'arrow'`, the field is a single tab stop. The arrow keys move between segments
+   * in both cases.
+   *
+   * @default 'tab'
+   */
+  keyboardNavigationBehavior?: 'arrow' | 'tab';
 }
 
 // Allows this hook to also be used with TimeField
@@ -72,6 +80,7 @@ interface HookData {
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
   focusManager: FocusManager;
+  keyboardNavigationBehavior: 'arrow' | 'tab';
 }
 
 export const hookData: WeakMap<DateFieldState, HookData> = new WeakMap<DateFieldState, HookData>();
@@ -92,6 +101,7 @@ export function useDateField<T extends DateValue>(
   state: DateFieldState,
   ref: RefObject<Element | null>
 ): DateFieldAria {
+  let {keyboardNavigationBehavior = 'tab'} = props;
   let {isInvalid, validationErrors, validationDetails} = state.displayValidation;
   let {labelProps, fieldProps, descriptionProps, errorMessageProps} = useField({
     ...props,
@@ -143,7 +153,12 @@ export function useDateField<T extends DateValue>(
     () => propsFocusManager || createFocusManager(ref),
     [propsFocusManager, ref]
   );
-  let groupProps = useDatePickerGroup(state, ref, props[roleSymbol] === 'presentation');
+  let groupProps = useDatePickerGroup(
+    state,
+    ref,
+    props[roleSymbol] === 'presentation',
+    keyboardNavigationBehavior
+  );
 
   // Pass labels and other information to segments.
   hookData.set(state, {
@@ -151,7 +166,8 @@ export function useDateField<T extends DateValue>(
     ariaLabelledBy:
       [labelProps.id, props['aria-labelledby']].filter(Boolean).join(' ') || undefined,
     ariaDescribedBy: describedBy,
-    focusManager
+    focusManager,
+    keyboardNavigationBehavior
   });
 
   let autoFocusRef = useRef(props.autoFocus);
@@ -233,7 +249,16 @@ export function useDateField<T extends DateValue>(
 }
 
 export interface AriaTimeFieldProps<T extends TimeValue>
-  extends TimePickerProps<T>, AriaLabelingProps, DOMProps, InputDOMProps {}
+  extends TimePickerProps<T>, AriaLabelingProps, DOMProps, InputDOMProps {
+  /**
+   * Whether keyboard navigation between segments is via the left/right arrow keys or the tab key.
+   * When set to `'arrow'`, the field is a single tab stop. The arrow keys move between segments
+   * in both cases.
+   *
+   * @default 'tab'
+   */
+  keyboardNavigationBehavior?: 'arrow' | 'tab';
+}
 
 export interface AriaTimeFieldOptions<T extends TimeValue> extends AriaTimeFieldProps<T> {
   /** A ref for the hidden input element for HTML form submission. */

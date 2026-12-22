@@ -13,11 +13,14 @@ import {usePress} from '../interactions/usePress';
 export function useDatePickerGroup(
   state: DatePickerState | DateRangePickerState | DateFieldState,
   ref: RefObject<Element | null>,
-  disableArrowNavigation?: boolean
+  disableArrowNavigation?: boolean,
+  keyboardNavigationBehavior: 'arrow' | 'tab' = 'tab'
 ): DOMAttributes<FocusableElement> {
   let {direction} = useLocale();
   // oxlint-disable-next-line react/refs
   let focusManager = useMemo(() => createFocusManager(ref), [ref]);
+  // With arrow key navigation, most segments are focusable but not tabbable.
+  let tabbable = keyboardNavigationBehavior === 'tab';
 
   let {keyboardProps} = useKeyboard({
     shortcuts: {
@@ -42,7 +45,12 @@ export function useDatePickerGroup(
         if (direction === 'rtl') {
           if (ref.current) {
             let target = getEventTarget(e) as FocusableElement;
-            let prev = findNextSegment(ref.current, target.getBoundingClientRect().left, -1);
+            let prev = findNextSegment(
+              ref.current,
+              target.getBoundingClientRect().left,
+              -1,
+              tabbable
+            );
 
             if (prev) {
               prev.focus();
@@ -60,7 +68,12 @@ export function useDatePickerGroup(
         if (direction === 'rtl') {
           if (ref.current) {
             let target = getEventTarget(e) as FocusableElement;
-            let next = findNextSegment(ref.current, target.getBoundingClientRect().left, 1);
+            let next = findNextSegment(
+              ref.current,
+              target.getBoundingClientRect().left,
+              1,
+              tabbable
+            );
 
             if (next) {
               next.focus();
@@ -70,6 +83,14 @@ export function useDatePickerGroup(
           focusManager.focusNext();
         }
         return;
+      },
+      'Shift+Tab': () => {
+        // The browser would stop at the first segment on the way out of the field. Move focus there first,
+        // so that the browser default behavior applies starting from it rather than the current segment.
+        if (keyboardNavigationBehavior === 'arrow' && !('setOpen' in state)) {
+          focusManager.focusFirst({tabbable: true});
+        }
+        return false;
       }
     },
     allowRepeats: true
@@ -82,7 +103,7 @@ export function useDatePickerGroup(
     }
     // Try to find the segment prior to the element that was clicked on.
     let target = window.event ? (getEventTarget(window.event) as FocusableElement) : null;
-    let walker = getFocusableTreeWalker(ref.current, {tabbable: true});
+    let walker = getFocusableTreeWalker(ref.current, {tabbable});
     if (target) {
       walker.currentNode = target;
       target = walker.previousNode() as FocusableElement;
@@ -132,8 +153,8 @@ export function useDatePickerGroup(
   return mergeProps(pressProps, keyboardProps);
 }
 
-function findNextSegment(group: Element, fromX: number, direction: number) {
-  let walker = getFocusableTreeWalker(group, {tabbable: true});
+function findNextSegment(group: Element, fromX: number, direction: number, tabbable: boolean) {
+  let walker = getFocusableTreeWalker(group, {tabbable});
   let node = walker.nextNode();
   let closest: FocusableElement | null = null;
   let closestDistance = Infinity;

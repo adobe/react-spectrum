@@ -59,7 +59,10 @@ export interface SpectrumDateFieldBase<T extends DateValue>
 
 export interface SpectrumDateFieldProps<T extends DateValue>
   extends
-    Omit<AriaDateFieldProps<T>, 'isInvalid' | 'validationState' | 'autoComplete'>,
+    Omit<
+      AriaDateFieldProps<T>,
+      'isInvalid' | 'validationState' | 'autoComplete' | 'keyboardNavigationBehavior'
+    >,
     SpectrumDateFieldBase<T> {}
 
 /**

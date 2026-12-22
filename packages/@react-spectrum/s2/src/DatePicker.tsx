@@ -61,7 +61,12 @@ export interface DatePickerProps<T extends DateValue>
   extends
     Omit<
       AriaDatePickerProps<T>,
-      'children' | 'className' | 'style' | 'render' | keyof GlobalDOMAttributes
+      | 'children'
+      | 'className'
+      | 'style'
+      | 'render'
+      | 'keyboardNavigationBehavior'
+      | keyof GlobalDOMAttributes
     >,
     Pick<
       CalendarProps<T>,

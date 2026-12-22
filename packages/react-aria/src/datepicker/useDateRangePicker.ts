@@ -52,7 +52,16 @@ import {useLocalizedStringFormatter} from '../i18n/useLocalizedStringFormatter';
 import {useMemo, useRef} from 'react';
 
 export interface AriaDateRangePickerProps<T extends DateValue>
-  extends DateRangePickerProps<T>, AriaLabelingProps, Omit<InputDOMProps, 'name'>, DOMProps {}
+  extends DateRangePickerProps<T>, AriaLabelingProps, Omit<InputDOMProps, 'name'>, DOMProps {
+  /**
+   * Whether keyboard navigation between segments is via the left/right arrow keys or the tab key.
+   * When set to `'arrow'`, the start and end date fields are a single tab stop each. The arrow
+   * keys move between segments in both cases.
+   *
+   * @default 'tab'
+   */
+  keyboardNavigationBehavior?: 'arrow' | 'tab';
+}
 
 export interface DateRangePickerAria extends ValidationResult {
   /** Props for the date range picker's visible label element, if any. */
@@ -119,7 +128,7 @@ export function useDateRangePicker<T extends DateValue>(
   let buttonId = useId();
   let dialogId = useId();
 
-  let groupProps = useDatePickerGroup(state, ref);
+  let groupProps = useDatePickerGroup(state, ref, false, props.keyboardNavigationBehavior);
 
   let ariaDescribedBy =
     [descProps['aria-describedby'], fieldProps['aria-describedby']].filter(Boolean).join(' ') ||
@@ -145,7 +154,8 @@ export function useDateRangePicker<T extends DateValue>(
     isDisabled: props.isDisabled,
     isReadOnly: props.isReadOnly,
     isRequired: props.isRequired,
-    validationBehavior: props.validationBehavior
+    validationBehavior: props.validationBehavior,
+    keyboardNavigationBehavior: props.keyboardNavigationBehavior
   };
 
   let domProps = filterDOMProps(props);

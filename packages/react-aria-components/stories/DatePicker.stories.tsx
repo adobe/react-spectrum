@@ -56,6 +56,10 @@ export default {
     isReadOnly: {
       control: 'boolean'
     },
+    keyboardNavigationBehavior: {
+      control: 'radio',
+      options: ['tab', 'arrow']
+    },
     validationBehavior: {
       control: 'select',
       options: ['native', 'aria']

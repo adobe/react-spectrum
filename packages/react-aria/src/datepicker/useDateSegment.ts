@@ -50,7 +50,8 @@ export function useDateSegment(
   let enteredKeys = useRef('');
   let {locale, direction} = useLocale();
   let displayNames = useDisplayNames();
-  let {ariaLabel, ariaLabelledBy, ariaDescribedBy, focusManager} = hookData.get(state)!;
+  let {ariaLabel, ariaLabelledBy, ariaDescribedBy, focusManager, keyboardNavigationBehavior} =
+    hookData.get(state)!;
 
   let textValue = segment.isPlaceholder ? '' : segment.text;
   let options = useMemo(() => state.dateFormatter.resolvedOptions(), [state.dateFormatter]);
@@ -357,6 +358,12 @@ export function useDateSegment(
     ariaDescribedBy = undefined;
   }
 
+  // With arrow key navigation, only the first editable segment is in the tab order.
+  let tabIndex: number | undefined;
+  if (!state.isDisabled) {
+    tabIndex = keyboardNavigationBehavior === 'arrow' && segment !== firstSegment ? -1 : 0;
+  }
+
   let id = useId();
   let isEditable = !state.isDisabled && !state.isReadOnly && segment.isEditable;
 
@@ -412,7 +419,7 @@ export function useDateSegment(
         state.isDisabled || segment.type === 'dayPeriod' || segment.type === 'era' || !isEditable
           ? undefined
           : ('numeric' as const),
-      tabIndex: state.isDisabled ? undefined : 0,
+      tabIndex,
       onFocus,
       style: segmentStyle,
       // Prevent pointer events from reaching useDatePickerGroup, and allow native browser behavior to focus the segment.

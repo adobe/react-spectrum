@@ -50,7 +50,10 @@ import {useProviderProps} from '../provider/Provider';
 
 export interface SpectrumDateRangePickerProps<T extends DateValue>
   extends
-    Omit<AriaDateRangePickerProps<T>, 'isInvalid' | 'validationState'>,
+    Omit<
+      AriaDateRangePickerProps<T>,
+      'isInvalid' | 'validationState' | 'keyboardNavigationBehavior'
+    >,
     Omit<SpectrumDatePickerBase<T>, 'validate'> {}
 
 /**
