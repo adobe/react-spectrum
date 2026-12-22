@@ -18,6 +18,7 @@ import {
   Key,
   LayoutDelegate,
   LongPressEvent,
+  NestedSelectionBehavior,
   Node,
   PressEvent,
   SelectionBehavior,
@@ -31,7 +32,22 @@ interface SelectionManagerOptions {
   allowsCellSelection?: boolean;
   layoutDelegate?: LayoutDelegate;
   fullCollection?: Collection<Node<unknown>>;
+  nestedSelectionBehavior?: NestedSelectionBehavior;
 }
+
+interface LinkedSelection {
+  /** The selected keys, including those implied by the selection of their parent or children. */
+  selectedKeys: Selection;
+  /** The items that are not selected, but have at least one selected descendant. */
+  indeterminateKeys: Set<Key>;
+}
+
+// Finding the implied selection requires walking the whole collection, so reuse the result between
+// renders where neither the collection, the selection, nor the disabled keys have changed.
+const linkedSelectionCache = new WeakMap<
+  Collection<Node<unknown>>,
+  LinkedSelection & {selection: ISelection; disabledKeys: Set<Key>}
+>();
 
 /**
  * An interface for reading and updating multiple selection state.
@@ -43,6 +59,7 @@ export class SelectionManager implements MultipleSelectionManager {
   private _isSelectAll: boolean | null;
   private layoutDelegate: LayoutDelegate | null;
   private fullCollection: Collection<Node<unknown>> | null;
+  private nestedSelectionBehavior: NestedSelectionBehavior;
 
   constructor(
     collection: Collection<Node<unknown>>,
@@ -55,6 +72,7 @@ export class SelectionManager implements MultipleSelectionManager {
     this._isSelectAll = null;
     this.layoutDelegate = options?.layoutDelegate || null;
     this.fullCollection = options?.fullCollection || null;
+    this.nestedSelectionBehavior = options?.nestedSelectionBehavior ?? 'independent';
   }
 
   /**
@@ -124,6 +142,10 @@ export class SelectionManager implements MultipleSelectionManager {
    * The currently selected keys in the collection.
    */
   get selectedKeys(): Set<Key> {
+    if (this.isNestedSelectionLinked) {
+      return this.linkedSelection.selectedKeys;
+    }
+
     return this.state.selectedKeys === 'all'
       ? new Set(this.getSelectAllKeys())
       : this.state.selectedKeys;
@@ -149,9 +171,138 @@ export class SelectionManager implements MultipleSelectionManager {
     if (mappedKey == null) {
       return false;
     }
-    return this.state.selectedKeys === 'all'
+    return this.state.selectedKeys === 'all' && !this.isNestedSelectionLinked
       ? this.canSelectItem(mappedKey)
-      : this.state.selectedKeys.has(mappedKey);
+      : this.selectedKeys.has(mappedKey);
+  }
+
+  /**
+   * Returns whether a key is not selected, but has at least one selected descendant. This is only
+   * tracked when the selection of parent and child items is linked.
+   */
+  isIndeterminate(key: Key): boolean {
+    let mappedKey = this.isNestedSelectionLinked ? this.getKey(key) : null;
+    return mappedKey != null && this.linkedSelection.indeterminateKeys.has(mappedKey);
+  }
+
+  private get isNestedSelectionLinked(): boolean {
+    return this.nestedSelectionBehavior === 'linked' && this.state.selectionMode === 'multiple';
+  }
+
+  private get linkedSelection(): LinkedSelection {
+    let {selectedKeys: selection, disabledKeys} = this.state;
+    let cached = linkedSelectionCache.get(this.collection);
+    if (!cached || cached.selection !== selection || cached.disabledKeys !== disabledKeys) {
+      cached = {...this.resolveLinkedSelection(selection), selection, disabledKeys};
+      linkedSelectionCache.set(this.collection, cached);
+    }
+
+    return cached;
+  }
+
+  /**
+   * Adds the keys that are implied by a selection when parent and child items are linked. All
+   * descendants of a selected item are selected, and an item is selected once all of its
+   * descendants are. Disabled items are never added, and don't prevent their parent from being
+   * selected.
+   */
+  private resolveLinkedSelection(selection: ISelection): LinkedSelection {
+    let collection = this.fullCollection ?? this.collection;
+    let selectedKeys = new Selection(selection === 'all' ? [] : selection);
+    let indeterminateKeys = new Set<Key>();
+
+    let visit = (
+      nodes: Iterable<Node<unknown>>,
+      parentKey: Key | null,
+      isParentSelected: boolean
+    ): {hasSelected: boolean; hasUnselected: boolean} => {
+      let hasSelected = false;
+      let hasUnselected = false;
+      for (let node of nodes) {
+        // Collections may also include the descendants of expanded items at this level.
+        if ((node.parentKey ?? null) !== parentKey) {
+          continue;
+        }
+
+        let canSelect = node.type === 'item' && this.canSelectNode(node);
+        let isSelected = selectedKeys.has(node.key) || (isParentSelected && canSelect);
+        if (node.hasChildNodes) {
+          let children = visit(
+            getChildNodes(node, collection),
+            node.key,
+            isParentSelected || isSelected
+          );
+
+          if (!isSelected && children.hasSelected) {
+            if (canSelect && !children.hasUnselected) {
+              isSelected = true;
+            } else {
+              indeterminateKeys.add(node.key);
+            }
+          }
+
+          hasSelected ||= children.hasSelected;
+          hasUnselected ||= children.hasUnselected;
+        }
+
+        if (isSelected) {
+          selectedKeys.add(node.key);
+          hasSelected = true;
+        } else if (canSelect) {
+          hasUnselected = true;
+        }
+      }
+
+      return {hasSelected, hasUnselected};
+    };
+
+    if (selection === 'all' || selection.size > 0) {
+      visit(collection, null, selection === 'all');
+    }
+
+    return {selectedKeys, indeterminateKeys};
+  }
+
+  /** Updates the selection in state, including any keys that are implied by it. */
+  private updateSelection(selection: Selection): void {
+    this.state.setSelectedKeys(
+      this.isNestedSelectionLinked ? this.resolveLinkedSelection(selection).selectedKeys : selection
+    );
+  }
+
+  /** Removes a key from a selection, along with its descendants and ancestors if they are linked. */
+  private deselectKey(selection: Selection, key: Key): void {
+    selection.delete(key);
+
+    let collection = this.fullCollection ?? this.collection;
+    let node = this.isNestedSelectionLinked ? collection.getItem(key) : null;
+    if (!node) {
+      return;
+    }
+
+    // Users cannot change disabled items, so these stay selected.
+    let deselectNode = (item: Node<unknown>): boolean => {
+      let isDeselected = item.type === 'item' && this.canSelectNode(item);
+      for (let child of getChildNodes(item, collection)) {
+        if (child.parentKey === item.key && deselectNode(child)) {
+          isDeselected = true;
+        }
+      }
+
+      if (isDeselected) {
+        selection.delete(item.key);
+      }
+
+      return isDeselected;
+    };
+
+    if (deselectNode(node)) {
+      let parentKey = node.parentKey;
+      while (parentKey != null) {
+        selection.delete(parentKey);
+        parentKey = collection.getItem(parentKey)?.parentKey;
+      }
+    }
   }
 
   /**
@@ -178,12 +329,18 @@ export class SelectionManager implements MultipleSelectionManager {
     }
 
     let allKeys = this.getSelectAllKeys();
-    let selectedKeys = this.state.selectedKeys;
+    let selectedKeys = this.selectedKeys;
     this._isSelectAll = allKeys.every(k => selectedKeys.has(k));
     return this._isSelectAll;
   }
 
   get firstSelectedKey(): Key | null {
+    if (this.isNestedSelectionLinked) {
+      return this.findVisibleSelectedKey(this.collection.getFirstKey(), key =>
+        this.collection.getKeyAfter(key)
+      );
+    }
+
     let first: Node<unknown> | null = null;
     for (let key of this.selectedKeys) {
       let item = this.collection.getItem(key);
@@ -196,6 +353,12 @@ export class SelectionManager implements MultipleSelectionManager {
   }
 
   get lastSelectedKey(): Key | null {
+    if (this.isNestedSelectionLinked) {
+      return this.findVisibleSelectedKey(this.collection.getLastKey(), key =>
+        this.collection.getKeyBefore(key)
+      );
+    }
+
     let last: Node<unknown> | null = null;
     for (let key of this.selectedKeys) {
       let item = this.collection.getItem(key);
@@ -205,6 +368,18 @@ export class SelectionManager implements MultipleSelectionManager {
     }
 
     return last?.key ?? null;
+  }
+
+  /** Finds a selected key, skipping the selected descendants of collapsed items. */
+  private findVisibleSelectedKey(
+    key: Key | null,
+    getNextKey: (key: Key) => Key | null
+  ): Key | null {
+    while (key != null && !this.selectedKeys.has(key)) {
+      key = getNextKey(key);
+    }
+
+    return key;
   }
 
   get disabledKeys(): Set<Key> {
@@ -239,11 +414,11 @@ export class SelectionManager implements MultipleSelectionManager {
     if (this.state.selectedKeys === 'all') {
       selection = new Selection([mappedToKey], mappedToKey, mappedToKey);
     } else {
-      let selectedKeys = this.state.selectedKeys as Selection;
+      let selectedKeys = this.selectedKeys as Selection;
       let anchorKey = selectedKeys.anchorKey ?? mappedToKey;
       selection = new Selection(selectedKeys, anchorKey, mappedToKey);
       for (let key of this.getKeyRange(anchorKey, selectedKeys.currentKey ?? mappedToKey)) {
-        selection.delete(key);
+        this.deselectKey(selection, key);
       }
 
       for (let key of this.getKeyRange(mappedToKey, anchorKey)) {
@@ -253,7 +428,7 @@ export class SelectionManager implements MultipleSelectionManager {
       }
     }
 
-    this.state.setSelectedKeys(selection);
+    this.updateSelection(selection);
   }
 
   private getKeyRange(from: Key, to: Key) {
@@ -335,11 +510,9 @@ export class SelectionManager implements MultipleSelectionManager {
       return;
     }
 
-    let keys = new Selection(
-      this.state.selectedKeys === 'all' ? this.getSelectAllKeys() : this.state.selectedKeys
-    );
+    let keys = new Selection(this.selectedKeys);
     if (keys.has(mappedKey)) {
-      keys.delete(mappedKey);
+      this.deselectKey(keys, mappedKey);
       // TODO: move anchor to last selected key...
       // Does `current` need to move here too?
     } else if (this.canSelectItem(mappedKey)) {
@@ -352,7 +525,7 @@ export class SelectionManager implements MultipleSelectionManager {
       return;
     }
 
-    this.state.setSelectedKeys(keys);
+    this.updateSelection(keys);
   }
 
   /**
@@ -372,7 +545,7 @@ export class SelectionManager implements MultipleSelectionManager {
       ? new Selection([mappedKey], mappedKey, mappedKey)
       : new Selection();
 
-    this.state.setSelectedKeys(selection);
+    this.updateSelection(selection);
   }
 
   /**
@@ -394,10 +567,14 @@ export class SelectionManager implements MultipleSelectionManager {
       }
     }
 
-    this.state.setSelectedKeys(selection);
+    this.updateSelection(selection);
   }
 
   private getSelectAllKeys() {
+    if (this.isNestedSelectionLinked) {
+      return [...this.resolveLinkedSelection('all').selectedKeys];
+    }
+
     // Use the full (unfiltered) collection when available so that materializing
     // the 'all' selection includes items that are currently filtered out (e.g. by Autocomplete).
     let collection = this.fullCollection ?? this.collection;
@@ -512,16 +689,16 @@ export class SelectionManager implements MultipleSelectionManager {
   }
 
   private canSelectItemIn(key: Key, collection: Collection<Node<unknown>>): boolean {
-    if (this.state.selectionMode === 'none' || this.state.disabledKeys.has(key)) {
-      return false;
-    }
-
     let item = collection.getItem(key);
-    if (!item || item?.props?.isDisabled || (item.type === 'cell' && !this.allowsCellSelection)) {
+    return item != null && this.canSelectNode(item);
+  }
+
+  private canSelectNode(item: Node<unknown>): boolean {
+    if (this.state.selectionMode === 'none' || this.state.disabledKeys.has(item.key)) {
       return false;
     }
 
-    return true;
+    return !item.props?.isDisabled && (item.type !== 'cell' || this.allowsCellSelection);
   }
 
   isDisabled(key: Key): boolean {
@@ -545,7 +722,8 @@ export class SelectionManager implements MultipleSelectionManager {
     return new SelectionManager(collection, this.state, {
       allowsCellSelection: this.allowsCellSelection,
       layoutDelegate: this.layoutDelegate || undefined,
-      fullCollection: this.fullCollection ?? this.collection
+      fullCollection: this.fullCollection ?? this.collection,
+      nestedSelectionBehavior: this.nestedSelectionBehavior
     });
   }
 }

@@ -59,6 +59,7 @@ import {
   Key,
   LinkDOMProps,
   MultipleSelection,
+  NestedSelectionBehavior,
   PressEvents,
   RefObject,
   SelectionMode
@@ -349,6 +350,14 @@ export interface TreeProps<T>
    * @default 'toggle'
    */
   selectionBehavior?: SelectionBehavior;
+  /**
+   * Whether the selection of parent and child items is linked. When set to `"linked"`, selecting an
+   * item also selects its descendants, and an item is selected when all of its descendants are, or
+   * indeterminate when only some of them are. Only applies to multiple selection.
+   *
+   * @default 'independent'
+   */
+  nestedSelectionBehavior?: NestedSelectionBehavior;
   /** Provides content to display when there are no items in the list. */
   renderEmptyState?: (props: TreeEmptyStateRenderProps) => ReactNode;
   /**

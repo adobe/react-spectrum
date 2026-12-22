@@ -322,6 +322,53 @@ function Example(props) {
 }
 ```
 
+### Linked parent and child selection
+
+By default, items are selected independently of their parent and children. Set `nestedSelectionBehavior="linked"` to select and deselect all descendants of an item along with it. An item is also selected when all of its descendants are, and its checkbox is indeterminate when only some of them are. Disabled items are skipped.
+
+`onSelectionChange` includes the keys of all selected items, both parents and children. When `selectedKeys` or `defaultSelectedKeys` contains a parent, all of its descendants are selected, including ones that are added later.
+
+```tsx render docs={docs.exports.Tree} links={docs.links} props={['nestedSelectionBehavior']} initialProps={{nestedSelectionBehavior: 'linked'}} wide
+"use client";
+import type {Selection} from 'react-aria-components/Tree';
+import {Tree, TreeItem} from 'vanilla-starter/Tree';
+import {useState} from 'react';
+
+function Example(props) {
+  let [selected, setSelected] = useState<Selection>(new Set(['weekly-report']));
+
+  return (
+    <div>
+      <Tree
+        {...props}
+        aria-label="Files"
+        style={{height: 250}}
+        selectionMode="multiple"
+        defaultExpandedKeys={['documents', 'project']}
+        ///- begin highlight -///
+        /* PROPS */
+        selectedKeys={selected}
+        onSelectionChange={setSelected}
+        ///- end highlight -///
+      >
+        <TreeItem id="documents" title="Documents">
+          <TreeItem id="project" title="Project">
+            <TreeItem id="weekly-report" title="Weekly Report" />
+            <TreeItem id="budget" title="Budget" />
+          </TreeItem>
+          <TreeItem id="resume" title="Resume" />
+        </TreeItem>
+        <TreeItem id="photos" title="Photos">
+          <TreeItem id="image-1" title="Image 1" />
+          <TreeItem id="image-2" title="Image 2" />
+        </TreeItem>
+      </Tree>
+      <p>Current selection: {selected === 'all' ? 'all' : [...selected].join(', ')}</p>
+    </div>
+  );
+}
+```
+
 ## Keyboard navigation
 
 By default, Tree uses arrow key navigation to move focus into rows. Set `keyboardNavigationBehavior="tab"` to have <Keyboard>Tab</Keyboard> move focus in and out of a row.

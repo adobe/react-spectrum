@@ -10,13 +10,15 @@
  * governing permissions and limitations under the License.
  */
 
+import {act, fireEvent, pointerMap, render, renderHook} from '@react-spectrum/test-utils-internal';
 import {composeStory} from '@storybook/react';
-import {fireEvent, pointerMap, render} from '@react-spectrum/test-utils-internal';
+import {Item} from '../../src/collections/Item';
 import Meta, {
   KeyboardNavigation as KeyboardNavigationStory
 } from '../../stories/tree/useTreeState.stories';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import {useTreeState} from '../../src/tree/useTreeState';
 
 const KeyboardNavigation = composeStory(KeyboardNavigationStory, Meta);
 
@@ -58,5 +60,51 @@ describe('useTreeState', () => {
     fireEvent.keyDown(document.activeElement, {key: 'ArrowDown'});
     fireEvent.keyUp(document.activeElement, {key: 'ArrowDown'});
     expect(document.activeElement).toBe(items[3]);
+  });
+
+  it('should link the selection of parents and collapsed children when nestedSelectionBehavior is "linked"', () => {
+    let {result} = renderHook(() =>
+      useTreeState({
+        selectionMode: 'multiple',
+        nestedSelectionBehavior: 'linked',
+        disabledKeys: ['snake'],
+        children: [
+          <Item key="animals" title="Animals">
+            <Item key="aardvark">Aardvark</Item>
+            <Item key="bear" title="Bear">
+              <Item key="black-bear">Black Bear</Item>
+              <Item key="brown-bear">Brown Bear</Item>
+            </Item>
+            <Item key="snake">Snake</Item>
+          </Item>,
+          <Item key="fruits">Fruits</Item>
+        ]
+      })
+    );
+
+    act(() => result.current.selectionManager.toggleSelection('animals'));
+    expect([...result.current.selectionManager.selectedKeys].sort()).toEqual([
+      'aardvark',
+      'animals',
+      'bear',
+      'black-bear',
+      'brown-bear'
+    ]);
+    expect(result.current.selectionManager.isSelectAll).toBe(false);
+
+    act(() => result.current.setExpandedKeys(new Set(['animals', 'bear'])));
+    act(() => result.current.selectionManager.toggleSelection('black-bear'));
+    act(() => result.current.setExpandedKeys(new Set()));
+    expect([...result.current.selectionManager.selectedKeys].sort()).toEqual([
+      'aardvark',
+      'brown-bear'
+    ]);
+    expect(result.current.selectionManager.isIndeterminate('animals')).toBe(true);
+    expect(result.current.selectionManager.isIndeterminate('fruits')).toBe(false);
+
+    act(() => result.current.selectionManager.toggleSelection('animals'));
+    act(() => result.current.selectionManager.toggleSelection('fruits'));
+    expect(result.current.selectionManager.isIndeterminate('animals')).toBe(false);
+    expect(result.current.selectionManager.isSelectAll).toBe(true);
   });
 });

@@ -90,6 +90,8 @@ export interface MultipleSelectionManager extends FocusState {
   readonly disabledBehavior: DisabledBehavior;
   /** Returns whether a key is selected. */
   isSelected(key: Key): boolean;
+  /** Returns whether a key is not selected, but has at least one selected descendant. */
+  isIndeterminate(key: Key): boolean;
   /** Returns whether the current selection is equal to the given selection. */
   isSelectionEqual(selection: Set<Key>): boolean;
   /** Extends the selection to the given key. */

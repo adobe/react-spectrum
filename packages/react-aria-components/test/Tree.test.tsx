@@ -16,6 +16,7 @@ import {
   mockClickDefault,
   pointerMap,
   render,
+  screen,
   setupIntersectionObserverMock,
   within
 } from '@react-spectrum/test-utils-internal';
@@ -1422,6 +1423,479 @@ describe('Tree', () => {
           expect(rows[12]).toHaveAttribute('aria-label', 'Reports');
         });
       });
+    });
+  });
+
+  describe('nestedSelectionBehavior', () => {
+    let files = [
+      {
+        id: 'documents',
+        children: [
+          {id: 'project', children: [{id: 'report'}, {id: 'budget'}]},
+          {id: 'notes', children: []}
+        ]
+      },
+      {id: 'photos', children: []}
+    ];
+
+    let FileTree = props => (
+      <Tree
+        aria-label="Files"
+        items={files}
+        selectionMode="multiple"
+        nestedSelectionBehavior="linked"
+        defaultExpandedKeys={['documents', 'project']}
+        onSelectionChange={onSelectionChange}
+        {...props}>
+        {function renderItem(item: any) {
+          return (
+            <TreeItem textValue={item.id}>
+              <TreeItemContent>
+                {({hasChildItems, selectionBehavior, allowsDragging}) => (
+                  <>
+                    {selectionBehavior === 'toggle' && <Checkbox slot="selection" />}
+                    {allowsDragging && <Button slot="drag">≡</Button>}
+                    {hasChildItems && <Button slot="chevron">⏵</Button>}
+                    <Text>{item.id}</Text>
+                  </>
+                )}
+              </TreeItemContent>
+              <Collection items={item.children ?? []}>{renderItem}</Collection>
+            </TreeItem>
+          );
+        }}
+      </Tree>
+    );
+
+    let getRow = (key: string) => screen.getByRole('row', {name: key});
+    let getCheckbox = (key: string) =>
+      within(getRow(key)).getByRole('checkbox') as HTMLInputElement;
+
+    // The visible rows, and what a user sees in the checkbox of each one.
+    let getCheckedState = () =>
+      Object.fromEntries(
+        screen.getAllByRole('row').map(row => {
+          let checkbox = within(row).getByRole('checkbox') as HTMLInputElement;
+          return [
+            row.getAttribute('data-key'),
+            checkbox.indeterminate ? 'mixed' : checkbox.checked
+          ];
+        })
+      );
+
+    let getSelectedRows = () =>
+      screen
+        .getAllByRole('row')
+        .filter(row => row.getAttribute('aria-selected') === 'true')
+        .map(row => row.getAttribute('data-key'));
+
+    let lastSelection = () => [...onSelectionChange.mock.lastCall![0]].sort();
+
+    it.each([undefined, 'independent'])(
+      'should not link the selection of parents and children when %s',
+      async nestedSelectionBehavior => {
+        render(<FileTree nestedSelectionBehavior={nestedSelectionBehavior} />);
+
+        await user.click(getCheckbox('documents'));
+        expect(lastSelection()).toEqual(['documents']);
+        expect(getCheckedState()).toEqual({
+          documents: true,
+          project: false,
+          report: false,
+          budget: false,
+          notes: false,
+          photos: false
+        });
+
+        await user.click(getCheckbox('documents'));
+        await user.click(getCheckbox('report'));
+        await user.click(getCheckbox('budget'));
+        expect(lastSelection()).toEqual(['budget', 'report']);
+        expect(getCheckedState()).toEqual({
+          documents: false,
+          project: false,
+          report: true,
+          budget: true,
+          notes: false,
+          photos: false
+        });
+      }
+    );
+
+    it('should select and deselect all descendants along with their parent', async () => {
+      render(<FileTree />);
+
+      await user.click(getCheckbox('documents'));
+      expect(onSelectionChange).toHaveBeenCalledTimes(1);
+      expect(lastSelection()).toEqual(['budget', 'documents', 'notes', 'project', 'report']);
+      expect(getCheckedState()).toEqual({
+        documents: true,
+        project: true,
+        report: true,
+        budget: true,
+        notes: true,
+        photos: false
+      });
+
+      await user.click(getCheckbox('project'));
+      expect(onSelectionChange).toHaveBeenCalledTimes(2);
+      expect(lastSelection()).toEqual(['notes']);
+      expect(getCheckedState()).toEqual({
+        documents: 'mixed',
+        project: false,
+        report: false,
+        budget: false,
+        notes: true,
+        photos: false
+      });
+    });
+
+    it('should update parents as their children are selected and deselected', async () => {
+      render(<FileTree />);
+
+      await user.click(getCheckbox('report'));
+      expect(lastSelection()).toEqual(['report']);
+      expect(getCheckedState()).toEqual({
+        documents: 'mixed',
+        project: 'mixed',
+        report: true,
+        budget: false,
+        notes: false,
+        photos: false
+      });
+      expect(getRow('project')).toHaveAttribute('aria-selected', 'false');
+
+      await user.click(getCheckbox('budget'));
+      expect(getRow('project')).toHaveAttribute('aria-selected', 'true');
+      expect(lastSelection()).toEqual(['budget', 'project', 'report']);
+      expect(getCheckedState()).toEqual({
+        documents: 'mixed',
+        project: true,
+        report: true,
+        budget: true,
+        notes: false,
+        photos: false
+      });
+
+      await user.click(getCheckbox('notes'));
+      expect(lastSelection()).toEqual(['budget', 'documents', 'notes', 'project', 'report']);
+      expect(getCheckbox('documents')).toBeChecked();
+      expect(getCheckbox('documents')).not.toBePartiallyChecked();
+
+      await user.click(getCheckbox('report'));
+      expect(lastSelection()).toEqual(['budget', 'notes']);
+      expect(getCheckedState()).toEqual({
+        documents: 'mixed',
+        project: 'mixed',
+        report: false,
+        budget: true,
+        notes: true,
+        photos: false
+      });
+
+      await user.click(getCheckbox('budget'));
+      await user.click(getCheckbox('notes'));
+      expect(lastSelection()).toEqual([]);
+      expect(Object.values(getCheckedState())).toEqual([false, false, false, false, false, false]);
+    });
+
+    it('should select the remaining descendants when an indeterminate parent is pressed', async () => {
+      render(<FileTree defaultSelectedKeys={['report', 'photos']} />);
+      expect(getCheckbox('documents')).toBePartiallyChecked();
+
+      await user.click(getCheckbox('documents'));
+      expect(lastSelection()).toEqual([
+        'budget',
+        'documents',
+        'notes',
+        'photos',
+        'project',
+        'report'
+      ]);
+    });
+
+    it.each([
+      ['only a parent', ['project']],
+      ['only children', ['report', 'budget']]
+    ])('should support controlled selectedKeys with %s', async (_, selectedKeys) => {
+      render(<FileTree selectedKeys={selectedKeys} />);
+      let expected = {
+        documents: 'mixed',
+        project: true,
+        report: true,
+        budget: true,
+        notes: false,
+        photos: false
+      };
+      expect(getCheckedState()).toEqual(expected);
+      expect(onSelectionChange).not.toHaveBeenCalled();
+
+      await user.click(getCheckbox('photos'));
+      expect(lastSelection()).toEqual(['budget', 'photos', 'project', 'report']);
+
+      await user.click(getCheckbox('report'));
+      expect(lastSelection()).toEqual(['budget']);
+      expect(getCheckedState()).toEqual(expected);
+    });
+
+    it('should support collapsed parents', async () => {
+      render(<FileTree defaultExpandedKeys={[]} defaultSelectedKeys={['report']} />);
+      expect(getCheckedState()).toEqual({documents: 'mixed', photos: false});
+
+      await user.click(getCheckbox('documents'));
+      expect(lastSelection()).toEqual(['budget', 'documents', 'notes', 'project', 'report']);
+      expect(getCheckedState()).toEqual({documents: true, photos: false});
+
+      await user.click(within(getRow('documents')).getByRole('button'));
+      expect(getCheckedState()).toEqual({
+        documents: true,
+        project: true,
+        notes: true,
+        photos: false
+      });
+    });
+
+    it('should move focus to a visible row when the selected children are collapsed', async () => {
+      render(
+        <>
+          <FileTree defaultExpandedKeys={[]} defaultSelectedKeys={['documents']} />
+          <button>After</button>
+        </>
+      );
+
+      await user.click(screen.getByRole('button', {name: 'After'}));
+      await user.tab({shift: true});
+      expect(document.activeElement).toBe(getRow('documents'));
+    });
+
+    it('should support children that are added later', async () => {
+      let addFile = (parent: string, id: string) =>
+        files.map(item =>
+          item.id === parent ? {...item, children: [...item.children, {id, children: []}]} : item
+        );
+
+      let {rerender} = render(<FileTree defaultSelectedKeys={['photos']} />);
+      expect(getCheckbox('photos')).toBeChecked();
+
+      // Children of a selected parent are selected.
+      rerender(<FileTree items={addFile('photos', 'image')} />);
+      await user.click(within(getRow('photos')).getByRole('button'));
+      expect(getCheckbox('photos')).toBeChecked();
+      expect(getCheckbox('image')).toBeChecked();
+
+      await user.click(getCheckbox('image'));
+      expect(lastSelection()).toEqual([]);
+
+      // Children of an indeterminate parent are not.
+      await user.click(getCheckbox('notes'));
+      rerender(<FileTree items={addFile('documents', 'invoice')} />);
+      expect(getCheckbox('documents')).toBePartiallyChecked();
+      expect(getCheckbox('invoice')).not.toBeChecked();
+    });
+
+    it('should support select all', async () => {
+      render(<FileTree defaultExpandedKeys={['documents']} />);
+
+      await user.tab();
+      await user.keyboard('{Control>}a{/Control}');
+      expect(onSelectionChange).toHaveBeenLastCalledWith('all');
+      expect(Object.values(getCheckedState())).toEqual([true, true, true, true]);
+
+      // Items that are not visible stay selected.
+      await user.click(getCheckbox('notes'));
+      expect(lastSelection()).toEqual(['budget', 'photos', 'project', 'report']);
+      expect(getCheckedState()).toEqual({
+        documents: 'mixed',
+        project: true,
+        notes: false,
+        photos: true
+      });
+
+      await user.keyboard('{Escape}');
+      expect(lastSelection()).toEqual([]);
+      expect(Object.values(getCheckedState())).toEqual([false, false, false, false]);
+    });
+
+    it('should skip disabled children', async () => {
+      render(<FileTree disabledBehavior="selection" disabledKeys={['budget']} />);
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual(['project', 'report']);
+      expect(getCheckedState()).toEqual({
+        documents: 'mixed',
+        project: true,
+        report: true,
+        budget: false,
+        notes: false,
+        photos: false
+      });
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual([]);
+
+      await user.click(getCheckbox('report'));
+      expect(lastSelection()).toEqual(['project', 'report']);
+    });
+
+    it('should not change the selection of disabled children', async () => {
+      render(
+        <FileTree
+          disabledBehavior="selection"
+          disabledKeys={['budget']}
+          defaultSelectedKeys={['budget']}
+        />
+      );
+      expect(getCheckbox('project')).toBePartiallyChecked();
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual(['budget', 'project', 'report']);
+      expect(getCheckbox('project')).toBeChecked();
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual(['budget']);
+      expect(getCheckbox('project')).toBePartiallyChecked();
+    });
+
+    it('should not select disabled parents', async () => {
+      render(<FileTree disabledBehavior="selection" disabledKeys={['project']} />);
+
+      await user.click(getCheckbox('report'));
+      await user.click(getCheckbox('budget'));
+      expect(lastSelection()).toEqual(['budget', 'report']);
+      expect(getCheckbox('project')).toBeDisabled();
+      expect(getCheckbox('project')).toBePartiallyChecked();
+
+      await user.click(getCheckbox('documents'));
+      expect(lastSelection()).toEqual(['budget', 'documents', 'notes', 'report']);
+
+      await user.click(getCheckbox('documents'));
+      expect(lastSelection()).toEqual([]);
+    });
+
+    it('should support a parent whose children are all disabled', async () => {
+      let props = {disabledBehavior: 'selection', disabledKeys: ['report', 'budget']};
+      let {unmount} = render(<FileTree {...props} />);
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual(['project']);
+      expect(getCheckbox('project')).toBeChecked();
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual([]);
+      expect(getCheckbox('project')).not.toBeChecked();
+      unmount();
+
+      render(<FileTree {...props} defaultSelectedKeys={['report', 'budget']} />);
+      expect(getCheckbox('project')).toBeChecked();
+    });
+
+    it('should support disallowEmptySelection', async () => {
+      render(<FileTree disallowEmptySelection defaultSelectedKeys={['project']} />);
+
+      await user.click(getCheckbox('project'));
+      expect(onSelectionChange).not.toHaveBeenCalled();
+      expect(getCheckbox('project')).toBeChecked();
+
+      await user.click(getCheckbox('report'));
+      expect(lastSelection()).toEqual(['budget']);
+    });
+
+    it('should have no effect with single selection', async () => {
+      render(<FileTree selectionMode="single" />);
+
+      await user.click(getCheckbox('project'));
+      expect(lastSelection()).toEqual(['project']);
+
+      await user.click(getCheckbox('report'));
+      expect(lastSelection()).toEqual(['report']);
+      expect(getCheckedState()).toEqual({
+        documents: false,
+        project: false,
+        report: true,
+        budget: false,
+        notes: false,
+        photos: false
+      });
+    });
+
+    it('should support selectionBehavior="replace"', async () => {
+      render(<FileTree selectionBehavior="replace" />);
+
+      await user.click(getRow('project'));
+      expect(getSelectedRows()).toEqual(['project', 'report', 'budget']);
+
+      await user.click(getRow('report'));
+      expect(getSelectedRows()).toEqual(['report']);
+
+      await user.keyboard('{Control>}');
+      await user.click(getRow('budget'));
+      expect(getSelectedRows()).toEqual(['project', 'report', 'budget']);
+      await user.click(getRow('report'));
+      expect(getSelectedRows()).toEqual(['budget']);
+      await user.keyboard('{/Control}');
+    });
+
+    it('should support extending the selection', async () => {
+      render(<FileTree />);
+
+      await user.click(getRow('report'));
+      await user.keyboard('{Shift>}{ArrowDown}');
+      expect(getSelectedRows()).toEqual(['project', 'report', 'budget']);
+
+      await user.keyboard('{ArrowDown}');
+      expect(getSelectedRows()).toEqual(['documents', 'project', 'report', 'budget', 'notes']);
+
+      await user.keyboard('{ArrowUp}{ArrowUp}');
+      expect(getSelectedRows()).toEqual(['report']);
+
+      // Extending over a parent also selects children that are outside of the range.
+      await user.keyboard('{ArrowUp}');
+      expect(getSelectedRows()).toEqual(['project', 'report', 'budget']);
+
+      await user.keyboard('{ArrowDown}{/Shift}');
+      expect(getSelectedRows()).toEqual(['report']);
+    });
+
+    it('should support sections', async () => {
+      render(
+        <DynamicSectionTree
+          treeProps={{selectionMode: 'multiple', nestedSelectionBehavior: 'linked'}}
+        />
+      );
+
+      await user.click(getCheckbox('Project 2'));
+      expect(lastSelection()).toEqual(['project-2', 'project-2A', 'project-2B', 'project-2C']);
+      expect(getCheckbox('Projects')).toBePartiallyChecked();
+      expect(getCheckbox('Reports')).not.toBePartiallyChecked();
+
+      await user.click(getCheckbox('Reports'));
+      expect(getCheckbox('Reports 1ABC')).toBeChecked();
+      expect(getCheckbox('Projects')).toBePartiallyChecked();
+    });
+
+    it('should drag a selected parent without its children', async () => {
+      let onDragStart = jest.fn();
+      function DraggableFileTree() {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': String(key)})),
+          onDragStart
+        });
+        return <FileTree dragAndDropHooks={dragAndDropHooks} defaultSelectedKeys={['notes']} />;
+      }
+      render(<DraggableFileTree />);
+
+      await user.click(getCheckbox('project'));
+      expect(getCheckbox('documents')).toBeChecked();
+      await user.click(getCheckbox('notes'));
+
+      let dataTransfer = new DataTransfer();
+      fireEvent(
+        getRow('project'),
+        new DragEvent('dragstart', {dataTransfer, clientX: 0, clientY: 0})
+      );
+      act(() => jest.runAllTimers());
+      expect(onDragStart).toHaveBeenCalledTimes(1);
+      expect(onDragStart.mock.lastCall![0].keys).toEqual(new Set(['project']));
     });
   });
 

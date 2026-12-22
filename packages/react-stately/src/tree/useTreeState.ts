@@ -17,6 +17,7 @@ import {
   Expandable,
   Key,
   MultipleSelection,
+  NestedSelectionBehavior,
   Node
 } from '@react-types/shared';
 import {SelectionManager} from '../selection/SelectionManager';
@@ -29,6 +30,14 @@ import {useMultipleSelectionState} from '../selection/useMultipleSelectionState'
 export interface TreeProps<T> extends CollectionStateBase<T>, Expandable, MultipleSelection {
   /** Whether `disabledKeys` applies to all interactions, or only selection. */
   disabledBehavior?: DisabledBehavior;
+  /**
+   * Whether the selection of parent and child items is linked. When set to `"linked"`, selecting an
+   * item also selects its descendants, and an item is selected when all of its descendants are, or
+   * indeterminate when only some of them are. Only applies to multiple selection.
+   *
+   * @default 'independent'
+   */
+  nestedSelectionBehavior?: NestedSelectionBehavior;
 }
 export interface TreeState<T> {
   /** A collection of items in the tree. */
@@ -93,7 +102,9 @@ export function useTreeState<T>(props: TreeProps<T>): TreeState<T> {
     disabledKeys,
     toggleKey: onToggle,
     setExpandedKeys,
-    selectionManager: new SelectionManager(tree, selectionState)
+    selectionManager: new SelectionManager(tree, selectionState, {
+      nestedSelectionBehavior: props.nestedSelectionBehavior
+    })
   };
 }
 
