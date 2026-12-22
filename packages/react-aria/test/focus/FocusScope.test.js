@@ -2644,6 +2644,60 @@ if (parseInt(React.version, 10) >= 17) {
       document.body.removeChild(shadowHost);
     });
 
+    it.each`
+      name           | from       | shift    | expected
+      ${'Tab'}       | ${'last'}  | ${false} | ${'after'}
+      ${'Shift+Tab'} | ${'first'} | ${true}  | ${'before'}
+    `(
+      'should move focus next to the previously focused node on $name out of a portaled scope',
+      async function ({from, shift, expected}) {
+        const {shadowRoot, cleanup} = createShadowRoot();
+        const app = document.createElement('div');
+        const overlays = document.createElement('div');
+        shadowRoot.append(app, overlays);
+        const get = id => shadowRoot.querySelector(`[data-testid="${id}"]`);
+
+        const Test = ({show}) => (
+          <>
+            {ReactDOM.createPortal(
+              <>
+                <input data-testid="before" />
+                <button data-testid="trigger" />
+                <input data-testid="after" />
+              </>,
+              app
+            )}
+            {show &&
+              ReactDOM.createPortal(
+                <FocusScope restoreFocus autoFocus>
+                  <input data-testid="first" />
+                  <input data-testid="last" />
+                </FocusScope>,
+                overlays
+              )}
+          </>
+        );
+
+        const {rerender, unmount} = render(<Test />);
+        act(() => {
+          get('trigger').focus();
+        });
+
+        rerender(<Test show />);
+        expect(shadowRoot.activeElement).toBe(get('first'));
+
+        act(() => {
+          get(from).focus();
+        });
+        await user.tab({shift});
+        expect(shadowRoot.activeElement).toBe(get(expected));
+
+        // Cleanup
+        unmount();
+        cleanup();
+      }
+    );
+
     it('should handle web component scenario with multiple nested portals and UNSAFE_PortalProvider', async function () {
       const {shadowRoot, cleanup} = createShadowRoot();
 

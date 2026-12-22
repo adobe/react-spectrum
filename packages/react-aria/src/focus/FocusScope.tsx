@@ -720,7 +720,7 @@ function useRestoreFocus(
         return;
       }
 
-      let focusedElement = ownerDocument.activeElement as FocusableElement;
+      let focusedElement = getActiveElement(ownerDocument) as FocusableElement;
       if (!isElementInChildScope(focusedElement, scopeRef) || !shouldRestoreFocus(scopeRef)) {
         return;
       }
