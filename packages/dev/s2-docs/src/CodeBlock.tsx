@@ -70,7 +70,7 @@ const STARTER_DIRS: {[alias: string]: string} = {
 };
 const STARTER_ALIAS_RE = new RegExp(`(${Object.keys(STARTER_DIRS).join('|')})/`, 'g');
 
-interface CodeBlockProps extends VisualExampleProps {
+interface CodeBlockProps extends Partial<VisualExampleProps> {
   /** The code block's default export: a component, or a value to render as is. */
   render?: any;
   children: string;
@@ -80,6 +80,8 @@ interface CodeBlockProps extends VisualExampleProps {
   hidden?: boolean;
   hideCode?: boolean;
   showCoachMark?: boolean;
+  lang?: string;
+  unstyled?: boolean;
 }
 
 export function CodeBlock({
@@ -90,6 +92,7 @@ export function CodeBlock({
   expanded,
   hidden,
   hideCode,
+  unstyled,
   ...props
 }: CodeBlockProps) {
   if (hidden) {
@@ -99,13 +102,15 @@ export function CodeBlock({
   let displayCode = children.replace(STARTER_ALIAS_RE, './');
 
   if (!render) {
-    return (
-      <pre className={standaloneCode}>
-        <Code {...props} styles={style({display: 'block', width: 'fit', minWidth: 'full'})}>
-          {displayCode}
-        </Code>
-      </pre>
+    let code = (
+      <Code {...props} styles={style({display: 'block', width: 'fit', minWidth: 'full'})}>
+        {displayCode}
+      </Code>
     );
+    if (unstyled) {
+      return code;
+    }
+    return <pre className={standaloneCode}>{code}</pre>;
   }
 
   // Client components (client references) are rendered by ExampleOutput, which passes them props from
@@ -133,7 +138,7 @@ export function CodeBlock({
   if (props.docs) {
     return (
       <VisualExample
-        {...props}
+        {...(props as any)}
         component={render}
         files={files}
         downloadFiles={downloadFiles}

@@ -161,8 +161,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   position: relative;
-  padding: 0 14px;
-  margin: 0 -15px;
+  margin-left: -1px;
 }
 
 .timeline-canvas {
@@ -174,7 +173,6 @@
   position: relative;
   height: 32px;
   border-bottom: 1px solid var(--border-color);
-  cursor: pointer;
 }
 
 .timeline-tick {

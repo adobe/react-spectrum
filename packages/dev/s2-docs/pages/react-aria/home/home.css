@@ -117,6 +117,13 @@
   @apply sm:hidden;
 }
 
+.card-shadow-only {
+  box-shadow:
+    0 0 2px rgb(0 0 0 / 12%),
+    0 3px 6px rgb(0 0 0 / 4%),
+    0 4px 8px 0 rgba(0 0 0 / 8%);
+}
+
 .home .card-shadow {
   box-shadow:
     0 0 2px rgb(0 0 0 / 12%),
