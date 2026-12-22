@@ -351,3 +351,4 @@ See the [Style Macro reference]({{guidesBase}}style-macro.md#utilities) for full
 - Animate overlays with `isEntering` / `isExiting`, not mount/unmount.
 - Meet [WCAG contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html); add `forcedColors` for High Contrast Mode.
 - Avoid `css` and arbitrary values when a Spectrum token exists.
+- Test custom components — especially hook-based widgets — across `'mouse'`, `'keyboard'`, and `'touch'` modalities for ARIA and keyboard conformance. See [Testing with React Spectrum S2]({{guidesBase}}test-utils-guidance.md).

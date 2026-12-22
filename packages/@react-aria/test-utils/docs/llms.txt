@@ -1,0 +1,109 @@
+# @react-aria/test-utils
+
+> Compact API & usage reference for `@react-aria/test-utils` (shipped in `node_modules/@react-aria/test-utils/docs/llms.txt`). Works with React Aria Components, custom `react-aria` hook widgets, and any WAI-ARIA APG–compliant component.
+
+## Requirements & Installation
+
+- Peer dependencies: `react` (`^18 || ^19`), `react-dom` (`^18 || ^19`), `@testing-library/dom@10`, `@testing-library/user-event@14` (Node 22+ recommended).
+- Install: `npm install --save-dev @react-aria/test-utils`
+
+## Exports
+
+- `User` — manages a shared `userEvent` instance and creates ARIA pattern testers via `createTester(patternName, opts)`.
+  - `new User({interactionType?: 'mouse' | 'keyboard' | 'touch', advanceTimer?: (time: number) => unknown | Promise<unknown>})`
+- `installPointerEvent(): (() => void) | void` — polyfills `PointerEvent` (needed in `jsdom` for pointer/touch/long-press). Registers `beforeAll`/`afterAll` when globals exist; otherwise installs immediately and returns a cleanup function (use `beforeAll(() => installPointerEvent())` in Vitest `globals: false`).
+- `installMouseEvent(): (() => void) | void` — enables `pageX`/`pageY` on `MouseEvent` (for drag/move tests). Same global vs. cleanup-returning behavior.
+- `triggerLongPress({element, advanceTimer, pointerOpts?}): Promise<void>` — simulates a 500ms long press.
+- `pointerMap` — pointer map passed to `userEvent.setup({pointerMap})`.
+- `TestContainer` — iframe-based container helper for responsive/media-query tests.
+
+## Multi-Modality Core Pattern
+
+```tsx
+import {act, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-aria/test-utils';
+
+installPointerEvent();
+
+describe.each(['mouse', 'keyboard', 'touch'] as const)('Menu (%s)', (interactionType) => {
+  let testUtilUser = new User({interactionType, advanceTimer: jest.advanceTimersByTime});
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    act(() => jest.runAllTimers());
+    jest.useRealTimers();
+  });
+
+  it('selects an action', async () => {
+    let {getByRole} = render(<MyMenu />);
+    let menuTester = testUtilUser.createTester('Menu', {root: getByRole('button')});
+    await menuTester.toggleOptionSelection({option: 'Archive'});
+    expect(menuTester.getMenu()).toBeNull();
+  });
+});
+```
+
+## Runner Setup Recipes
+
+### Jest (fake timers)
+- Call `jest.useFakeTimers()`, pass `advanceTimer: jest.advanceTimersByTime` to `new User(...)`, and flush timers in `afterEach(() => { act(() => jest.runAllTimers()); })`.
+- Call `installPointerEvent()` at top level when testing touch or long-press interactions.
+
+### Vitest (`globals: false`, `jsdom` or `happy-dom`)
+- Import `{afterEach, beforeAll, describe, expect, it, vi}` from `'vitest'` — never reference `jest.*`.
+- Call `afterEach(cleanup)` explicitly from `@testing-library/react` (RTL auto-cleanup only runs when `globals: true`).
+- Register `beforeAll(() => installPointerEvent())` (and `beforeAll(() => installMouseEvent())` if needed) so Vitest runs the returned cleanup function automatically.
+- **Fake timers (critical):** Bare `vi.useFakeTimers()` deadlocks `@testing-library/user-event` and `waitFor`. Use EITHER:
+  - `vi.useFakeTimers({shouldAdvanceTime: true})` + `advanceTimer: vi.advanceTimersByTime`, OR
+  - `vi.stubGlobal('jest', {advanceTimersByTime: vi.advanceTimersByTime.bind(vi)})` alongside `vi.useFakeTimers()` so `user-event` detects fake timers.
+  - Always flush timers (`act(() => { vi.runAllTimers(); })`) and restore (`vi.useRealTimers()`) in `afterEach`.
+- **`jsdom` notes:** Importing `@testing-library/jest-dom/vitest` provides DOM matchers and also polyfills `CSS.escape` (which `jsdom` lacks; otherwise polyfill `CSS.escape` in `setupFiles`).
+- **`happy-dom` note:** When using `TestContainer`, configure `environmentOptions: {happyDOM: {settings: {disableIframePageLoading: false}}}` in `vitest.config.ts`.
+
+### Real Browser (`vitest-browser-react`)
+- Use real timers (omit `advanceTimer` or pass `(ms) => new Promise(r => setTimeout(r, ms))`).
+- Do NOT call `installPointerEvent()` or `installMouseEvent()` — real browsers already provide native `PointerEvent` and `MouseEvent`.
+- Pass real DOM `HTMLElement` nodes to `createTester(..., {root})` (e.g. `locator.element() as HTMLElement`).
+
+## Fake-Timer Pitfalls
+
+- Mismatching timer modes breaks tests: using `jest.useFakeTimers()` / `vi.useFakeTimers()` without matching `advanceTimer` (or without `shouldAdvanceTime: true` / `jest` shim in Vitest) causes hangs; passing `advanceTimer: jest.advanceTimersByTime` under real timers fails or skips real delays.
+- Always flush pending timers in `afterEach` so focus/transition timers do not leak across tests.
+
+## Supported ARIA Pattern Testers (`createTester`)
+
+| Pattern | Target roles | Key methods |
+|---|---|---|
+| `'CheckboxGroup'` | `group`, `checkbox` | `getCheckboxGroup()`, `getCheckboxes()`, `getSelectedCheckboxes()`, `findCheckbox({indexOrText})`, `toggleCheckbox({checkbox})` |
+| `'ComboBox'` | `combobox`, `listbox`, `option` | `getCombobox()`, `getTrigger()`, `getListbox()`, `getOptions()`, `getFocusedOption()`, `findOption({indexOrText})`, `open()`, `toggleOptionSelection({option})`, `close()` |
+| `'GridList'` | `grid`, `row`, `gridcell` | `getGridlist()`, `getRows()`, `getSelectedRows()`, `getCells()`, `findRow({indexOrText})`, `toggleRowSelection({row})`, `triggerRowAction({row})` |
+| `'ListBox'` | `listbox`, `option`, `group` | `getListbox()`, `getOptions()`, `getSelectedOptions()`, `getSections()`, `findOption({indexOrText})`, `toggleOptionSelection({option})`, `triggerOptionAction({option})` |
+| `'Menu'` | trigger + `menu`, `menuitem*` | `getTrigger()`, `getMenu()`, `getOptions()`, `getSections()`, `getSubmenuTriggers()`, `findOption({indexOrText})`, `open()`, `toggleOptionSelection({option})`, `openSubmenu({submenuTrigger})`, `close()` |
+| `'Modal'` | trigger + `dialog`/`alertdialog` | `getTrigger()`, `getModal()`, `open()`, `close()` |
+| `'Popover'` | trigger + controlled popover | `getTrigger()`, `getPopover()`, `open()`, `close()` |
+| `'RadioGroup'` | `radiogroup`, `radio` | `getRadioGroup()`, `getRadios()`, `getSelectedRadio()`, `findRadio({indexOrText})`, `triggerRadio({radio})` |
+| `'Select'` | trigger + `listbox`, `option` | `getTrigger()`, `getListbox()`, `getOptions()`, `getSections()`, `findOption({indexOrText})`, `open()`, `toggleOptionSelection({option})`, `close()` |
+| `'Table'` | `grid`/`treegrid`, `rowgroup`, `row`, `columnheader`, `gridcell` | `getTable()`, `getRowGroups()`, `getColumns()`, `getRows()`, `getFooterRows({element?})`, `getSelectedRows()`, `getRowHeaders()`, `getCells()`, `findRow({indexOrText})`, `findCell({text})`, `toggleRowSelection({row})`, `toggleRowExpansion({row})`, `toggleSort({column})`, `triggerColumnHeaderAction({column, action})`, `triggerRowAction({row})`, `toggleSelectAll()` |
+| `'Tabs'` | `tablist`, `tab`, `tabpanel` | `getTablist()`, `getTabs()`, `getTabpanels()`, `getSelectedTab()`, `getActiveTabpanel()`, `findTab({indexOrText})`, `triggerTab({tab})` |
+| `'Tree'` | `treegrid`, `row`, `gridcell` | `getTree()`, `getRows()`, `getSelectedRows()`, `getCells()`, `findRow({indexOrText})`, `toggleRowSelection({row})`, `toggleRowExpansion({row})`, `triggerRowAction({row})` |
+
+## Behavioral Contracts
+
+- `find*` methods throw actionable errors listing available candidates when no match exists. Use plural getters (`getOptions()`, `getRows()`, etc.) for nullable lookups.
+- Interacting with disabled items (`disabled` or `aria-disabled="true"`) throws across all modalities (`mouse`, `keyboard`, `touch`). Calling `open()` on a disabled trigger is a no-op so you can assert the overlay stays closed.
+- `RadioGroupTester.getSelectedRadio()` and `CheckboxGroupTester.getSelectedCheckboxes()` support both native `.checked` inputs and custom `aria-checked="true"` ARIA widgets.
+- `TableTester.getRows()` returns all non-header rows across multiple bodies and footers; `getFooterRows()` auto-detects `<tfoot>` or accepts `{element}` for virtualized/div-based tables using `role="rowgroup"`.
+
+## When NOT to Use Pattern Testers
+
+- Overlays rendered without a trigger (e.g. standalone controlled `Modal` / `Menu`), or interactive controls nested inside table cells / tree rows (use `within(row)` + `userEvent`).
+- Exact focus-order / arrow-key cycling / modifier-key unit tests (use `userEvent.keyboard` directly).
+- Outside-click / `isDismissible` / `isKeyboardDismissDisabled` tests, or closing a Modal/Popover via an action button inside the dialog (click the button manually, then assert `getModal()` / `getPopover()` is `null`).
+- Drag interactions (Slider, ColorArea, ColorSlider, ColorWheel): use `installMouseEvent()`, mock `getBoundingClientRect`, and dispatch `fireEvent.mouseDown/mouseMove/mouseUp`.
+
+## Online Docs
+
+- Full documentation: https://react-aria.adobe.com/testing

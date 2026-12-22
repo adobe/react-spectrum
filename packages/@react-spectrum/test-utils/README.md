@@ -2,7 +2,7 @@
 
 This package is part of [react-spectrum](https://github.com/adobe/react-spectrum). See the repo for more details.
 
-See the [React Spectrum testing docs](https://react-spectrum.adobe.com/testing#react-spectrum-test-utils) for usage.
+See the [React Spectrum testing docs](https://react-spectrum.adobe.com/testing#react-spectrum-test-utils) for usage. A compact reference for developers and AI agents is also bundled in [`docs/llms.txt`](./docs/llms.txt) (`node_modules/@react-spectrum/test-utils/docs/llms.txt`).
 
 `@react-spectrum/test-utils` re-exports the same test utils available in `@react-aria/test-utils`, including the ARIA pattern testers. These testers are a set of testing utilities that aim to make writing unit tests easier for consumers of React Spectrum.
 

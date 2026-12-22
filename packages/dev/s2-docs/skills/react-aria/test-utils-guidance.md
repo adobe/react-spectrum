@@ -1,6 +1,6 @@
 ## Test utilities
 
-`@react-aria/test-utils` provides ARIA pattern testers that simulate mouse, keyboard, and touch interactions for components built with React Aria Components.
+`@react-aria/test-utils` provides ARIA pattern testers that simulate mouse, keyboard, and touch interactions for **React Aria Components**, **custom components built with `react-aria/*` hooks** (e.g. `useRadioGroup`, `useMenu`, `useSelect`, `useComboBox`, `useTabs`, `useTable`), and **any WAI-ARIA APG–compliant widget**.
 
 ### Installation
 
@@ -8,53 +8,124 @@
 npm install @react-aria/test-utils --save-dev
 ```
 
-### Core pattern
+A compact API reference also ships inside the installed package at `node_modules/@react-aria/test-utils/docs/llms.txt`.
+
+### Core pattern (multi-modality default)
 
 External consumers should import from `@react-aria/test-utils`.
 
-Initialize a `User` once per test file. Call `createTester` to get a tester for a specific ARIA pattern, then call tester methods to simulate interactions.
+Initialize a `User` per modality (or override `interactionType` per tester/call), call `createTester` with the ARIA pattern name, and test across `'mouse'`, `'keyboard'`, and `'touch'` by default so pointer, touch, and keyboard flows are all verified:
 
-```ts
-import {User} from '@react-aria/test-utils';
+```tsx
+import {act, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-aria/test-utils';
 
-// Provide whatever method of advancing timers you use in your test, this example assumes Jest with fake timers.
-// 'interactionType' specifies what mode of interaction should be simulated by the tester
-// 'advanceTimer' is used by the tester to advance the timers in the tests for specific interactions (e.g. long press)
-let testUtilUser = new User({interactionType: 'mouse', advanceTimer: jest.advanceTimersByTime});
+installPointerEvent();
 
-it('my test case', async function () {
-  // Render your test component/app
-  let {getByTestId} = render();
-  // Initialize the table tester via providing the 'Table' pattern name and the root element of said table
-  let tableTester = testUtilUser.createTester('Table', {root: getByTestId('test_table')});
-  expect(tableTester.getSelectedRows()).toHaveLength(0);
+describe('ProjectTable', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
 
-  await tableTester.toggleSelectAll();
-  expect(tableTester.getSelectedRows()).toHaveLength(10);
-  ...
+  afterEach(() => {
+    act(() => jest.runAllTimers());
+    jest.useRealTimers();
+  });
+
+  test.each(['mouse', 'keyboard', 'touch'] as const)(
+    'selects rows via %s',
+    async (interactionType) => {
+      let testUtilUser = new User({interactionType, advanceTimer: jest.advanceTimersByTime});
+      let {getByRole} = render(<ProjectTable />);
+      let tableTester = testUtilUser.createTester('Table', {
+        root: getByRole('grid', {name: 'Projects'})
+      });
+
+      expect(tableTester.getSelectedRows()).toHaveLength(0);
+      await tableTester.toggleRowSelection({row: 'Alpha'});
+      expect(tableTester.getSelectedRows()).toHaveLength(1);
+    }
+  );
 });
 ```
 
-Set `interactionType` to `'mouse'`, `'keyboard'`, or `'touch'`. Override per tester via `createTester(..., {interactionType})` or per method call.
+Override `interactionType` (`'mouse'`, `'keyboard'`, or `'touch'`) per `User`, per `createTester(..., {interactionType})`, or per method call.
 
-When using fake timers, pass `advanceTimer: jest.advanceTimersByTime` and flush timers after each test:
+### Runner setup recipes
 
-```ts
+#### Jest (`jsdom`)
+- Call `installPointerEvent()` at top level for touch/long-press tests (registers `beforeAll`/`afterAll` automatically).
+- If using fake timers, call `jest.useFakeTimers()`, pass `advanceTimer: jest.advanceTimersByTime` to `new User(...)`, and flush in `afterEach(() => { act(() => jest.runAllTimers()); })`.
+
+#### Vitest (`globals: false`, `jsdom` or `happy-dom`)
+Do **not** reference `jest.*` globals in Vitest tests. Import hooks explicitly from `'vitest'`, register cleanup explicitly, and configure fake timers safely for `@testing-library/user-event`:
+
+```tsx
+import '@testing-library/jest-dom/vitest';
+import {act, cleanup, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-aria/test-utils';
+import {afterEach, beforeAll, beforeEach, describe, expect, test, vi} from 'vitest';
+
+// When globals: false, installPointerEvent() installs immediately and returns a cleanup fn.
+// Vitest runs the returned cleanup automatically in afterAll.
+beforeAll(() => installPointerEvent());
+
+beforeEach(() => {
+  // CRITICAL: bare vi.useFakeTimers() hangs userEvent/waitFor.
+  // Use {shouldAdvanceTime: true} OR vi.stubGlobal('jest', {advanceTimersByTime: vi.advanceTimersByTime.bind(vi)}).
+  vi.useFakeTimers({shouldAdvanceTime: true});
+});
+
 afterEach(() => {
-  act(() => jest.runAllTimers());
+  act(() => {
+    vi.runAllTimers();
+  });
+  cleanup(); // Required when globals: false (RTL auto-cleanup is skipped)
+  vi.useRealTimers();
 });
+
+test.each(['mouse', 'keyboard', 'touch'] as const)(
+  'interacts via %s',
+  async (interactionType) => {
+    let user = new User({interactionType, advanceTimer: vi.advanceTimersByTime});
+    // ...
+  }
+);
 ```
+
+- **`jsdom` in Vitest:** Importing `@testing-library/jest-dom/vitest` provides DOM matchers and also polyfills `CSS.escape`, which jsdom lacks (otherwise polyfill `CSS.escape` in `setupFiles`).
+- **`happy-dom` in Vitest:** If using `TestContainer`, set `environmentOptions: {happyDOM: {settings: {disableIframePageLoading: false}}}` in `vitest.config.ts`.
+
+#### Real browser tests (`vitest-browser-react`)
+- Use real timers — omit `advanceTimer` (or pass `(ms) => new Promise(r => setTimeout(r, ms))`).
+- Do **not** call `installPointerEvent()` or `installMouseEvent()` — real browsers provide native `PointerEvent` and `MouseEvent`.
+- Pass the underlying DOM `HTMLElement` to `createTester(..., {root})` (e.g. `locator.element() as HTMLElement`).
+
+### Fake-timer mismatch pitfalls
+
+Always keep your timer mode and `advanceTimer` aligned:
+- **Fake timers enabled without `advanceTimer` (or bare `vi.useFakeTimers()` in Vitest):** `waitFor`, `userEvent`, and `triggerLongPress` will hang until timeout. In Vitest, always pass `{shouldAdvanceTime: true}` or `vi.stubGlobal('jest', {advanceTimersByTime: vi.advanceTimersByTime.bind(vi)})`.
+- **`advanceTimer: jest.advanceTimersByTime` / `vi.advanceTimersByTime` with real timers:** Fails or does not actually wait for async timers. Omit `advanceTimer` when using real timers.
+- **Missing timer flush in `afterEach`:** Pending focus/transition timers leak into the next test and cause spurious failures or `act(...)` warnings.
+
+### Test-quality discipline
+
+- **Scope tests to what you own:**
+  - On **stock React Aria Components**, test **application wiring and user flows** (filtering, state updates, callbacks, form submission, disabled gates, dialog confirm/cancel) — do not spend tests re-verifying stock RAC internal ARIA roles or arrow-key cycling.
+  - On **custom components built with `react-aria/*` hooks** (or custom ARIA widgets), test **full ARIA and keyboard conformance** across `'mouse'`, `'keyboard'`, and `'touch'`: selection/checked state (`aria-selected`/`aria-checked`), disabled items, keyboard navigation, Escape dismissal, and focus restoration.
+- **No reward hacking ("break it on purpose" check):**
+  - Never write vacuous assertions (`expect(container).toBeTruthy()`, `expect(true).toBe(true)`), mock away the component under test, or weaken assertions just to make a failing test pass.
+  - Every test must assert a user-visible state change or callback that would fail if the underlying handler, wiring, or ARIA attribute were broken.
 
 ### Tips and Tricks
-- The testers typically offers these things: a way to simulate common user interactions for the given component via a specified user modality (e.g. using mouse vs keyboard to toggle a menu), a way to get the various common elements that make up the component (e.g. the rows in a table), and a way to query the state of the component (e.g. get the selected rows in a table). Prefer using the testers for these use cases so that the user doesn't need to know what specific roles/elements/etc to target in their tests.
-- You can still simulate interactions manually in your test alongside the utilities provided by the tester. This can come in handy if you find that the tester doesn't cover a specific user flow or if one of its utilities isn't quite working as expected. After simulating your interaction, you can still
-use the tester to query for the component's state or trigger a different interaction utility.
-- Mouse drag interactions, simulated scrolling, and other mock reliant interactions are not available in these test utils since they depend heavily on how the user mocks things like clientHeight/Width/etc in their tests. These interactions need to be simulated manually by the user.
-- Some testers may support the notion of "long press" for certain interactions (e.g. long pressing a button to trigger its menu). To simulate this, you will need mock PointerEvent globally (see the installPointerEvent util) and provide a way to advance timers to the User via `advanceTimer`.
-- These test utils are compatible with not only JSDOM unit tests but browser tests as well (e.g. vitest-browser-react).
-- Methods that accept a target (`option`, `row`, `column`, `checkbox`, `radio`, `tab`) take a `number` (index), `string` (text content), or `HTMLElement`. Use the tester's own query methods (e.g. `getRows()`, `getOptions()`) to obtain an `HTMLElement` when you need one.
-- `find*` methods (`findOption`, `findRow`, `findTab`, `findCheckbox`, `findRadio`, `findCell`) throw when no matching element is found. Use plural getters (`getOptions()`, `getRows()`, etc.) when you need nullable lookups.
+- The testers work on **any WAI-ARIA APG–compliant component** — stock React Aria Components, custom `react-aria` hook widgets (`useRadioGroup`, `useMenu`, `useSelect`, `useComboBox`, `useTabs`, `useTable`, etc.), or custom ARIA markup. Prefer testers over brittle `querySelector` chains or hand-rolled `fireEvent.click`-only tests.
+- You can still simulate interactions manually alongside the testers when a flow isn't covered (e.g. clicking an action button inside a dialog), then use tester queries (`getModal()`, `getSelectedRows()`) to assert state.
+- Mouse drag interactions, simulated scrolling, and other mock-reliant interactions are not available in these test utils and should be simulated manually.
+- For long-press interactions, call `installPointerEvent()` (or `beforeAll(() => installPointerEvent())` when `globals: false`) and provide `advanceTimer` to `User`.
+- Methods that accept a target (`option`, `row`, `column`, `checkbox`, `radio`, `tab`) take a `number` (index), `string` (text content), or `HTMLElement`.
+- `find*` methods (`findOption`, `findRow`, `findTab`, `findCheckbox`, `findRadio`, `findCell`) throw actionable errors listing available candidates when no matching element is found. Use plural getters (`getOptions()`, `getRows()`, etc.) when you need nullable lookups.
 - Interacting with a disabled option, row, tab, checkbox, or radio throws across all modalities (`mouse`, `touch`, `keyboard`). Calling `open()` on a disabled trigger is a no-op so you can assert the overlay remains closed.
+- `RadioGroupTester.getSelectedRadio()` and `CheckboxGroupTester.getSelectedCheckboxes()` support both native `.checked` inputs and custom `aria-checked="true"` ARIA elements.
 - In `TableTester`, `getRows()` returns all non-header rows (across multiple bodies and any footer), and `getFooterRows()` auto-detects `<tfoot>` or accepts `{element}` for virtualized/div-based tables whose footers render as `role="rowgroup"`.
 - Link navigation assertions must be simulated manually. The testers do not assert navigation side effects.
 

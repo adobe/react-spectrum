@@ -1,0 +1,95 @@
+# @react-spectrum/test-utils
+
+> Compact API & usage reference for `@react-spectrum/test-utils` (shipped in `node_modules/@react-spectrum/test-utils/docs/llms.txt`). Re-exports all utilities and ARIA pattern testers from `@react-aria/test-utils`, plus responsive viewport helpers for React Spectrum.
+
+## Requirements & Installation
+
+- Peer dependencies: `react` (`^18 || ^19`), `react-dom` (`^18 || ^19`), `@testing-library/dom@10`, `@testing-library/user-event@14`, and optional `jest` (`^29.5 || ^30`, only required for `simulateMobile` / `simulateDesktop`). Node 22+ recommended.
+- Install: `npm install --save-dev @react-spectrum/test-utils`
+
+## S2 Component → ARIA Pattern Name Mapping
+
+Always pass the **ARIA pattern name** (not the S2 component name) to `createTester(...)`:
+
+| Pattern name | S2 Component | Key methods |
+|---|---|---|
+| `'CheckboxGroup'` | `CheckboxGroup` | `getCheckboxGroup()`, `getCheckboxes()`, `getSelectedCheckboxes()`, `findCheckbox({indexOrText})`, `toggleCheckbox({checkbox})` |
+| `'ComboBox'` | `ComboBox` | `getCombobox()`, `getTrigger()`, `getListbox()`, `getOptions()`, `open()`, `toggleOptionSelection({option})`, `close()` |
+| `'GridList'` | `ListView` | `getGridlist()`, `getRows()`, `getSelectedRows()`, `findRow({indexOrText})`, `toggleRowSelection({row})`, `triggerRowAction({row})` |
+| `'Menu'` | `Menu` / `MenuTrigger` | `getTrigger()`, `getMenu()`, `getOptions()`, `open()`, `toggleOptionSelection({option})`, `openSubmenu({submenuTrigger})`, `close()` |
+| `'Modal'` | `Dialog`, `AlertDialog`, `CustomDialog` | `getTrigger()`, `getModal()`, `open()`, `close()` |
+| `'Popover'` | `Popover` | `getTrigger()`, `getPopover()`, `open()`, `close()` |
+| `'RadioGroup'` | `RadioGroup` | `getRadioGroup()`, `getRadios()`, `getSelectedRadio()`, `findRadio({indexOrText})`, `triggerRadio({radio})` |
+| `'Select'` | `Picker` | `getTrigger()`, `getListbox()`, `getOptions()`, `open()`, `toggleOptionSelection({option})`, `close()` |
+| `'Table'` | `TableView` | `getTable()`, `getRows()`, `getFooterRows({element})`, `getColumns()`, `getSelectedRows()`, `toggleRowSelection({row})`, `toggleSort({column})`, `triggerRowAction({row})`, `toggleSelectAll()` |
+| `'Tabs'` | `Tabs` | `getTablist()`, `getTabs()`, `getTabpanels()`, `getSelectedTab()`, `getActiveTabpanel()`, `triggerTab({tab})` |
+| `'Tree'` | `TreeView` | `getTree()`, `getRows()`, `getSelectedRows()`, `toggleRowSelection({row})`, `toggleRowExpansion({row})`, `triggerRowAction({row})` |
+
+## Spectrum-Specific Exports (+ All `@react-aria/test-utils` Re-Exports)
+
+- `simulateMobile()` / `simulateDesktop()` — mock `matchMedia` to test mobile vs. desktop Spectrum variants (requires Jest).
+- Re-exported from `@react-aria/test-utils`: `User`, `installPointerEvent`, `installMouseEvent`, `triggerLongPress`, `pointerMap`, `TestContainer`, and all tester TypeScript types.
+
+## Multi-Modality Core Pattern
+
+```tsx
+import {act, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-spectrum/test-utils';
+
+installPointerEvent();
+
+describe.each(['mouse', 'keyboard', 'touch'] as const)('Projects (%s)', (interactionType) => {
+  let testUtilUser = new User({interactionType, advanceTimer: jest.advanceTimersByTime});
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    act(() => jest.runAllTimers());
+    jest.useRealTimers();
+  });
+
+  it('filters and selects rows', async () => {
+    let {getByRole} = render(<ProjectDashboard />);
+    let pickerTester = testUtilUser.createTester('Select', {
+      root: getByRole('button', {name: /status/i})
+    });
+    await pickerTester.toggleOptionSelection({option: 'Active'});
+
+    let tableTester = testUtilUser.createTester('Table', {
+      root: getByRole('grid', {name: 'Projects'})
+    });
+    await tableTester.toggleRowSelection({row: 'Alpha'});
+    expect(tableTester.getSelectedRows()).toHaveLength(1);
+  });
+});
+```
+
+## Runner Setup Recipes
+
+### Jest (fake timers)
+- Call `jest.useFakeTimers()`, pass `advanceTimer: jest.advanceTimersByTime` to `new User(...)`, and flush in `afterEach(() => { act(() => jest.runAllTimers()); })`.
+- Mock `clientWidth` / `clientHeight` when testing virtualized S2 collections (`TableView`, `ListView`, `TreeView`) in `jsdom`.
+
+### Vitest (`globals: false`, `jsdom` or `happy-dom`)
+- Import `{afterEach, beforeAll, describe, expect, it, vi}` from `'vitest'` — do not reference `jest.*`.
+- Call `afterEach(cleanup)` explicitly from `@testing-library/react`.
+- Call `beforeAll(() => installPointerEvent())` (returns a cleanup function automatically run by Vitest).
+- **Fake timers (critical):** Use `vi.useFakeTimers({shouldAdvanceTime: true})` + `advanceTimer: vi.advanceTimersByTime` (or `vi.stubGlobal('jest', {advanceTimersByTime: vi.advanceTimersByTime.bind(vi)})`), flush timers and call `vi.useRealTimers()` in `afterEach`. Bare `vi.useFakeTimers()` hangs `userEvent`/`waitFor`.
+- **`jsdom` notes:** Importing `@testing-library/jest-dom/vitest` provides DOM matchers and also polyfills `CSS.escape` (which `jsdom` lacks; otherwise polyfill `CSS.escape` in `setupFiles`).
+- **`happy-dom` note:** Set `environmentOptions: {happyDOM: {settings: {disableIframePageLoading: false}}}` when using `TestContainer`.
+
+### Real Browser (`vitest-browser-react`)
+- Use real timers and omit `installPointerEvent()` / `installMouseEvent()`.
+
+## S2-Specific Notes & Contracts
+
+- S2 `TableView` is virtualized and renders footers as `role="rowgroup"` rather than `<tfoot>`; pass the footer row group via `tableTester.getFooterRows({element})`.
+- `find*` methods throw actionable errors listing available candidates; use plural getters for nullable lookups.
+- Interacting with disabled items throws across all modalities; `open()` on a disabled trigger is a no-op.
+- For stock S2 components, focus tests on application wiring and user flows (state, filtering, callbacks, confirmation dialogs) rather than re-testing S2's internal ARIA mechanics.
+
+## Online Docs
+
+- Full documentation: https://react-spectrum.adobe.com/testing

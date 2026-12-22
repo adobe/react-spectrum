@@ -2,7 +2,7 @@
 
 This package is part of [react-spectrum](https://github.com/adobe/react-spectrum). See the repo for more details.
 
-See the [React Aria testing docs](https://react-aria.adobe.com/testing#react-aria-test-utils) for usage.
+See the [React Aria testing docs](https://react-aria.adobe.com/testing#react-aria-test-utils) for usage. A compact reference for developers and AI agents is also bundled in [`docs/llms.txt`](./docs/llms.txt) (`node_modules/@react-aria/test-utils/docs/llms.txt`).
 
 `@react-aria/test-utils` is a set of testing utilities that aims to make writing unit tests easier for consumers of React Aria or for users who have built their own components following the respective ARIA pattern specification.
 
