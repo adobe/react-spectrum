@@ -198,7 +198,6 @@ ComboBox:
           - '**/ComboBox.tsx'
           - 'packages/{react-aria,react-stately}/src/combobox/**'
 
-
 ContextualHelp:
   - changed-files:
       - any-glob-to-any-file: '**/ContextualHelp.tsx'
@@ -293,7 +292,6 @@ InlineAlert:
   - changed-files:
       - any-glob-to-any-file: '**/InlineAlert.tsx'
 
-
 LabeledValue:
   - changed-files:
       - any-glob-to-any-file: '**/LabeledValue.tsx'
@@ -367,7 +365,6 @@ NumberField:
       - any-glob-to-any-file:
           - '**/NumberField.tsx'
           - 'packages/{react-aria,react-stately}/src/numberfield/**'
-
 
 Picker:
   - changed-files:
@@ -519,7 +516,6 @@ TagGroup:
       - any-glob-to-any-file:
           - '**/TagGroup.tsx'
           - 'packages/react-aria/src/tag/**'
-
 
 TextArea:
   - changed-files:
