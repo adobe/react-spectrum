@@ -112,6 +112,7 @@ A filter accepts an exact scenario ID or a whole fixture, separated by commas. F
 | `table` | 10,000 virtualized rows × six columns, fixed 40 px rows | Mount, scroll 4,000 px near the top or after traversing 4,000 rows, update one visible record, select all rows, shift-click a 4,001-row range |
 | `infinite` | A virtualized table that loads 50-row pages from 500 prepared records | Scroll 4,000 px while two more pages load |
 | `table-measured` | 1,000 virtualized rows × eight columns, measured heights and wrapping labels | Mount, drag the labels resizer, narrow/widen labels, resize another column, narrow or continuously animate the container with fitted labels |
+| `table-content-sized` | 6 virtualized rows × eight columns in a table without a fixed height | Narrow or continuously animate the container with fitted labels |
 | `variable` | 10,000 virtualized items with wrapping descriptions | Mount, scroll 4,000 px near the top or after traversing 160,000 px, narrow from 600 to 360 px |
 | `collection` | 100 GridList records, a prepared 50-record page, and a replacement dataset | Append, delete five selected records, replace the dataset |
 | `tree` | 20 projects with 50 files each | Expand, navigate into a project, collapse |
@@ -121,6 +122,8 @@ A filter accepts an exact scenario ID or a whole fixture, separated by commas. F
 | `dnd` | 200 draggable cards beside an independently controlled text field | Type after pointer input, plus a baseline that types while already in keyboard mode |
 
 `table-measured` uses `estimatedRowHeight: 32` and rows containing two, four, or six wrapping labels. Its discrete actions change the labels column from 300 to 100 px, widen it back, resize another column from 150 to 170 px while labels remain narrow, or narrow the container from 1,000 to 800 px. Container actions first fit the labels column, so it shares the flexible width equally with the review column: 199 px each at 1,000 px and 99 px each at 800 px. Narrowing the container therefore rewraps labels and changes row heights, as a sidebar opening beside a wrapping column would. `table-measured.resize-animation` starts from the same fitted layout and animates container width between 1,000 and 800 px over five 600 ms legs, ending at 800 px. This exercises repeated ResizeObserver, table context updates, and row remeasurement during a sidebar animation; it does not drive a column resize handle. Completion requires the animation to end, three stable layout frames, the requested column widths, natural content heights, and contiguous rows filling the viewport.
+
+`table-content-sized` runs the same two container actions on a table whose height follows its rows. It uses neither `ResizableTableContainer` nor `shouldObserveItemSize`, so the table grows inside its own ResizeObserver callback. Completion requires every row to be rendered.
 
 `table.scroll-deep` first traverses 160,000 px in the same mounted table using a browser-generated wheel gesture at 40,000 px/s. This preparation builds scroll history outside the measurement window. It then measures the same 4,000 px at 2,000 px/s as `table.scroll`, ending at row 4,100. `variable.scroll-deep` does the same in the variable-height list: rows skipped by the fast traversal keep their estimated heights, rows near the destination are measured as they render, and the measured scroll must settle to a valid layout beyond record 1,000. The history distance is fixed as `--scale` increases the dataset. Each deep action adds about four seconds of preparation per trial, plus rendering overhead.
 
@@ -163,7 +166,7 @@ Lower values are better for both primary metrics:
 | Metric | Used for | Meaning |
 | --- | --- | --- |
 | `opportunity` | Discrete actions | Time from the initiating trusted event to two animation-frame callbacks after the expected DOM/focus state is observed. A rendering-opportunity proxy, not proof that pixels were presented. |
-| `frameMean` | `table.scroll`, `table.scroll-deep`, `variable.scroll`, `variable.scroll-deep`, `infinite.scroll`, `table-measured.resize-drag`, `table-measured.resize-animation` | Mean animation-frame callback interval within a trial. Measures main-thread callback cadence, not compositor frame delivery. The action's total duration is not the score. |
+| `frameMean` | `table.scroll`, `table.scroll-deep`, `variable.scroll`, `variable.scroll-deep`, `infinite.scroll`, `table-measured.resize-drag`, `table-measured.resize-animation`, `table-content-sized.resize-animation` | Mean animation-frame callback interval within a trial. Measures main-thread callback cadence, not compositor frame delivery. The action's total duration is not the score. |
 
 Base and candidate columns show medians of trial values. **Paired change** is estimated from each launch's candidate median minus its base median, so it may differ from subtracting the two displayed columns. Negative changes favor the candidate. The interval describes uncertainty in that paired change.
 

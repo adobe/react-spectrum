@@ -312,6 +312,9 @@ output {
   overflow: auto;
   border: 1px solid #bcc6d3;
 }
+.measured-table.content-sized {
+  height: auto;
+}
 .measured-table [role='row'] {
   height: auto;
 }

@@ -12,6 +12,18 @@ type useResizeObserverOptionsType<T> = {
   onResize: () => void;
 };
 
+function getObservedSize(element: Element, box: ResizeObserverBoxOptions | undefined): string {
+  let {width, height} = element.getBoundingClientRect();
+  if (box === 'border-box') {
+    return `${width} ${height}`;
+  }
+
+  // Scrollbars and padding resize the content box without resizing the border box.
+  let {clientWidth, clientHeight} = element;
+  let {padding} = getComputedStyle(element);
+  return `${width} ${height} ${clientWidth} ${clientHeight} ${padding}`;
+}
+
 export function useResizeObserver<T extends Element>(
   options: useResizeObserverOptionsType<T>
 ): void {
@@ -32,18 +44,37 @@ export function useResizeObserver<T extends Element>(
         window.removeEventListener('resize', onResizeEvent, false);
       };
     } else {
+      let isActive = true;
+      let frame: number | null = null;
+      let observe = () => resizeObserverInstance.observe(element, {box});
       const resizeObserverInstance = new window.ResizeObserver(entries => {
         if (!entries.length) {
           return;
         }
 
+        let before = getObservedSize(element, box);
         onResizeEvent();
+        // onResize can clean up this effect synchronously, e.g. by unmounting inside flushSync.
+        if (!isActive) {
+          return;
+        }
+
+        let after = getObservedSize(element, box);
+
+        // The browser reports a "ResizeObserver loop" error if onResize resizes the observed element.
+        // Observing it again in the next frame still notifies about the new size, without the error.
+        if (before !== after) {
+          resizeObserverInstance.unobserve(element);
+          frame = requestAnimationFrame(observe);
+        }
       });
-      resizeObserverInstance.observe(element, {box});
+      observe();
 
       return () => {
-        if (element) {
-          resizeObserverInstance.unobserve(element);
+        isActive = false;
+        resizeObserverInstance.disconnect();
+        if (frame != null) {
+          cancelAnimationFrame(frame);
         }
       };
     }

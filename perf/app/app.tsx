@@ -338,6 +338,8 @@ function App() {
             <CellTableFixture items={items} />
           ) : fixture === 'table-measured' ? (
             <MeasuredTableFixture items={items} />
+          ) : fixture === 'table-content-sized' ? (
+            <MeasuredTableFixture items={items} isContentSized />
           ) : fixture === 'variable' ? (
             <VariableFixture items={projectRecords} />
           ) : fixture === 'collection' ? (

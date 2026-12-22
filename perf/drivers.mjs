@@ -296,24 +296,62 @@ const measuredTableLayout = (size, labels = 300, name = 150, width = 1000) => {
     columns: [name, labelsWidth, 90, 90, 90, 90, 90, review]
   };
 };
+const contentSizedLayout = (...args) => ({...measuredTableLayout(...args), contentSized: true});
 const labelsWidth = width =>
   condition('.measured-table [data-column="labels"]', {
     style: {property: 'width', value: `${width}px`}
   });
-async function resizeMeasuredTable({page, size}, button, labels) {
+async function resizeMeasuredTable({page, size}, button, labels, layout = measuredTableLayout) {
   await page.locator(button).click();
-  await page.evaluate(
-    expected => window.__bench.settleLayout(expected),
-    measuredTableLayout(size, labels)
-  );
+  await page.evaluate(expected => window.__bench.settleLayout(expected), layout(size, labels));
 }
 const narrowMeasuredTable = context => resizeMeasuredTable(context, '#table-narrow', 100);
-const fitMeasuredTable = context => resizeMeasuredTable(context, '#table-fit', 'fit');
 const resizer = '.measured-table [data-column="labels"] .react-aria-ColumnResizer';
-const containerResized = () => [
-  condition('.measured-table-container', {style: {property: 'width', value: '800px'}}),
-  labelsWidth(99)
-];
+const containerResized = condition('.measured-table-container', {
+  style: {property: 'width', value: '800px'}
+});
+
+async function verifyMeasuredRows({page}) {
+  let rows = await page.locator('.measured-table [data-record]').evaluateAll(rows =>
+    rows.map(row => ({
+      id: row.getAttribute('data-record'),
+      name: row.querySelector('[role="rowheader"]').textContent
+    }))
+  );
+  if (rows.some(row => row.name !== recordLabel(row.id))) {
+    invalidRows();
+  }
+}
+
+const sidePanelActions = (layout, conditions) => ({
+  'resize-animation': {
+    prepare: context => resizeMeasuredTable(context, '#table-fit', 'fit', layout),
+    spec: size => ({
+      ...click('#table-animate', [
+        condition('.measured-table-container', {
+          attribute: 'data-resize-animation',
+          value: 'done'
+        }),
+        ...conditions
+      ]),
+      frames: true,
+      layout: layout(size, 'fit', 150, 800)
+    }),
+    verify: ({sample}) => {
+      let elapsed = sample.frameIntervals.reduce((total, interval) => total + interval, 0);
+      if (elapsed < 2800) {
+        throw new Error('Frame measurements did not span the three-second resize animation.');
+      }
+    }
+  },
+  container: {
+    prepare: context => resizeMeasuredTable(context, '#table-fit', 'fit', layout),
+    spec: size => ({
+      ...click('#table-container-resize', conditions),
+      layout: layout(size, 'fit', 150, 800)
+    })
+  }
+});
 
 const collectionRows = (expected, selected, final) => [
   ordered('.mutation-list [data-record]', expected),
@@ -606,38 +644,9 @@ export const drivers = {
   'table-measured': {
     prepare: ({page, size}) =>
       page.evaluate(expected => window.__bench.settleLayout(expected), measuredTableLayout(size)),
-    verify: async ({page}) => {
-      let rows = await page.locator('.measured-table [data-record]').evaluateAll(rows =>
-        rows.map(row => ({
-          id: row.getAttribute('data-record'),
-          name: row.querySelector('[role="rowheader"]').textContent
-        }))
-      );
-      if (rows.some(row => row.name !== recordLabel(row.id))) {
-        invalidRows();
-      }
-    },
+    verify: verifyMeasuredRows,
     actions: {
-      'resize-animation': {
-        prepare: fitMeasuredTable,
-        spec: size => ({
-          ...click('#table-animate', [
-            condition('.measured-table-container', {
-              attribute: 'data-resize-animation',
-              value: 'done'
-            }),
-            ...containerResized()
-          ]),
-          frames: true,
-          layout: measuredTableLayout(size, 'fit', 150, 800)
-        }),
-        verify: ({sample}) => {
-          let elapsed = sample.frameIntervals.reduce((total, interval) => total + interval, 0);
-          if (elapsed < 2800) {
-            throw new Error('Frame measurements did not span the three-second resize animation.');
-          }
-        }
-      },
+      ...sidePanelActions(measuredTableLayout, [containerResized, labelsWidth(99)]),
       mount: {
         spec: size => ({...click('#mount', [labelsWidth(300)]), layout: measuredTableLayout(size)})
       },
@@ -692,15 +701,14 @@ export const drivers = {
           ]),
           layout: measuredTableLayout(size, 100, 170)
         })
-      },
-      container: {
-        prepare: fitMeasuredTable,
-        spec: size => ({
-          ...click('#table-container-resize', containerResized()),
-          layout: measuredTableLayout(size, 'fit', 150, 800)
-        })
       }
     }
+  },
+  'table-content-sized': {
+    prepare: ({page, size}) =>
+      page.evaluate(expected => window.__bench.settleLayout(expected), contentSizedLayout(size)),
+    verify: verifyMeasuredRows,
+    actions: sidePanelActions(contentSizedLayout, [containerResized])
   },
   variable: {
     prepare: ({page, size}) =>

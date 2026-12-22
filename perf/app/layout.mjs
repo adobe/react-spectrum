@@ -15,7 +15,9 @@ export function validLayout(snapshot, expected) {
     Math.abs(snapshot.width - expected.width) > 1 ||
     snapshot.height <= 0 ||
     !snapshot.rows.length ||
-    snapshot.rows.length >= expected.total
+    (expected.contentSized
+      ? snapshot.rows.length !== expected.total
+      : snapshot.rows.length >= expected.total)
   ) {
     return false;
   }
