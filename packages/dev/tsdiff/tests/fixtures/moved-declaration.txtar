@@ -1,0 +1,74 @@
+@fixture/dep moves its private X, unchanged, from item.d.ts to x.d.ts.
+@fixture/q stops using it and @fixture/r starts, so only QProps and RProps
+are reported.
+-- base/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- base/packages/dep/dist/index.d.ts --
+export {Item} from './item';
+-- base/packages/dep/dist/item.d.ts --
+interface X {
+  value: string;
+}
+export interface Item {
+  x: X;
+}
+-- base/packages/q/package.json --
+{
+  "name": "@fixture/q",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/packages/q/dist/index.d.ts --
+import {Item} from '@fixture/dep';
+export interface QProps {
+  item: Item;
+}
+-- base/packages/r/package.json --
+{
+  "name": "@fixture/r",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- base/packages/r/dist/index.d.ts --
+export interface RProps {
+  label: string;
+}
+-- branch/packages/dep/package.json --
+{"name": "@fixture/dep", "version": "1.0.0", "types": "dist/index.d.ts"}
+-- branch/packages/dep/dist/index.d.ts --
+export {Item} from './item';
+-- branch/packages/dep/dist/item.d.ts --
+import {X} from './x';
+export interface Item {
+  x: X;
+}
+-- branch/packages/dep/dist/x.d.ts --
+export interface X {
+  value: string;
+}
+-- branch/packages/q/package.json --
+{
+  "name": "@fixture/q",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/q/dist/index.d.ts --
+export interface QProps {
+  label: string;
+}
+-- branch/packages/r/package.json --
+{
+  "name": "@fixture/r",
+  "version": "1.0.0",
+  "types": "dist/index.d.ts",
+  "dependencies": {"@fixture/dep": "^1.0.0"}
+}
+-- branch/packages/r/dist/index.d.ts --
+import {Item} from '@fixture/dep';
+export interface RProps {
+  label: string;
+  item: Item;
+}

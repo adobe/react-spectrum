@@ -1,0 +1,47 @@
+The branch adds a property to @fixture/b's Options, which @fixture/a's AProps
+uses. The report shows the change under @fixture/b, and again under Referenced
+types with AProps as a dependent. Options' optional methods, one of them
+overloaded, keep their `?` on every line (U33).
+-- base/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/b": "^1.0.0"}
+}
+-- base/packages/a/dist/types.d.ts --
+import {Options} from '@fixture/b';
+export interface AProps {
+  options: Options;
+}
+-- base/packages/b/package.json --
+{"name": "@fixture/b", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- base/packages/b/dist/types.d.ts --
+export interface Options {
+  size: number;
+  clear?(): void;
+  format?(value: string): string;
+  format?(value: number): string;
+}
+-- branch/packages/a/package.json --
+{
+  "name": "@fixture/a",
+  "version": "1.0.0",
+  "types": "dist/types.d.ts",
+  "dependencies": {"@fixture/b": "^1.0.0"}
+}
+-- branch/packages/a/dist/types.d.ts --
+import {Options} from '@fixture/b';
+export interface AProps {
+  options: Options;
+}
+-- branch/packages/b/package.json --
+{"name": "@fixture/b", "version": "1.0.0", "types": "dist/types.d.ts"}
+-- branch/packages/b/dist/types.d.ts --
+export interface Options {
+  size: number;
+  color?: string;
+  clear?(): void;
+  format?(value: string): string;
+  format?(value: number): string;
+}

@@ -1,0 +1,24 @@
+---
+source: tests/fixtures.rs
+description: "@fixture/dep declares a private X in left.d.ts and another in right.d.ts, and neither changes. @fixture/c switches from the left one to the right one. Its api.json calls each @fixture/dep:X, but they're different declarations, so only CProps is reported."
+input_file: tests/fixtures/switched-declaration.txtar
+---
+base (local): @fixture/c, @fixture/dep
+branch (local): @fixture/c, @fixture/dep
+
+
+### Summary
+
+- **Breaking changes (1 package):** `@fixture/c` (1 breaking)
+
+
+### @fixture/c
+
+#### @fixture/c:CProps (breaking)
+```diff
+ CProps {
+-  item: L
++  item: R
+ }
+```
+-----------------------------------
