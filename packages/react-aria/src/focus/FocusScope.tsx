@@ -23,6 +23,7 @@ import {
 import {getInteractionModality, Modality} from '../interactions/useFocusVisible';
 import {getOwnerDocument, getOwnerWindow} from '../utils/domHelpers';
 import {isAndroid, isChrome} from '../utils/platform';
+import {isEventComposing} from '../utils/keyboard';
 import {isFocusable, isTabbable} from '../utils/isFocusable';
 import React, {JSX, ReactNode, useContext, useEffect, useMemo, useRef} from 'react';
 import {useEffectEvent} from '../utils/useEffectEvent';
@@ -374,7 +375,7 @@ function useFocusContainment(scopeRef: RefObject<Element[] | null>, contain?: bo
         e.ctrlKey ||
         e.metaKey ||
         !shouldContainFocus(scopeRef) ||
-        e.isComposing
+        isEventComposing(e)
       ) {
         return;
       }
@@ -715,7 +716,7 @@ function useRestoreFocus(
         e.ctrlKey ||
         e.metaKey ||
         !shouldContainFocus(scopeRef) ||
-        e.isComposing
+        isEventComposing(e)
       ) {
         return;
       }

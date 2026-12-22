@@ -39,6 +39,7 @@ import {getOwnerDocument} from '../utils/domHelpers';
 import intlMessages from '../../intl/autocomplete/*.json';
 import {isAndroid, isIOS} from '../utils/platform';
 import {isCtrlKeyPressed} from '../utils/keyboard';
+import {isEventComposing} from '../utils/keyboard';
 import {mergeProps} from '../utils/mergeProps';
 import {mergeRefs} from '../utils/mergeRefs';
 import {
@@ -322,7 +323,7 @@ export function useAutocomplete<T>(
   // For textfield specific keydown operations
   let onKeyDown = (e: BaseEvent<ReactKeyboardEvent<any>>) => {
     keyDownTarget.current = getEventTarget(e) as Element;
-    if (e.nativeEvent.isComposing) {
+    if (isEventComposing(e)) {
       return;
     }
 

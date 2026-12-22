@@ -4,6 +4,7 @@ import {Button, ButtonProps, Modal, ModalOverlay} from 'react-aria-components';
 import {fontRelative, lightDark, style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {getActiveElement} from '@react-aria/utils';
 import {getLibraryFromPage, getLibraryLabel} from './library';
+import {isEventComposing} from 'react-aria/private/utils/keyboard';
 import {Provider, Button as S2Button, ButtonProps as S2ButtonProps} from '@react-spectrum/s2';
 import React, {lazy, useCallback, useEffect, useRef, useState} from 'react';
 import Search from '@react-spectrum/s2/icons/Search';
@@ -108,7 +109,7 @@ export default function SearchMenuTrigger({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) {
+      if (isEventComposing(e)) {
         // avoid intercepting IME input
         return;
       }
