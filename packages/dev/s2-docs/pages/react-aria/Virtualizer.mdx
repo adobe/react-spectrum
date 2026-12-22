@@ -798,6 +798,32 @@ function ExpandableItem({item}) {
 }
 ```
 
+## Styling item wrappers
+
+Virtualizer wraps each item in an element that the layout positions and sizes. Use the `itemClassName` prop to add a class that aligns the content inside these wrappers. The layout controls the size and position of the wrapper itself, so avoid properties such as `padding`, `margin`, and `min-height`.
+
+Provide a function to compute the class from the <TypeLink links={docs.links} type={docs.exports.LayoutInfo} />. In a table, its `type` is `cell` for body cells, `column` for column headers, `row` and `headerrow` for rows, and `rowgroup` and `header` for the groups around them.
+
+This example vertically centers cells that are shorter than their row. Use a grid with `align-items` for this. Items are measured while their wrapper has no height, so centering with flexbox or `align-content` can result in rows that are too short.
+
+```tsx
+<Virtualizer
+  layout={TableLayout}
+  layoutOptions={{estimatedRowHeight: 40}}
+  /*- begin highlight -*/
+  itemClassName={layoutInfo => layoutInfo.type === 'cell' ? 'cell-wrapper' : undefined}>
+  {/*- end highlight -*/}
+  {/* ... */}
+</Virtualizer>
+```
+
+```css
+.cell-wrapper {
+  display: grid;
+  align-items: center;
+}
+```
+
 ## Examples
 
 <ExampleList tag="virtualizer" pages={props.pages} />
