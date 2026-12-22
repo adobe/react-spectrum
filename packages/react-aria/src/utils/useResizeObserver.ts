@@ -12,6 +12,18 @@ type useResizeObserverOptionsType<T> = {
   onResize: () => void;
 };
 
+function getObservedSize(element: Element, box?: ResizeObserverBoxOptions): string {
+  let {width, height} = element.getBoundingClientRect();
+  if (box === 'border-box') {
+    return `${width} ${height}`;
+  }
+
+  // Scrollbars and padding resize the content box without resizing the border box.
+  let {clientWidth, clientHeight} = element;
+  let {padding} = getComputedStyle(element);
+  return `${width} ${height} ${clientWidth} ${clientHeight} ${padding}`;
+}
+
 export function useResizeObserver<T extends Element>(
   options: useResizeObserverOptionsType<T>
 ): void {
@@ -40,18 +52,18 @@ export function useResizeObserver<T extends Element>(
           return;
         }
 
-        let before = element.getBoundingClientRect();
+        let before = getObservedSize(element, box);
         onResizeEvent();
         // onResize can clean up this effect synchronously, e.g. by unmounting inside flushSync.
         if (!isActive) {
           return;
         }
 
-        let after = element.getBoundingClientRect();
+        let after = getObservedSize(element, box);
 
         // The browser reports a "ResizeObserver loop" error if onResize resizes the observed element.
         // Observing it again in the next frame still notifies about the new size, without the error.
-        if (before.width !== after.width || before.height !== after.height) {
+        if (before !== after) {
           resizeObserverInstance.unobserve(element);
           frame = requestAnimationFrame(observe);
         }

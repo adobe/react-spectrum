@@ -57,3 +57,38 @@ it('stops observing when onResize synchronously unmounts the component', async (
     element.remove();
   }
 });
+
+it('does not cause a ResizeObserver loop when onResize changes the padding', async () => {
+  let resizeObserverErrors: string[] = [];
+  let onError = (e: ErrorEvent) => {
+    if (e.message.includes('ResizeObserver loop')) {
+      resizeObserverErrors.push(e.message);
+    }
+  };
+  window.addEventListener('error', onError);
+  let element = document.createElement('div');
+  element.style.cssText = 'box-sizing: border-box; width: 100px; height: 50px';
+  document.body.append(element);
+  let nextFrames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+  let widths: number[] = [];
+  let onResize = () => {
+    element.style.padding = element.offsetWidth === 200 ? '10px' : '0px';
+    widths.push(element.clientWidth - 2 * parseFloat(element.style.padding));
+  };
+
+  try {
+    await render(<Observed element={element} onResize={onResize} />);
+    await nextFrames();
+    widths = [];
+    element.style.width = '200px';
+    await nextFrames();
+    await nextFrames();
+
+    expect(resizeObserverErrors).toEqual([]);
+    expect(widths).toEqual([180, 180]);
+  } finally {
+    window.removeEventListener('error', onError);
+    element.remove();
+  }
+});
