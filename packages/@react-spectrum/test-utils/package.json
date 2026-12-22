@@ -50,9 +50,6 @@
       "optional": true
     }
   },
-  "engines": {
-    "node": ">=22"
-  },
   "targets": {
     "types": false
   }
