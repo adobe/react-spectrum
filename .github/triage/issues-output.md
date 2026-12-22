@@ -12,9 +12,13 @@ collapse the comment into one paragraph (omit optional paragraphs that do not
 apply):
 
 ```markdown
+AI-generated triage for maintainer review; not a maintainer decision.
+
 **<Readiness>** (<likely area>). **Recommended handling:** <recommendation>.
 
 <1–3 sentences: concise policy reason and decisive attributed evidence.>
+
+**Possible duplicate:** <optional — only if pre-fetched candidate open issues include a clearly close match not already addressed as a duplicate or linked in the thread; cite 1–2 closest matches as `#NUMBER` and frame as unconfirmed for maintainer review.>
 
 **Unresolved decision:** <optional — only if readiness is not Needs author information and the issue itself leaves a decision-changing question open.>
 
@@ -22,9 +26,11 @@ apply):
 ```
 
 ### Summary and attribution rules
-- Frame recommended handling explicitly as a maintainer recommendation—never a
-  team commitment, closure, or contribution promise. "Likely area" is enough; do
-  not assert ownership or add routing disclaimers.
+- Start every comment with the AI attribution shown above, even when a generated
+  footer is also present. Frame recommended handling as an automated
+  recommendation for maintainer review—never a maintainer decision, team
+  commitment, closure, or contribution promise. "Likely area" is enough; do not
+  assert ownership or add routing disclaimers.
 - Give a handling-specific policy reason and only the attributed evidence needed
   to confirm or override the recommendation—do not re-narrate the bug mechanism.
   For **Team investment candidate**, connect active-package scope to concrete
@@ -44,6 +50,16 @@ apply):
   interaction"`.
 - If the report suggests severe accessibility or data-loss impact, flag it for
   prompt maintainer review without spending extra reads to verify severity.
+- Include `**Possible duplicate:**` only when
+  `/tmp/gh-aw/agent/candidate-duplicates.json` includes at least one open issue
+  that clearly describes the same bug or request (not merely the same component)
+  and is not already cited in the issue body or discussion. Cite 1–2 of the
+  closest matches by `#NUMBER` only (never copy candidate titles, URLs, or text
+  verbatim into the comment or digest), frame each as an unconfirmed search
+  match for maintainer review, and never claim it is a confirmed duplicate or
+  let it override readiness or recommended handling. Omit the line completely
+  when Step 3 already handled duplication from the thread, when no candidate is
+  a close match, or when the lookup was unavailable.
 
 ### `Unresolved decision:` and `Next action:`
 - When readiness is **Needs author information**, omit `Unresolved decision:`
@@ -91,6 +107,8 @@ Follow the workflow's report path and 350-word limit with three sections:
   caveat (if any), classification rationale (including skipped update for
   uncertainty), and any coverage/access gaps (whether they forced **Assessment
   incomplete** or left the recommendation unchanged).
+  Record `ai-triaged` and `maintainer review needed` as already present or
+  planned for request; neither means maintainer approval or successful execution.
 - **Evidence / blocking gaps:** minimal issue/comment citations, attributed
   claims, and the blocking gap if present. Whenever `issues-evidence-gate.md`
   applied (`support_evidence` is set to any of the four outcomes), you **must**
@@ -100,6 +118,7 @@ Follow the workflow's report path and 350-word limit with three sections:
   - `Support evidence: <established | confirmed unimplemented (in scope) | explicitly excluded | unresolved> — <citation or exact gap>`
   Omit empty categories.
 - **Run notes:** selected issue link, discussion pages read and omitted
-  coverage, source/docs lookup status, and repro inspection status. For a
-  lookup, include the question, source SHA, inspected coverage, and any ref
-  difference.
+  coverage, candidate-duplicate lookup status (and any `#NUMBER`s surfaced or
+  why none were close matches), source/docs lookup status, and repro inspection
+  status. For a lookup, include the question, source SHA, inspected coverage,
+  and any ref difference.

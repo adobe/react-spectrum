@@ -136,7 +136,12 @@ review**—do **not** ask for a reproduction or use case, and do **not** apply
    issue is **already resolved** or a **duplicate** (a bare link alone does not
    confirm resolution or duplication without reading the target—attribute
    unconfirmed claims instead). Do not search the backlog or codebase to check
-   for duplicates or fixes.
+   for duplicates or fixes. Pre-fetched open-issue matches in
+   `/tmp/gh-aw/agent/candidate-duplicates.json` are unconfirmed search
+   candidates only—they do **not** trigger Step 3, change readiness or
+   recommended handling, or justify extra reads; surface only clearly close
+   matches as unconfirmed possible duplicates under
+   `.github/triage/issues-output.md`.
 
 ### Step 4: Readiness gate (only when Steps 1–3 did not apply)
 
