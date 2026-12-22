@@ -11,7 +11,14 @@
  */
 
 import {act} from './act';
-import {formatTargetNode} from './utils';
+import {
+  assertFound,
+  describeElement,
+  findTrigger,
+  formatAriaAttrs,
+  formatTargetNode,
+  isDisabled
+} from './utils';
 import {SelectTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -48,17 +55,7 @@ export class SelectTester {
     this.user = user;
     this._interactionType = interactionType || 'mouse';
     // Handle case where the wrapper element is provided rather than the Select's button (aka RAC)
-    let buttons = within(root).queryAllByRole('button');
-    let triggerButton;
-    if (buttons.length === 0) {
-      triggerButton = root;
-    } else if (buttons.length === 1) {
-      triggerButton = buttons[0];
-    } else {
-      triggerButton = buttons.find(button => button.hasAttribute('aria-haspopup'));
-    }
-
-    this._trigger = triggerButton ?? root;
+    this._trigger = findTrigger(root, 'Select');
   }
   /**
    * Set the interaction type used by the select tester.
@@ -73,7 +70,7 @@ export class SelectTester {
   async open(opts: SelectOpenOpts = {}): Promise<void> {
     let {interactionType = this._interactionType} = opts;
     let trigger = this.getTrigger();
-    let isDisabled = trigger.hasAttribute('disabled');
+    let triggerDisabled = isDisabled(trigger);
 
     if (interactionType === 'mouse') {
       await this.user.click(this._trigger);
@@ -85,16 +82,20 @@ export class SelectTester {
     }
 
     await waitFor(() => {
-      if (!isDisabled && trigger.getAttribute('aria-controls') == null) {
-        throw new Error('No aria-controls found on select element trigger.');
+      if (!triggerDisabled && trigger.getAttribute('aria-controls') == null) {
+        throw new Error(
+          `No aria-controls found on select trigger ${describeElement(trigger)} (${formatAriaAttrs(trigger, ['aria-expanded', 'aria-haspopup'])}).`
+        );
       } else {
         return true;
       }
     });
     let listBoxId = trigger.getAttribute('aria-controls');
     await waitFor(() => {
-      if (!isDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
-        throw new Error(`ListBox with id of ${listBoxId} not found in document.`);
+      if (!triggerDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
+        throw new Error(
+          `ListBox with id "${listBoxId}" (from aria-controls on ${describeElement(trigger)}) not found in document.`
+        );
       } else {
         return true;
       }
@@ -114,7 +115,7 @@ export class SelectTester {
     await waitFor(() => {
       if (document.activeElement !== this._trigger) {
         throw new Error(
-          `Expected the document.activeElement after closing the select dropdown to be the select component trigger but got ${document.activeElement}`
+          `Expected document.activeElement after closing the select dropdown to be the select trigger ${describeElement(this._trigger)}, but got ${describeElement(document.activeElement)}.`
         );
       } else {
         return true;
@@ -134,17 +135,19 @@ export class SelectTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
     let listbox = this.getListbox();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && listbox != null) {
-      option = within(listbox!).getByText(indexOrText).closest('[role=option]')! as HTMLElement;
+      option = within(listbox)
+        .queryByText(indexOrText)
+        ?.closest('[role=option]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {
@@ -152,14 +155,16 @@ export class SelectTester {
     let options = this.getOptions();
     let targetIndex = options.indexOf(option);
     if (targetIndex === -1) {
-      throw new Error('Option provided is not in the listbox');
+      throw new Error(`Option ${describeElement(option)} is not in the listbox.`);
     }
     if (document.activeElement === this.getListbox()) {
       await this.user.keyboard('[ArrowDown]');
     }
     let currIndex = options.indexOf(document.activeElement as HTMLElement);
     if (currIndex === -1) {
-      throw new Error('ActiveElement is not in the listbox');
+      throw new Error(
+        `Active element ${describeElement(document.activeElement)} is not in the listbox ${describeElement(this.getListbox())}.`
+      );
     }
     let direction = targetIndex > currIndex ? 'down' : 'up';
 
@@ -193,15 +198,15 @@ export class SelectTester {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
     }
 
+    if (isDisabled(option)) {
+      throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
+    }
+
     let isMultiSelect = listbox.getAttribute('aria-multiselectable') === 'true';
     let isSingleSelect = !isMultiSelect;
     closesOnSelect = closesOnSelect ?? isSingleSelect;
 
     if (interactionType === 'keyboard') {
-      if (option?.getAttribute('aria-disabled') === 'true') {
-        throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
-      }
-
       if (document.activeElement !== listbox && !listbox.contains(document.activeElement)) {
         act(() => listbox.focus());
       }
@@ -219,7 +224,7 @@ export class SelectTester {
       await waitFor(() => {
         if (document.activeElement !== this._trigger) {
           throw new Error(
-            `Expected the document.activeElement after selecting an option to be the select component trigger but got ${document.activeElement}`
+            `Expected document.activeElement after selecting an option to be the select trigger ${describeElement(this._trigger)}, but got ${describeElement(document.activeElement)}.`
           );
         } else {
           return true;

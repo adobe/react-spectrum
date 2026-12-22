@@ -87,9 +87,9 @@ describe('DialogTrigger', function () {
     expect(queryByRole('dialog')).toBeNull();
 
     let button = getByRole('button');
-    let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'modal'});
-    await dialogTester.open();
-    let dialog = dialogTester.getDialog();
+    let modalTester = testUtilUser.createTester('Modal', {root: button});
+    await modalTester.open();
+    let dialog = modalTester.getModal();
     expect(dialog).toBeVisible();
 
     let modal = getByTestId('modal');
@@ -135,9 +135,9 @@ describe('DialogTrigger', function () {
     expect(queryByRole('dialog')).toBeNull();
 
     let button = getByRole('button');
-    let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'popover'});
-    await dialogTester.open();
-    let dialog = dialogTester.getDialog();
+    let popoverTester = testUtilUser.createTester('Popover', {root: button});
+    await popoverTester.open();
+    let dialog = popoverTester.getPopover();
     expect(dialog).toBeVisible();
 
     let popover = getByTestId('popover');
@@ -288,11 +288,11 @@ describe('DialogTrigger', function () {
     );
 
     let button = getByRole('button');
-    let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'modal'});
-    await dialogTester.open();
-    let dialog = dialogTester.getDialog();
+    let modalTester = testUtilUser.createTester('Modal', {root: button});
+    await modalTester.open();
+    let dialog = modalTester.getModal();
     expect(document.activeElement).toBe(dialog);
-    await dialogTester.close();
+    await modalTester.close();
     // now that it's been unmounted, run the raf callback
     act(() => {
       jest.runAllTimers();
@@ -894,13 +894,15 @@ describe('DialogTrigger', function () {
       </Provider>
     );
     let button = getByRole('button');
-    await user.click(button);
+    let outerTester = testUtilUser.createTester('Modal', {root: button});
+    await outerTester.open();
 
     act(() => {
       jest.runAllTimers();
     });
 
-    let outerDialog = getByRole('dialog');
+    let outerDialog = outerTester.getModal();
+    expect(outerDialog).toHaveAttribute('id', 'outer-dialog');
 
     await waitFor(() => {
       expect(outerDialog).toBeVisible();
@@ -909,13 +911,15 @@ describe('DialogTrigger', function () {
     let outerInput = getByRole('textbox');
 
     expect(document.activeElement).toBe(outerInput);
-    await user.click(outerButton);
+    let innerTester = testUtilUser.createTester('Modal', {root: outerButton});
+    await innerTester.open();
 
     act(() => {
       jest.runAllTimers();
     });
 
-    let innerDialog = getByRole('dialog');
+    let innerDialog = innerTester.getModal();
+    expect(innerDialog).toHaveAttribute('id', 'inner-dialog');
 
     await waitFor(() => {
       expect(innerDialog).toBeVisible();

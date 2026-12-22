@@ -11,7 +11,15 @@
  */
 
 import {act} from './act';
-import {formatTargetNode, triggerLongPress} from './utils';
+import {
+  assertFound,
+  describeElement,
+  findTrigger,
+  formatAriaAttrs,
+  formatTargetNode,
+  isDisabled,
+  triggerLongPress
+} from './utils';
 import {MenuTesterOpts, UserOpts} from './types';
 import {waitFor, within} from '@testing-library/dom';
 
@@ -85,16 +93,7 @@ export class MenuTester {
       this._trigger = root;
     } else {
       // Handle case where element provided is a wrapper of the trigger button.
-      let buttons = within(root).queryAllByRole('button');
-      let triggerButton: HTMLElement | undefined;
-      if (buttons.length === 0) {
-        triggerButton = root;
-      } else if (buttons.length === 1) {
-        triggerButton = buttons[0];
-      } else {
-        triggerButton = buttons.find(button => button.hasAttribute('aria-haspopup'));
-      }
-      this._trigger = triggerButton ?? root;
+      this._trigger = findTrigger(root, 'Menu');
     }
 
     this._isSubmenu = isSubmenu || false;
@@ -114,7 +113,7 @@ export class MenuTester {
   async open(opts: MenuOpenOpts = {}): Promise<void> {
     let {needsLongPress, interactionType = this._interactionType, direction} = opts;
     let trigger = this.getTrigger();
-    let isDisabled = trigger.hasAttribute('disabled');
+    let triggerDisabled = isDisabled(trigger);
     if (interactionType === 'mouse' || interactionType === 'touch') {
       if (needsLongPress) {
         let pointerType = interactionType === 'mouse' ? 'mouse' : 'touch';
@@ -128,7 +127,7 @@ export class MenuTester {
       } else {
         await this.user.pointer({target: trigger, keys: '[TouchA]'});
       }
-    } else if (interactionType === 'keyboard' && !isDisabled) {
+    } else if (interactionType === 'keyboard' && !triggerDisabled) {
       if (direction === 'up') {
         act(() => trigger.focus());
         await this.user.keyboard('[ArrowUp]');
@@ -142,17 +141,21 @@ export class MenuTester {
     }
 
     await waitFor(() => {
-      if (trigger.getAttribute('aria-controls') == null && !isDisabled) {
-        throw new Error('No aria-controls found on menu trigger element.');
+      if (trigger.getAttribute('aria-controls') == null && !triggerDisabled) {
+        throw new Error(
+          `No aria-controls found on menu trigger ${describeElement(trigger)} (${formatAriaAttrs(trigger, ['aria-expanded', 'aria-haspopup'])}).`
+        );
       } else {
         return true;
       }
     });
-    if (!isDisabled) {
+    if (!triggerDisabled) {
       let menuId = trigger.getAttribute('aria-controls');
       await waitFor(() => {
         if (!menuId || document.getElementById(menuId) == null) {
-          throw new Error(`Menu with id of ${menuId} not found in document.`);
+          throw new Error(
+            `Menu with id "${menuId}" (from aria-controls on ${describeElement(trigger)}) not found in document.`
+          );
         } else {
           return true;
         }
@@ -166,19 +169,21 @@ export class MenuTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
     let menu = this.getMenu();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && menu != null) {
-      option = within(menu!)
-        .getByText(indexOrText)
-        .closest('[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]')! as HTMLElement;
+      option = within(menu)
+        .queryByText(indexOrText)
+        ?.closest(
+          '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]'
+        ) as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   /**
@@ -197,8 +202,11 @@ export class MenuTester {
     } = opts;
     let trigger = this.getTrigger();
 
-    if (!trigger.getAttribute('aria-controls') && !trigger.hasAttribute('aria-expanded')) {
-      await this.open({needsLongPress});
+    if (
+      !trigger.getAttribute('aria-controls') ||
+      trigger.getAttribute('aria-expanded') === 'false'
+    ) {
+      await this.open({needsLongPress, interactionType});
     }
 
     let menu = this.getMenu();
@@ -216,15 +224,11 @@ export class MenuTester {
         throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the menu.`);
       }
 
+      if (isDisabled(option)) {
+        throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
+      }
+
       if (interactionType === 'keyboard') {
-        if (option?.getAttribute('aria-disabled') === 'true') {
-          throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
-        }
-
-        if (document.activeElement !== menu && !menu.contains(document.activeElement)) {
-          act(() => menu.focus());
-        }
-
         await this.keyboardNavigateToOption({option});
         await this.user.keyboard(`[${keyboardActivation}]`);
       } else {
@@ -312,14 +316,13 @@ export class MenuTester {
     let {submenuTrigger, needsLongPress, interactionType = this._interactionType} = opts;
 
     let trigger = this.getTrigger();
-    let isDisabled = trigger.hasAttribute('disabled');
-    if (isDisabled) {
+    if (isDisabled(trigger)) {
       throw new Error(
         `Cannot open submenu because its parent menu's trigger "${formatTargetNode(trigger)}" is disabled.`
       );
     }
     if (!trigger.getAttribute('aria-controls')) {
-      await this.open({needsLongPress});
+      await this.open({needsLongPress, interactionType});
     }
     let menu = this.getMenu();
     if (!menu) {
@@ -328,15 +331,18 @@ export class MenuTester {
       );
     }
     if (typeof submenuTrigger === 'string') {
-      submenuTrigger = within(menu!)
-        .getByText(submenuTrigger)
-        .closest('[role=menuitem]')! as HTMLElement;
+      let match = within(menu)
+        .queryByText(submenuTrigger)
+        ?.closest('[role=menuitem]') as HTMLElement | null;
+      submenuTrigger = assertFound(
+        match,
+        'submenu trigger',
+        submenuTrigger,
+        this.getSubmenuTriggers()
+      );
     }
 
-    if (
-      submenuTrigger.getAttribute('aria-disabled') === 'true' ||
-      submenuTrigger.hasAttribute('disabled')
-    ) {
+    if (isDisabled(submenuTrigger)) {
       throw new Error(
         `Cannot open submenu because its trigger "${formatTargetNode(submenuTrigger)}" is disabled.`
       );
@@ -344,7 +350,7 @@ export class MenuTester {
 
     let submenuTriggerTester = new MenuTester({
       user: this.user,
-      interactionType: this._interactionType,
+      interactionType,
       root: submenuTrigger,
       isSubmenu: true,
       advanceTimer: this._advanceTimer,
@@ -356,13 +362,13 @@ export class MenuTester {
       await this.keyboardNavigateToOption({option: submenuTrigger});
       await this.user.keyboard('[ArrowRight]');
     } else {
-      await submenuTriggerTester.open();
+      await submenuTriggerTester.open({interactionType});
     }
 
     await waitFor(() => {
       if (submenuTriggerTester._trigger?.getAttribute('aria-expanded') !== 'true') {
         throw new Error(
-          'aria-expanded for the submenu trigger wasn\'t changed to "true", unable to confirm the existance of the submenu'
+          `aria-expanded on submenu trigger ${describeElement(submenuTrigger)} was not changed to "true" (${formatAriaAttrs(submenuTrigger, ['aria-expanded', 'aria-haspopup', 'aria-controls'])}), unable to confirm the existence of the submenu.`
         );
       } else {
         return true;
@@ -374,18 +380,24 @@ export class MenuTester {
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {
     let {option} = opts;
+    let menu = this.getMenu();
     let options = this.getOptions();
     let targetIndex = options.findIndex(opt => opt === option || opt.contains(option));
 
     if (targetIndex === -1) {
-      throw new Error('Option provided is not in the menu');
+      throw new Error(`Option ${describeElement(option)} is not in the menu.`);
     }
-    if (document.activeElement === this.getMenu()) {
+    if (menu && document.activeElement !== menu && !menu.contains(document.activeElement)) {
+      act(() => menu.focus());
+    }
+    if (document.activeElement === menu) {
       await this.user.keyboard('[ArrowDown]');
     }
     let currIndex = options.indexOf(document.activeElement as HTMLElement);
     if (currIndex === -1) {
-      throw new Error('ActiveElement is not in the menu');
+      throw new Error(
+        `Active element ${describeElement(document.activeElement)} is not in the menu ${describeElement(menu)}.`
+      );
     }
     let direction = targetIndex > currIndex ? 'down' : 'up';
 
@@ -406,7 +418,7 @@ export class MenuTester {
       await waitFor(() => {
         if (document.activeElement !== this.getTrigger()) {
           throw new Error(
-            `Expected the document.activeElement after closing the menu to be the menu trigger but got ${document.activeElement}`
+            `Expected document.activeElement after closing the menu to be the menu trigger ${describeElement(this.getTrigger())}, but got ${describeElement(document.activeElement)}.`
           );
         } else {
           return true;

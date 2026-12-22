@@ -10,57 +10,78 @@
  * governing permissions and limitations under the License.
  */
 
-/**
- * Enables reading pageX/pageY from fireEvent.mouse*(..., {pageX: ..., pageY: ...}).
- */
-export function installMouseEvent(): void {
-  let oldMouseEvent = MouseEvent;
-  beforeAll(() => {
-    global.MouseEvent = class FakeMouseEvent extends MouseEvent {
-      _init: {pageX: number; pageY: number};
-      constructor(name, init) {
-        super(name, init);
-        this._init = init;
-      }
-      get pageX() {
-        return this._init.pageX;
-      }
-      get pageY() {
-        return this._init.pageY;
-      }
-    };
+// Use defineProperty rather than prototype getters because happy-dom defines
+// pageX/pageY as own instance properties on MouseEvent.
+function definePageCoords(event: MouseEvent, init: {pageX?: number; pageY?: number}) {
+  let defaultPageX = event.pageX;
+  let defaultPageY = event.pageY;
+  Object.defineProperty(event, 'pageX', {
+    get: () => init.pageX ?? defaultPageX,
+    configurable: true
   });
-  afterAll(() => {
-    global.MouseEvent = oldMouseEvent;
+  Object.defineProperty(event, 'pageY', {
+    get: () => init.pageY ?? defaultPageY,
+    configurable: true
   });
 }
 
+function registerSetup(setup: () => void, teardown: () => void): (() => void) | void {
+  if (typeof beforeAll === 'function' && typeof afterAll === 'function') {
+    beforeAll(setup);
+    afterAll(teardown);
+  } else {
+    setup();
+    return teardown;
+  }
+}
+
+/**
+ * Enables reading pageX/pageY from fireEvent.mouse*(..., {pageX: ..., pageY: ...}).
+ *
+ * Registers `beforeAll`/`afterAll` automatically when global hooks exist; otherwise installs
+ * immediately and returns a cleanup function (e.g. `beforeAll(() => installMouseEvent())` in Vitest
+ * with `globals: false`).
+ */
+export function installMouseEvent(): (() => void) | void {
+  let oldMouseEvent: typeof globalThis.MouseEvent;
+  return registerSetup(
+    () => {
+      oldMouseEvent = globalThis.MouseEvent;
+      globalThis.MouseEvent = class FakeMouseEvent extends oldMouseEvent {
+        constructor(name: string, init?: MouseEventInit & {pageX?: number; pageY?: number}) {
+          super(name, init);
+          definePageCoords(this, init ?? {});
+        }
+      };
+    },
+    () => {
+      globalThis.MouseEvent = oldMouseEvent;
+    }
+  );
+}
+
 export function definePointerEvent(): void {
+  let BaseMouseEvent = globalThis.MouseEvent;
   // @ts-ignore
-  global.PointerEvent = class FakePointerEvent extends MouseEvent {
+  globalThis.PointerEvent = class FakePointerEvent extends BaseMouseEvent {
     _init: {
-      pageX: number;
-      pageY: number;
-      pointerType: string;
-      pointerId: number;
-      width: number;
-      height: number;
+      pageX?: number;
+      pageY?: number;
+      pointerType?: string;
+      pointerId?: number;
+      width?: number;
+      height?: number;
     };
-    constructor(name, init) {
+    constructor(name: string, init?: PointerEventInit & {pageX?: number; pageY?: number}) {
       super(name, init);
-      this._init = init;
+      this._init = init ?? {};
+      definePageCoords(this, this._init);
     }
     get pointerType() {
       return this._init.pointerType ?? 'mouse';
     }
     get pointerId() {
       return this._init.pointerId;
-    }
-    get pageX() {
-      return this._init.pageX;
-    }
-    get pageY() {
-      return this._init.pageY;
     }
     get width() {
       return this._init.width;
@@ -71,10 +92,27 @@ export function definePointerEvent(): void {
   };
 }
 
-export function installPointerEvent(): void {
-  beforeAll(definePointerEvent);
-  afterAll(() => {
-    // @ts-ignore
-    delete global.PointerEvent;
-  });
+/**
+ * Installs a `PointerEvent` polyfill for environments like jsdom and exposes `pageX`/`pageY`.
+ *
+ * Registers `beforeAll`/`afterAll` automatically when global hooks exist; otherwise installs
+ * immediately and returns a cleanup function (e.g. `beforeAll(() => installPointerEvent())` in
+ * Vitest with `globals: false`).
+ */
+export function installPointerEvent(): (() => void) | void {
+  let oldPointerEvent: typeof globalThis.PointerEvent | undefined;
+  return registerSetup(
+    () => {
+      oldPointerEvent = globalThis.PointerEvent;
+      definePointerEvent();
+    },
+    () => {
+      if (oldPointerEvent === undefined) {
+        // @ts-ignore
+        delete globalThis.PointerEvent;
+      } else {
+        globalThis.PointerEvent = oldPointerEvent;
+      }
+    }
+  );
 }

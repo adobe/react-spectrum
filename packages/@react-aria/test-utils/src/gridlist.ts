@@ -12,13 +12,21 @@
 
 import {act} from './act';
 import {
+  assertFound,
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
+import {
   Direction,
   GridListTesterOpts,
   GridRowActionOpts,
   ToggleGridRowOpts,
   UserOpts
 } from './types';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
 import {within} from '@testing-library/dom';
 
 interface GridListToggleRowOpts extends ToggleGridRowOpts {}
@@ -61,16 +69,17 @@ export class GridListTester {
   findRow(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let row;
+    let row: HTMLElement | null | undefined;
+    let rows = this.getRows();
     if (typeof indexOrText === 'number') {
-      row = this.getRows()[indexOrText];
+      row = rows[indexOrText];
     } else if (typeof indexOrText === 'string') {
       row = within(this.getGridlist()!)
-        .getByText(indexOrText)
-        .closest('[role=row]')! as HTMLElement;
+        .queryByText(indexOrText)
+        ?.closest('[role=row]') as HTMLElement | null;
     }
 
-    return row;
+    return assertFound(row, 'row', indexOrText, rows);
   }
 
   private async keyboardNavigateToRow(opts: {
@@ -171,10 +180,7 @@ export class GridListTester {
 
     let rowCheckbox = within(row).queryByRole('checkbox');
 
-    if (
-      rowCheckbox?.getAttribute('disabled') === '' ||
-      row?.getAttribute('aria-disabled') === 'true'
-    ) {
+    if ((rowCheckbox && isDisabled(rowCheckbox)) || isDisabled(row)) {
       throw new Error(`Cannot toggle selection on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -232,7 +238,7 @@ export class GridListTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" not found in the gridlist.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot trigger row action on disabled row "${formatTargetNode(opts.row)}".`);
     }
 

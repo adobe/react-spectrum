@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, describeElement, formatAriaAttrs, formatTargetNode, isDisabled} from './utils';
 import {ComboBoxTesterOpts, UserOpts} from './types';
-import {formatTargetNode} from './utils';
 import {waitFor, within} from '@testing-library/dom';
 
 interface ComboBoxOpenOpts {
@@ -93,7 +93,7 @@ export class ComboBoxTester {
     let {triggerBehavior = 'manual', interactionType = this._interactionType} = opts;
     let trigger = this.getTrigger();
     let combobox = this.getCombobox();
-    let isDisabled = trigger!.hasAttribute('disabled');
+    let triggerDisabled = isDisabled(trigger) || isDisabled(combobox);
 
     if (interactionType === 'mouse') {
       if (triggerBehavior === 'focus') {
@@ -115,16 +115,20 @@ export class ComboBoxTester {
     }
 
     await waitFor(() => {
-      if (!isDisabled && combobox.getAttribute('aria-controls') == null) {
-        throw new Error('No aria-controls found on combobox trigger element.');
+      if (!triggerDisabled && combobox.getAttribute('aria-controls') == null) {
+        throw new Error(
+          `No aria-controls found on combobox ${describeElement(combobox)} (${formatAriaAttrs(combobox, ['aria-expanded', 'aria-haspopup'])}).`
+        );
       } else {
         return true;
       }
     });
     let listBoxId = combobox.getAttribute('aria-controls');
     await waitFor(() => {
-      if (!isDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
-        throw new Error(`Listbox with id of ${listBoxId} not found in document.`);
+      if (!triggerDisabled && (!listBoxId || document.getElementById(listBoxId) == null)) {
+        throw new Error(
+          `Listbox with id "${listBoxId}" (from aria-controls on ${describeElement(combobox)}) not found in document.`
+        );
       } else {
         return true;
       }
@@ -137,17 +141,19 @@ export class ComboBoxTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
     let listbox = this.getListbox();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string' && listbox != null) {
-      option = within(listbox!).getByText(indexOrText).closest('[role=option]')! as HTMLElement;
+      option = within(listbox)
+        .queryByText(indexOrText)
+        ?.closest('[role=option]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   private async keyboardNavigateToOption(opts: {option: HTMLElement}) {
@@ -156,7 +162,7 @@ export class ComboBoxTester {
     let options = this.getOptions();
     let targetIndex = options.findIndex(opt => opt === option || opt.contains(option));
     if (targetIndex === -1) {
-      throw new Error('Option provided is not in the combobox listbox.');
+      throw new Error(`Option ${describeElement(option)} is not in the combobox listbox.`);
     }
 
     let getCurrentIndex = () => {
@@ -173,7 +179,22 @@ export class ComboBoxTester {
 
     let currIndex = getCurrentIndex();
     if (currIndex === -1) {
-      throw new Error('Could not determine the current option in the combobox listbox.');
+      let activeDescendant = combobox.getAttribute('aria-activedescendant');
+      if (!activeDescendant) {
+        throw new Error(
+          `No aria-activedescendant on combobox ${describeElement(combobox)} after ArrowDown.`
+        );
+      }
+      let maxShown = 10;
+      let optionIds = options
+        .slice(0, maxShown)
+        .map(opt => (opt.id ? `"${opt.id}"` : '<no id>'))
+        .join(', ');
+      let more = options.length > maxShown ? `, ... (+${options.length - maxShown} more)` : '';
+      let availableSummary = options.length > 0 ? `${optionIds}${more}` : 'none';
+      throw new Error(
+        `aria-activedescendant="${activeDescendant}" on combobox ${describeElement(combobox)} does not match any option id (${availableSummary}).`
+      );
     }
 
     let direction = targetIndex > currIndex ? 'down' : 'up';
@@ -205,6 +226,10 @@ export class ComboBoxTester {
 
     if (!option) {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
+    }
+
+    if (isDisabled(option)) {
+      throw new Error(`Cannot select disabled option "${formatTargetNode(opts.option)}".`);
     }
 
     let isMultiSelect = listbox.getAttribute('aria-multiselectable') === 'true';
@@ -243,9 +268,7 @@ export class ComboBoxTester {
 
       await waitFor(() => {
         if (document.contains(listbox)) {
-          throw new Error(
-            'Expected listbox element to not be in the document after selecting an option'
-          );
+          throw new Error('Expected listbox element to not be in the document after closing.');
         } else {
           return true;
         }

@@ -11,7 +11,15 @@
  */
 
 import {act} from './act';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
+import {
+  assertFound,
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
 import {ListBoxTesterOpts, UserOpts} from './types';
 import {within} from '@testing-library/dom';
 
@@ -96,18 +104,18 @@ export class ListBoxTester {
   findOption(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let option;
+    let option: HTMLElement | null | undefined;
     let options = this.getOptions();
 
     if (typeof indexOrText === 'number') {
       option = options[indexOrText];
     } else if (typeof indexOrText === 'string') {
       option = within(this.getListbox()!)
-        .getByText(indexOrText)
-        .closest('[role=option]')! as HTMLElement;
+        .queryByText(indexOrText)
+        ?.closest('[role=option]') as HTMLElement | null;
     }
 
-    return option;
+    return assertFound(option, 'option', indexOrText, options);
   }
 
   private async keyboardNavigateToOption(opts: {
@@ -195,13 +203,13 @@ export class ListBoxTester {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
     }
 
-    if (interactionType === 'keyboard') {
-      if (option?.getAttribute('aria-disabled') === 'true') {
-        throw new Error(
-          `Cannot toggle selection on disabled option "${formatTargetNode(opts.option)}".`
-        );
-      }
+    if (isDisabled(option)) {
+      throw new Error(
+        `Cannot toggle selection on disabled option "${formatTargetNode(opts.option)}".`
+      );
+    }
 
+    if (interactionType === 'keyboard') {
       await this.keyboardNavigateToOption({
         option,
         selectionOnNav: selectionBehavior === 'replace' ? 'none' : 'default'
@@ -247,15 +255,15 @@ export class ListBoxTester {
       throw new Error(`Target option "${formatTargetNode(opts.option)}" not found in the listbox.`);
     }
 
+    if (isDisabled(option)) {
+      throw new Error(
+        `Cannot trigger action on disabled option "${formatTargetNode(opts.option)}".`
+      );
+    }
+
     if (needsDoubleClick) {
       await this.user.dblClick(option);
     } else if (interactionType === 'keyboard') {
-      if (option?.getAttribute('aria-disabled') === 'true') {
-        throw new Error(
-          `Cannot trigger action on disabled option "${formatTargetNode(opts.option)}".`
-        );
-      }
-
       await this.keyboardNavigateToOption({option, selectionOnNav: 'none'});
       await this.user.keyboard('[Enter]');
     } else {

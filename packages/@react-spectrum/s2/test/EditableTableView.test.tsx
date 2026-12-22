@@ -287,13 +287,12 @@ describe('TableView', () => {
       await user.tab();
       await user.keyboard('{ArrowRight}');
       let dialogTrigger = document.activeElement! as HTMLElement;
-      let dialogTester = testUtilUser.createTester('Dialog', {
+      let modalTester = testUtilUser.createTester('Modal', {
         root: dialogTrigger,
-        interactionType: 'keyboard',
-        overlayType: 'modal'
+        interactionType: 'keyboard'
       });
-      await dialogTester.open();
-      let dialog = dialogTester.getDialog();
+      await modalTester.open();
+      let dialog = modalTester.getModal();
       expect(dialog).toBeVisible();
 
       let input = within(dialog!).getByRole('textbox');
@@ -315,13 +314,12 @@ describe('TableView', () => {
       await user.keyboard('{ArrowRight}');
       await user.keyboard('{ArrowRight}');
       dialogTrigger = document.activeElement! as HTMLElement;
-      dialogTester = testUtilUser.createTester('Dialog', {
+      modalTester = testUtilUser.createTester('Modal', {
         root: dialogTrigger,
-        interactionType: 'keyboard',
-        overlayType: 'modal'
+        interactionType: 'keyboard'
       });
-      await dialogTester.open();
-      dialog = dialogTester.getDialog();
+      await modalTester.open();
+      dialog = modalTester.getModal();
       // TODO: also weird that it is dialog.dialog?
       expect(dialog).toBeVisible();
 
@@ -736,13 +734,12 @@ describe('TableView', () => {
           await user.tab();
           await user.keyboard('{ArrowRight}');
           let dialogTrigger = document.activeElement! as HTMLElement;
-          let dialogTester = testUtilUser.createTester('Dialog', {
+          let modalTester = testUtilUser.createTester('Modal', {
             root: dialogTrigger,
-            interactionType: 'keyboard',
-            overlayType: 'modal'
+            interactionType: 'keyboard'
           });
-          await dialogTester.open();
-          let dialog = dialogTester.getDialog();
+          await modalTester.open();
+          let dialog = modalTester.getModal();
           expect(dialog).toBeVisible();
 
           let input = within(dialog!).getByRole('textbox');
@@ -764,13 +761,12 @@ describe('TableView', () => {
           await user.keyboard('{ArrowRight}');
           await user.keyboard('{ArrowRight}');
           dialogTrigger = document.activeElement! as HTMLElement;
-          dialogTester = testUtilUser.createTester('Dialog', {
+          modalTester = testUtilUser.createTester('Modal', {
             root: dialogTrigger,
-            interactionType: 'keyboard',
-            overlayType: 'modal'
+            interactionType: 'keyboard'
           });
-          await dialogTester.open();
-          dialog = dialogTester.getDialog();
+          await modalTester.open();
+          dialog = modalTester.getModal();
           // TODO: also weird that it is dialog.dialog?
           expect(dialog).toBeVisible();
 

@@ -2,11 +2,11 @@
 
 This package is part of [react-spectrum](https://github.com/adobe/react-spectrum). See the repo for more details.
 
-See the [React Aria testing docs](https://react-aria.adobe.com/testing#react-aria-test-utils) for usage.
+See the [React Aria testing docs](https://react-aria.adobe.com/testing#react-aria-test-utils) for usage. A compact reference for developers and AI agents is also bundled in [`docs/llms.txt`](./docs/llms.txt) (`node_modules/@react-aria/test-utils/docs/llms.txt`).
 
 `@react-aria/test-utils` is a set of testing utilities that aims to make writing unit tests easier for consumers of React Aria or for users who have built their own components following the respective ARIA pattern specification.
 
-> **Requirements:** This library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event). You need to be on React 18+ for these utilities to work.
+> **Requirements:** This library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event), and requires React 18+ and Node 22+.
 
 ## Installation
 
@@ -62,10 +62,11 @@ Below is a list of the ARIA patterns supported by `createTester`. See the accomp
 
 - [CheckboxGroup](https://react-aria.adobe.com/CheckboxGroup/testing)
 - [ComboBox](https://react-aria.adobe.com/ComboBox/testing)
-- Dialog via [Modal](https://react-aria.adobe.com/Modal/testing) / [Popover](https://react-aria.adobe.com/Popover/testing)
 - [GridList](https://react-aria.adobe.com/GridList/testing)
 - [ListBox](https://react-aria.adobe.com/ListBox/testing)
 - [Menu](https://react-aria.adobe.com/Menu/testing)
+- [Modal](https://react-aria.adobe.com/Modal/testing)
+- [Popover](https://react-aria.adobe.com/Popover/testing)
 - [RadioGroup](https://react-aria.adobe.com/RadioGroup/testing)
 - [Select](https://react-aria.adobe.com/Select/testing)
 - [Table](https://react-aria.adobe.com/Table/testing)

@@ -168,8 +168,20 @@ The React Aria Components documentation is bundled under \`references/react-aria
     ]
   },
   'react-aria': {
-    embeddedMarkdownPaths: [
-      path.join(REPO_ROOT, 'packages/dev/s2-docs/skills/react-aria/test-utils-guidance.md')
+    skillNotesMarkdown: [
+      'When writing tests for React Aria Components, custom components built with `react-aria` hooks, or any ARIA-compliant widget, consult [Testing with React Aria](references/guides/test-utils-guidance.md) and prefer the ARIA pattern testers from `@react-aria/test-utils` over hand-rolled DOM selectors or `fireEvent.click`-only tests.'
+    ].join('\n\n'),
+    guideEntries: [
+      {
+        title: 'Testing with React Aria',
+        path: 'test-utils-guidance.md',
+        sourcePath: path.join(
+          REPO_ROOT,
+          'packages/dev/s2-docs/skills/react-aria/test-utils-guidance.md'
+        ),
+        description:
+          'How to write multi-modality tests (Jest, Vitest, and browser) for React Aria Components and custom hook widgets using `@react-aria/test-utils`.'
+      }
     ]
   }
 };
@@ -487,11 +499,11 @@ function generateDocsSkillMd(skillConfig, categories, isS2) {
   }
 
   if (customSkillNotesMarkdown) {
-    content += `\n${customSkillNotesMarkdown}\n`;
+    content += `\n${customSkillNotesMarkdown}\n\n`;
   }
 
   if (embeddedCustomMarkdown) {
-    content += `\n${embeddedCustomMarkdown}\n\n`;
+    content += `${embeddedCustomMarkdown}\n\n`;
   }
 
   content += `## Documentation Structure

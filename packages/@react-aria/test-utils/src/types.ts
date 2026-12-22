@@ -13,8 +13,6 @@
 export type Orientation = 'horizontal' | 'vertical';
 export type Direction = 'ltr' | 'rtl';
 
-// https://github.com/testing-library/dom-testing-library/issues/939#issuecomment-830771708 is an interesting way of allowing users to configure the timers
-// curent way is like https://testing-library.com/docs/user-event/options/#advancetimers,
 export interface UserOpts {
   /**
    * The interaction type (mouse, touch, keyboard) that the test util user will use when interacting
@@ -62,15 +60,18 @@ export interface ComboBoxTesterOpts extends BaseTesterOpts {
   trigger?: HTMLElement;
 }
 
-export interface DialogTesterOpts extends BaseTesterOpts {
+export interface ModalTesterOpts extends BaseTesterOpts {
   /**
-   * The trigger element for the dialog.
+   * The trigger element for the modal.
    */
   root: HTMLElement;
+}
+
+export interface PopoverTesterOpts extends BaseTesterOpts {
   /**
-   * The overlay type of the dialog. Used to inform the tester how to find the dialog.
+   * The trigger element for the popover.
    */
-  overlayType?: 'modal' | 'popover';
+  root: HTMLElement;
 }
 
 export interface GridListTesterOpts extends BaseTesterOpts {

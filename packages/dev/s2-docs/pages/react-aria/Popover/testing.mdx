@@ -21,10 +21,10 @@ export const description = 'Testing Popover with React Aria test utils';
 
 <InlineAlert variant="notice">
   <Heading>Requirements</Heading>
-  <Content>Please note that this library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event). This means that you need to be on React 18+ in order for these utilities to work.</Content>
+  <Content>This library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event), and requires React 18+ and Node 22+.</Content>
 </InlineAlert>
 
-Initialize a `User` object at the top of your test file, and use it to create a `Dialog` pattern tester in your test cases. Pass `overlayType: 'popover'` to indicate the dialog is rendered inside a `Popover`. The tester has methods that you can call within your test to query for the dialog or simulate common interactions.
+Initialize a `User` object at the top of your test file, and use it to create a `Popover` pattern tester in your test cases. The tester has methods that you can call within your test to query for the popover or simulate common interactions.
 
 ```ts
 // Popover.test.ts
@@ -37,7 +37,7 @@ let testUtilUser = new User({
 // ...
 
 it('Popover can be opened and closed', async function () {
-  // Render your test component/app and initialize the dialog tester
+  // Render your test component/app and initialize the popover tester
   let {getByRole} = render(
     <DialogTrigger>
       <Button>Open</Button>
@@ -49,14 +49,14 @@ it('Popover can be opened and closed', async function () {
     </DialogTrigger>
   );
   let button = getByRole('button');
-  let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'popover'});
+  let popoverTester = testUtilUser.createTester('Popover', {root: button});
 
-  await dialogTester.open();
-  let dialog = dialogTester.getDialog();
-  expect(dialog).toBeVisible();
+  await popoverTester.open();
+  let popover = popoverTester.getPopover();
+  expect(popover).toBeVisible();
 
-  await dialogTester.close();
-  expect(dialog).not.toBeInTheDocument();
+  await popoverTester.close();
+  expect(popover).not.toBeInTheDocument();
 });
 ```
 
@@ -66,9 +66,9 @@ it('Popover can be opened and closed', async function () {
 
 <ClassAPI links={testUtilDocs.links} class={testUtilDocs.exports.User} />
 
-### DialogTester
+### PopoverTester
 
-<ClassAPI links={testUtilDocs.links} class={testUtilDocs.exports.DialogTester} />
+<ClassAPI links={testUtilDocs.links} class={testUtilDocs.exports.PopoverTester} />
 
 ## Testing FAQ
 

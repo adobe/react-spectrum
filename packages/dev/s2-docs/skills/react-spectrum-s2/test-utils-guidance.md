@@ -1,6 +1,6 @@
 ## Test utilities
 
-`@react-spectrum/test-utils` provides ARIA pattern testers that simulate mouse, keyboard, and touch interactions for components built with React Spectrum S2.
+`@react-spectrum/test-utils` provides ARIA pattern testers that simulate mouse, keyboard, and touch interactions for components built with React Spectrum S2 (as well as custom components built with React Aria hooks or components).
 
 ### Installation
 
@@ -8,50 +8,126 @@
 npm install @react-spectrum/test-utils --save-dev
 ```
 
-### Core pattern
+A compact API reference also ships inside the installed package at `node_modules/@react-spectrum/test-utils/docs/llms.txt`.
 
-External consumers import from `@react-spectrum/test-utils`.
+### Core pattern (multi-modality default)
 
-Initialize a `User` once per test file. Call `createTester` to get a tester for a specific ARIA pattern, then call tester methods to simulate interactions.
+External consumers should import from `@react-spectrum/test-utils`.
 
-```ts
-import {User} from '@react-spectrum/test-utils';
+Initialize a `User` per modality (or override `interactionType` per tester/call), call `createTester` with the ARIA pattern name, and test across `'mouse'`, `'keyboard'`, and `'touch'` by default so pointer, touch, and keyboard flows are all verified:
 
-// Provide whatever method of advancing timers you use in your test, this example assumes Jest with fake timers.
-// 'interactionType' specifies what mode of interaction should be simulated by the tester
-// 'advanceTimer' is used by the tester to advance the timers in the tests for specific interactions (e.g. long press)
-let testUtilUser = new User({interactionType: 'mouse', advanceTimer: jest.advanceTimersByTime});
+```tsx
+import {act, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-spectrum/test-utils';
 
-it('my test case', async function () {
-  // Render your test component/app
-  let {getByTestId} = render();
-  // Initialize the table tester via providing the 'Table' pattern name and the root element of said table
-  let tableTester = testUtilUser.createTester('Table', {root: getByTestId('test_table')});
-  expect(tableTester.getSelectedRows()).toHaveLength(0);
+installPointerEvent();
 
-  await tableTester.toggleSelectAll();
-  expect(tableTester.getSelectedRows()).toHaveLength(10);
-  ...
+describe('ProjectTable', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    act(() => jest.runAllTimers());
+    jest.useRealTimers();
+  });
+
+  test.each(['mouse', 'keyboard', 'touch'] as const)(
+    'selects rows via %s',
+    async (interactionType) => {
+      let testUtilUser = new User({interactionType, advanceTimer: jest.advanceTimersByTime});
+      let {getByRole} = render(<ProjectTable />);
+      let tableTester = testUtilUser.createTester('Table', {
+        root: getByRole('grid', {name: 'Projects'})
+      });
+
+      expect(tableTester.getSelectedRows()).toHaveLength(0);
+      await tableTester.toggleRowSelection({row: 'Alpha'});
+      expect(tableTester.getSelectedRows()).toHaveLength(1);
+    }
+  );
 });
 ```
 
-Set `interactionType` to `'mouse'`, `'keyboard'`, or `'touch'`. Override per tester via `createTester(..., {interactionType})` or per method call.
+Override `interactionType` (`'mouse'`, `'keyboard'`, or `'touch'`) per `User`, per `createTester(..., {interactionType})`, or per method call.
 
-When using fake timers, pass `advanceTimer: jest.advanceTimersByTime` and flush timers after each test:
+### Runner setup recipes
 
-```ts
+#### Jest (`jsdom`)
+- Call `installPointerEvent()` at top level for touch/long-press tests (registers `beforeAll`/`afterAll` automatically).
+- If using fake timers, call `jest.useFakeTimers()`, pass `advanceTimer: jest.advanceTimersByTime` to `new User(...)`, and flush in `afterEach(() => { act(() => jest.runAllTimers()); })`.
+- For virtualized S2 collections (`TableView`, `ListView`, `TreeView`) in `jsdom`, mock `HTMLElement.prototype.clientWidth` and `clientHeight` (e.g. `1000`) so rows render.
+
+#### Vitest (`globals: false`, `jsdom` or `happy-dom`)
+Do **not** reference `jest.*` globals in Vitest tests. Import hooks explicitly from `'vitest'`, register cleanup explicitly, and configure fake timers safely for `@testing-library/user-event`:
+
+```tsx
+import '@testing-library/jest-dom/vitest';
+import {act, cleanup, render} from '@testing-library/react';
+import {installPointerEvent, User} from '@react-spectrum/test-utils';
+import {afterEach, beforeAll, beforeEach, describe, expect, test, vi} from 'vitest';
+
+// When globals: false, installPointerEvent() installs immediately and returns a cleanup fn.
+// Vitest runs the returned cleanup automatically in afterAll.
+beforeAll(() => installPointerEvent());
+
+beforeEach(() => {
+  // CRITICAL: bare vi.useFakeTimers() hangs userEvent/waitFor.
+  // Use {shouldAdvanceTime: true} OR vi.stubGlobal('jest', {advanceTimersByTime: vi.advanceTimersByTime.bind(vi)}).
+  vi.useFakeTimers({shouldAdvanceTime: true});
+});
+
 afterEach(() => {
-  act(() => jest.runAllTimers());
+  act(() => {
+    vi.runAllTimers();
+  });
+  cleanup(); // Required when globals: false (RTL auto-cleanup is skipped)
+  vi.useRealTimers();
 });
+
+test.each(['mouse', 'keyboard', 'touch'] as const)(
+  'interacts via %s',
+  async (interactionType) => {
+    let user = new User({interactionType, advanceTimer: vi.advanceTimersByTime});
+    // ...
+  }
+);
 ```
+
+- **`jsdom` in Vitest:** Importing `@testing-library/jest-dom/vitest` provides DOM matchers and also polyfills `CSS.escape`, which jsdom lacks (otherwise polyfill `CSS.escape` in `setupFiles`).
+- **`happy-dom` in Vitest:** If using `TestContainer`, set `environmentOptions: {happyDOM: {settings: {disableIframePageLoading: false}}}` in `vitest.config.ts`.
+- `simulateMobile()` / `simulateDesktop()` require Jest (`jest` is an optional peer dependency).
+
+#### Real browser tests (`vitest-browser-react`)
+- Use real timers — omit `advanceTimer` (or pass `(ms) => new Promise(r => setTimeout(r, ms))`).
+- Do **not** call `installPointerEvent()` or `installMouseEvent()` — real browsers provide native `PointerEvent` and `MouseEvent`.
+- Pass the underlying DOM `HTMLElement` to `createTester(..., {root})` (e.g. `locator.element() as HTMLElement`).
+
+### Fake-timer mismatch pitfalls
+
+Always keep your timer mode and `advanceTimer` aligned:
+- **Fake timers enabled without `advanceTimer` (or bare `vi.useFakeTimers()` in Vitest):** `waitFor`, `userEvent`, and `triggerLongPress` will hang until timeout. In Vitest, always pass `{shouldAdvanceTime: true}` or `vi.stubGlobal('jest', {advanceTimersByTime: vi.advanceTimersByTime.bind(vi)})`.
+- **`advanceTimer: jest.advanceTimersByTime` / `vi.advanceTimersByTime` with real timers:** Fails or does not actually wait for async timers. Omit `advanceTimer` when using real timers.
+- **Missing timer flush in `afterEach`:** Pending focus/transition timers leak into the next test and cause spurious failures or `act(...)` warnings.
+
+### Test-quality discipline
+
+- **Scope tests to what you own:**
+  - On **stock S2 components**, test **application wiring and user flows** (filtering, state updates, callbacks, disabled gates, dialog confirm/cancel) — do not spend tests re-verifying stock S2 internal ARIA roles or arrow-key cycling.
+  - On **custom components built with `react-aria/*` hooks** (or custom ARIA widgets), test **full ARIA and keyboard conformance** across `'mouse'`, `'keyboard'`, and `'touch'`: selection/checked state, disabled items, keyboard navigation, Escape dismissal, and focus restoration.
+- **No reward hacking ("break it on purpose" check):**
+  - Never write vacuous assertions (`expect(container).toBeTruthy()`, `expect(true).toBe(true)`), mock away the component under test, or weaken assertions just to make a failing test pass.
+  - Every test must assert a user-visible state change or callback that would fail if the underlying handler, wiring, or ARIA attribute were broken.
 
 ### Tips and Tricks
-- The testers typically offers these things: a way to simulate common user interactions for the given component via a specified user modality (e.g. using mouse vs keyboard to toggle a menu), a way to get the various common elements that make up the component (e.g. the rows in a table), and a way to query the state of the component (e.g. get the selected rows in a table). Prefer using the testers for these use cases so that the user doesn't need to know what specific roles/elements/etc to target in their tests.
-- You can still simulate interactions manually in your test alongside the utilities provided by the tester. This can come in handy if you find that the tester doesn't cover a specific user flow or if one of its utilities isn't quite working as expected. After simulating your interaction, you can still use the tester to query for the component's state or trigger a different interaction utility.
-- Mouse drag interactions and other mock reliant interactions are not available in these test utils since they depended heavily on how the user mocked various things in their test. These must still be simulated manually by the user.
-- Some testers may support the notion of "long press" for certain interactions (e.g. long pressing a button to trigger its menu). To simulate this, you will need to mock PointerEvent globally (see the `installPointerEvent` util) and provide a way to advance timers to the User via `advanceTimer`.
-- These test utils are compatible with not only JSDOM unit tests but browser tests as well (e.g. vitest-browser-react).
-- Methods that accept a target (`option`, `row`, `column`, `checkbox`, `radio`, `tab`) take a `number` (index), `string` (text content), or `HTMLElement`. Use the tester's own query methods (e.g. `getRows()`, `getOptions()`) to obtain an `HTMLElement` when you need one.
+- Prefer the ARIA pattern testers over brittle `querySelector` chains or `fireEvent.click`-only tests so tests stay resilient as internal S2 DOM changes.
+- You can still simulate interactions manually alongside the testers when a flow isn't covered (e.g. clicking an action button inside an `AlertDialog`), then use tester queries (`getModal()`, `getSelectedRows()`) to assert state.
+- Mouse drag interactions and other mock-reliant interactions are not available in these test utils and must be simulated manually.
+- For long-press interactions, call `installPointerEvent()` (or `beforeAll(() => installPointerEvent())` when `globals: false`) and provide `advanceTimer` to `User`.
+- Methods that accept a target (`option`, `row`, `column`, `checkbox`, `radio`, `tab`) take a `number` (index), `string` (text content), or `HTMLElement`.
+- `find*` methods (`findOption`, `findRow`, `findTab`, `findCheckbox`, `findRadio`, `findCell`) throw actionable errors listing available candidates when no matching element is found. Use plural getters (`getOptions()`, `getRows()`, etc.) when you need nullable lookups.
+- Interacting with a disabled option, row, tab, checkbox, or radio throws across all modalities (`mouse`, `touch`, `keyboard`). Calling `open()` on a disabled trigger is a no-op so you can assert the overlay remains closed.
+- In `TableTester`, `getRows()` returns all non-header rows (across multiple bodies and any footer). Because S2 `TableView` is virtualized and renders footers as `role="rowgroup"` rather than `<tfoot>`, pass the footer row group element via `getFooterRows({element})`.
 - Link navigation assertions must be simulated manually. The testers do not assert navigation side effects.
 
 ### When not to use the testers
@@ -60,9 +136,9 @@ Skip the testers and write manual interactions for the following cases:
 
 - When testing a Menu or Dialog rendered without a trigger, or when testing interactive elements embedded inside rows or cells (e.g. an ActionMenu inside a TreeView row). The testers assume a trigger exists and do not reach into row/cell content.
 - tests that verify exact focus order, arrow key cycling, or specific modifier key behavior. Use `fireEvent.keyDown` or `userEvent.keyboard` directly so the test is actually testing the desired keyboard flow.
-- when `isOpen` or `defaultOpen` is set, `open()` will no-op but the tester's `root` must still resolve to the trigger element. Use `getByLabelText` or `getByTestId` rather than `getByRole('button')` to avoid ambiguity when multiple buttons are in the DOM.
+- when `isOpen` or `defaultOpen` is set, `open()` will no-op but the tester's `root` must still resolve to the trigger element (for `Modal` and `Popover`, `getModal()` / `getPopover()` and `close()` still work when already open). Use `getByLabelText` or `getByTestId` rather than `getByRole('button')` to avoid ambiguity when multiple buttons are in the DOM.
 - testing `isDismissible`, `isKeyboardDismissDisabled`, or outside-click behavior. Use `userEvent.click(document.body)` or `user.keyboard('[Escape]')` directly and assert the expected state afterwards.
-- when a Dialog closes via an action button (not the explicit close/dismiss button) you should instead click that button manually, then use `dialogTester.getDialog()` to assert whether the dialog is still present.
+- when a Dialog or Popover closes via an action button (not the explicit close/dismiss button) you should instead click that button manually, then use `modalTester.getModal()` or `popoverTester.getPopover()` to assert whether it is still present.
 
 ### Draggable handle components
 
@@ -87,30 +163,20 @@ The pattern name passed to `createTester` is the ARIA pattern name — not the S
 |---|---|---|
 | `'CheckboxGroup'` | CheckboxGroup | `getCheckboxGroup()`, `getCheckboxes()`, `getSelectedCheckboxes()`, `toggleCheckbox({checkbox})` |
 | `'ComboBox'` | ComboBox | `getCombobox()`, `getListbox()`, `getOptions()`, `open()`, `toggleOptionSelection({option})` |
-| `'Dialog'` | Dialog | `getTrigger()`, `getDialog()`, `open()`, `close()` — pass `overlayType: 'modal'` or `'popover'` to `createTester` |
 | `'GridList'` | ListView | `getGridlist()`, `getRows()`, `getSelectedRows()`, `toggleRowSelection({row})`, `triggerRowAction({row})` |
 | `'Menu'` | Menu | `getTrigger()`, `getMenu()`, `getOptions()`, `open()`, `toggleOptionSelection({option})`, `openSubmenu({submenuTrigger})`, `close()` |
+| `'Modal'` | Dialog, AlertDialog, CustomDialog | `getTrigger()`, `getModal()`, `open()`, `close()` |
+| `'Popover'` | Popover | `getTrigger()`, `getPopover()`, `open()`, `close()` |
 | `'RadioGroup'` | RadioGroup | `getRadioGroup()`, `getRadios()`, `getSelectedRadio()`, `triggerRadio({radio})` |
 | `'Select'` | Picker | `getTrigger()`, `getListbox()`, `getOptions()`, `toggleOptionSelection({option})` |
 | `'Table'` | TableView | `getTable()`, `getRows()`, `getFooterRows()`, `getColumns()`, `getSelectedRows()`, `toggleRowSelection({row})`, `toggleSort({column})`, `triggerRowAction({row})` |
 | `'Tabs'` | Tabs | `getTablist()`, `getTabs()`, `getTabpanels()`, `getSelectedTab()`, `triggerTab({tab})` |
 | `'Tree'` | TreeView | `getTree()`, `getRows()`, `getSelectedRows()`, `toggleRowSelection({row})`, `toggleRowExpansion({row})`, `triggerRowAction({row})` |
 
-#### Dialog `overlayType` reference
-
-Pass `overlayType` to `createTester` so the tester knows how the overlay is mounted:
-
-| S2 component | `overlayType` |
-|---|---|
-| `Dialog` | `'modal'` |
-| `AlertDialog` | `'modal'` |
-| `CustomDialog` | `'modal'` |
-| Popover-based dialogs | `'popover'` |
-
 ```ts
-let dialogTester = testUtilUser.createTester('Dialog', {root: tree.getByRole('button'), overlayType: 'modal'});
-await dialogTester.open();
-expect(dialogTester.getDialog()).toBeVisible();
+let modalTester = testUtilUser.createTester('Modal', {root: tree.getByRole('button')});
+await modalTester.open();
+expect(modalTester.getModal()).toBeVisible();
 ```
 
 ### Per-component reference
@@ -121,6 +187,7 @@ expect(dialogTester.getDialog()).toBeVisible();
 - [ListView]({{testingBase}}ListView/testing.md)
 - [Menu]({{testingBase}}Menu/testing.md)
 - [Picker]({{testingBase}}Picker/testing.md)
+- [Popover]({{testingBase}}Popover/testing.md)
 - [RadioGroup]({{testingBase}}RadioGroup/testing.md)
 - [TableView]({{testingBase}}TableView/testing.md)
 - [Tabs]({{testingBase}}Tabs/testing.md)

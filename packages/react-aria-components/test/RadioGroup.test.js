@@ -378,6 +378,13 @@ describe.each(['RadioGroup', 'RadioField'])('%s', comp => {
     expect(label).not.toHaveAttribute('data-selected');
     expect(findRoot(label)).not.toHaveAttribute('data-selected');
     expect(label).not.toHaveClass('selected');
+
+    expect(() => radioGroupTester.findRadio({indexOrText: 99})).toThrow(
+      /Unable to find a radio matching index 99/
+    );
+    expect(() => radioGroupTester.findRadio({indexOrText: 'Test'})).toThrow(
+      /Unable to find a radio matching text "Test"/
+    );
   });
 
   it('should support repeat keydown events when holding an arrow key', async () => {

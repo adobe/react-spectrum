@@ -2,13 +2,13 @@
 
 This package is part of [react-spectrum](https://github.com/adobe/react-spectrum). See the repo for more details.
 
-See the [React Spectrum testing docs](https://react-spectrum.adobe.com/testing#react-spectrum-test-utils) for usage.
+See the [React Spectrum testing docs](https://react-spectrum.adobe.com/testing#react-spectrum-test-utils) for usage. A compact reference for developers and AI agents is also bundled in [`docs/llms.txt`](./docs/llms.txt) (`node_modules/@react-spectrum/test-utils/docs/llms.txt`).
 
 `@react-spectrum/test-utils` re-exports the same test utils available in `@react-aria/test-utils`, including the ARIA pattern testers. These testers are a set of testing utilities that aim to make writing unit tests easier for consumers of React Spectrum.
 
-In addition to the re-exports, this package provides `simulateMobile` and `simulateDesktop` helpers for switching between mobile and desktop component variants in your tests (Jest only).
+In addition to the re-exports, this package provides `simulateMobile` and `simulateDesktop` helpers for switching between mobile and desktop component variants in your tests (`jest` is an optional peer dependency required only when using these helpers).
 
-> **Requirements:** This library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event). You need to be on React 18+ for these utilities to work.
+> **Requirements:** This library uses [@testing-library/dom@10](https://www.npmjs.com/package/@testing-library/dom) and [@testing-library/user-event@14](https://www.npmjs.com/package/@testing-library/user-event), and requires React 18+ and Node 22+.
 
 ## Installation
 
@@ -68,6 +68,7 @@ Below is a list of the ARIA patterns supported by `createTester`. See the accomp
 - [ListView](https://react-spectrum.adobe.com/ListView/testing)
 - [Menu](https://react-spectrum.adobe.com/Menu/testing)
 - [Picker](https://react-spectrum.adobe.com/Picker/testing)
+- [Popover](https://react-spectrum.adobe.com/Popover/testing)
 - [RadioGroup](https://react-spectrum.adobe.com/RadioGroup/testing)
 - [TableView](https://react-spectrum.adobe.com/TableView/testing)
 - [Tabs](https://react-spectrum.adobe.com/Tabs/testing)

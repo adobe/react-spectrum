@@ -12,6 +12,15 @@
 
 import {act} from './act';
 import {
+  assertFound,
+  formatTargetNode,
+  getAltKey,
+  getMetaKey,
+  isDisabled,
+  pressElement,
+  triggerLongPress
+} from './utils';
+import {
   BaseGridRowInteractionOpts,
   Direction,
   GridRowActionOpts,
@@ -19,7 +28,6 @@ import {
   TreeTesterOpts,
   UserOpts
 } from './types';
-import {formatTargetNode, getAltKey, getMetaKey, pressElement, triggerLongPress} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TreeToggleExpansionOpts extends BaseGridRowInteractionOpts {}
@@ -61,14 +69,17 @@ export class TreeTester {
   findRow(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let row;
+    let row: HTMLElement | null | undefined;
+    let rows = this.getRows();
     if (typeof indexOrText === 'number') {
-      row = this.getRows()[indexOrText];
+      row = rows[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      row = within(this.getTree()!).getByText(indexOrText).closest('[role=row]')! as HTMLElement;
+      row = within(this.getTree()!)
+        .queryByText(indexOrText)
+        ?.closest('[role=row]') as HTMLElement | null;
     }
 
-    return row;
+    return assertFound(row, 'row', indexOrText, rows);
   }
 
   private async keyboardNavigateToRow(opts: {
@@ -144,10 +155,7 @@ export class TreeTester {
 
     let rowCheckbox = within(row).queryByRole('checkbox');
 
-    if (
-      rowCheckbox?.getAttribute('disabled') === '' ||
-      row?.getAttribute('aria-disabled') === 'true'
-    ) {
+    if ((rowCheckbox && isDisabled(rowCheckbox)) || isDisabled(row)) {
       throw new Error(`Cannot toggle selection on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -210,7 +218,7 @@ export class TreeTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" is not expandable.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot toggle expansion on disabled row "${formatTargetNode(opts.row)}".`);
     }
 
@@ -244,7 +252,7 @@ export class TreeTester {
       throw new Error(`Target row "${formatTargetNode(opts.row)}" not found in the tree.`);
     }
 
-    if (row.getAttribute('aria-disabled') === 'true') {
+    if (isDisabled(row)) {
       throw new Error(`Cannot trigger row action on disabled row "${formatTargetNode(opts.row)}".`);
     }
 

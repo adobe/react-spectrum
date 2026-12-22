@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const {parseArgs} = require('node:util');
 import {s1_to_s2} from './s1-to-s2/src';
+import {test_utils_ga_update} from './test-utils-ga-update/src';
 import {test_utils_rc_update} from './test-utils-rc-update/src';
 import {use_monopackages} from './use-monopackages/src';
 import {use_subpaths} from './use-subpaths/src';
@@ -60,6 +61,8 @@ export interface UseSubpathsCodemodOptions extends JSCodeshiftOptions {}
 
 export interface TestUtilsRcUpdateOptions extends JSCodeshiftOptions {}
 
+export interface TestUtilsGaUpdateOptions extends JSCodeshiftOptions {}
+
 const codemods: Record<
   string,
   (
@@ -68,12 +71,14 @@ const codemods: Record<
       | UseMonopackagesCodemodOptions
       | UseSubpathsCodemodOptions
       | TestUtilsRcUpdateOptions
+      | TestUtilsGaUpdateOptions
   ) => void
 > = {
   's1-to-s2': s1_to_s2,
   'use-monopackages': use_monopackages,
   'use-subpaths': use_subpaths,
-  'test-utils-rc-update': test_utils_rc_update
+  'test-utils-rc-update': test_utils_rc_update,
+  'test-utils-ga-update': test_utils_ga_update
 };
 
 // https://github.com/facebook/jscodeshift?tab=readme-ov-file#usage-cli

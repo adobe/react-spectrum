@@ -20,6 +20,7 @@ import {Pressable} from 'react-aria/Pressable';
 import React, {useRef} from 'react';
 import {Select, SelectValue} from '../src/Select';
 import {UNSAFE_PortalProvider} from 'react-aria/PortalProvider';
+import {User} from '@react-aria/test-utils';
 import userEvent from '@testing-library/user-event';
 
 let TestPopover = props => (
@@ -38,6 +39,7 @@ let TestPopover = props => (
 
 describe('Popover', () => {
   let user;
+  let testUtilUser = new User({advanceTimer: jest.advanceTimersByTime});
   beforeAll(() => {
     user = userEvent.setup({delay: null, pointerMap});
     jest.useFakeTimers();
@@ -404,5 +406,71 @@ describe('Popover', () => {
 
     let dialog = getByRole('dialog');
     expect(dialog).toBeInTheDocument();
+  });
+
+  it.each(['mouse', 'touch', 'keyboard'])(
+    'supports opening and closing via PopoverTester (%s)',
+    async interactionType => {
+      let {getByRole} = render(<TestPopover />);
+      let popoverTester = testUtilUser.createTester('Popover', {
+        root: getByRole('button'),
+        interactionType
+      });
+
+      expect(popoverTester.getPopover()).toBeNull();
+      await popoverTester.open();
+      expect(popoverTester.getPopover()).toBeInTheDocument();
+      expect(popoverTester.getPopover()).toHaveTextContent('Popover');
+
+      await popoverTester.close();
+      expect(popoverTester.getPopover()).toBeNull();
+    }
+  );
+
+  it('supports standalone Popover, defaultOpen, and disabled trigger via PopoverTester', async () => {
+    // Standalone Popover without nested Dialog
+    let r1 = render(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Popover aria-label="Standalone popover">Standalone content</Popover>
+      </DialogTrigger>
+    );
+    let t1 = testUtilUser.createTester('Popover', {root: r1.getByRole('button')});
+    await t1.open();
+    expect(t1.getPopover()).toHaveTextContent('Standalone content');
+    await t1.close();
+    expect(t1.getPopover()).toBeNull();
+    r1.unmount();
+
+    // Already open (defaultOpen) without calling open()
+    let r2 = render(
+      <DialogTrigger defaultOpen>
+        <Button>Open</Button>
+        <Popover>
+          <Dialog>Already open</Dialog>
+        </Popover>
+      </DialogTrigger>
+    );
+    let t2 = testUtilUser.createTester('Popover', {
+      root: r2.getByRole('button', {name: 'Open', hidden: true})
+    });
+    expect(t2.getPopover()).toHaveTextContent('Already open');
+    await t2.close();
+    expect(t2.getPopover()).toBeNull();
+    r2.unmount();
+
+    // Disabled trigger does nothing
+    let r3 = render(
+      <DialogTrigger>
+        <Button isDisabled>Open</Button>
+        <Popover>
+          <Dialog>Should not open</Dialog>
+        </Popover>
+      </DialogTrigger>
+    );
+    let t3 = testUtilUser.createTester('Popover', {root: r3.getByRole('button')});
+    await t3.open();
+    expect(t3.getPopover()).toBeNull();
+    r3.unmount();
   });
 });

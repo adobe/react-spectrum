@@ -30,7 +30,11 @@ function enforceConsistentDependenciesAcrossTheProject({Yarn}) {
           dependency.workspace.ident === '@react-spectrum/ai'
         ) {
           dependency.update('^19.0.0-rc.1');
-        } else if (dependency.workspace.ident === '@react-spectrum/codemods') {
+        } else if (
+          dependency.workspace.ident === '@react-spectrum/codemods' ||
+          dependency.workspace.ident === '@react-aria/test-utils' ||
+          dependency.workspace.ident === '@react-spectrum/test-utils'
+        ) {
           dependency.update('^18.0.0 || ^19.0.0-rc.1');
         } else {
           dependency.update('^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1');

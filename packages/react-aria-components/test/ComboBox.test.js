@@ -369,6 +369,31 @@ describe('ComboBox', () => {
     }
   );
 
+  it('throws when selecting a disabled option via ComboBoxTester across all modalities', async () => {
+    let tree = render(
+      <ComboBox disabledKeys={['dog']}>
+        <Label>Favorite Animal</Label>
+        <Input />
+        <Button />
+        <Popover>
+          <ListBox>
+            <ListBoxItem id="cat">Cat</ListBoxItem>
+            <ListBoxItem id="dog">Dog</ListBoxItem>
+            <ListBoxItem id="kangaroo">Kangaroo</ListBoxItem>
+          </ListBox>
+        </Popover>
+      </ComboBox>
+    );
+
+    let comboboxTester = testUtilUser.createTester('ComboBox', {root: tree.container});
+    await comboboxTester.open();
+    for (let interactionType of ['mouse', 'touch', 'keyboard']) {
+      await expect(
+        comboboxTester.toggleOptionSelection({option: 'Dog', interactionType})
+      ).rejects.toThrow(/disabled option/);
+    }
+  });
+
   it('should support form reset', async () => {
     const tree = render(
       <form>

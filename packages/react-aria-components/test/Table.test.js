@@ -4140,6 +4140,9 @@ describe('Table', () => {
     let groups = tableTester.getRowGroups();
     expect(groups).toHaveLength(3);
     expect(tableTester.getRows()).toHaveLength(8);
+    expect(tableTester.getFooterRows()).toHaveLength(0);
+    expect(tableTester.getFooterRows({element: groups[2]})).toHaveLength(1);
+    expect(tableTester.getFooterRows({element: groups[2]})[0]).toHaveTextContent('Total:');
 
     await user.tab();
     for (let row of tableTester.getRows()) {
@@ -4227,6 +4230,49 @@ describe('Table', () => {
 
     expect(tableTester.getFooterRows()).toHaveLength(1);
     expect(tableTester.getFooterRows()[0]).toHaveTextContent('Blah');
+
+    expect(tableTester.findRow({indexOrText: 'App Development'})).toHaveTextContent('$5,000');
+    expect(tableTester.findRow({indexOrText: 'Blah'})).toBe(tableTester.getFooterRows()[0]);
+    expect(() => tableTester.findRow({indexOrText: 99})).toThrow(
+      /Unable to find a row matching index 99/
+    );
+    expect(() => tableTester.findRow({indexOrText: 'Does Not Exist'})).toThrow(
+      /Unable to find a row matching text "Does Not Exist"/
+    );
+
+    await tableTester.toggleRowSelection({
+      row: 'App Development',
+      checkboxSelection: false,
+      interactionType: 'keyboard'
+    });
+    expect(tableTester.getSelectedRows()).toHaveLength(1);
+    expect(tableTester.getSelectedRows()[0]).toHaveTextContent('App Development');
+  });
+
+  it('returns empty footer rows when multiple table bodies have no TableFooter', () => {
+    let {container: root} = render(
+      <Table aria-label="Multi-body without footer">
+        <TableHeader>
+          <Column isRowHeader>Title</Column>
+        </TableHeader>
+        <TableBody>
+          <Row id="a">
+            <Cell>Row A</Cell>
+          </Row>
+        </TableBody>
+        <TableBody>
+          <Row id="b">
+            <Cell>Row B</Cell>
+          </Row>
+        </TableBody>
+      </Table>
+    );
+
+    let tableTester = testUtilUser.createTester('Table', {root});
+    expect(tableTester.getRowGroups()).toHaveLength(3);
+    expect(tableTester.getRows()).toHaveLength(2);
+    expect(tableTester.getFooterRows()).toHaveLength(0);
+    expect(tableTester.findRow({indexOrText: 'Row B'})).toHaveTextContent('Row B');
   });
 
   describe("keyboardNavigationBehavior='tab' and textfields in row", () => {

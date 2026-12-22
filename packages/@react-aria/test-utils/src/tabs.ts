@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled, pressElement} from './utils';
 import {Direction, Orientation, TabsTesterOpts, UserOpts} from './types';
-import {formatTargetNode, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerTabOptions {
@@ -63,15 +63,17 @@ export class TabsTester {
   findTab(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let tab;
+    let tab: HTMLElement | null | undefined;
     let tabs = this.getTabs();
     if (typeof indexOrText === 'number') {
       tab = tabs[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      tab = within(this._tablist).getByText(indexOrText).closest('[role=tab]')! as HTMLElement;
+      tab = within(this._tablist)
+        .queryByText(indexOrText)
+        ?.closest('[role=tab]') as HTMLElement | null;
     }
 
-    return tab;
+    return assertFound(tab, 'tab', indexOrText, tabs);
   }
 
   private async keyboardNavigateToTab(opts: {tab: HTMLElement; orientation?: Orientation}) {
@@ -135,7 +137,7 @@ export class TabsTester {
 
     if (!tab) {
       throw new Error(`Target tab "${formatTargetNode(opts.tab)}" not found in the tablist.`);
-    } else if (tab.hasAttribute('disabled')) {
+    } else if (isDisabled(tab)) {
       throw new Error(`Target tab "${formatTargetNode(opts.tab)}" is disabled.`);
     }
 

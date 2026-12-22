@@ -20,16 +20,50 @@ if (typeof React.act === 'function') {
   actImpl = ReactDOMTestUtils.act;
 }
 
+function withGlobalActEnvironment<T>(fn: () => T): T {
+  let g = globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean};
+  let previousActEnvironment = g.IS_REACT_ACT_ENVIRONMENT;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    let isAsync = false;
+    let actResult = actImpl(() => {
+      let result = fn();
+      if (
+        result !== null &&
+        typeof result === 'object' &&
+        typeof (result as {then?: unknown}).then === 'function'
+      ) {
+        isAsync = true;
+      }
+      return result as any;
+    });
+    if (isAsync) {
+      return Promise.resolve(actResult).finally(() => {
+        g.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+      }) as unknown as T;
+    }
+    g.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+    return actResult as unknown as T;
+  } catch (error) {
+    g.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+    throw error;
+  }
+}
+
 export const act: typeof actImpl = fn => {
   // only wrap in act if in test environment, breaks vite browser test if test utils are used otherwise
-  if (
-    // @ts-ignore
-    typeof IS_REACT_ACT_ENVIRONMENT === 'boolean'
-      ? // @ts-ignore
-        IS_REACT_ACT_ENVIRONMENT
-      : typeof jest !== 'undefined'
-  ) {
-    return actImpl(fn);
+  let g = globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean; __vitest_browser__?: boolean};
+  if (typeof g.IS_REACT_ACT_ENVIRONMENT === 'boolean') {
+    return g.IS_REACT_ACT_ENVIRONMENT ? actImpl(fn) : (fn() as any);
   }
-  return fn();
+  if (g.__vitest_browser__) {
+    return fn() as any;
+  }
+  if (
+    typeof jest !== 'undefined' ||
+    (typeof process !== 'undefined' && process.env?.VITEST === 'true')
+  ) {
+    return withGlobalActEnvironment(fn) as any;
+  }
+  return fn() as any;
 };

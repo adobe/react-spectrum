@@ -72,9 +72,9 @@ describe('Dialog', () => {
     );
 
     let button = getByRole('button');
-    let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'modal'});
-    await dialogTester.open();
-    let dialog = dialogTester.getDialog();
+    let modalTester = testUtilUser.createTester('Modal', {root: button});
+    await modalTester.open();
+    let dialog = modalTester.getModal();
     expect(dialog).toHaveAttribute('role', 'alertdialog');
     let heading = getByRole('heading');
     expect(dialog).toHaveAttribute('aria-labelledby', heading.id);
@@ -107,9 +107,9 @@ describe('Dialog', () => {
     );
 
     let button = getByRole('button');
-    let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'modal'});
-    await dialogTester.open();
-    let dialog = dialogTester.getDialog();
+    let modalTester = testUtilUser.createTester('Modal', {root: button});
+    await modalTester.open();
+    let dialog = modalTester.getModal();
     expect(dialog).toHaveAttribute('role', 'alertdialog');
     expect(dialog).toHaveAttribute('aria-describedby');
     let descId = dialog.getAttribute('aria-describedby');
@@ -205,11 +205,11 @@ describe('Dialog', () => {
     let button = getByRole('button');
     expect(button).not.toHaveAttribute('data-pressed');
 
-    let dialogTester = testUtilUser.createTester('Dialog', {root: button, overlayType: 'popover'});
-    await dialogTester.open();
+    let popoverTester = testUtilUser.createTester('Popover', {root: button});
+    await popoverTester.open();
     expect(button).toHaveAttribute('data-pressed');
 
-    let dialog = dialogTester.getDialog();
+    let dialog = popoverTester.getPopover();
     let heading = getByRole('heading');
     expect(dialog).toHaveAttribute('aria-labelledby', heading.id);
     expect(dialog).toHaveAttribute('data-test', 'dialog');
@@ -766,6 +766,103 @@ describe('Dialog', () => {
     expect(popover).not.toBeInTheDocument();
     expect(modal).toBeInTheDocument();
   });
+
+  it.each(['mouse', 'touch', 'keyboard'])(
+    'supports opening and closing a Modal via ModalTester (%s)',
+    async interactionType => {
+      let {getByRole} = render(
+        <DialogTrigger>
+          <Button>Open</Button>
+          <Modal>
+            <Dialog>
+              <Heading slot="title">Modal title</Heading>
+              <Button slot="close">Close</Button>
+            </Dialog>
+          </Modal>
+        </DialogTrigger>
+      );
+
+      let modalTester = testUtilUser.createTester('Modal', {
+        root: getByRole('button'),
+        interactionType
+      });
+      expect(modalTester.getModal()).toBeNull();
+
+      await modalTester.open();
+      expect(modalTester.getModal()).toBeInTheDocument();
+      expect(modalTester.getModal()).toHaveTextContent('Modal title');
+
+      await modalTester.close();
+      expect(modalTester.getModal()).toBeNull();
+    }
+  );
+
+  it('supports resolving and closing a defaultOpen Modal via ModalTester', async () => {
+    let {getByRole} = render(
+      <DialogTrigger defaultOpen>
+        <Button>Open</Button>
+        <Modal>
+          <Dialog aria-label="Default open modal">Contents</Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    let modalTester = testUtilUser.createTester('Modal', {
+      root: getByRole('button', {hidden: true})
+    });
+    expect(modalTester.getModal()).toBeInTheDocument();
+
+    await modalTester.close();
+    expect(modalTester.getModal()).toBeNull();
+  });
+
+  it('does nothing when opening a disabled Modal trigger via ModalTester', async () => {
+    let {getByRole} = render(
+      <DialogTrigger>
+        <Button isDisabled>Open</Button>
+        <Modal>
+          <Dialog aria-label="Disabled modal">Contents</Dialog>
+        </Modal>
+      </DialogTrigger>
+    );
+
+    let modalTester = testUtilUser.createTester('Modal', {root: getByRole('button')});
+    await modalTester.open();
+    expect(modalTester.getModal()).toBeNull();
+  });
+
+  it('finds the DialogTrigger button within a multi-button wrapper and errors when ambiguous', async () => {
+    let r1 = render(
+      <div>
+        <Button>Other</Button>
+        <DialogTrigger>
+          <Button>Open modal</Button>
+          <Modal>
+            <Dialog aria-label="Wrapper modal">Contents</Dialog>
+          </Modal>
+        </DialogTrigger>
+      </div>
+    );
+
+    let modalTester = testUtilUser.createTester('Modal', {root: r1.container});
+    expect(modalTester.getTrigger()).toHaveTextContent('Open modal');
+    await modalTester.open();
+    expect(modalTester.getModal()).toBeInTheDocument();
+    await modalTester.close();
+    r1.unmount();
+
+    let r2 = render(
+      <div>
+        <Button>First</Button>
+        <Button>Second</Button>
+      </div>
+    );
+    expect(() => testUtilUser.createTester('Modal', {root: r2.container})).toThrow(
+      /Unable to determine the Modal trigger\. Found 2 buttons/
+    );
+    r2.unmount();
+  });
+
   describe('restoreFocus', () => {
     function Rows({kind, restoreFocus}) {
       let [rows, setRows] = React.useState(['Alpha', 'Beta']);

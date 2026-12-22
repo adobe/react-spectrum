@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled, pressElement} from './utils';
 import {CheckboxGroupTesterOpts, UserOpts} from './types';
-import {formatTargetNode, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerCheckboxOptions {
@@ -57,11 +57,12 @@ export class CheckboxGroupTester {
   findCheckbox(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let checkbox;
+    let checkbox: HTMLElement | null | undefined;
+    let checkboxes = this.getCheckboxes();
     if (typeof indexOrText === 'number') {
-      checkbox = this.getCheckboxes()[indexOrText];
+      checkbox = checkboxes[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      let label = within(this.getCheckboxGroup()).getByText(indexOrText);
+      let label = within(this.getCheckboxGroup()).queryByText(indexOrText);
 
       // Label may wrap the checkbox, or the actual label may be a sibling span, or the checkbox div could have the label within it
       if (label) {
@@ -71,13 +72,13 @@ export class CheckboxGroupTester {
           if (labelWrapper) {
             checkbox = within(labelWrapper).queryByRole('checkbox');
           } else {
-            checkbox = label.closest('[role=checkbox]');
+            checkbox = label.closest('[role=checkbox]') as HTMLElement | null;
           }
         }
       }
     }
 
-    return checkbox;
+    return assertFound(checkbox, 'checkbox', indexOrText, checkboxes);
   }
 
   private async keyboardNavigateToCheckbox(opts: {checkbox: HTMLElement}) {
@@ -127,7 +128,7 @@ export class CheckboxGroupTester {
       throw new Error(
         `Target checkbox "${formatTargetNode(opts.checkbox)}" not found in the checkboxgroup.`
       );
-    } else if (checkbox.hasAttribute('disabled')) {
+    } else if (isDisabled(checkbox)) {
       throw new Error(`Target checkbox "${formatTargetNode(opts.checkbox)}" is disabled.`);
     }
 

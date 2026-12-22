@@ -176,7 +176,8 @@ module.exports = {
     '/node_modules/',
     '\\.rsc\\.test\\.[tj]sx?$',
     '\\.ssr\\.test\\.[tj]sx?$',
-    '\\.browser\\.test\\.[tj]sx?$'
+    '\\.browser\\.test\\.[tj]sx?$',
+    '\\.vitest\\.test\\.[tj]sx?$'
   ],
   testTimeout: 20000,
 

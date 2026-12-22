@@ -47,17 +47,52 @@ it.each`
   let testUtilUser = new User();
   let {container} = await render(<DialogExample />);
 
-  let tester = testUtilUser.createTester('Dialog', {
+  let tester = testUtilUser.createTester('Modal', {
     root: container.querySelector('button') as HTMLElement,
     interactionType
   });
 
   await tester.open();
-  expect(tester.getDialog()).not.toBeNull();
-  expect(tester.getDialog()!.contains(document.activeElement)).toBe(true);
+  expect(tester.getModal()).not.toBeNull();
+  expect(tester.getModal()!.contains(document.activeElement)).toBe(true);
 
   await tester.close();
-  expect(tester.getDialog()).toBeNull();
+  expect(tester.getModal()).toBeNull();
+});
+
+function PopoverExample() {
+  return (
+    <DialogTrigger>
+      <Button>Open popover</Button>
+      <Popover>
+        <Dialog>
+          <Heading slot="title">Info</Heading>
+          <p>Popover details</p>
+        </Dialog>
+      </Popover>
+    </DialogTrigger>
+  );
+}
+
+it.each`
+  interactionType
+  ${'mouse'}
+  ${'keyboard'}
+`('opens popover via $interactionType and closes', async ({interactionType}) => {
+  let testUtilUser = new User();
+  let {container} = await render(<PopoverExample />);
+
+  let tester = testUtilUser.createTester('Popover', {
+    root: container.querySelector('button') as HTMLElement,
+    interactionType
+  });
+
+  await tester.open();
+  expect(tester.getPopover()).not.toBeNull();
+  expect(tester.getPopover()!.contains(document.activeElement)).toBe(true);
+
+  await tester.close();
+  expect(tester.getPopover()).toBeNull();
 });
 
 function OpenAtMount({type}: {type: 'Popover' | 'Select' | 'Modal'}) {

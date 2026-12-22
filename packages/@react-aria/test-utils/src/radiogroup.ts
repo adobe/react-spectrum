@@ -11,8 +11,8 @@
  */
 
 import {act} from './act';
+import {assertFound, formatTargetNode, isDisabled, pressElement} from './utils';
 import {Direction, Orientation, RadioGroupTesterOpts, UserOpts} from './types';
-import {formatTargetNode, pressElement} from './utils';
 import {within} from '@testing-library/dom';
 
 interface TriggerRadioOptions {
@@ -59,11 +59,12 @@ export class RadioGroupTester {
   findRadio(opts: {indexOrText: number | string}): HTMLElement {
     let {indexOrText} = opts;
 
-    let radio;
+    let radio: HTMLElement | null | undefined;
+    let radios = this.getRadios();
     if (typeof indexOrText === 'number') {
-      radio = this.getRadios()[indexOrText];
+      radio = radios[indexOrText];
     } else if (typeof indexOrText === 'string') {
-      let label = within(this.getRadioGroup()).getByText(indexOrText);
+      let label = within(this.getRadioGroup()).queryByText(indexOrText);
       // Label may wrap the radio, or the actual label may be a sibling span, or the radio div could have the label within it
       if (label) {
         radio = within(label).queryByRole('radio');
@@ -72,13 +73,13 @@ export class RadioGroupTester {
           if (labelWrapper) {
             radio = within(labelWrapper).queryByRole('radio');
           } else {
-            radio = label.closest('[role=radio]');
+            radio = label.closest('[role=radio]') as HTMLElement | null;
           }
         }
       }
     }
 
-    return radio;
+    return assertFound(radio, 'radio', indexOrText, radios);
   }
 
   private async keyboardNavigateToRadio(opts: {radio: HTMLElement; orientation?: Orientation}) {
@@ -144,7 +145,7 @@ export class RadioGroupTester {
       throw new Error(
         `Target radio "${formatTargetNode(opts.radio)}" not found in the radio group.`
       );
-    } else if (radio.hasAttribute('disabled')) {
+    } else if (isDisabled(radio)) {
       throw new Error(`Target radio "${formatTargetNode(opts.radio)}" is disabled.`);
     }
 
@@ -174,6 +175,11 @@ export class RadioGroupTester {
    * Returns the currently selected radio in the radiogroup if any.
    */
   getSelectedRadio(): HTMLElement | null {
-    return this.getRadios().find(radio => (radio as HTMLInputElement).checked) || null;
+    return (
+      this.getRadios().find(
+        radio =>
+          (radio as HTMLInputElement).checked || radio.getAttribute('aria-checked') === 'true'
+      ) || null
+    );
   }
 }
