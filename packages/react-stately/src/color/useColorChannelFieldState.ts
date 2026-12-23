@@ -49,11 +49,11 @@ export function useColorChannelFieldState(
 
   let numberFieldState = useNumberFieldState({
     locale,
-    value: colorValue === null ? NaN : value / multiplier,
+    value: colorValue === null ? null : value / multiplier,
     defaultValue:
-      defaultColorValue === null ? NaN : defaultColor.getChannelValue(channel) / multiplier,
+      defaultColorValue === null ? null : defaultColor.getChannelValue(channel) / multiplier,
     onChange: v => {
-      if (!Number.isNaN(v)) {
+      if (v != null) {
         setColor(color.withChannelValue(channel, v * multiplier));
       } else {
         setColor(null);
