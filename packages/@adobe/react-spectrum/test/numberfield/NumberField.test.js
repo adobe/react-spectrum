@@ -782,7 +782,7 @@ describe('NumberField', function () {
       });
       expect(textField).toHaveAttribute('value', '');
       expect(onChangeSpy).toHaveBeenCalledTimes(2);
-      expect(onChangeSpy).toHaveBeenLastCalledWith(NaN);
+      expect(onChangeSpy).toHaveBeenLastCalledWith(null);
       expect(onBlurSpy).toHaveBeenCalledTimes(1);
 
       await user.click(decrementButton);
@@ -817,7 +817,7 @@ describe('NumberField', function () {
     });
     expect(textField).toHaveAttribute('value', '');
     expect(onChangeSpy).toHaveBeenCalledTimes(2);
-    expect(onChangeSpy).toHaveBeenLastCalledWith(NaN);
+    expect(onChangeSpy).toHaveBeenLastCalledWith(null);
 
     await user.click(decrementButton);
     expect(textField).toHaveAttribute('value', '3');
@@ -849,7 +849,7 @@ describe('NumberField', function () {
     });
     expect(textField).toHaveAttribute('value', '');
     expect(onChangeSpy).toHaveBeenCalledTimes(2);
-    expect(onChangeSpy).toHaveBeenLastCalledWith(NaN);
+    expect(onChangeSpy).toHaveBeenLastCalledWith(null);
 
     await user.click(incrementButton);
     expect(textField).toHaveAttribute('value', '0');
@@ -924,7 +924,7 @@ describe('NumberField', function () {
   it.each`
     Name
     ${'NumberField'}
-  `('$Name will not call onChange with NaN before a valid input has been typed', async () => {
+  `('$Name will not call onChange with null before a valid input has been typed', async () => {
     let {textField} = renderNumberField({
       onChange: onChangeSpy,
       formatOptions: {style: 'currency', currency: 'EUR'}
@@ -967,7 +967,7 @@ describe('NumberField', function () {
   it.each`
     Name
     ${'NumberField'}
-  `('$Name will not call onChange with NaN twice in a row', async () => {
+  `('$Name will not call onChange with null twice in a row', async () => {
     let {textField} = renderNumberField({
       onChange: onChangeSpy,
       formatOptions: {style: 'currency', currency: 'EUR'}
@@ -1995,7 +1995,7 @@ describe('NumberField', function () {
       textField.blur();
     });
     expect(onChangeSpy).toHaveBeenCalledTimes(2);
-    expect(onChangeSpy).toHaveBeenLastCalledWith(NaN);
+    expect(onChangeSpy).toHaveBeenLastCalledWith(null);
 
     act(() => {
       textField.focus();
@@ -2016,7 +2016,7 @@ describe('NumberField', function () {
       textField.blur();
     });
     expect(onChangeSpy).toHaveBeenCalledTimes(4);
-    expect(onChangeSpy).toHaveBeenLastCalledWith(NaN);
+    expect(onChangeSpy).toHaveBeenLastCalledWith(null);
   });
 
   it.each`
@@ -2424,7 +2424,7 @@ describe('NumberField', function () {
       act(() => {
         textField.blur();
       });
-      expect(onChangeSpy).toHaveBeenCalledWith(NaN);
+      expect(onChangeSpy).toHaveBeenCalledWith(null);
     }
   );
 
