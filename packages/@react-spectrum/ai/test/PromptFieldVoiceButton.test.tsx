@@ -605,6 +605,33 @@ describeOrSkip('PromptFieldVoiceButton', () => {
       expect(input).toHaveTextContent('hello world');
     });
 
+    it('commits final dictation when a controlled field accepts the preceding preview', async () => {
+      let onChange = jest.fn();
+      let field = (value: PromptFieldValue) => <DictationField value={value} onChange={onChange} />;
+      let tree = render(field(new PromptFieldValue([])));
+      let input = tree.getByRole('textbox');
+      await userEvent.setup({delay: null}).click(tree.getByRole('button'));
+      let session = sessions[0];
+      act(() => session.onResult({interim: 'hel'}));
+      act(() => session.onResult({interim: 'hello'}));
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(input).toBeEmptyDOMElement();
+
+      tree.rerender(field(onChange.mock.calls[0][0]));
+      expect(input).toHaveTextContent('hel');
+      act(() => {
+        session.onResult({final: 'hello world'});
+        session.onEnd();
+      });
+      expect(onChange).toHaveBeenCalledTimes(3);
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          segments: [{type: 'text', text: 'hello world'}],
+          caretPosition: {index: 0, offset: 11}
+        })
+      );
+    });
+
     async function stopControlledRecording(initial: PromptFieldValue, interim?: string) {
       let onChange = jest.fn();
       let field = (value: PromptFieldValue) => <DictationField value={value} onChange={onChange} />;

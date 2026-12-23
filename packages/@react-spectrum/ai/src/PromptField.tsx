@@ -1032,7 +1032,7 @@ export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
   let voicePrompt = useRef<{
     base: PromptFieldValue;
     accepted: VoiceDraft | null;
-    pending?: VoiceDraft;
+    pending: VoiceDraft[];
     stopped: boolean;
   } | null>(null);
   let {isSupported, isAborting, state, toggle, stop} = useVoiceInput({
@@ -1043,6 +1043,7 @@ export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
       voicePrompt.current = {
         base: prompt,
         accepted: {value: prompt, transcript: ''},
+        pending: [],
         stopped: false
       };
     },
@@ -1069,7 +1070,7 @@ export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
     };
   }, [voiceStopRef, stop, setListening]);
 
-  // Keep the pending preview while a controlled parent still shows the previous draft.
+  // A controlled parent can accept the preceding preview after a newer result arrives.
   useLayoutEffect(() => {
     if (!state) {
       voicePrompt.current = null;
@@ -1083,14 +1084,16 @@ export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
     if (prompt === accepted.value) {
       return;
     }
-    if (pending && hasSamePromptContent(prompt, pending.value)) {
-      recording.accepted = {value: prompt, transcript: pending.transcript};
-      recording.pending = undefined;
+    let index = pending.findIndex(preview => hasSamePromptContent(prompt, preview.value));
+    if (index >= 0) {
+      recording.accepted = {value: prompt, transcript: pending[index].transcript};
+      // Keep only the previews newer than the accepted one.
+      pending.length = index;
     } else if (hasSamePromptContent(prompt, accepted.value)) {
       accepted.value = prompt;
     } else {
       recording.accepted = null;
-      recording.pending = undefined;
+      pending.length = 0;
       if (state.phase === 'starting') {
         stop();
       }
@@ -1107,7 +1110,10 @@ export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
     if (state.phase === 'listening') {
       if (!isDisabled && shouldWrite) {
         let value = buildVoicePrompt(base, state.transcript);
-        recording.pending = {value, transcript: state.transcript};
+        recording.pending.unshift({value, transcript: state.transcript});
+        if (recording.pending.length > 2) {
+          recording.pending.pop();
+        }
         setPrompt(value);
       }
       return;
