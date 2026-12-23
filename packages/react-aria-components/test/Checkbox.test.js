@@ -363,6 +363,27 @@ describe.each(['Checkbox', 'CheckboxField'])('%s', comp => {
       rerender(<Checkbox>Test</Checkbox>);
       expect(checkbox).not.toHaveAttribute('aria-describedby');
     });
+
+    if (React.version.startsWith('19')) {
+      it('keeps aria-describedby while hidden by Activity', () => {
+        let Test = ({mode}) => (
+          <React.Activity mode={mode}>
+            <Checkbox description="hello">Test</Checkbox>
+          </React.Activity>
+        );
+
+        let {getByRole, rerender} = render(<Test mode="visible" />);
+        let checkbox = getByRole('checkbox');
+        let describedBy = checkbox.getAttribute('aria-describedby');
+        expect(describedBy).toBeTruthy();
+
+        rerender(<Test mode="hidden" />);
+        expect(checkbox).toHaveAttribute('aria-describedby', describedBy);
+
+        rerender(<Test mode="visible" />);
+        expect(checkbox).toHaveAttribute('aria-describedby', describedBy);
+      });
+    }
   }
 
   it('should support required state', async () => {
