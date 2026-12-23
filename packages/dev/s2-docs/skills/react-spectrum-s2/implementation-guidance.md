@@ -231,6 +231,10 @@ Every collection (`ListView`, `TableView`, `CardView`, `TreeView`, `Menu`, `List
 
 Use the `renderActionBar` prop on a collection to show an `ActionBar` when items are selected. The collection passes the current `selectedKeys` to the callback and wires up count and clear-selection automatically — don't pass `selectedItemCount` or `onClearSelection` to `ActionBar` manually.
 
+### Shared state in `Dialog`
+
+`Dialog` projects its children into separate layout slot containers (`Image`, `Heading`, `Header`, `Content`, `Footer`, `ButtonGroup`). Do not wrap slots in a stateful child component rendered inside `<Dialog>` — each slot would mount its own state instance. Lift state shared across slots (such as a form control in `Content` and an action button in `ButtonGroup`) to the parent component above `<Dialog>` (the owner of the `<Dialog>{({close}) => ...}</Dialog>` render prop).
+
 ## Typography
 
 `Text`, `Heading`, and `Content` are **slot components** — they only produce the right typography inside an S2 component that provides their slot context (cards, dialogs, lists, pickers, menus, tabs, etc.). Outside those contexts, use a native HTML element with the `style` macro.
