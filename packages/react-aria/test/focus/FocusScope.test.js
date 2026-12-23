@@ -2679,16 +2679,12 @@ if (parseInt(React.version, 10) >= 17) {
         );
 
         const {rerender, unmount} = render(<Test />);
-        act(() => {
-          get('trigger').focus();
-        });
+        await user.click(get('trigger'));
 
         rerender(<Test show />);
         expect(shadowRoot.activeElement).toBe(get('first'));
 
-        act(() => {
-          get(from).focus();
-        });
+        await user.click(get(from));
         await user.tab({shift});
         expect(shadowRoot.activeElement).toBe(get(expected));
 
