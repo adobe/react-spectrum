@@ -292,7 +292,7 @@ export function useSliderThumb(opts: AriaSliderThumbOptions, state: SliderState)
       form,
       disabled: isDisabled,
       'aria-orientation': orientation,
-      'aria-valuetext': state.getThumbValueLabel(index),
+      'aria-valuetext': data.formatAriaValueText?.(value) ?? state.getThumbValueLabel(index),
       'aria-required': isRequired || undefined,
       'aria-invalid': isInvalid || validationState === 'invalid' || undefined,
       'aria-errormessage': opts['aria-errormessage'],
