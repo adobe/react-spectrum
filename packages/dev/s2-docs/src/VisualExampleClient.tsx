@@ -1605,7 +1605,7 @@ function SizeControl({control, value, onChange}: ControlProps) {
           aria-label="Width"
           placeholder="–"
           value={value?.width}
-          onChange={width => onChange(new Size(width, value?.height ?? 0))}
+          onChange={width => onChange(new Size(width ?? undefined, value?.height ?? 0))}
           styles={style({flexShrink: 1, flexGrow: 1})}
           hideStepper
         />
@@ -1613,7 +1613,7 @@ function SizeControl({control, value, onChange}: ControlProps) {
           aria-label="Height"
           placeholder="–"
           value={value?.height}
-          onChange={height => onChange(new Size(value?.width ?? 0, height))}
+          onChange={height => onChange(new Size(value?.width ?? 0, height ?? undefined))}
           styles={style({flexShrink: 1, flexGrow: 1})}
           hideStepper
         />
