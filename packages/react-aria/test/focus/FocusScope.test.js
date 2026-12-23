@@ -370,6 +370,32 @@ describe('FocusScope', function () {
     });
 
     // This test setup is a bit contrived to just purely simulate the blur/focus events that would happen in a case like this
+    it('should move focus to the first element in the scope when the last focused element was disabled', function () {
+      function Test({isDisabled}) {
+        return (
+          <div>
+            <input data-testid="outside" />
+            <FocusScope contain>
+              <input data-testid="input1" />
+              <input data-testid="input2" disabled={isDisabled} />
+            </FocusScope>
+          </div>
+        );
+      }
+
+      let {getByTestId, rerender} = render(<Test />);
+      act(() => {
+        getByTestId('input2').focus();
+      });
+      expect(document.activeElement).toBe(getByTestId('input2'));
+
+      rerender(<Test isDisabled />);
+      act(() => {
+        getByTestId('outside').focus();
+      });
+      expect(document.activeElement).toBe(getByTestId('input1'));
+    });
+
     it('focus properly moves into child iframe on click', function () {
       let {getByTestId} = render(
         <div>
