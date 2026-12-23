@@ -446,7 +446,7 @@ function NumberFieldWithCurrencySelect(props) {
 }
 
 function NumberFieldControlledStateReset() {
-  const [controlledValue, setControlledValue] = useState(12);
+  const [controlledValue, setControlledValue] = useState<number | null>(12);
   return (
     <>
       <NumberField
@@ -454,7 +454,7 @@ function NumberFieldControlledStateReset() {
         value={controlledValue}
         onChange={value => setControlledValue(value)}
       />
-      <Button variant={'primary'} onPress={() => setControlledValue(NaN)}>
+      <Button variant={'primary'} onPress={() => setControlledValue(null)}>
         Reset
       </Button>
     </>
