@@ -225,7 +225,6 @@ function TooltipInner(
 
   let DOMProps = filterDOMProps(props, {global: true});
 
-  // oxlint-disable react/react-compiler
   return (
     <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
       <dom.div
@@ -247,5 +246,4 @@ function TooltipInner(
       </dom.div>
     </OverlayArrowContext.Provider>
   );
-  // oxlint-enable react/react-compiler
 }

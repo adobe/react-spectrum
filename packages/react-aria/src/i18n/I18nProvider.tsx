@@ -88,6 +88,6 @@ export function useLocale(): Locale {
   // Only fall back to the default locale outside an I18nProvider, because useDefaultLocale
   // triggers a re-render after hydration. I18nContext is only provided by I18nProvider and
   // always has a value, so whether a component has one cannot change while it is mounted.
-  // oxlint-disable-next-line react/react-compiler, react-hooks/rules-of-hooks
+  // oxlint-disable-next-line react-hooks/rules-of-hooks
   return context || useDefaultLocale();
 }

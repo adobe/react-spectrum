@@ -103,13 +103,13 @@ function ColorSchemeToggle() {
   let ref = useRef(null);
   let isDark = colorScheme === 'dark';
 
-  // oxlint-disable react/react-compiler
   return (
     <Button
       ref={ref}
       aria-label={label}
       onPress={toggleColorScheme}
       className={renderProps => colorSchemeToggleStyles(renderProps)}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref)}>
       <span className={iconContainerStyles}>
         <Contrast
@@ -133,7 +133,6 @@ function ColorSchemeToggle() {
       </span>
     </Button>
   );
-  // oxlint-enable react/react-compiler
 }
 
 export function MobileHeader({toc}) {
@@ -266,7 +265,7 @@ export function MobileHeader({toc}) {
         <Link
           href={homepage}
           ref={linkRef}
-          // oxlint-disable-next-line react/react-compiler
+          // oxlint-disable-next-line react/refs
           style={pressScale(linkRef)}
           className={style({
             ...focusRing(),
