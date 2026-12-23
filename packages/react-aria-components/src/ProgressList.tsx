@@ -36,7 +36,7 @@ import {CollectionProps, CollectionRendererContext} from './Collection';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import intlMessages from '../intl/*.json';
 import {mergeProps} from 'react-aria/mergeProps';
-import React, {createContext, ForwardedRef, forwardRef, useContext} from 'react';
+import React, {createContext, ForwardedRef, forwardRef, useContext, useMemo} from 'react';
 import {useId} from 'react-aria/useId';
 import {useLabels} from 'react-aria/private/utils/useLabels';
 import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
@@ -56,11 +56,18 @@ export interface ProgressListProps<T>
    * @default 'react-aria-ProgressList'
    */
   className?: string;
+
   /**
    * The `id` of the currently selected `ProgressListItem`. Steps before it in the collection are
-   * marked as completed, and steps after it are marked as not completed.
+   * marked as completed by default, and steps after it are marked as not completed.
    */
   selectedKey: Key;
+
+  /**
+   * The keys of the steps that are completed. When provided, this overrides the default behavior
+   * of marking steps before the selected step as completed.
+   */
+  completedKeys?: Iterable<Key>;
 }
 
 export const ProgressListContext =
@@ -71,6 +78,8 @@ interface ProgressListState {
   selectedKey: Key;
   /** The index of the currently selected step within the collection, or -1 if it isn't present. */
   selectedIndex: number;
+  /** The keys of the steps that are explicitly marked as completed, if provided. */
+  completedKeys?: Set<Key>;
 }
 
 const InternalProgressListContext = createContext<ProgressListState | null>(null);
@@ -85,7 +94,13 @@ export const ProgressList = /*#__PURE__*/ (forwardRef as forwardRefType)(functio
 ) {
   [props, ref] = useContextProps(props, ref, ProgressListContext);
   let {CollectionRoot} = useContext(CollectionRendererContext);
-  let {selectedKey} = props;
+  let {selectedKey, completedKeys} = props;
+
+  let completedKeySet = useMemo(
+    () => (completedKeys != null ? new Set(completedKeys) : undefined),
+    [completedKeys]
+  );
+
   let DOMProps = filterDOMProps(props, {global: true, labelable: true});
 
   return (
@@ -100,7 +115,11 @@ export const ProgressList = /*#__PURE__*/ (forwardRef as forwardRefType)(functio
           style={props.style}
           className={props.className ?? 'react-aria-ProgressList'}>
           <InternalProgressListContext.Provider
-            value={{selectedKey, selectedIndex: collection.getItem(selectedKey)?.index ?? -1}}>
+            value={{
+              selectedKey,
+              selectedIndex: collection.getItem(selectedKey)?.index ?? -1,
+              completedKeys: completedKeySet
+            }}>
             <CollectionRoot collection={collection} />
           </InternalProgressListContext.Provider>
         </dom.ol>
@@ -117,7 +136,7 @@ export interface ProgressListItemRenderProps {
    */
   isCurrent: boolean;
   /**
-   * Whether the step is rendered before the currently selected step.
+   * Whether the step is completed.
    *
    * @selector [data-completed]
    */
@@ -161,8 +180,14 @@ export const ProgressListItem = /*#__PURE__*/ createLeafComponent(
     let hiddenId = useId();
 
     let isCurrent = state != null && node.key === state.selectedKey;
-    // A step is completed if it comes before the current step in the collection.
-    let isCompleted = state != null && state.selectedIndex >= 0 && node.index < state.selectedIndex;
+
+    // Use explicitly provided completed keys when available.
+    // Otherwise, mark steps before the selected step as completed.
+    let isCompleted =
+      state != null &&
+      (state.completedKeys != null
+        ? state.completedKeys.has(node.key)
+        : state.selectedIndex >= 0 && node.index < state.selectedIndex);
 
     let renderProps = useRenderProps({
       ...node.props,

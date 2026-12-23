@@ -94,6 +94,63 @@ describe('ProgressList', () => {
     expect(items[2]).not.toHaveAttribute('data-completed');
   });
 
+  it('should use completedKeys when provided instead of the selectedKey position', () => {
+    let {getAllByRole} = renderProgressList({completedKeys: ['advanced']});
+    let items = getAllByRole('listitem');
+
+    expect(items[0]).not.toHaveAttribute('data-completed');
+    expect(items[1]).toHaveAttribute('data-current');
+    expect(items[1]).not.toHaveAttribute('data-completed');
+    expect(items[2]).toHaveAttribute('data-completed');
+  });
+
+  it('should mark no steps as completed when completedKeys is empty', () => {
+    let {getAllByRole} = renderProgressList({completedKeys: []});
+    let items = getAllByRole('listitem');
+
+    for (let item of items) {
+      expect(item).not.toHaveAttribute('data-completed');
+    }
+
+    expect(items[1]).toHaveAttribute('data-current');
+  });
+
+  it('should update completed steps when completedKeys changes', () => {
+    let {getAllByRole, rerender} = renderProgressList({completedKeys: ['domain']});
+    let items = getAllByRole('listitem');
+
+    expect(items[0]).toHaveAttribute('data-completed');
+    expect(items[2]).not.toHaveAttribute('data-completed');
+
+    rerender(
+      <ProgressList selectedKey="dns" completedKeys={['advanced']} aria-label="Setup">
+        {steps.map(step => (
+          <ProgressListItem key={step.id} id={step.id}>
+            <ProgressListItemContent>{step.label}</ProgressListItemContent>
+          </ProgressListItem>
+        ))}
+      </ProgressList>
+    );
+
+    items = getAllByRole('listitem');
+
+    expect(items[0]).not.toHaveAttribute('data-completed');
+    expect(items[1]).toHaveAttribute('data-current');
+    expect(items[2]).toHaveAttribute('data-completed');
+  });
+
+  it('should support completedKeys as an iterable', () => {
+    let {getAllByRole} = renderProgressList({
+      completedKeys: new Set(['domain', 'advanced'])
+    });
+    let items = getAllByRole('listitem');
+
+    expect(items[0]).toHaveAttribute('data-completed');
+    expect(items[1]).not.toHaveAttribute('data-completed');
+    expect(items[1]).toHaveAttribute('data-current');
+    expect(items[2]).toHaveAttribute('data-completed');
+  });
+
   it("should mark no step as completed or current when selectedKey isn't in the collection", () => {
     let {getAllByRole} = renderProgressList({selectedKey: 'nope'});
 
