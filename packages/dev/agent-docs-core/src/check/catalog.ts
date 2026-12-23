@@ -133,8 +133,9 @@ export interface StyleCatalogIndex {
 const LENGTH_PERCENTAGE_RE =
   /^-?\d+(?:\.\d+)?(%|vw|svw|dvw|vh|svh|dvh|vmin|svmin|dvmin|vmax|svmax|dvmax|cqw|cqh|cqmin|cqmax|lh|rlh)$/;
 const FRACTION_RE = /^\d+\/\d+$/;
+const CSS_GLOBAL_KEYWORDS = new Set(['inherit', 'initial', 'unset']);
 const CSS_FN_RE =
-  /^(?:calc|self|var|min|max|clamp|fit-content|minmax|repeat|light-dark|color-mix|linear-gradient|radial-gradient|conic-gradient|url|env)\(/i;
+  /^(?:calc|self|var|min|max|clamp|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2|pow|sqrt|hypot|log|exp|abs|sign|fit-content|minmax|repeat|light-dark|color-mix|linear-gradient|radial-gradient|conic-gradient|url|env)\(/i;
 const POSITION_KEYWORD_VALUES = [
   'bottom',
   'center',
@@ -501,6 +502,7 @@ export function validateCatalogValue(
   if (
     propDef.allowsAnyString ||
     propDef.values.has(val) ||
+    CSS_GLOBAL_KEYWORDS.has(val) ||
     (val.startsWith('[') && val.endsWith(']') && val.length > 2) ||
     val.startsWith('--') ||
     CSS_FN_RE.test(val)

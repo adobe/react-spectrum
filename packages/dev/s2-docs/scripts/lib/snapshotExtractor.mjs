@@ -54,6 +54,27 @@ function normalizeIsoTimestamp(value) {
   return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
 }
 
+export function validateDocumentedComponentProps(entries) {
+  let missing = [];
+  for (let entry of entries) {
+    for (let exp of entry.exports || []) {
+      if (
+        exp.exportKind === 'component' &&
+        (exp.props?.length || 0) === 0 &&
+        (exp.events?.length || 0) === 0 &&
+        !exp._hasExplicitEmptyProps
+      ) {
+        missing.push(`${entry.id} (${entry.packageName}): ${exp.name}`);
+      }
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Documented component export(s) have no extracted props or events:\n  - ${missing.join('\n  - ')}`
+    );
+  }
+}
+
 export async function generateSnapshotFromTarget({
   targetRoot,
   repoRoot,
@@ -507,6 +528,9 @@ export async function generateSnapshotFromTarget({
     imports: entry.imports,
     sourceUrl: entry.sourceUrl
   });
+
+  // Fail generation if any documented component has no extracted props or events
+  validateDocumentedComponentProps(entries);
 
   let fullSearchIndex = {
     schemaVersion: CATALOG_SCHEMA_VERSION,

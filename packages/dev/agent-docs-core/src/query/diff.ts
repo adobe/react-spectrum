@@ -21,6 +21,7 @@ import {
   DiffEntryResult,
   DiffExportResult,
   DiffMemberChange,
+  DocWarning,
   ExportApiIR,
   LibraryId,
   PropIR,
@@ -368,11 +369,13 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
     defaultLibrary: options.defaultLibrary
   };
 
+  const indexWarnings: DocWarning[] = [];
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
     offline: options.offline,
-    forceRefreshIndex: options.refresh
+    forceRefreshIndex: options.refresh,
+    warnings: indexWarnings
   });
 
   const [fromResolution, toResolution] = await Promise.all([
@@ -476,7 +479,11 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
     }
 
     const pkgFilter = usedPackages.size > 0 ? usedPackages : undefined;
-    const warnings = deduplicateWarnings([...fromRead.warnings, ...toRead.warnings]);
+    const warnings = deduplicateWarnings([
+      ...indexWarnings,
+      ...fromRead.warnings,
+      ...toRead.warnings
+    ]);
     return {
       apiVersion: API_VERSION,
       mode: 'entries',
@@ -650,6 +657,7 @@ export async function diffDocs(options: DiffDocsOptions = {}): Promise<DiffDocsR
 
   const pkgFilter = usedPackages.size > 0 ? usedPackages : undefined;
   const warnings = deduplicateWarnings([
+    ...indexWarnings,
     ...fromResolution.warnings.filter(w => !w.packageName || usedPackages.has(w.packageName)),
     ...toResolution.warnings.filter(w => !w.packageName || usedPackages.has(w.packageName))
   ]);

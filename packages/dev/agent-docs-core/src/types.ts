@@ -436,6 +436,7 @@ export interface ListVersionsResult {
   updatedAt: string;
   libraryFilter: LibraryId | null;
   packageFilter: string | null;
+  warnings: DocWarning[];
   packages: PackageVersionsSummary[];
 }
 

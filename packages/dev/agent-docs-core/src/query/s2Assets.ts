@@ -178,9 +178,15 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
       }
     }
     const rawValues = (def.values || []).map(String);
-    const acceptsBaseColors = rawValues.includes('baseColors');
+    const baseColorSet =
+      categoryName === 'color' && expandedBaseColors.length > 0
+        ? new Set(expandedBaseColors)
+        : null;
+    const acceptsBaseColors =
+      rawValues.includes('baseColors') ||
+      (baseColorSet !== null && rawValues.some(v => baseColorSet.has(v)));
     const expandedRawValues = rawValues.flatMap(v => {
-      if (v === 'baseColors') {
+      if (v === 'baseColors' || (baseColorSet !== null && baseColorSet.has(v))) {
         return [];
       }
       if (v === 'positionKeywords') {

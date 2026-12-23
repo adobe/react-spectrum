@@ -67,6 +67,7 @@ function loadS2ThemeModule(s2StyleDir) {
 
   let cache = new Map();
   let capturedTheme = null;
+  let capturedStyleMacroMod = null;
   let cleanEnv = {...process.env};
   delete cleanEnv.DOCS_ENV;
   let sandboxProcess = {...process, env: cleanEnv};
@@ -117,6 +118,7 @@ function loadS2ThemeModule(s2StyleDir) {
             path.basename(resolved) === 'style-macro.ts' &&
             typeof loaded.createTheme === 'function'
           ) {
+            capturedStyleMacroMod = loaded;
             return {
               ...loaded,
               createTheme(theme) {
@@ -147,7 +149,7 @@ function loadS2ThemeModule(s2StyleDir) {
   }
 
   let themeMod = loadFile(themePath);
-  return {themeMod, theme: capturedTheme};
+  return {themeMod, theme: capturedTheme, styleMacroMod: capturedStyleMacroMod};
 }
 
 function parseCssColorToRgba(value) {
@@ -381,6 +383,209 @@ function extractVisualTokens(s2Dir) {
   return visualTokens;
 }
 
+function classifyThemePropertyCategory(propName, isColorProp) {
+  if (isColorProp || COLOR_ROLES.includes(propName)) {
+    return 'color';
+  }
+  if (
+    /^(?:width|height|minWidth|maxWidth|minHeight|maxHeight|size|minSize|maxSize|padding|margin|gap|rowGap|columnGap|inset|top|bottom|left|right|borderRadius|border.*Radius|borderWidth|border.*Width|outlineWidth|outlineOffset|scrollPadding|scrollMargin|flexBasis|aspectRatio|textIndent|strokeWidth)$/.test(
+      propName
+    )
+  ) {
+    return 'dimensions';
+  }
+  if (
+    /^(?:font|lineHeight|lineClamp|listStyle|text|verticalAlign|hyphens|whiteSpace|wordBreak|overflowWrap|truncate|letterSpacing|boxDecorationBreak)/.test(
+      propName
+    )
+  ) {
+    return 'text';
+  }
+  if (
+    /^(?:boxShadow|opacity|filter|backdropFilter|mixBlendMode|backgroundBlendMode|isolation|transition|animation|transform|translate|scale|rotate|perspective|backfaceVisibility|willChange)/.test(
+      propName
+    )
+  ) {
+    return 'effects';
+  }
+  if (
+    /^(?:display|flex|grid|align|justify|place|order|position|float|clear|overflow|zIndex|container|columns|break|boxSizing|visibility|objectFit|objectPosition)/.test(
+      propName
+    )
+  ) {
+    return 'layout';
+  }
+  return 'misc';
+}
+
+function extractThemePropertyDef(propName, prop, styleMacroMod) {
+  if (!prop) {
+    return {values: [], additionalTypes: []};
+  }
+  if (Array.isArray(prop)) {
+    return {values: prop.map(String), additionalTypes: []};
+  }
+
+  let ctorName = prop.constructor?.name;
+  let ExpandedProperty = styleMacroMod?.ExpandedProperty;
+  let SizingProperty = styleMacroMod?.SizingProperty;
+  let PercentageProperty = styleMacroMod?.PercentageProperty;
+  let MappedProperty = styleMacroMod?.MappedProperty;
+  let ArbitraryProperty = styleMacroMod?.ArbitraryProperty;
+
+  if ((ExpandedProperty && prop instanceof ExpandedProperty) || ctorName === 'ExpandedProperty') {
+    if (prop.mapping) {
+      return extractThemePropertyDef(propName, prop.mapping, styleMacroMod);
+    }
+    if (propName === 'textDecoration') {
+      return {values: ['underline', 'overline', 'line-through', 'none'], additionalTypes: []};
+    }
+    if (propName === 'scaleX' || propName === 'scaleY') {
+      return {values: [], additionalTypes: ['number', 'lengthPercentage']};
+    }
+    if (propName === 'lineClamp') {
+      return {values: [], additionalTypes: ['number']};
+    }
+    if (propName === 'backgroundImage') {
+      return {values: ['string', 'LinearGradient'], additionalTypes: []};
+    }
+    return {values: ['string', 'number'], additionalTypes: ['number']};
+  }
+
+  if ((SizingProperty && prop instanceof SizingProperty) || ctorName === 'SizingProperty') {
+    let values = Array.isArray(prop.mapping)
+      ? prop.mapping.map(String)
+      : Object.keys(prop.mapping || {});
+    return {values, additionalTypes: ['lengthPercentage', 'number']};
+  }
+
+  if (
+    (PercentageProperty && prop instanceof PercentageProperty) ||
+    ctorName === 'PercentageProperty'
+  ) {
+    let values = Array.isArray(prop.mapping)
+      ? prop.mapping.map(String)
+      : Object.keys(prop.mapping || {});
+    return {values, additionalTypes: ['lengthPercentage']};
+  }
+
+  if (
+    (MappedProperty && prop instanceof MappedProperty) ||
+    ctorName === 'MappedProperty' ||
+    ctorName === 'ColorProperty' ||
+    ctorName === 'SpectrumColorProperty'
+  ) {
+    let values = Array.isArray(prop.mapping)
+      ? prop.mapping.map(String)
+      : Object.keys(prop.mapping || {});
+    return {values, additionalTypes: []};
+  }
+
+  if (
+    (ArbitraryProperty && prop instanceof ArbitraryProperty) ||
+    ctorName === 'ArbitraryProperty'
+  ) {
+    return {values: ['string', 'number'], additionalTypes: ['number']};
+  }
+
+  if (typeof prop === 'object') {
+    return {values: Object.keys(prop), additionalTypes: []};
+  }
+
+  return {values: [], additionalTypes: []};
+}
+
+function buildStyleCategoriesFromTheme(theme, styleMacroMod, docCategories = {}) {
+  let styleCategories = {
+    color: {},
+    dimensions: {},
+    text: {},
+    effects: {},
+    layout: {},
+    misc: {},
+    conditions: {}
+  };
+
+  let docMeta = new Map();
+  let docConditionMeta = new Map();
+  for (let [cat, defs] of Object.entries(docCategories || {})) {
+    for (let [propName, def] of Object.entries(defs || {})) {
+      if (cat === 'conditions') {
+        docConditionMeta.set(propName, def);
+      } else {
+        docMeta.set(propName, {category: cat, def});
+      }
+    }
+  }
+
+  let ColorProperty = styleMacroMod?.ColorProperty;
+  let themeProps = theme.properties || {};
+  let themeShorthands = theme.shorthands || {};
+
+  const recordProp = (propName, def, isColorProp) => {
+    let meta = docMeta.get(propName);
+    let cat = meta?.category || classifyThemePropertyCategory(propName, isColorProp);
+    if (!styleCategories[cat]) {
+      styleCategories[cat] = {};
+    }
+    styleCategories[cat][propName] = {
+      values: def.values,
+      additionalTypes: def.additionalTypes || [],
+      mapping: meta?.def?.mapping || undefined,
+      description: meta?.def?.description || undefined
+    };
+  };
+
+  for (let [propName, prop] of Object.entries(themeProps)) {
+    let isColorProp =
+      (ColorProperty && prop instanceof ColorProperty) ||
+      prop?.constructor?.name === 'SpectrumColorProperty' ||
+      prop?.constructor?.name === 'ColorProperty';
+    let def = extractThemePropertyDef(propName, prop, styleMacroMod);
+    recordProp(propName, def, isColorProp);
+  }
+
+  for (let [shorthandName, shorthand] of Object.entries(themeShorthands)) {
+    if (shorthandName in themeProps) {
+      continue;
+    }
+    let def;
+    let isColorProp = false;
+    if (Array.isArray(shorthand) && shorthand.length > 0) {
+      let targetName = shorthand[0];
+      let targetProp = themeProps[targetName];
+      isColorProp =
+        (ColorProperty && targetProp instanceof ColorProperty) ||
+        targetProp?.constructor?.name === 'SpectrumColorProperty' ||
+        targetProp?.constructor?.name === 'ColorProperty';
+      def = extractThemePropertyDef(shorthandName, targetProp, styleMacroMod);
+    } else if (typeof shorthand === 'function') {
+      if (shorthandName === 'truncate') {
+        def = {values: ['true', 'false'], additionalTypes: []};
+      } else if (shorthandName === 'font' && themeProps.fontSize) {
+        def = extractThemePropertyDef('font', themeProps.fontSize, styleMacroMod);
+      } else {
+        def = {values: ['string', 'number'], additionalTypes: ['number']};
+      }
+    } else {
+      continue;
+    }
+    recordProp(shorthandName, def, isColorProp);
+  }
+
+  for (let [condKey, condVal] of Object.entries(theme.conditions || {})) {
+    let meta = docConditionMeta.get(condKey);
+    styleCategories.conditions[condKey] = {
+      values: meta?.values || (typeof condVal === 'string' ? [condVal] : []),
+      additionalTypes: meta?.additionalTypes || [],
+      mapping: meta?.mapping || undefined,
+      description: meta?.description || (typeof condVal === 'string' ? condVal : undefined)
+    };
+  }
+
+  return styleCategories;
+}
+
 function buildStyleCategoriesFromModule(styleMod) {
   let styleCategories = {};
   for (let cat of ['color', 'dimensions', 'text', 'effects', 'layout', 'misc', 'conditions']) {
@@ -452,14 +657,25 @@ export async function extractS2Assets(targetRoot, s2Version, schemaVersion = 1) 
     })
     .sort((a, b) => a.subpath.localeCompare(b.subpath));
 
-  // 3. Style macro properties & token values from targetRoot only (never fall back to HEAD)
-  let styleCategories = {};
+  // 3. Load S2 theme from targetRoot/packages/@react-spectrum/s2/style/spectrum-theme.ts
+  let loadedTheme = null;
+  let s2StyleDir = path.join(s2Dir, 'style');
+  try {
+    loadedTheme = loadS2ThemeModule(s2StyleDir);
+  } catch (err) {
+    console.warn(
+      `[snapshotExtractor] Failed to evaluate S2 theme from '${s2StyleDir}': ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+
+  // Optional docs metadata (category grouping, descriptions, spacingScale) from targetRoot
+  let docCategories = {};
   let spacingScale = {};
   let stylePropsPath = path.join(targetRoot, 'packages/dev/s2-docs/src/styleProperties.ts');
   if (fs.existsSync(stylePropsPath)) {
     try {
       let styleMod = loadStylePropertiesModule(stylePropsPath);
-      styleCategories = buildStyleCategoriesFromModule(styleMod);
+      docCategories = buildStyleCategoriesFromModule(styleMod);
       spacingScale = styleMod.spacingTypeValues || {};
     } catch (err) {
       console.warn(
@@ -467,6 +683,12 @@ export async function extractS2Assets(targetRoot, s2Version, schemaVersion = 1) 
       );
     }
   }
+
+  // Authoritatively build styleCategories from spectrum-theme.ts when available; fall back to
+  // styleProperties.ts only if spectrum-theme.ts could not be loaded.
+  let styleCategories = loadedTheme?.theme
+    ? buildStyleCategoriesFromTheme(loadedTheme.theme, loadedTheme.styleMacroMod, docCategories)
+    : docCategories;
 
   // 4. Style macro visual tokens from targetRoot/packages/@react-spectrum/s2/style
   let visualTokens = extractVisualTokens(s2Dir);

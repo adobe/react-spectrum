@@ -443,3 +443,139 @@ export function App() {
     fs.rmSync(tmpDir, {recursive: true, force: true});
   }
 });
+
+test('check accepts valid spectrum-theme.ts values and produces zero catalog errors across S2 src and stories', async () => {
+  const {extractS2Assets} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/s2AssetExtractor.mjs'))
+      .href
+  );
+  const {checkSourceFile} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/agent-docs-core/dist/check/rules.js')).href
+  );
+  const {buildStyleCatalogIndex} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/agent-docs-core/dist/check/catalog.js')).href
+  );
+  const {parseSync} = await import('oxc-parser');
+  const {default: glob} = await import('fast-glob');
+
+  const s2Assets = await extractS2Assets(REPO_ROOT, '1.0.0');
+  const styleCatalog = buildStyleCatalogIndex(s2Assets);
+  assert.ok(styleCatalog);
+
+  const runCatalogCheck = (filePath, src) => {
+    const parsed = parseSync(filePath, src);
+    const lineStarts = [0];
+    for (let i = 0; i < src.length; i++) {
+      if (src.charCodeAt(i) === 10) {
+        lineStarts.push(i + 1);
+      }
+    }
+    return checkSourceFile(
+      parsed.program,
+      lineStarts,
+      src,
+      filePath,
+      s2Assets,
+      styleCatalog
+    ).filter(
+      d =>
+        d.rule === 'macro/unknown-property' ||
+        d.rule === 'macro/invalid-value' ||
+        d.rule === 'macro/invalid-condition'
+    );
+  };
+
+  // 1. Explicitly verify the previously rejected valid S2 styles pass
+  const validSnippet = `
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+export const s = style({
+  color: {default: 'inherit', forcedColors: 'Highlight'},
+  gridColumnStart: 1,
+  containerType: 'inline-size',
+  scrollbarWidth: 'none',
+  backgroundColor: 'transparent-overlay-100'
+});
+`;
+  assert.deepEqual(runCatalogCheck('valid.tsx', validSnippet), []);
+
+  // 2. Regression test across S2's own src and stories
+  const s2Files = glob.sync(
+    [
+      'packages/@react-spectrum/s2/src/**/*.{ts,tsx}',
+      'packages/@react-spectrum/s2/stories/**/*.{ts,tsx}'
+    ],
+    {cwd: REPO_ROOT, absolute: true}
+  );
+  assert.ok(s2Files.length > 100);
+  const unexpected = [];
+  for (const f of s2Files) {
+    let src = fs.readFileSync(f, 'utf8');
+    src = src.replace(
+      /from\s+['"]\.\.?\/style(?:\/spectrum-theme)?['"]/g,
+      "from '@react-spectrum/s2/style'"
+    );
+    for (const d of runCatalogCheck(f, src)) {
+      unexpected.push(`${path.relative(REPO_ROOT, f)}:${d.line} ${d.rule}: ${d.message}`);
+    }
+  }
+  assert.deepEqual(unexpected, []);
+});
+
+test('check warns and fails non-zero when style catalog cannot be loaded', async () => {
+  const {runMacroCheck} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/agent-docs-core/dist/check/index.js')).href
+  );
+  const {runAgentDocsCli} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/agent-docs-core/dist/cliRunner.js')).href
+  );
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 's2-check-nocatalog-'));
+  try {
+    const file = path.join(tmpDir, 'Bad.tsx');
+    fs.writeFileSync(
+      file,
+      `
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+export const s = style({bogus: 1, color: 'nope'});
+`
+    );
+    const emptyCache = path.join(tmpDir, 'empty-cache');
+    const res = await runMacroCheck({
+      cwd: tmpDir,
+      paths: [file],
+      offline: true,
+      cacheDir: emptyCache,
+      snapshotSource: 'http://127.0.0.1:1/unreachable'
+    });
+    assert.equal(res.ok, false);
+    assert.ok(
+      res.warnings.some(w => w.code === 'WARN_CATALOG_UNAVAILABLE'),
+      `Expected WARN_CATALOG_UNAVAILABLE, got: ${JSON.stringify(res.warnings)}`
+    );
+    assert.doesNotMatch(res.markdown, /No S2 style macro issues found/);
+
+    let stdout = '';
+    const exitCode = await runAgentDocsCli(
+      's2',
+      '1.0.0',
+      [
+        'check',
+        file,
+        '--cwd',
+        tmpDir,
+        '--offline',
+        '--cache-dir',
+        emptyCache,
+        '--snapshot-source',
+        'http://127.0.0.1:1/unreachable',
+        '--json'
+      ],
+      {stdout: chunk => (stdout += chunk), stderr: () => {}}
+    );
+    assert.notEqual(exitCode, 0);
+    const parsed = JSON.parse(stdout);
+    assert.equal(parsed.ok, false);
+    assert.ok(parsed.warnings.some(w => w.code === 'WARN_CATALOG_UNAVAILABLE'));
+  } finally {
+    fs.rmSync(tmpDir, {recursive: true, force: true});
+  }
+});

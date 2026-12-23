@@ -50,7 +50,10 @@ export interface FileScopeAnalysis {
   macroImportedLocals: Set<string>;
   macroNamespaces: Set<string>;
   scopeByNode: Map<Node, Map<string, ScopeBinding>>;
-  getMacroCallKind: (rawExpr: Node) => 'style' | 'iconStyle' | null;
+  getMacroCallKind: (
+    rawExpr: Node,
+    scopes?: Array<Map<string, ScopeBinding>>
+  ) => 'style' | 'iconStyle' | null;
   isStyleOutputExprInScopes: (rawExpr: Node, scopes: Array<Map<string, ScopeBinding>>) => boolean;
   lookupBindingInScopes: (
     scopes: Array<Map<string, ScopeBinding>>,
@@ -201,19 +204,26 @@ export function analyzeImportsAndScopes(
     }
   }
 
-  const getMacroCallKind = (rawExpr: Node): 'style' | 'iconStyle' | null => {
+  const getMacroCallKind = (
+    rawExpr: Node,
+    scopes?: Array<Map<string, ScopeBinding>>
+  ): 'style' | 'iconStyle' | null => {
     const expr = unwrapExpression(rawExpr);
     if (expr.type !== 'CallExpression') {
       return null;
     }
     const callee = unwrapExpression(expr.callee);
     if (callee.type === 'Identifier') {
+      if (scopes && lookupBindingInScopes(scopes, callee.name)) {
+        return null;
+      }
       return s2MacroFnLocals.get(callee.name) ?? null;
     }
     if (callee.type === 'MemberExpression' && !callee.computed) {
       const obj = unwrapExpression(callee.object);
       if (
         obj.type === 'Identifier' &&
+        !(scopes && lookupBindingInScopes(scopes, obj.name)) &&
         importsByLocal.get(obj.name)?.moduleSpecifier === S2_STYLE_MODULE
       ) {
         const prop = getStaticPropertyName(callee.property, false);

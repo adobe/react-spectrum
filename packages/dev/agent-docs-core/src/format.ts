@@ -541,6 +541,9 @@ export function formatVersionsMarkdown(result: ListVersionsResult): string {
   lines.push(
     `Index updated: \`${result.updatedAt}\`${filterParts.length > 0 ? ` · Filter: ${filterParts.join(', ')}` : ''}`
   );
+  if (result.warnings.length > 0) {
+    lines.push(formatWarningsBanner(result.warnings).trimEnd());
+  }
   lines.push('');
 
   if (result.packages.length === 0) {

@@ -197,27 +197,62 @@ function resolveTargetFiles(cwd: string, paths?: string[], changed?: boolean): s
   return Array.from(new Set(collected)).sort();
 }
 
-async function tryLoadS2AssetsBestEffort(options: CommonQueryOptions): Promise<S2Assets | null> {
+const CATALOG_CHECK_RULES = new Set([
+  'macro/unknown-property',
+  'macro/invalid-value',
+  'macro/invalid-condition'
+]);
+
+async function tryLoadS2AssetsBestEffort(options: CommonQueryOptions): Promise<{
+  s2Assets: S2Assets | null;
+  errorReason?: string;
+  warnings: DocWarning[];
+}> {
   try {
     const {resolution, getSliceDir} = await loadQueryContext(options, {defaultLibrary: 's2'});
     const s2Prov = resolution.packages['@react-spectrum/s2'];
     if (!s2Prov) {
-      return null;
+      return {
+        s2Assets: null,
+        errorReason: 'no @react-spectrum/s2 snapshot was resolved for this workspace',
+        warnings: resolution.warnings
+      };
     }
     const sliceDir = await getSliceDir(s2Prov);
-    return readSliceS2Assets(sliceDir);
-  } catch {
-    // Check still runs all AST rules with built-in token fallback even offline / without snapshot
-    return null;
+    const s2Assets = readSliceS2Assets(sliceDir);
+    if (
+      !s2Assets?.styleMacro?.categories ||
+      Object.keys(s2Assets.styleMacro.categories).length === 0
+    ) {
+      return {
+        s2Assets,
+        errorReason: `snapshot '${s2Prov.snapshotId}' does not include an S2 style catalog`,
+        warnings: resolution.warnings
+      };
+    }
+    return {s2Assets, warnings: resolution.warnings};
+  } catch (err) {
+    // Check still runs all AST rules even offline / without snapshot, but reports the skipped catalog rules.
+    return {
+      s2Assets: null,
+      errorReason: err instanceof Error ? err.message : String(err),
+      warnings: []
+    };
   }
 }
 
 export function formatCheckMarkdown(result: Omit<CheckResult, 'markdown'>): string {
   const lines: string[] = [];
   if (result.diagnostics.length === 0) {
-    lines.push(
-      `No S2 style macro issues found (${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'} checked).`
-    );
+    if (!result.ok) {
+      lines.push(
+        `Checked ${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'}, but S2 style catalog validation was skipped (see warnings below).`
+      );
+    } else {
+      lines.push(
+        `No S2 style macro issues found (${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'} checked).`
+      );
+    }
   } else {
     lines.push(
       `Checked ${result.filesChecked} file${result.filesChecked === 1 ? '' : 's'}: ${result.errorCount} error(s), ${result.warningCount} warning(s).`
@@ -278,8 +313,22 @@ export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise
   }
 
   const files = resolveTargetFiles(cwd, options.paths, options.changed);
-  const s2Assets = await tryLoadS2AssetsBestEffort(options);
-  const warnings: DocWarning[] = [];
+  const needsCatalog =
+    !options.rule ||
+    Array.from(CATALOG_CHECK_RULES).some(id => id === options.rule || id.startsWith(options.rule!));
+  const {
+    s2Assets,
+    errorReason: catalogErrorReason,
+    warnings: loadWarnings
+  } = await tryLoadS2AssetsBestEffort(options);
+  const warnings: DocWarning[] = [...loadWarnings];
+  const catalogUnavailable = Boolean(needsCatalog && catalogErrorReason);
+  if (catalogUnavailable) {
+    warnings.push({
+      code: 'WARN_CATALOG_UNAVAILABLE',
+      message: `Could not load S2 style catalog (${catalogErrorReason}); property, value, and condition validation rules were skipped.`
+    });
+  }
 
   const allDiagnostics: CheckDiagnostic[] = [];
   for (const absFile of files) {
@@ -336,7 +385,7 @@ export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise
     filesChecked: files.length,
     errorCount,
     warningCount,
-    ok: errorCount === 0,
+    ok: errorCount === 0 && !catalogUnavailable,
     diagnostics: filtered,
     warnings
   };

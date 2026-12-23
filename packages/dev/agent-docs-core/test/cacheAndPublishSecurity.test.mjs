@@ -66,13 +66,45 @@ test('cache clear refuses directories that do not look like an agent docs cache'
     assert.equal(clearCacheDir({cacheDir: legacy}).cleared, true);
     assert.ok(!fs.existsSync(legacy));
 
-    // A marked cache directory is cleared even if it holds other files.
+    // A marked cache directory deletes only recognized cache entries, preserving unrelated files.
     const marked = path.join(tmp, 'marked-cache');
-    fs.mkdirSync(marked);
+    fs.mkdirSync(path.join(marked, 'manifests'), {recursive: true});
     fs.writeFileSync(path.join(marked, '.adobe-spectrum-agent-docs-cache'), '');
     fs.writeFileSync(path.join(marked, 'stray.tmp'), 'x');
     assert.equal(clearCacheDir({cacheDir: marked}).cleared, true);
-    assert.ok(!fs.existsSync(marked));
+    assert.ok(fs.existsSync(marked), 'Directory with unexpected files should not be removed');
+    assert.equal(fs.readFileSync(path.join(marked, 'stray.tmp'), 'utf8'), 'x');
+    assert.ok(!fs.existsSync(path.join(marked, '.adobe-spectrum-agent-docs-cache')));
+    assert.ok(!fs.existsSync(path.join(marked, 'manifests')));
+
+    // Regression: running a command with --cache-dir pointing at a project root followed by
+    // cache clear must NEVER delete project files (.git, src, etc.) or plant a marker.
+    const appDir = path.join(tmp, 'user-app');
+    fs.mkdirSync(path.join(appDir, '.git'), {recursive: true});
+    fs.mkdirSync(path.join(appDir, 'src'), {recursive: true});
+    fs.writeFileSync(path.join(appDir, '.git/HEAD'), 'ref: refs/heads/main\n');
+    fs.writeFileSync(path.join(appDir, 'src/index.ts'), 'export const app = 1;\n');
+    const {loadSnapshotIndex} = await corePromise;
+    await assert.rejects(() =>
+      loadSnapshotIndex({
+        cacheDir: appDir,
+        snapshotSource: 'http://127.0.0.1:1/nonexistent',
+        offline: true
+      })
+    );
+    assert.ok(
+      !fs.existsSync(path.join(appDir, '.adobe-spectrum-agent-docs-cache')),
+      'Cache marker must not be written into a non-empty project directory'
+    );
+    assert.throws(
+      () => clearCacheDir({cacheDir: appDir}),
+      err => err.code === 'ERR_INVALID_ARGS'
+    );
+    assert.equal(
+      fs.readFileSync(path.join(appDir, 'src/index.ts'), 'utf8'),
+      'export const app = 1;\n'
+    );
+    assert.equal(fs.readFileSync(path.join(appDir, '.git/HEAD'), 'utf8'), 'ref: refs/heads/main\n');
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
@@ -1452,6 +1484,138 @@ test('index updates populate generatedAt, sort verifiedEquivalentPatches by SemV
     assert.ok(merged.snapshots['snap-tz-newer']);
     assert.equal(merged.snapshots['snap-tz-older'], undefined);
   } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});
+
+test('mergeSnapshotIndices with bumpDocRevision advances docRevision when content changes and stays idempotent when unchanged', async () => {
+  const {mergeSnapshotIndices} = await publishModPromise;
+  const existing = {
+    schemaVersion: 1,
+    minReaderSchemaVersion: 1,
+    updatedAt: '2026-04-20T00:00:00.000Z',
+    latest: {'@react-spectrum/s2': '1.8.0'},
+    snapshots: {
+      'snap-1': {snapshotId: 'snap-1', packages: {'@react-spectrum/s2': '1.8.0'}}
+    },
+    packages: {
+      '@react-spectrum/s2': {
+        '1.8.0': {
+          packageName: '@react-spectrum/s2',
+          packageVersion: '1.8.0',
+          snapshotId: 'snap-1',
+          docRevision: 1,
+          sliceRelPath: 'by-id/snap-1/packages/s2.tar.gz',
+          sliceSha256: 'a'.repeat(64),
+          sliceBytes: 100,
+          entryCount: 10
+        }
+      }
+    }
+  };
+
+  // Same sliceSha256 stays idempotent even with bumpDocRevision: true
+  const stagedSame = {
+    schemaVersion: 1,
+    minReaderSchemaVersion: 1,
+    updatedAt: '2026-04-21T00:00:00.000Z',
+    latest: {'@react-spectrum/s2': '1.8.0'},
+    snapshots: {
+      'snap-2': {snapshotId: 'snap-2', packages: {'@react-spectrum/s2': '1.8.0'}}
+    },
+    packages: {
+      '@react-spectrum/s2': {
+        '1.8.0': {
+          packageName: '@react-spectrum/s2',
+          packageVersion: '1.8.0',
+          snapshotId: 'snap-2',
+          docRevision: 1,
+          sliceRelPath: 'by-id/snap-2/packages/s2.tar.gz',
+          sliceSha256: 'a'.repeat(64),
+          sliceBytes: 100,
+          entryCount: 10
+        }
+      }
+    }
+  };
+  const sameMerged = mergeSnapshotIndices(existing, stagedSame, {bumpDocRevision: true});
+  assert.equal(sameMerged.packages['@react-spectrum/s2']['1.8.0'].snapshotId, 'snap-1');
+  assert.equal(sameMerged.packages['@react-spectrum/s2']['1.8.0'].docRevision, 1);
+
+  // Different sliceSha256 advances docRevision to 2 and moves the pointer to snap-3
+  const stagedChanged = {
+    ...stagedSame,
+    snapshots: {
+      'snap-3': {snapshotId: 'snap-3', packages: {'@react-spectrum/s2': '1.8.0'}}
+    },
+    packages: {
+      '@react-spectrum/s2': {
+        '1.8.0': {
+          packageName: '@react-spectrum/s2',
+          packageVersion: '1.8.0',
+          snapshotId: 'snap-3',
+          docRevision: 1,
+          sliceRelPath: 'by-id/snap-3/packages/s2.tar.gz',
+          sliceSha256: 'b'.repeat(64),
+          sliceBytes: 120,
+          entryCount: 10
+        }
+      }
+    }
+  };
+  const changedMerged = mergeSnapshotIndices(existing, stagedChanged, {bumpDocRevision: true});
+  assert.equal(changedMerged.packages['@react-spectrum/s2']['1.8.0'].snapshotId, 'snap-3');
+  assert.equal(changedMerged.packages['@react-spectrum/s2']['1.8.0'].docRevision, 2);
+});
+
+test('loadSnapshotIndex emits WARN_STALE_INDEX_FALLBACK when --refresh falls back to cached index on server failure', async () => {
+  const {loadSnapshotIndex} = await corePromise;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-refresh-warn-'));
+  let failRequests = false;
+  const indexBody = JSON.stringify({
+    schemaVersion: 1,
+    minReaderSchemaVersion: 1,
+    updatedAt: '2026-04-20T00:00:00.000Z',
+    latest: {},
+    packages: {},
+    snapshots: {}
+  });
+  const server = http.createServer((req, res) => {
+    if (failRequests) {
+      res.writeHead(503, {'Content-Type': 'text/plain'});
+      res.end('Service Unavailable');
+      return;
+    }
+    res.writeHead(200, {'Content-Type': 'application/json', ETag: '"v1"'});
+    res.end(indexBody);
+  });
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const sourceUrl = `http://127.0.0.1:${server.address().port}`;
+    const initialWarnings = [];
+    await loadSnapshotIndex({
+      cacheDir: tmp,
+      snapshotSource: sourceUrl,
+      warnings: initialWarnings
+    });
+    assert.equal(initialWarnings.length, 0);
+
+    // Server goes down; --refresh falls back to cached index AND records a warning
+    failRequests = true;
+    const refreshWarnings = [];
+    const fallbackIdx = await loadSnapshotIndex({
+      cacheDir: tmp,
+      snapshotSource: sourceUrl,
+      forceRefreshIndex: true,
+      warnings: refreshWarnings
+    });
+    assert.equal(fallbackIdx.schemaVersion, 1);
+    assert.ok(
+      refreshWarnings.some(w => w.code === 'WARN_STALE_INDEX_FALLBACK'),
+      `Expected WARN_STALE_INDEX_FALLBACK, got: ${JSON.stringify(refreshWarnings)}`
+    );
+  } finally {
+    await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmp, {recursive: true, force: true});
   }
 });

@@ -822,11 +822,13 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
   }
 
   const cwd = path.resolve(options.cwd || process.cwd());
+  const warnings: DocWarning[] = [];
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
     offline: options.offline,
-    forceRefreshIndex: options.refresh
+    forceRefreshIndex: options.refresh,
+    warnings
   });
   let snapshotSlices: Record<string, PackageSlicePointer> | undefined;
   if (options.snapshotOverride) {
@@ -841,7 +843,6 @@ export async function resolveWorkspace(options: CommonQueryOptions = {}): Promis
     snapshotSlices = (await loadSnapshotManifest(snapshot, options)).slices;
   }
 
-  const warnings: DocWarning[] = [];
   const instances: PackageInstanceResolution[] = [];
   const overrides = parseVersionOverrides(options.versionOverride, options.defaultLibrary || 's2');
 

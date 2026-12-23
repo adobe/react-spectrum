@@ -982,7 +982,7 @@ jobs:
             fi
       - run:
           name: publish agent documentation snapshots to S3
-          command: node packages/dev/s2-docs/scripts/publishSnapshots.mjs --bucket react-spectrum-prod --prefix snapshots
+          command: node packages/dev/s2-docs/scripts/publishSnapshots.mjs --bucket react-spectrum-prod --prefix snapshots --bump-doc-revision
 
   comment:
     executor: rsp

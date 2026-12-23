@@ -14,6 +14,7 @@ import {
   AgentDocsError,
   API_VERSION,
   CommonQueryOptions,
+  DocWarning,
   EXIT_CODES,
   LibraryId,
   ListDocsResult,
@@ -380,11 +381,13 @@ export interface ListVersionsOptions {
 }
 
 export async function listVersions(options: ListVersionsOptions = {}): Promise<ListVersionsResult> {
+  const warnings: DocWarning[] = [];
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
     offline: options.offline,
-    forceRefreshIndex: options.refresh
+    forceRefreshIndex: options.refresh,
+    warnings
   });
   const libraryFilter = options.library ?? null;
   const packageFilter = options.packageName?.trim() || null;
@@ -467,6 +470,7 @@ export async function listVersions(options: ListVersionsOptions = {}): Promise<L
     updatedAt: index.updatedAt,
     libraryFilter,
     packageFilter,
+    warnings,
     packages
   };
 }

@@ -17,6 +17,7 @@ import {
   CacheStatusResult,
   CatalogEntryIR,
   DEFAULT_SNAPSHOT_CDN_URL,
+  DocWarning,
   EXIT_CODES,
   PackageSlicePointer,
   READER_SCHEMA_VERSION,
@@ -58,23 +59,27 @@ export function resolveDefaultCacheDir(explicitCacheDir?: string): string {
 }
 
 /**
- * Marker file written to the root of every cache directory this package creates.
- * `cache clear` refuses to recursively delete a directory that has neither this marker
- * nor only recognized cache entries, so a mistaken `--cache-dir` can never wipe a project.
+ * Marker file written only when creating a new or empty cache directory.
+ * `cache clear` only ever removes recognized cache entries, so a mistaken `--cache-dir`
+ * can never delete user files.
  */
 const CACHE_MARKER_FILE = '.adobe-spectrum-agent-docs-cache';
 
 function ensureCacheRoot(cacheDir: string): void {
+  const existed = fs.existsSync(cacheDir);
   fs.mkdirSync(cacheDir, {recursive: true});
   const markerPath = path.join(cacheDir, CACHE_MARKER_FILE);
   if (!fs.existsSync(markerPath)) {
-    try {
-      fs.writeFileSync(
-        markerPath,
-        'Cache directory for @react-spectrum/cli and @react-aria/cli.\n'
-      );
-    } catch {
-      // A missing marker only makes `cache clear` stricter; never fail a query over it.
+    const isEmpty = !existed || fs.readdirSync(cacheDir).length === 0;
+    if (isEmpty) {
+      try {
+        fs.writeFileSync(
+          markerPath,
+          'Cache directory for @react-spectrum/cli and @react-aria/cli.\n'
+        );
+      } catch {
+        // A missing marker only makes `cache clear` stricter; never fail a query over it.
+      }
     }
   }
 }
@@ -364,6 +369,7 @@ export interface CacheAccessOptions {
   snapshotSource?: string;
   offline?: boolean;
   forceRefreshIndex?: boolean;
+  warnings?: DocWarning[];
 }
 
 function readCachedIndexFile(filePath: string): SnapshotIndex | null {
@@ -484,12 +490,16 @@ export async function loadSnapshotIndex(options: CacheAccessOptions = {}): Promi
       throw err;
     }
     // Graceful stale-if-error fallback when cached index exists
-    if (cachedOnDisk) {
-      return cachedOnDisk;
-    }
-    const cached = readCachedIndexFile(cachedIndexPath);
-    if (cached) {
-      return cached;
+    const fallback = cachedOnDisk ?? readCachedIndexFile(cachedIndexPath);
+    if (fallback) {
+      const reason = err instanceof Error ? err.message : String(err);
+      options.warnings?.push({
+        code: 'WARN_STALE_INDEX_FALLBACK',
+        message: options.forceRefreshIndex
+          ? `Failed to refresh snapshot index from '${source}' (${reason}); using cached index.`
+          : `Failed to revalidate snapshot index from '${source}' (${reason}); using cached index.`
+      });
+      return fallback;
     }
     throw err;
   }
@@ -922,25 +932,7 @@ export function clearCacheDir(options: {cacheDir?: string} = {}): CacheClearResu
       EXIT_CODES.INVALID_ARGS
     );
   }
-  if (fs.existsSync(resolved) && !fs.existsSync(path.join(resolved, CACHE_MARKER_FILE))) {
-    const unexpected = fs
-      .readdirSync(resolved, {withFileTypes: true})
-      .filter(entry => !isRecognizedCacheEntry(entry))
-      .map(entry => entry.name);
-    if (unexpected.length > 0) {
-      const shown = unexpected
-        .slice(0, 5)
-        .map(name => `'${name}'`)
-        .join(', ');
-      throw new AgentDocsError(
-        'ERR_INVALID_ARGS',
-        `Refusing to clear '${resolved}': it does not look like an agent docs cache (unexpected entries: ${shown}${unexpected.length > 5 ? ', ...' : ''}). Check --cache-dir / RSP_AGENT_DOCS_CACHE_DIR.`,
-        EXIT_CODES.INVALID_ARGS
-      );
-    }
-  }
-  const status = getCacheStatus({cacheDir: resolved});
-  if (!status.exists) {
+  if (!fs.existsSync(resolved)) {
     return {
       apiVersion: API_VERSION,
       cacheDir: resolved,
@@ -948,11 +940,53 @@ export function clearCacheDir(options: {cacheDir?: string} = {}): CacheClearResu
       removedBytes: 0
     };
   }
-  fs.rmSync(resolved, {recursive: true, force: true});
+
+  const entries = fs.readdirSync(resolved, {withFileTypes: true});
+  const recognized: fs.Dirent[] = [];
+  const unexpected: string[] = [];
+  for (const entry of entries) {
+    if (isRecognizedCacheEntry(entry)) {
+      recognized.push(entry);
+    } else {
+      unexpected.push(entry.name);
+    }
+  }
+
+  if (unexpected.length > 0 && recognized.length === 0) {
+    const shown = unexpected
+      .slice(0, 5)
+      .map(name => `'${name}'`)
+      .join(', ');
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Refusing to clear '${resolved}': it does not look like an agent docs cache (unexpected entries: ${shown}${unexpected.length > 5 ? ', ...' : ''}). Check --cache-dir / RSP_AGENT_DOCS_CACHE_DIR.`,
+      EXIT_CODES.INVALID_ARGS
+    );
+  }
+
+  let removedBytes = 0;
+  for (const entry of recognized) {
+    const entryPath = path.join(resolved, entry.name);
+    if (entry.isDirectory()) {
+      removedBytes += measureDirectoryBytes(entryPath);
+    } else {
+      try {
+        removedBytes += fs.statSync(entryPath).size;
+      } catch {
+        // ignore stat failure
+      }
+    }
+    fs.rmSync(entryPath, {recursive: true, force: true});
+  }
+
+  if (unexpected.length === 0) {
+    fs.rmSync(resolved, {recursive: true, force: true});
+  }
+
   return {
     apiVersion: API_VERSION,
     cacheDir: resolved,
     cleared: true,
-    removedBytes: status.totalBytes
+    removedBytes
   };
 }

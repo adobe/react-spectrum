@@ -499,6 +499,93 @@ function synthesizeConstraints(props, events, library, exportName = '') {
   return constraints;
 }
 
+function isUsablePropsDeclaration(decl) {
+  if (!decl) {
+    return false;
+  }
+  let filePath = decl.getSourceFile?.()?.getFilePath?.() || '';
+  if (filePath.includes('/typescript/lib/') || filePath.includes('/@types/react/')) {
+    return false;
+  }
+  let name = decl.getName?.();
+  if (name === 'Array' || name === 'ReadonlyArray') {
+    return false;
+  }
+  return true;
+}
+
+function resolvePropsDeclFromType(paramType) {
+  if (!paramType) {
+    return null;
+  }
+  let sym = paramType.getAliasSymbol?.() || paramType.getSymbol?.();
+  let decl = sym?.getDeclarations?.()?.[0] || null;
+  if (isUsablePropsDeclaration(decl)) {
+    return decl;
+  }
+  if (paramType.isIntersection?.()) {
+    for (let part of paramType.getIntersectionTypes()) {
+      let partDecl = resolvePropsDeclFromType(part);
+      if (partDecl) {
+        return partDecl;
+      }
+    }
+  }
+  if (paramType.isUnion?.()) {
+    for (let part of paramType.getUnionTypes()) {
+      let partDecl = resolvePropsDeclFromType(part);
+      if (partDecl) {
+        return partDecl;
+      }
+    }
+  }
+  return null;
+}
+
+function resolveComponentFirstParamProps(primaryDecl) {
+  if (!primaryDecl) {
+    return null;
+  }
+  let fnType = primaryDecl.getType?.();
+  if (!fnType) {
+    return null;
+  }
+  let sigs = fnType.getCallSignatures?.() || [];
+  if (sigs.length === 0) {
+    sigs = fnType.getConstructSignatures?.() || [];
+  }
+  if (sigs.length === 0) {
+    return null;
+  }
+  let firstParamSym = sigs[0].getParameters?.()?.[0];
+  if (!firstParamSym) {
+    return null;
+  }
+  let firstParamDecl = firstParamSym.getDeclarations?.()?.[0];
+  if (firstParamDecl?.isRestParameter?.()) {
+    return null;
+  }
+  let paramType = firstParamSym.getTypeAtLocation(primaryDecl);
+  if (
+    !paramType ||
+    paramType.isAny() ||
+    paramType.isUnknown() ||
+    paramType.isNever() ||
+    paramType.isVoid() ||
+    paramType.isUndefined() ||
+    paramType.isNull() ||
+    paramType.isString() ||
+    paramType.isNumber() ||
+    paramType.isBoolean() ||
+    paramType.isArray() ||
+    paramType.isTuple()
+  ) {
+    return null;
+  }
+  let decl = resolvePropsDeclFromType(paramType);
+  return {paramType, decl};
+}
+
 /**
  * Extracts structured TypeScript API metadata (props, events, renderProps, generics, signatures,
  * constraints) for an exported component, hook, function, interface, or class inside `targetRoot`.
@@ -531,11 +618,24 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     : [`Spectrum${exportName}Props`, `${exportName}Props`];
 
   let propsDecl = null;
+  let componentParamType = null;
   for (let pName of propsDeclNames) {
     propsDecl =
       sf.getInterface(pName) || sf.getTypeAlias(pName) || exportedMap.get(pName)?.[0] || null;
     if (propsDecl) {
       break;
+    }
+  }
+
+  // Fallback: inspect the component's first parameter type directly (handles Modal -> ModalOverlayProps,
+  // TooltipTrigger -> TooltipTriggerComponentProps, forwardRef intersections, Omit<...> types, etc.)
+  if (!propsDecl && !exportName.endsWith('Props') && !/^use[A-Z]/.test(exportName)) {
+    let firstParam = resolveComponentFirstParamProps(primaryDecl);
+    if (firstParam) {
+      componentParamType = firstParam.paramType;
+      if (firstParam.decl) {
+        propsDecl = firstParam.decl;
+      }
     }
   }
 
@@ -566,6 +666,13 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     exportKind = 'type';
   } else if (!propsDecl && /^[a-z]/.test(exportName)) {
     exportKind = 'function';
+  } else if (
+    !propsDecl &&
+    primaryDecl?.getKind() === SyntaxKind.VariableDeclaration &&
+    primaryDecl.getType().getCallSignatures().length === 0 &&
+    primaryDecl.getType().getConstructSignatures().length === 0
+  ) {
+    exportKind = 'interface';
   }
 
   let typeParameters = extractTypeParameters(propsDecl || primaryDecl);
@@ -827,10 +934,16 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
   }
 
   let targetPropsDecl = propsDecl || (exportKind === 'interface' ? primaryDecl : null);
-  if (targetPropsDecl) {
-    let ownInterfaceName = targetPropsDecl.getName?.() || `${exportName}Props`;
-    let propType = targetPropsDecl.getType();
-    for (let sym of propType.getProperties()) {
+  let targetPropType =
+    componentParamType && exportKind === 'component'
+      ? componentParamType
+      : targetPropsDecl
+        ? targetPropsDecl.getType()
+        : null;
+  let propsLocationNode = targetPropsDecl || primaryDecl;
+  if (targetPropType && propsLocationNode) {
+    let ownInterfaceName = targetPropsDecl?.getName?.() || `${exportName}Props`;
+    for (let sym of targetPropType.getProperties()) {
       let name = sym.getName();
       if (OMITTED_PROP_NAMES.has(name)) {
         continue;
@@ -872,11 +985,11 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
       let typeNode = decl.getTypeNode?.();
       let rawPropTypeText = typeNode
         ? cleanTypeString(typeNode.getText())
-        : cleanTypeString(sym.getTypeAtLocation(targetPropsDecl).getText(targetPropsDecl));
+        : cleanTypeString(sym.getTypeAtLocation(propsLocationNode).getText(propsLocationNode));
       let propTypeText = expandSmallStringUnionAlias(
         sym,
-        targetPropsDecl,
-        substituteInheritedTypeParameters(sym, decl, targetPropsDecl, rawPropTypeText)
+        propsLocationNode,
+        substituteInheritedTypeParameters(sym, decl, propsLocationNode, rawPropTypeText)
       );
 
       let required = !(decl.hasQuestionToken?.() ?? true);
@@ -1127,6 +1240,13 @@ export function extractExportIR(ctx, pkgName, exportName, library) {
     slots: [...slots],
     constraints
   };
+
+  if (exportKind === 'component' && targetPropType && targetPropType.getProperties().length === 0) {
+    Object.defineProperty(result, '_hasExplicitEmptyProps', {
+      value: true,
+      enumerable: false
+    });
+  }
 
   ctx.exportCache.set(cacheKey, result);
   return result;

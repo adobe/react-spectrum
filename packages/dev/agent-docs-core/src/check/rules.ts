@@ -146,7 +146,7 @@ export function checkSourceFile(
       }
 
       if (node.type === 'CallExpression') {
-        const macroKind = analysis.getMacroCallKind(node);
+        const macroKind = analysis.getMacroCallKind(node, activeScopes);
         if (macroKind) {
           for (let idx = 0; idx < node.arguments.length; idx++) {
             const arg = node.arguments[idx];

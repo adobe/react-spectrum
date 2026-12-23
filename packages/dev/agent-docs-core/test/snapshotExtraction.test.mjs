@@ -28,6 +28,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 
 const {generateSnapshotFromTarget, updateSnapshotsIndex} = await loadSnapshotExtractor();
@@ -1105,4 +1106,46 @@ test('tracks code fences when splitting headings and isolates @internationalized
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
+});
+
+test('extractExportIR extracts props from component first parameter and validateDocumentedComponentProps rejects missing props', async () => {
+  const repoRoot = path.resolve(import.meta.dirname, '../../../..');
+  const {createTargetWorkspaceContext, extractExportIR} = await import(
+    pathToFileURL(path.join(repoRoot, 'packages/dev/s2-docs/scripts/lib/tsApiExtractor.mjs')).href
+  );
+  const {validateDocumentedComponentProps} = await import(
+    pathToFileURL(path.join(repoRoot, 'packages/dev/s2-docs/scripts/lib/snapshotExtractor.mjs'))
+      .href
+  );
+
+  const ctx = createTargetWorkspaceContext(repoRoot, repoRoot);
+  const modal = extractExportIR(ctx, 'react-aria-components', 'Modal', 'rac');
+  assert.ok(modal && modal.props.some(p => p.name === 'isDismissable'));
+
+  for (const [pkg, name, lib] of [
+    ['react-aria-components', 'TooltipTrigger', 'rac'],
+    ['@react-spectrum/s2', 'IllustratedMessage', 's2'],
+    ['react-aria-components', 'UNSTABLE_Toast', 'rac'],
+    ['react-aria-components', 'UNSTABLE_ToastRegion', 'rac'],
+    ['react-aria', 'UNSAFE_PortalProvider', 'rac'],
+    ['@react-spectrum/ai', 'InsertMenuButton', 's2']
+  ]) {
+    const ir = extractExportIR(ctx, pkg, name, lib);
+    assert.ok(
+      ir && (ir.props.length > 0 || ir.events.length > 0),
+      `Expected ${pkg} ${name} to have extracted props or events`
+    );
+  }
+
+  assert.throws(
+    () =>
+      validateDocumentedComponentProps([
+        {
+          id: 'rac:Broken',
+          packageName: 'react-aria-components',
+          exports: [{name: 'Broken', exportKind: 'component', props: [], events: []}]
+        }
+      ]),
+    /Documented component export\(s\) have no extracted props or events/
+  );
 });

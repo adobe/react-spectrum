@@ -573,7 +573,7 @@ export async function runAgentDocsCli(
         } else {
           writeOut(result.markdown + '\n');
         }
-        return result.errorCount > 0 ? EXIT_CODES.CHECK_FAILED : EXIT_CODES.OK;
+        return result.ok ? EXIT_CODES.OK : EXIT_CODES.CHECK_FAILED;
       }
 
       case 'icons': {

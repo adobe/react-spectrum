@@ -93,17 +93,22 @@ export async function loadQueryContext(
   options: CommonQueryOptions,
   overrides: {defaultLibrary?: LibraryId; forceRefreshIndex?: boolean} = {}
 ): Promise<QueryContext> {
+  const indexWarnings: DocWarning[] = [];
   const index = await loadSnapshotIndex({
     cacheDir: options.cacheDir,
     snapshotSource: options.snapshotSource,
     offline: options.offline,
-    forceRefreshIndex: overrides.forceRefreshIndex ?? options.refresh
+    forceRefreshIndex: overrides.forceRefreshIndex ?? options.refresh,
+    warnings: indexWarnings
   });
   const resolution = await resolveWorkspace({
     ...options,
     ...(overrides.defaultLibrary ? {defaultLibrary: overrides.defaultLibrary} : {}),
     refresh: false
   });
+  if (indexWarnings.length > 0) {
+    resolution.warnings.push(...indexWarnings);
+  }
   return createSliceContext(index, resolution, options);
 }
 

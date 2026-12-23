@@ -113,6 +113,7 @@ function contentTypeForPath(relPath) {
  */
 export function mergeSnapshotIndices(remoteIndex, stagedIndex, options = {}) {
   let retainChannelSnapshots = normalizeRetainCount(options.retainChannelSnapshots);
+  let bumpDocRevision = Boolean(options.bumpDocRevision);
   let base = remoteIndex || {
     schemaVersion: stagedIndex.schemaVersion || 1,
     minReaderSchemaVersion: stagedIndex.minReaderSchemaVersion || 1,
@@ -148,6 +149,12 @@ export function mergeSnapshotIndices(remoteIndex, stagedIndex, options = {}) {
       if (!existing || stagedDocRevision > existingDocRevision) {
         mergedPackages[pkgName][ver] = {
           ...sliceInfo,
+          verifiedEquivalentPatches: unionPatches
+        };
+      } else if (bumpDocRevision && sliceInfo.sliceSha256 !== existing.sliceSha256) {
+        mergedPackages[pkgName][ver] = {
+          ...sliceInfo,
+          docRevision: Math.max(stagedDocRevision, existingDocRevision + 1),
           verifiedEquivalentPatches: unionPatches
         };
       } else {
@@ -713,6 +720,7 @@ export async function publishStagedSnapshots({
   concurrency = 16,
   retainChannelSnapshots = DEFAULT_RETAIN_CHANNEL_SNAPSHOTS,
   pruneEvictedChannelArtifacts = true,
+  bumpDocRevision = false,
   onBeforeCasPut = null
 }) {
   let effectiveRetain = normalizeRetainCount(retainChannelSnapshots);
@@ -835,7 +843,8 @@ export async function publishStagedSnapshots({
     let currentRemote = await storage.getConditionalObject('index.json');
     let remoteParsed = currentRemote ? JSON.parse(currentRemote.body) : null;
     let mergedIndex = mergeSnapshotIndices(remoteParsed, filteredStagedIndex, {
-      retainChannelSnapshots: effectiveRetain
+      retainChannelSnapshots: effectiveRetain,
+      bumpDocRevision
     });
     let mergedStr = JSON.stringify(mergedIndex, null, 2) + '\n';
 
@@ -893,6 +902,7 @@ async function main() {
       snapshot: {type: 'string', multiple: true},
       'retain-channel-snapshots': {type: 'string'},
       'no-prune-channel-artifacts': {type: 'boolean'},
+      'bump-doc-revision': {type: 'boolean'},
       'dry-run': {type: 'boolean'},
       help: {type: 'boolean', short: 'h'}
     }
@@ -911,6 +921,7 @@ async function main() {
         '  --snapshot <id>                     Publish only specific snapshot ID(s) (repeatable)',
         `  --retain-channel-snapshots <count>  Number of superseded channel snapshots to retain per channel (default: ${DEFAULT_RETAIN_CHANNEL_SNAPSHOTS})`,
         '  --no-prune-channel-artifacts        Evict expired channel entries from index.json without deleting by-id/ storage objects',
+        '  --bump-doc-revision                 Advance docRevision and update pointers when an already published version has changed slice content',
         '  --dry-run                           Validate hashes and object list without uploading'
       ].join('\n')
     );
@@ -941,7 +952,8 @@ async function main() {
     snapshotIds: values.snapshot?.length ? values.snapshot : null,
     dryRun: Boolean(values['dry-run']),
     retainChannelSnapshots,
-    pruneEvictedChannelArtifacts: !values['no-prune-channel-artifacts']
+    pruneEvictedChannelArtifacts: !values['no-prune-channel-artifacts'],
+    bumpDocRevision: Boolean(values['bump-doc-revision'])
   });
   const pruneSummary = res.prunedSnapshotIds?.length
     ? `, pruned ${res.prunedSnapshotIds.length} expired channel snapshot(s)`
