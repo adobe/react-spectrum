@@ -29,6 +29,7 @@ import {
   RefObject,
   useCallback,
   useMemo,
+  useRef,
   useState
 } from 'react';
 import {filterDOMProps} from '../utils/filterDOMProps';
@@ -131,16 +132,27 @@ export function useNumberField(
   } = state;
 
   const stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-aria/numberfield');
+  let isAnnouncePending = useRef(false);
   let commitAndAnnounce = useCallback(() => {
     let oldValue = inputRef.current?.value ?? '';
     // Set input value to normalized valid value
-    flushSync(() => {
-      commit();
-    });
+    commit();
 
-    if (inputRef.current?.value !== oldValue) {
-      announce(inputRef.current?.value ?? '', 'assertive');
+    // Blur can happen during a React commit (e.g. another element is focused in an effect),
+    // where flushSync can't flush. Compare after React renders so the new value is announced.
+    // If the input blurs again before then, the pending check already covers it.
+    if (isAnnouncePending.current) {
+      return;
     }
+    isAnnouncePending.current = true;
+    queueMicrotask(() => {
+      isAnnouncePending.current = false;
+      let input = inputRef.current;
+      // The field may have unmounted in the meantime, e.g. from onChange.
+      if (input?.isConnected && input.value !== oldValue) {
+        announce(input.value, 'assertive');
+      }
+    });
   }, [commit, inputRef]);
 
   let inputId = useId(id);

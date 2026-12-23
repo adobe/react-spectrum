@@ -33,6 +33,7 @@ import {
   WithRef
 } from './utils';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
+import {flushSync} from 'react-dom';
 import {forwardRefType, GlobalDOMAttributes, RefObject} from '@react-types/shared';
 import {
   getActiveElement,
@@ -316,7 +317,9 @@ export const Slider = /*#__PURE__*/ (forwardRef as forwardRefType)(function Slid
         active?.tagName === 'INPUT' &&
         numberFieldRefs.current.some(field => nodeContains(field, active))
       ) {
-        (active as HTMLInputElement).blur();
+        // NumberField commits on blur without flushSync, so flush here, outside any React commit,
+        // to update the slider state before the track handler reads it.
+        flushSync(() => (active as HTMLInputElement).blur());
       }
     };
 
