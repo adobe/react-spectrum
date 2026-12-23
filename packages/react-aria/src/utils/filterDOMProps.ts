@@ -18,6 +18,7 @@ const labelablePropNames = new Set([
   'aria-label',
   'aria-labelledby',
   'aria-describedby',
+  'aria-description',
   'aria-details'
 ]);
 
