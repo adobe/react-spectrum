@@ -381,6 +381,7 @@ const WEEKEND_DATA = {
   DZ: [5, 6],
   EG: [5, 6],
   IL: [5, 6],
+  IN: [0, 0],
   IQ: [5, 6],
   IR: [5, 5],
   JO: [5, 6],
@@ -391,8 +392,34 @@ const WEEKEND_DATA = {
   SA: [5, 6],
   SD: [5, 6],
   SY: [5, 6],
+  UG: [0, 0],
   YE: [5, 6]
 };
+
+const cachedWeekends = new Map<string, number[]>();
+
+// Returns the weekend days for the locale, where 0 is Sunday and 6 is Saturday.
+function getWeekend(locale: string): number[] {
+  let weekend = cachedWeekends.get(locale);
+  if (!weekend) {
+    if (Intl.Locale) {
+      // @ts-ignore
+      let localeInst = new Intl.Locale(locale);
+      if ('getWeekInfo' in localeInst) {
+        // getWeekInfo numbers the days from 1 (Monday) to 7 (Sunday).
+        weekend = localeInst.getWeekInfo()?.weekend?.map((day: number) => day % 7);
+      }
+    }
+    if (!weekend) {
+      // Fall back to our own data when the browser does not support getWeekInfo.
+      let region = getRegion(locale);
+      weekend = WEEKEND_DATA[region!] || [6, 0];
+    }
+    cachedWeekends.set(locale, weekend!);
+  }
+
+  return weekend!;
+}
 
 /** Returns whether the given date is on a weekend in the given locale. */
 export function isWeekend(date: DateValue, locale: string): boolean {
@@ -405,11 +432,7 @@ export function isWeekend(date: DateValue, locale: string): boolean {
     dayOfWeek += 7;
   }
 
-  let region = getRegion(locale);
-  // Use Intl.Locale for this once weekInfo is supported.
-  // https://github.com/tc39/proposal-intl-locale-info
-  let [start, end] = WEEKEND_DATA[region!] || [6, 0];
-  return dayOfWeek === start || dayOfWeek === end;
+  return getWeekend(locale).includes(dayOfWeek);
 }
 
 /** Returns whether the given date is on a weekday in the given locale. */
