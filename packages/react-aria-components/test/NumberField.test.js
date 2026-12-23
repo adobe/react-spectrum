@@ -74,6 +74,20 @@ describe('NumberField', () => {
     expect(buttons[1]).toHaveAttribute('aria-label', 'Increase');
   });
 
+  it('uses null for empty value', async () => {
+    let onChange = jest.fn();
+    let {getByRole, rerender} = render(<TestNumberField value={null} onChange={onChange} />);
+    let input = getByRole('textbox');
+    expect(input).toHaveValue('');
+
+    rerender(<TestNumberField value={5} onChange={onChange} />);
+    expect(input).toHaveValue('5');
+
+    await user.clear(input);
+    await user.tab();
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
   it('should support slot', () => {
     let {getByRole} = render(
       <NumberFieldContext.Provider value={{slots: {test: {'aria-label': 'test'}}}}>
