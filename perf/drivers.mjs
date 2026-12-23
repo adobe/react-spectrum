@@ -702,6 +702,29 @@ export const drivers = {
       }
     }
   },
+  'table-cache': {
+    actions: {
+      mount: {
+        spec: () => click('#mount', [condition('.measured-table [data-record="item-0"]')])
+      }
+    }
+  },
+  'table-cache-load': {
+    actions: {
+      load: {
+        spec: () =>
+          click('#table-cache-load', [condition('.measured-table [data-record="item-0"]')])
+      }
+    }
+  },
+  'table-cache-reveal': {
+    actions: {
+      reveal: {
+        spec: () =>
+          click('#table-cache-reveal', [condition('.measured-table [data-record="item-0"]')])
+      }
+    }
+  },
   variable: {
     prepare: ({page, size}) =>
       page.evaluate(expected => window.__bench.settleLayout(expected), variableLayout(size)),

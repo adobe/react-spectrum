@@ -26,6 +26,7 @@ import {
   TextField,
   Virtualizer
 } from 'react-aria-components';
+import {CachedTableFixture} from './table-cache';
 import {
   CellTableFixture,
   DataTableFixture,
@@ -36,8 +37,8 @@ import {
 import {createRoot} from 'react-dom/client';
 import {DndFixture} from './dnd';
 import {InfiniteTableFixture, ReorderFixture} from './workflows';
-import {measurement} from './measure';
 import {MeasuredTableFixture} from './measured-table';
+import {measurement} from './measure';
 import {MutationFixture, ProjectNode, TreeFixture, VariableFixture} from './advanced-collections';
 import React, {useState} from 'react';
 import {sizes} from '../scenarios.mjs';
@@ -338,6 +339,12 @@ function App() {
             <CellTableFixture items={items} />
           ) : fixture === 'table-measured' ? (
             <MeasuredTableFixture items={items} />
+          ) : fixture === 'table-cache' ? (
+            <CachedTableFixture items={items} mode="mount" />
+          ) : fixture === 'table-cache-load' ? (
+            <CachedTableFixture items={items} mode="load" />
+          ) : fixture === 'table-cache-reveal' ? (
+            <CachedTableFixture items={items} mode="reveal" />
           ) : fixture === 'variable' ? (
             <VariableFixture items={projectRecords} />
           ) : fixture === 'collection' ? (
