@@ -45,7 +45,7 @@ import {NumberField} from 'vanilla-starter/NumberField';
 import {useState} from 'react';
 
 function Example() {
-  let [value, setValue] = useState(25);
+  let [value, setValue] = useState<number | null>(25);
   return (
     <div>
       <NumberField
