@@ -259,7 +259,7 @@ function Example() {
         onChange={setValue}
         label="Number of cookies to buy"
         minValue={0} />
-      <pre>How many cookies you are ordering: {isNaN(value) ? 0 : value}</pre>
+      <pre>How many cookies you are ordering: {value ?? 0}</pre>
     </Flex>
   );
 }
@@ -338,12 +338,12 @@ Both a description and an error message can be supplied to a NumberField. The de
 
 ```tsx example
 function Example() {
-  let [value, setValue] = React.useState(1);
-  let isValid = React.useMemo(() => value > 0 || Number.isNaN(value), [value]);
+  let [value, setValue] = React.useState<number | null>(1);
+  let isValid = React.useMemo(() => value == null || value > 0, [value]);
 
   return (
     <NumberField
-      validationState={Number.isNaN(value) ? undefined : (isValid ? 'valid' : 'invalid')}
+      validationState={value == null ? undefined : (isValid ? 'valid' : 'invalid')}
       value={value}
       onChange={setValue}
       label="Positive numbers only"
