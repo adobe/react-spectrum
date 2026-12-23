@@ -256,12 +256,12 @@ export const Slider = /*#__PURE__*/ (forwardRef as forwardRefType)(function Slid
       }
     },
     onChange(val) {
-      // NumberField emits NaN when its input is cleared, and also fires onChange on form reset
+      // NumberField emits null when its input is cleared, and also fires onChange on form reset
       // (already handled by SliderThumb). Ignore both, and skip committing values that snap to
       // the thumb's current value so no redundant onChange/onChangeEnd fires.
       if (
         isResettingRef.current ||
-        Number.isNaN(val) ||
+        val == null ||
         snapValueToStep(
           val,
           state.getThumbMinValue(index),

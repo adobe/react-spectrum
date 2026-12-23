@@ -195,7 +195,7 @@ export const NumberField = /*#__PURE__*/ (forwardRef as forwardRefType)(function
           type="hidden"
           name={props.name}
           form={props.form}
-          value={isNaN(state.numberValue) ? '' : state.numberValue}
+          value={state.numberValue == null ? '' : state.numberValue}
           disabled={props.isDisabled || undefined}
         />
       )}
