@@ -622,7 +622,7 @@ function FormWithControls(props: any = {}) {
   let [favoriteColor, setFavoriteColor] = useState<Key | null>('green');
   let [howIFeel, setHowIFeel] = useState('I feel good, o I feel so good!');
   let [birthday, setBirthday] = useState<CalendarDate | null>(new CalendarDate(1732, 2, 22));
-  let [money, setMoney] = useState(50);
+  let [money, setMoney] = useState<number | null>(50);
   let [superSpeed, setSuperSpeed] = useState(true);
 
   return (
