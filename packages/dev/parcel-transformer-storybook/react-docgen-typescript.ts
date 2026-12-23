@@ -187,6 +187,9 @@ function parseStory(program: ts.Program, filePath: string) {
     if (component && ts.isPropertyAssignment(component)) {
       symbol = checker.getSymbolAtLocation(component.initializer);
       if (symbol) {
+        if (symbol.flags & ts.SymbolFlags.Alias) {
+          symbol = checker.getAliasedSymbol(symbol);
+        }
         let info = parser.getComponentInfo(symbol, sourceFile);
         if (info) {
           sortProps(info);
