@@ -17,8 +17,18 @@ import {
   HTMLAttributes,
   InputHTMLAttributes
 } from 'react';
-import {AriaLabelingProps, DOMAttributes, Key, Orientation, RefObject} from '@react-types/shared';
+import {
+  AriaLabelingProps,
+  DOMAttributes,
+  FocusableElement,
+  Key,
+  Orientation,
+  RefObject
+} from '@react-types/shared';
 import {AriaToggleButtonProps, ToggleButtonAria, useToggleButton} from './useToggleButton';
+import {getEventTarget, nodeContains} from '../utils/shadowdom/DOMFunctions';
+import {getFocusableTreeWalker} from '../focus/FocusScope';
+import {getInteractionModality} from '../interactions/useFocusVisible';
 import {ToggleGroupProps, ToggleGroupState} from 'react-stately/useToggleGroupState';
 import {ToggleState} from 'react-stately/useToggleState';
 import {useToolbar} from '../toolbar/useToolbar';
@@ -55,9 +65,39 @@ export function useToggleButtonGroup(
   let {isDisabled} = props;
   let {toolbarProps} = useToolbar(props, ref);
 
+  let onFocusCapture = toolbarProps.onFocusCapture;
+  if (state.selectionMode === 'single' && onFocusCapture) {
+    let toolbarOnFocusCapture = onFocusCapture;
+    onFocusCapture = e => {
+      if (
+        !nodeContains(e.currentTarget, e.relatedTarget) &&
+        nodeContains(ref.current, getEventTarget(e)) &&
+        getInteractionModality() === 'keyboard' &&
+        state.selectedKeys.size > 0 &&
+        ref.current
+      ) {
+        let walker = getFocusableTreeWalker(ref.current, {
+          accept: node =>
+            node.getAttribute('role') === 'radio' &&
+            node.getAttribute('aria-checked') === 'true' &&
+            node.getAttribute('aria-disabled') !== 'true'
+        });
+        let selected = walker.nextNode() as FocusableElement | null;
+        if (selected) {
+          if (selected !== getEventTarget(e)) {
+            selected.focus();
+          }
+          return;
+        }
+      }
+      toolbarOnFocusCapture(e);
+    };
+  }
+
   return {
     groupProps: {
       ...toolbarProps,
+      onFocusCapture,
       role: state.selectionMode === 'single' ? 'radiogroup' : toolbarProps.role,
       'aria-disabled': isDisabled
     }
