@@ -146,12 +146,16 @@ export function mergeSnapshotIndices(remoteIndex, stagedIndex, options = {}) {
           ...(sliceInfo.verifiedEquivalentPatches || [])
         ])
       );
+      let contentChanged =
+        sliceInfo.contentSha256 && existing?.contentSha256
+          ? sliceInfo.contentSha256 !== existing.contentSha256
+          : sliceInfo.sliceSha256 !== existing?.sliceSha256;
       if (!existing || stagedDocRevision > existingDocRevision) {
         mergedPackages[pkgName][ver] = {
           ...sliceInfo,
           verifiedEquivalentPatches: unionPatches
         };
-      } else if (bumpDocRevision && sliceInfo.sliceSha256 !== existing.sliceSha256) {
+      } else if (bumpDocRevision && contentChanged) {
         mergedPackages[pkgName][ver] = {
           ...sliceInfo,
           docRevision: Math.max(stagedDocRevision, existingDocRevision + 1),

@@ -633,6 +633,19 @@ export async function generateSnapshotFromTarget({
     let sliceGz = packTarGz(sliceFiles);
     writeSnapshotArtifact(relSlicePath, sliceGz);
 
+    // Content-only hash excluding volatile metadata (snapshotId, sourceCommit, extractorCommit,
+    // docRevision) so an empty commit or unchanged docs rebuild produces the same digest.
+    let contentHash = crypto.createHash('sha256');
+    for (let file of [...bucket.tarFiles].sort((a, b) => a.path.localeCompare(b.path))) {
+      contentHash.update(file.path);
+      contentHash.update('\0');
+      contentHash.update(
+        typeof file.content === 'string' ? Buffer.from(file.content, 'utf8') : file.content
+      );
+      contentHash.update('\0');
+    }
+    let contentSha256 = contentHash.digest('hex');
+
     sliceMetadataByPackage[bucket.packageName] = {
       packageName: bucket.packageName,
       packageVersion: bucket.packageVersion,
@@ -644,6 +657,7 @@ export async function generateSnapshotFromTarget({
       entryCount: bucket.entries.length,
       sliceRelPath: `by-id/${snapshotId}/${relSlicePath}`,
       sliceSha256: fileHashes[relSlicePath].sha256,
+      contentSha256,
       sliceBytes: fileHashes[relSlicePath].bytes,
       verifiedEquivalentPatches: []
     };

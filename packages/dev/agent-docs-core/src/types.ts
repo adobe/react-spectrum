@@ -68,6 +68,7 @@ export interface PackageSlicePointer {
   entryCount: number;
   sliceRelPath: string;
   sliceSha256: string;
+  contentSha256?: string;
   sliceBytes: number;
   verifiedEquivalentPatches: string[];
 }

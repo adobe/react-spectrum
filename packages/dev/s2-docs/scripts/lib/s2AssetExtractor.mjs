@@ -24,12 +24,17 @@ import {
   to as toColorSpace
 } from 'colorjs.io/fn';
 import {createRequire} from 'node:module';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import fs from 'node:fs';
 import glob from 'fast-glob';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {ts} from 'ts-morph';
 import vm from 'node:vm';
+
+const MAIN_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+const MAIN_REPO_S2_REQUIRE = createRequire(
+  path.join(MAIN_REPO_ROOT, 'packages/@react-spectrum/s2/style/spectrum-theme.ts')
+);
 
 for (let space of [sRGB, HSL, HWB, OKLab, OKLCH, Lab, LCH, P3]) {
   ColorSpace.register(space);
@@ -130,7 +135,14 @@ function loadS2ThemeModule(s2StyleDir) {
           return loaded;
         }
       }
-      return nodeRequire(specifier);
+      try {
+        return nodeRequire(specifier);
+      } catch (err) {
+        if (err && (err.code === 'MODULE_NOT_FOUND' || err.code === 'ERR_MODULE_NOT_FOUND')) {
+          return MAIN_REPO_S2_REQUIRE(specifier);
+        }
+        throw err;
+      }
     }
 
     vm.runInNewContext(transpiled.outputText, {
@@ -216,18 +228,8 @@ function computeLineHeightPx(fontSizePx) {
   return `${Math.round((fontSizePx * ratio) / 2) * 2}px`;
 }
 
-function extractVisualTokens(s2Dir) {
-  let s2StyleDir = path.join(s2Dir, 'style');
+function extractVisualTokens(loadedTheme) {
   let visualTokens = undefined;
-
-  let loadedTheme = null;
-  try {
-    loadedTheme = loadS2ThemeModule(s2StyleDir);
-  } catch (err) {
-    console.warn(
-      `[snapshotExtractor] Failed to evaluate S2 theme from '${s2StyleDir}': ${err instanceof Error ? err.message : String(err)}`
-    );
-  }
 
   if (loadedTheme?.theme && loadedTheme?.themeMod) {
     let {theme, themeMod} = loadedTheme;
@@ -658,14 +660,24 @@ export async function extractS2Assets(targetRoot, s2Version, schemaVersion = 1) 
     .sort((a, b) => a.subpath.localeCompare(b.subpath));
 
   // 3. Load S2 theme from targetRoot/packages/@react-spectrum/s2/style/spectrum-theme.ts
-  let loadedTheme = null;
+  // When spectrum-theme.ts exists, failure to evaluate it must fail snapshot generation so we
+  // never silently ship an incomplete style catalog or missing visual tokens.
   let s2StyleDir = path.join(s2Dir, 'style');
-  try {
-    loadedTheme = loadS2ThemeModule(s2StyleDir);
-  } catch (err) {
-    console.warn(
-      `[snapshotExtractor] Failed to evaluate S2 theme from '${s2StyleDir}': ${err instanceof Error ? err.message : String(err)}`
-    );
+  let themePath = path.join(s2StyleDir, 'spectrum-theme.ts');
+  let loadedTheme = null;
+  if (fs.existsSync(themePath)) {
+    try {
+      loadedTheme = loadS2ThemeModule(s2StyleDir);
+    } catch (err) {
+      throw new Error(
+        `Failed to evaluate S2 theme from '${themePath}': ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+    if (!loadedTheme?.theme) {
+      throw new Error(
+        `Failed to capture S2 theme from '${themePath}': createTheme(...) was not invoked.`
+      );
+    }
   }
 
   // Optional docs metadata (category grouping, descriptions, spacingScale) from targetRoot
@@ -685,13 +697,13 @@ export async function extractS2Assets(targetRoot, s2Version, schemaVersion = 1) 
   }
 
   // Authoritatively build styleCategories from spectrum-theme.ts when available; fall back to
-  // styleProperties.ts only if spectrum-theme.ts could not be loaded.
+  // styleProperties.ts only when spectrum-theme.ts does not exist in targetRoot.
   let styleCategories = loadedTheme?.theme
     ? buildStyleCategoriesFromTheme(loadedTheme.theme, loadedTheme.styleMacroMod, docCategories)
     : docCategories;
 
-  // 4. Style macro visual tokens from targetRoot/packages/@react-spectrum/s2/style
-  let visualTokens = extractVisualTokens(s2Dir);
+  // 4. Style macro visual tokens from the already-loaded S2 theme
+  let visualTokens = extractVisualTokens(loadedTheme);
 
   return {
     schemaVersion,

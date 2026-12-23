@@ -101,11 +101,14 @@ export async function loadQueryContext(
     forceRefreshIndex: overrides.forceRefreshIndex ?? options.refresh,
     warnings: indexWarnings
   });
-  const resolution = await resolveWorkspace({
-    ...options,
-    ...(overrides.defaultLibrary ? {defaultLibrary: overrides.defaultLibrary} : {}),
-    refresh: false
-  });
+  const resolution = await resolveWorkspace(
+    {
+      ...options,
+      ...(overrides.defaultLibrary ? {defaultLibrary: overrides.defaultLibrary} : {}),
+      refresh: false
+    },
+    index
+  );
   if (indexWarnings.length > 0) {
     resolution.warnings.push(...indexWarnings);
   }

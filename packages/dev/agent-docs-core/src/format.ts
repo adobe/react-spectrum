@@ -828,12 +828,16 @@ export function formatTokensMarkdown(params: {
   properties: TokensDocsResult['properties'];
   totalMatchedProperties?: number;
   limit?: number;
+  warnings?: DocWarning[];
 }): string {
   const mdLines: string[] = [
     `# S2 Style Macro Tokens (\`${params.packageName}@${params.packageVersion}\`)`,
     `Import: \`import {style} from '@react-spectrum/s2/style' with {type: 'macro'};\``,
     ''
   ];
+  if (params.warnings && params.warnings.length > 0) {
+    mdLines.push(formatWarningsBanner(params.warnings).trimEnd(), '');
+  }
   if (params.properties.length === 0) {
     const searched = [
       ...(params.query ? [`query \`${params.query}\``] : []),
@@ -886,6 +890,7 @@ export function formatIconsMarkdown(params: {
   matches: string[];
   unmatchedTerms: string[];
   importExample: string;
+  warnings?: DocWarning[];
 }): string {
   const kind = params.illustrations ? 'illustrations' : 'icons';
   const styleNote = params.illustrationStyle ? ` (style: ${params.illustrationStyle})` : '';
@@ -893,6 +898,9 @@ export function formatIconsMarkdown(params: {
     `# S2 ${params.illustrations ? 'Illustrations' : 'Workflow Icons'} (\`${params.packageName}@${params.packageVersion}\`)`,
     `Matched ${params.matches.length} of ${params.totalCount} ${kind}${styleNote} for: ${params.terms.map(t => `\`${t}\``).join(', ')}`,
     '',
+    ...(params.warnings && params.warnings.length > 0
+      ? [formatWarningsBanner(params.warnings).trimEnd(), '']
+      : []),
     ...(params.importExample ? ['```tsx', params.importExample, '```', ''] : []),
     params.matches.length > 0
       ? params.matches.map(m => `- \`${m}\``).join('\n')

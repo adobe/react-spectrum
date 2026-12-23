@@ -32,21 +32,33 @@ const extractorModPromise = loadSnapshotExtractor();
 const tarModPromise = loadTarArchive();
 
 test('cache clear refuses directories that do not look like an agent docs cache', async () => {
-  const {clearCacheDir} = await corePromise;
+  const {clearCacheDir, CACHE_STORAGE_SUBDIR, loadSnapshotIndex} = await corePromise;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-test-cache-clear-'));
   try {
-    // A project directory passed by mistake is left untouched.
+    // A project directory passed by mistake — even one with its own `manifests/` (e.g. Kubernetes)
+    // and `slices/` folders — is refused and left untouched.
     const project = path.join(tmp, 'project');
     fs.mkdirSync(path.join(project, 'src'), {recursive: true});
+    fs.mkdirSync(path.join(project, 'manifests'), {recursive: true});
+    fs.mkdirSync(path.join(project, 'slices'), {recursive: true});
     fs.writeFileSync(path.join(project, 'src/app.tsx'), 'important');
+    fs.writeFileSync(path.join(project, 'manifests/deploy.yaml'), 'kind: Deployment\n');
+    fs.writeFileSync(path.join(project, 'slices/state.ts'), 'export const s = 1;\n');
     fs.writeFileSync(path.join(project, 'package.json'), '{}');
     assert.throws(
       () => clearCacheDir({cacheDir: project}),
       err =>
-        err.code === 'ERR_INVALID_ARGS' &&
-        /does not look like an agent docs cache/.test(err.message)
+        err.code === 'ERR_INVALID_ARGS' && /does not contain an agent docs cache/.test(err.message)
     );
     assert.equal(fs.readFileSync(path.join(project, 'src/app.tsx'), 'utf8'), 'important');
+    assert.equal(
+      fs.readFileSync(path.join(project, 'manifests/deploy.yaml'), 'utf8'),
+      'kind: Deployment\n'
+    );
+    assert.equal(
+      fs.readFileSync(path.join(project, 'slices/state.ts'), 'utf8'),
+      'export const s = 1;\n'
+    );
 
     // A file is never treated as a cache directory.
     const file = path.join(tmp, 'file.txt');
@@ -57,54 +69,31 @@ test('cache clear refuses directories that do not look like an agent docs cache'
     );
     assert.ok(fs.existsSync(file));
 
-    // A legacy cache without the marker, holding only recognized entries, can still be cleared.
-    const legacy = path.join(tmp, 'legacy-cache');
-    fs.mkdirSync(path.join(legacy, 'slices/pkg@1.0.0-abc'), {recursive: true});
-    fs.mkdirSync(path.join(legacy, 'manifests'), {recursive: true});
-    fs.writeFileSync(path.join(legacy, 'index-0123456789ab.json'), '{}');
-    fs.writeFileSync(path.join(legacy, 'index-0123456789ab.meta.json'), '{}');
-    assert.equal(clearCacheDir({cacheDir: legacy}).cleared, true);
-    assert.ok(!fs.existsSync(legacy));
-
-    // A marked cache directory deletes only recognized cache entries, preserving unrelated files.
-    const marked = path.join(tmp, 'marked-cache');
-    fs.mkdirSync(path.join(marked, 'manifests'), {recursive: true});
-    fs.writeFileSync(path.join(marked, '.adobe-spectrum-agent-docs-cache'), '');
-    fs.writeFileSync(path.join(marked, 'stray.tmp'), 'x');
-    assert.equal(clearCacheDir({cacheDir: marked}).cleared, true);
-    assert.ok(fs.existsSync(marked), 'Directory with unexpected files should not be removed');
-    assert.equal(fs.readFileSync(path.join(marked, 'stray.tmp'), 'utf8'), 'x');
-    assert.ok(!fs.existsSync(path.join(marked, '.adobe-spectrum-agent-docs-cache')));
-    assert.ok(!fs.existsSync(path.join(marked, 'manifests')));
-
-    // Regression: running a command with --cache-dir pointing at a project root followed by
-    // cache clear must NEVER delete project files (.git, src, etc.) or plant a marker.
-    const appDir = path.join(tmp, 'user-app');
-    fs.mkdirSync(path.join(appDir, '.git'), {recursive: true});
-    fs.mkdirSync(path.join(appDir, 'src'), {recursive: true});
-    fs.writeFileSync(path.join(appDir, '.git/HEAD'), 'ref: refs/heads/main\n');
-    fs.writeFileSync(path.join(appDir, 'src/index.ts'), 'export const app = 1;\n');
-    const {loadSnapshotIndex} = await corePromise;
+    // A cache directory containing the dedicated cache subfolder removes ONLY that subfolder,
+    // preserving the parent directory and any unrelated files/folders.
+    const appWithCache = path.join(tmp, 'app-with-cache');
+    fs.mkdirSync(path.join(appWithCache, '.git'), {recursive: true});
+    fs.mkdirSync(path.join(appWithCache, 'manifests'), {recursive: true});
+    fs.writeFileSync(path.join(appWithCache, '.git/HEAD'), 'ref: refs/heads/main\n');
+    fs.writeFileSync(path.join(appWithCache, 'manifests/k8s.yaml'), 'apiVersion: v1\n');
     await assert.rejects(() =>
       loadSnapshotIndex({
-        cacheDir: appDir,
+        cacheDir: appWithCache,
         snapshotSource: 'http://127.0.0.1:1/nonexistent',
         offline: true
       })
     );
-    assert.ok(
-      !fs.existsSync(path.join(appDir, '.adobe-spectrum-agent-docs-cache')),
-      'Cache marker must not be written into a non-empty project directory'
-    );
-    assert.throws(
-      () => clearCacheDir({cacheDir: appDir}),
-      err => err.code === 'ERR_INVALID_ARGS'
+    assert.ok(fs.existsSync(path.join(appWithCache, CACHE_STORAGE_SUBDIR)));
+    assert.equal(clearCacheDir({cacheDir: appWithCache}).cleared, true);
+    assert.ok(!fs.existsSync(path.join(appWithCache, CACHE_STORAGE_SUBDIR)));
+    assert.equal(
+      fs.readFileSync(path.join(appWithCache, '.git/HEAD'), 'utf8'),
+      'ref: refs/heads/main\n'
     );
     assert.equal(
-      fs.readFileSync(path.join(appDir, 'src/index.ts'), 'utf8'),
-      'export const app = 1;\n'
+      fs.readFileSync(path.join(appWithCache, 'manifests/k8s.yaml'), 'utf8'),
+      'apiVersion: v1\n'
     );
-    assert.equal(fs.readFileSync(path.join(appDir, '.git/HEAD'), 'utf8'), 'ref: refs/heads/main\n');
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
@@ -713,10 +702,12 @@ test('enforces cache size caps, rejects cache/source path traversal, recovers fr
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const {port} = server.address();
     const sourceUrl = `http://127.0.0.1:${port}`;
+    const {CACHE_STORAGE_SUBDIR} = await corePromise;
     const corruptCacheDir = path.join(tmp, 'c-corrupt-index');
-    fs.mkdirSync(corruptCacheDir, {recursive: true});
+    const corruptStorageDir = path.join(corruptCacheDir, CACHE_STORAGE_SUBDIR);
+    fs.mkdirSync(corruptStorageDir, {recursive: true});
     const sourceHash = crypto.createHash('sha256').update(sourceUrl).digest('hex').slice(0, 12);
-    fs.writeFileSync(path.join(corruptCacheDir, `index-${sourceHash}.json`), '{truncated json');
+    fs.writeFileSync(path.join(corruptStorageDir, `index-${sourceHash}.json`), '{truncated json');
     const recovered = await loadSnapshotIndex({
       snapshotSource: sourceUrl,
       cacheDir: corruptCacheDir
@@ -725,7 +716,7 @@ test('enforces cache size caps, rejects cache/source path traversal, recovers fr
 
     // 4. Waiting on an extraction lock does not block the Node.js event loop
     const lockCacheDir = path.join(tmp, 'c-async-lock');
-    const slicesRoot = path.join(lockCacheDir, 'slices');
+    const slicesRoot = path.join(lockCacheDir, CACHE_STORAGE_SUBDIR, 'slices');
     fs.mkdirSync(slicesRoot, {recursive: true});
     const lockPath = path.join(
       slicesRoot,
@@ -754,6 +745,25 @@ test('enforces cache size caps, rejects cache/source path traversal, recovers fr
     } finally {
       clearInterval(interval);
     }
+
+    // 5. Abandoned lock from a dead process is recovered quickly without waiting for timeout
+    const deadLockCacheDir = path.join(tmp, 'c-dead-lock');
+    const deadSlicesRoot = path.join(deadLockCacheDir, CACHE_STORAGE_SUBDIR, 'slices');
+    fs.mkdirSync(deadSlicesRoot, {recursive: true});
+    const deadLockPath = path.join(
+      deadSlicesRoot,
+      `react-spectrum__s2@1.8.2-${validSha.slice(0, 12)}.lock`
+    );
+    fs.writeFileSync(deadLockPath, `999999:${Date.now() - 200}`);
+    const past = new Date(Date.now() - 200);
+    fs.utimesSync(deadLockPath, past, past);
+    const recoveredDir = await ensurePackageSliceExtracted(
+      '@react-spectrum/s2',
+      '1.8.2',
+      basePointer,
+      {snapshotSource: snapRepo, cacheDir: deadLockCacheDir}
+    );
+    assert.equal(fs.existsSync(path.join(recoveredDir, '.ready.json')), true);
   } finally {
     if (server?.listening) {
       server.closeAllConnections();
@@ -953,13 +963,15 @@ test('loadSnapshotIndex sends If-None-Match ETag on refresh and handles 304 Not 
     assert.deepEqual(seenHeaders, [null]);
 
     // 2. Expire cached index mtime -> conditional fetch sends If-None-Match and receives 304
+    const {CACHE_STORAGE_SUBDIR} = await corePromise;
+    const storageDir = path.join(tmp, CACHE_STORAGE_SUBDIR);
     const indexFile = fs
-      .readdirSync(tmp)
+      .readdirSync(storageDir)
       .find(
         name => name.startsWith('index-') && name.endsWith('.json') && !name.endsWith('.meta.json')
       );
     assert.ok(indexFile);
-    const indexPath = path.join(tmp, indexFile);
+    const indexPath = path.join(storageDir, indexFile);
     const expired = new Date(Date.now() - 20 * 60 * 1000);
     fs.utimesSync(indexPath, expired, expired);
 
@@ -1321,7 +1333,8 @@ test('loadSnapshotManifest discards corrupt cached manifest on disk and refetche
     const sourceUrl = `http://127.0.0.1:${server.address().port}`;
     const manifestPath = 'by-id/snap-heal-1/manifest.json';
     const key = crypto.createHash('sha256').update(`${sourceUrl}/${manifestPath}`).digest('hex');
-    const cachedManifestPath = path.join(tmp, 'manifests', `${key}.json`);
+    const {CACHE_STORAGE_SUBDIR} = await corePromise;
+    const cachedManifestPath = path.join(tmp, CACHE_STORAGE_SUBDIR, 'manifests', `${key}.json`);
     fs.mkdirSync(path.dirname(cachedManifestPath), {recursive: true});
     fs.writeFileSync(cachedManifestPath, '{corrupted json');
 
@@ -1507,6 +1520,7 @@ test('mergeSnapshotIndices with bumpDocRevision advances docRevision when conten
           docRevision: 1,
           sliceRelPath: 'by-id/snap-1/packages/s2.tar.gz',
           sliceSha256: 'a'.repeat(64),
+          contentSha256: '1'.repeat(64),
           sliceBytes: 100,
           entryCount: 10
         }
@@ -1514,7 +1528,8 @@ test('mergeSnapshotIndices with bumpDocRevision advances docRevision when conten
     }
   };
 
-  // Same sliceSha256 stays idempotent even with bumpDocRevision: true
+  // Different sliceSha256 (e.g. different commit/snapshotId) but identical contentSha256 stays
+  // idempotent even with bumpDocRevision: true
   const stagedSame = {
     schemaVersion: 1,
     minReaderSchemaVersion: 1,
@@ -1531,7 +1546,8 @@ test('mergeSnapshotIndices with bumpDocRevision advances docRevision when conten
           snapshotId: 'snap-2',
           docRevision: 1,
           sliceRelPath: 'by-id/snap-2/packages/s2.tar.gz',
-          sliceSha256: 'a'.repeat(64),
+          sliceSha256: 'c'.repeat(64),
+          contentSha256: '1'.repeat(64),
           sliceBytes: 100,
           entryCount: 10
         }
@@ -1542,7 +1558,7 @@ test('mergeSnapshotIndices with bumpDocRevision advances docRevision when conten
   assert.equal(sameMerged.packages['@react-spectrum/s2']['1.8.0'].snapshotId, 'snap-1');
   assert.equal(sameMerged.packages['@react-spectrum/s2']['1.8.0'].docRevision, 1);
 
-  // Different sliceSha256 advances docRevision to 2 and moves the pointer to snap-3
+  // Different contentSha256 advances docRevision to 2 and moves the pointer to snap-3
   const stagedChanged = {
     ...stagedSame,
     snapshots: {
@@ -1557,6 +1573,7 @@ test('mergeSnapshotIndices with bumpDocRevision advances docRevision when conten
           docRevision: 1,
           sliceRelPath: 'by-id/snap-3/packages/s2.tar.gz',
           sliceSha256: 'b'.repeat(64),
+          contentSha256: '2'.repeat(64),
           sliceBytes: 120,
           entryCount: 10
         }
@@ -1576,9 +1593,39 @@ test('loadSnapshotIndex emits WARN_STALE_INDEX_FALLBACK when --refresh falls bac
     schemaVersion: 1,
     minReaderSchemaVersion: 1,
     updatedAt: '2026-04-20T00:00:00.000Z',
-    latest: {},
-    packages: {},
-    snapshots: {}
+    latest: {'@react-spectrum/s2': '1.9.0'},
+    packages: {
+      '@react-spectrum/s2': {
+        '1.9.0': {
+          packageName: '@react-spectrum/s2',
+          packageVersion: '1.9.0',
+          snapshotId: 'snap-stale-1',
+          docRevision: 1,
+          schemaVersion: 1,
+          minReaderSchemaVersion: 1,
+          docsLayout: 's2-docs',
+          entryCount: 1,
+          sliceRelPath: 'by-id/snap-stale-1/packages/s2.tar.gz',
+          sliceSha256: 'a'.repeat(64),
+          sliceBytes: 10,
+          verifiedEquivalentPatches: []
+        }
+      }
+    },
+    snapshots: {
+      'snap-stale-1': {
+        snapshotId: 'snap-stale-1',
+        docRevision: 1,
+        generatedAt: '2026-04-20T00:00:00.000Z',
+        packages: {'@react-spectrum/s2': '1.9.0'},
+        manifestPath: 'by-id/snap-stale-1/manifest.json',
+        manifestSha256: 'b'.repeat(64),
+        manifestBytes: 10,
+        catalogPath: 'by-id/snap-stale-1/catalog.tar.gz',
+        catalogSha256: 'c'.repeat(64),
+        catalogBytes: 10
+      }
+    }
   });
   const server = http.createServer((req, res) => {
     if (failRequests) {
@@ -1614,6 +1661,54 @@ test('loadSnapshotIndex emits WARN_STALE_INDEX_FALLBACK when --refresh falls bac
       refreshWarnings.some(w => w.code === 'WARN_STALE_INDEX_FALLBACK'),
       `Expected WARN_STALE_INDEX_FALLBACK, got: ${JSON.stringify(refreshWarnings)}`
     );
+
+    // Verify tokens/icons markdown formatters surface the warning and loadQueryContext does not
+    // duplicate WARN_STALE_INDEX_FALLBACK when resolving workspace.
+    const {formatTokensMarkdown, formatIconsMarkdown, runMacroCheck} = await corePromise;
+    const tokensMd = formatTokensMarkdown({
+      packageName: '@react-spectrum/s2',
+      packageVersion: '1.9.0',
+      properties: [],
+      warnings: refreshWarnings
+    });
+    assert.match(tokensMd, /WARN_STALE_INDEX_FALLBACK/);
+    const iconsMd = formatIconsMarkdown({
+      packageName: '@react-spectrum/s2',
+      packageVersion: '1.9.0',
+      illustrations: false,
+      totalCount: 0,
+      terms: ['search'],
+      matches: [],
+      unmatchedTerms: ['search'],
+      importExample: '',
+      warnings: refreshWarnings
+    });
+    assert.match(iconsMd, /WARN_STALE_INDEX_FALLBACK/);
+
+    // Expire cached index mtime so resolveWorkspace would also try to fetch if it didn't reuse the preloaded index
+    const {CACHE_STORAGE_SUBDIR} = await corePromise;
+    const storageDir = path.join(tmp, CACHE_STORAGE_SUBDIR);
+    const idxName = fs
+      .readdirSync(storageDir)
+      .find(n => n.startsWith('index-') && n.endsWith('.json') && !n.endsWith('.meta.json'));
+    const expired = new Date(Date.now() - 20 * 60 * 1000);
+    fs.utimesSync(path.join(storageDir, idxName), expired, expired);
+
+    const checkFile = path.join(tmp, 'App.tsx');
+    fs.writeFileSync(
+      checkFile,
+      `import {style} from '@react-spectrum/s2/style' with {type: 'macro'};\nexport const s = style({padding: 8});\n`
+    );
+    const checkRes = await runMacroCheck({
+      cwd: tmp,
+      paths: [checkFile],
+      cacheDir: tmp,
+      snapshotSource: sourceUrl,
+      versionOverride: '1.9.0',
+      refresh: true
+    });
+    const staleCount = checkRes.warnings.filter(w => w.code === 'WARN_STALE_INDEX_FALLBACK').length;
+    assert.equal(staleCount, 1, `Expected 1 WARN_STALE_INDEX_FALLBACK, got ${staleCount}`);
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmp, {recursive: true, force: true});

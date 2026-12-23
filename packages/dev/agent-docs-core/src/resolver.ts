@@ -816,20 +816,25 @@ function flagOverridesThatDifferFromWorkspace(
  * Resolves workspace dependencies per documented package, preserving importer context
  * (detecting divergent direct vs. nested package instances) and lockfile fallbacks.
  */
-export async function resolveWorkspace(options: CommonQueryOptions = {}): Promise<ResolutionState> {
+export async function resolveWorkspace(
+  options: CommonQueryOptions = {},
+  preloadedIndex?: SnapshotIndex
+): Promise<ResolutionState> {
   if (options.resolution) {
     return options.resolution;
   }
 
   const cwd = path.resolve(options.cwd || process.cwd());
   const warnings: DocWarning[] = [];
-  const index = await loadSnapshotIndex({
-    cacheDir: options.cacheDir,
-    snapshotSource: options.snapshotSource,
-    offline: options.offline,
-    forceRefreshIndex: options.refresh,
-    warnings
-  });
+  const index =
+    preloadedIndex ??
+    (await loadSnapshotIndex({
+      cacheDir: options.cacheDir,
+      snapshotSource: options.snapshotSource,
+      offline: options.offline,
+      forceRefreshIndex: options.refresh,
+      warnings
+    }));
   let snapshotSlices: Record<string, PackageSlicePointer> | undefined;
   if (options.snapshotOverride) {
     const snapshot = index.snapshots[options.snapshotOverride];

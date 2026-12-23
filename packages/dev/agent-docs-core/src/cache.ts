@@ -59,39 +59,21 @@ export function resolveDefaultCacheDir(explicitCacheDir?: string): string {
 }
 
 /**
- * Marker file written only when creating a new or empty cache directory.
- * `cache clear` only ever removes recognized cache entries, so a mistaken `--cache-dir`
- * can never delete user files.
+ * Dedicated subdirectory inside `cacheDir` that holds all CLI cache data
+ * (`index-*.json`, `manifests/`, `slices/`). `cache clear` only ever removes
+ * this uniquely named directory, so a mistaken `--cache-dir` (even in a project
+ * with its own `manifests/` or `slices/` directory) can never delete user files.
  */
-const CACHE_MARKER_FILE = '.adobe-spectrum-agent-docs-cache';
+export const CACHE_STORAGE_SUBDIR = '.adobe-spectrum-agent-docs-v1';
 
-function ensureCacheRoot(cacheDir: string): void {
-  const existed = fs.existsSync(cacheDir);
-  fs.mkdirSync(cacheDir, {recursive: true});
-  const markerPath = path.join(cacheDir, CACHE_MARKER_FILE);
-  if (!fs.existsSync(markerPath)) {
-    const isEmpty = !existed || fs.readdirSync(cacheDir).length === 0;
-    if (isEmpty) {
-      try {
-        fs.writeFileSync(
-          markerPath,
-          'Cache directory for @react-spectrum/cli and @react-aria/cli.\n'
-        );
-      } catch {
-        // A missing marker only makes `cache clear` stricter; never fail a query over it.
-      }
-    }
-  }
+function getCacheStorageDir(cacheDir: string): string {
+  return path.join(cacheDir, CACHE_STORAGE_SUBDIR);
 }
 
-function isRecognizedCacheEntry(entry: fs.Dirent): boolean {
-  if (entry.name === CACHE_MARKER_FILE) {
-    return entry.isFile();
-  }
-  if (entry.name === 'slices' || entry.name === 'manifests') {
-    return entry.isDirectory();
-  }
-  return entry.isFile() && /^index-[0-9a-f]+(\.meta)?\.json(\.tmp-.+)?$/.test(entry.name);
+function ensureCacheStorageDir(cacheDir: string): string {
+  const storageDir = getCacheStorageDir(cacheDir);
+  fs.mkdirSync(storageDir, {recursive: true});
+  return storageDir;
 }
 
 export function resolveSnapshotSource(explicitSource?: string): string {
@@ -416,10 +398,10 @@ export async function loadSnapshotIndex(options: CacheAccessOptions = {}): Promi
     );
   }
 
-  ensureCacheRoot(cacheDir);
+  const storageDir = ensureCacheStorageDir(cacheDir);
   const sourceHash = crypto.createHash('sha256').update(source).digest('hex').slice(0, 12);
-  const cachedIndexPath = path.join(cacheDir, `index-${sourceHash}.json`);
-  const cachedMetaPath = path.join(cacheDir, `index-${sourceHash}.meta.json`);
+  const cachedIndexPath = path.join(storageDir, `index-${sourceHash}.json`);
+  const cachedMetaPath = path.join(storageDir, `index-${sourceHash}.meta.json`);
 
   // For local directory sources, always read directly for zero-stale developer/bench loops unless offline-only cached
   if (isLocalSource(source)) {
@@ -555,8 +537,9 @@ export async function loadSnapshotManifest(
     MAX_INDEX_BYTES,
     cleanManifestPath
   );
+  const storageDir = getCacheStorageDir(cacheDir);
   const key = sha256Buffer(Buffer.from(`${source}/${cleanManifestPath}`));
-  const cachedPath = path.join(cacheDir, 'manifests', `${key}.json`);
+  const cachedPath = path.join(storageDir, 'manifests', `${key}.json`);
   if (!local && fs.existsSync(cachedPath)) {
     try {
       const cachedRaw = fs.readFileSync(cachedPath);
@@ -582,7 +565,7 @@ export async function loadSnapshotManifest(
   );
   const manifest = parseAndValidateManifest(raw, snapshot, maxManifestBytes);
   if (!local) {
-    ensureCacheRoot(cacheDir);
+    ensureCacheStorageDir(cacheDir);
     fs.mkdirSync(path.dirname(cachedPath), {recursive: true});
     writeFileAtomic(cachedPath, raw);
   }
@@ -621,8 +604,31 @@ function sanitizePackageCacheSeg(pkgName: string, version: string, sliceSha256: 
   return `${safeName}@${version}-${sliceSha256.toLowerCase().slice(0, 12)}`;
 }
 
+function isLockOwnerDead(lockPath: string): boolean {
+  try {
+    const raw = fs.readFileSync(lockPath, 'utf8').trim();
+    const match = /^(\d+):/.exec(raw);
+    if (!match) {
+      return false;
+    }
+    const ownerPid = Number(match[1]);
+    if (!Number.isInteger(ownerPid) || ownerPid <= 0 || ownerPid === process.pid) {
+      return false;
+    }
+    try {
+      process.kill(ownerPid, 0);
+      return false;
+    } catch (err: unknown) {
+      return (err as NodeJS.ErrnoException)?.code === 'ESRCH';
+    }
+  } catch {
+    return false;
+  }
+}
+
 async function acquireLock(lockPath: string, timeoutMs = 15_000): Promise<() => void> {
   const start = Date.now();
+  const staleLockMs = Math.min(10_000, Math.max(1_000, Math.floor(timeoutMs * 0.6)));
   while (true) {
     try {
       const handle = await fs.promises.open(lockPath, 'wx');
@@ -643,10 +649,11 @@ async function acquireLock(lockPath: string, timeoutMs = 15_000): Promise<() => 
       if (code !== 'EEXIST') {
         throw err;
       }
-      // Clear stale lock older than 30s
+      // Clear abandoned locks from dead processes or older than staleLockMs (< timeoutMs)
       try {
         const stat = await fs.promises.stat(lockPath);
-        if (Date.now() - stat.mtimeMs > 30_000) {
+        const ageMs = Date.now() - stat.mtimeMs;
+        if (ageMs > staleLockMs || (ageMs > 50 && isLockOwnerDead(lockPath))) {
           await fs.promises.unlink(lockPath);
           continue;
         }
@@ -678,8 +685,8 @@ export async function ensurePackageSliceExtracted(
   const source = resolveSnapshotSource(options.snapshotSource);
   const offline = Boolean(options.offline || process.env.RSP_AGENT_DOCS_OFFLINE === '1');
 
-  const slicesRoot = path.resolve(cacheDir, 'slices');
-  ensureCacheRoot(cacheDir);
+  const storageDir = ensureCacheStorageDir(cacheDir);
+  const slicesRoot = path.resolve(storageDir, 'slices');
   fs.mkdirSync(slicesRoot, {recursive: true});
 
   const sliceKey = sanitizePackageCacheSeg(packageName, packageVersion, pointer.sliceSha256);
@@ -850,7 +857,8 @@ function readSliceExtractedAt(slicePath: string): string | null {
 
 export function getCacheStatus(options: {cacheDir?: string} = {}): CacheStatusResult {
   const cacheDir = resolveDefaultCacheDir(options.cacheDir);
-  if (!fs.existsSync(cacheDir)) {
+  const storageDir = getCacheStorageDir(cacheDir);
+  if (!fs.existsSync(storageDir)) {
     return {
       apiVersion: API_VERSION,
       cacheDir,
@@ -864,7 +872,7 @@ export function getCacheStatus(options: {cacheDir?: string} = {}): CacheStatusRe
   }
 
   let indexCount = 0;
-  for (const entry of fs.readdirSync(cacheDir, {withFileTypes: true})) {
+  for (const entry of fs.readdirSync(storageDir, {withFileTypes: true})) {
     if (
       entry.isFile() &&
       entry.name.startsWith('index-') &&
@@ -875,7 +883,7 @@ export function getCacheStatus(options: {cacheDir?: string} = {}): CacheStatusRe
     }
   }
 
-  const manifestsDir = path.join(cacheDir, 'manifests');
+  const manifestsDir = path.join(storageDir, 'manifests');
   let manifestCount = 0;
   if (fs.existsSync(manifestsDir)) {
     for (const entry of fs.readdirSync(manifestsDir, {withFileTypes: true})) {
@@ -885,7 +893,7 @@ export function getCacheStatus(options: {cacheDir?: string} = {}): CacheStatusRe
     }
   }
 
-  const slicesDir = path.join(cacheDir, 'slices');
+  const slicesDir = path.join(storageDir, 'slices');
   const slices: CacheStatusResult['slices'] = [];
   if (fs.existsSync(slicesDir)) {
     for (const entry of fs.readdirSync(slicesDir, {withFileTypes: true})) {
@@ -909,7 +917,7 @@ export function getCacheStatus(options: {cacheDir?: string} = {}): CacheStatusRe
     indexCount,
     manifestCount,
     sliceCount: slices.length,
-    totalBytes: measureDirectoryBytes(cacheDir),
+    totalBytes: measureDirectoryBytes(storageDir),
     slices
   };
 }
@@ -941,47 +949,45 @@ export function clearCacheDir(options: {cacheDir?: string} = {}): CacheClearResu
     };
   }
 
-  const entries = fs.readdirSync(resolved, {withFileTypes: true});
-  const recognized: fs.Dirent[] = [];
-  const unexpected: string[] = [];
-  for (const entry of entries) {
-    if (isRecognizedCacheEntry(entry)) {
-      recognized.push(entry);
-    } else {
-      unexpected.push(entry.name);
-    }
+  const storageDir = getCacheStorageDir(resolved);
+  let storageStat: fs.Stats | null = null;
+  try {
+    storageStat = fs.lstatSync(storageDir);
+  } catch {
+    storageStat = null;
   }
 
-  if (unexpected.length > 0 && recognized.length === 0) {
-    const shown = unexpected
+  if (!storageStat) {
+    const entries = fs.readdirSync(resolved);
+    if (entries.length === 0) {
+      return {
+        apiVersion: API_VERSION,
+        cacheDir: resolved,
+        cleared: false,
+        removedBytes: 0
+      };
+    }
+    const shown = entries
       .slice(0, 5)
       .map(name => `'${name}'`)
       .join(', ');
     throw new AgentDocsError(
       'ERR_INVALID_ARGS',
-      `Refusing to clear '${resolved}': it does not look like an agent docs cache (unexpected entries: ${shown}${unexpected.length > 5 ? ', ...' : ''}). Check --cache-dir / RSP_AGENT_DOCS_CACHE_DIR.`,
+      `Refusing to clear '${resolved}': it does not contain an agent docs cache ('${CACHE_STORAGE_SUBDIR}'; found ${shown}${entries.length > 5 ? ', ...' : ''}). Check --cache-dir / RSP_AGENT_DOCS_CACHE_DIR.`,
       EXIT_CODES.INVALID_ARGS
     );
   }
 
-  let removedBytes = 0;
-  for (const entry of recognized) {
-    const entryPath = path.join(resolved, entry.name);
-    if (entry.isDirectory()) {
-      removedBytes += measureDirectoryBytes(entryPath);
-    } else {
-      try {
-        removedBytes += fs.statSync(entryPath).size;
-      } catch {
-        // ignore stat failure
-      }
-    }
-    fs.rmSync(entryPath, {recursive: true, force: true});
+  if (!storageStat.isDirectory() || storageStat.isSymbolicLink()) {
+    throw new AgentDocsError(
+      'ERR_INVALID_ARGS',
+      `Refusing to clear '${resolved}': '${CACHE_STORAGE_SUBDIR}' is not a regular directory.`,
+      EXIT_CODES.INVALID_ARGS
+    );
   }
 
-  if (unexpected.length === 0) {
-    fs.rmSync(resolved, {recursive: true, force: true});
-  }
+  const removedBytes = measureDirectoryBytes(storageDir);
+  fs.rmSync(storageDir, {recursive: true, force: true});
 
   return {
     apiVersion: API_VERSION,

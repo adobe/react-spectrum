@@ -36,6 +36,7 @@ import {
   sRGB,
   to as toColorSpace
 } from 'colorjs.io/fn';
+import {formatWarningsBanner} from '../format.js';
 import {readSliceS2Assets} from '../cache.js';
 
 for (const space of [sRGB, HSL, HWB, OKLab, OKLCH, Lab, LCH, P3]) {
@@ -538,6 +539,10 @@ export function formatTokenMatchMarkdown(result: Omit<TokenMatchResult, 'markdow
     lines.push(
       `Matches for ${query.match} (${propLabel}) — ${provenance.packageName}@${provenance.packageVersion}:`
     );
+  }
+
+  if (result.warnings && result.warnings.length > 0) {
+    lines.push('', formatWarningsBanner(result.warnings).trimEnd());
   }
 
   const formatColorRow = (c: TokenMatchCandidate, showProp: boolean) => {

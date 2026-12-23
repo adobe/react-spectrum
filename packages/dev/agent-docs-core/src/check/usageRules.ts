@@ -98,9 +98,12 @@ export function createUsageRuleChecker(
   };
 
   return (node: Node) => {
-    // 1. Template literal: `${style(...)} ...`
+    // 1. Template literal: `${style(...)} ${style(...)}`
+    // Joining a single style() output with a plain string className is valid; only flag when
+    // multiple style macro outputs are concatenated together.
     if (node.type === 'TemplateLiteral') {
-      if (node.expressions.some(expr => isStyleOutputExpr(expr))) {
+      const styleExprCount = node.expressions.filter(expr => containsStyleOutputExpr(expr)).length;
+      if (styleExprCount >= 2) {
         pushDiag(
           node.start,
           'error',
@@ -112,7 +115,7 @@ export function createUsageRuleChecker(
       return;
     }
 
-    // 2. Binary `+`: `style(...) + ' ' + other` (flatten chained `+` so each chain reports once)
+    // 2. Binary `+`: `style(...) + ' ' + style(...)` (flatten chained `+` so each chain reports once)
     if (
       node.type === 'BinaryExpression' &&
       node.operator === '+' &&
@@ -120,7 +123,8 @@ export function createUsageRuleChecker(
     ) {
       const operands: Node[] = [];
       flattenPlusChain(node, operands);
-      if (operands.some(op => isStyleOutputExpr(op))) {
+      const styleOperandCount = operands.filter(op => containsStyleOutputExpr(op)).length;
+      if (styleOperandCount >= 2) {
         pushDiag(
           node.start,
           'error',
@@ -132,30 +136,15 @@ export function createUsageRuleChecker(
       return;
     }
 
-    // 3. `clsx(...)`, `classnames(...)`, `cn(...)`, `twMerge(...)`, or `[style(...), ...].join(' ')`
+    // 3. `clsx(...)`, `classnames(...)`, `cn(...)`, `twMerge(...)`, or `[style(...), style(...)].join(' ')`
     if (node.type === 'CallExpression') {
       const callee = unwrapExpression(node.callee);
       if (callee.type === 'Identifier' && CONCAT_HELPER_NAMES.has(callee.name)) {
-        const hasStyleArg = node.arguments.some(rawArg => {
+        const styleArgCount = node.arguments.filter(rawArg => {
           const arg = unwrapExpression(rawArg.type === 'SpreadElement' ? rawArg.argument : rawArg);
-          if (isStyleOutputExpr(arg)) {
-            return true;
-          }
-          if (
-            (arg.type === 'BinaryExpression' || arg.type === 'LogicalExpression') &&
-            (isStyleOutputExpr(arg.left) || isStyleOutputExpr(arg.right))
-          ) {
-            return true;
-          }
-          if (
-            arg.type === 'ConditionalExpression' &&
-            (isStyleOutputExpr(arg.consequent) || isStyleOutputExpr(arg.alternate))
-          ) {
-            return true;
-          }
-          return false;
-        });
-        if (hasStyleArg) {
+          return containsStyleOutputExpr(arg);
+        }).length;
+        if (styleArgCount >= 2) {
           pushDiag(
             node.start,
             'error',
@@ -170,19 +159,20 @@ export function createUsageRuleChecker(
         getStaticPropertyName(callee.property, false) === 'join'
       ) {
         const obj = unwrapExpression(callee.object);
-        if (
-          obj.type === 'ArrayExpression' &&
-          obj.elements.some(
-            el => el !== null && el.type !== 'SpreadElement' && isStyleOutputExpr(el)
-          )
-        ) {
-          pushDiag(
-            node.start,
-            'error',
-            'macro/concatenated-styles',
-            'Joining `style()` macro output with `Array.join()` breaks atomic CSS layer deduplication.',
-            'Use a single conditional `style()` call or `mergeStyles()` from `@react-spectrum/s2`.'
-          );
+        if (obj.type === 'ArrayExpression') {
+          const styleElementCount = obj.elements.filter(
+            el =>
+              el !== null && containsStyleOutputExpr(el.type === 'SpreadElement' ? el.argument : el)
+          ).length;
+          if (styleElementCount >= 2) {
+            pushDiag(
+              node.start,
+              'error',
+              'macro/concatenated-styles',
+              'Joining `style()` macro output with `Array.join()` breaks atomic CSS layer deduplication.',
+              'Use a single conditional `style()` call or `mergeStyles()` from `@react-spectrum/s2`.'
+            );
+          }
         }
       }
       return;

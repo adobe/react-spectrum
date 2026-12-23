@@ -208,14 +208,16 @@ async function tryLoadS2AssetsBestEffort(options: CommonQueryOptions): Promise<{
   errorReason?: string;
   warnings: DocWarning[];
 }> {
+  let resolutionWarnings: DocWarning[] = [];
   try {
     const {resolution, getSliceDir} = await loadQueryContext(options, {defaultLibrary: 's2'});
+    resolutionWarnings = resolution.warnings;
     const s2Prov = resolution.packages['@react-spectrum/s2'];
     if (!s2Prov) {
       return {
         s2Assets: null,
         errorReason: 'no @react-spectrum/s2 snapshot was resolved for this workspace',
-        warnings: resolution.warnings
+        warnings: resolutionWarnings
       };
     }
     const sliceDir = await getSliceDir(s2Prov);
@@ -227,16 +229,16 @@ async function tryLoadS2AssetsBestEffort(options: CommonQueryOptions): Promise<{
       return {
         s2Assets,
         errorReason: `snapshot '${s2Prov.snapshotId}' does not include an S2 style catalog`,
-        warnings: resolution.warnings
+        warnings: resolutionWarnings
       };
     }
-    return {s2Assets, warnings: resolution.warnings};
+    return {s2Assets, warnings: resolutionWarnings};
   } catch (err) {
     // Check still runs all AST rules even offline / without snapshot, but reports the skipped catalog rules.
     return {
       s2Assets: null,
       errorReason: err instanceof Error ? err.message : String(err),
-      warnings: []
+      warnings: resolutionWarnings
     };
   }
 }
@@ -313,15 +315,38 @@ export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise
   }
 
   const files = resolveTargetFiles(cwd, options.paths, options.changed);
+  const candidateFiles: Array<{absFile: string; text: string; hasStyleMacro: boolean}> = [];
+  for (const absFile of files) {
+    let text: string;
+    try {
+      text = fs.readFileSync(absFile, 'utf8');
+    } catch {
+      continue;
+    }
+    const hasStyleMacro = text.includes('@react-spectrum/s2/style');
+    // Fast pre-filter: skip files that don't mention style macro or UNSAFE_style / UNSAFE_className at all
+    if (!hasStyleMacro && !text.includes('UNSAFE_style') && !text.includes('UNSAFE_className')) {
+      continue;
+    }
+    candidateFiles.push({absFile, text, hasStyleMacro});
+  }
+
   const needsCatalog =
-    !options.rule ||
-    Array.from(CATALOG_CHECK_RULES).some(id => id === options.rule || id.startsWith(options.rule!));
-  const {
-    s2Assets,
-    errorReason: catalogErrorReason,
-    warnings: loadWarnings
-  } = await tryLoadS2AssetsBestEffort(options);
-  const warnings: DocWarning[] = [...loadWarnings];
+    candidateFiles.some(f => f.hasStyleMacro) &&
+    (!options.rule ||
+      Array.from(CATALOG_CHECK_RULES).some(
+        id => id === options.rule || id.startsWith(options.rule!)
+      ));
+
+  let s2Assets: S2Assets | null = null;
+  let catalogErrorReason: string | undefined;
+  const warnings: DocWarning[] = [];
+  if (needsCatalog) {
+    const loaded = await tryLoadS2AssetsBestEffort(options);
+    s2Assets = loaded.s2Assets;
+    catalogErrorReason = loaded.errorReason;
+    warnings.push(...loaded.warnings);
+  }
   const catalogUnavailable = Boolean(needsCatalog && catalogErrorReason);
   if (catalogUnavailable) {
     warnings.push({
@@ -331,22 +356,7 @@ export async function runMacroCheck(options: RunMacroCheckOptions = {}): Promise
   }
 
   const allDiagnostics: CheckDiagnostic[] = [];
-  for (const absFile of files) {
-    let text: string;
-    try {
-      text = fs.readFileSync(absFile, 'utf8');
-    } catch {
-      continue;
-    }
-    // Fast pre-filter: skip files that don't mention style macro or UNSAFE_style / UNSAFE_className at all
-    if (
-      !text.includes('@react-spectrum/s2/style') &&
-      !text.includes('UNSAFE_style') &&
-      !text.includes('UNSAFE_className')
-    ) {
-      continue;
-    }
-
+  for (const {absFile, text} of candidateFiles) {
     const {program, lineStarts, errors} = parseSource(absFile, text);
     const displayPath = path.relative(cwd, canonicalizePath(absFile)) || absFile;
     if (errors.length > 0) {

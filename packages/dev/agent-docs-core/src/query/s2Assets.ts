@@ -265,6 +265,7 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
   const limitedProps =
     options.limit !== undefined ? matchedProps.slice(0, options.limit) : matchedProps;
 
+  const tokenWarnings = warningsForPackages(resolution, [s2Prov.packageName]);
   return {
     apiVersion: API_VERSION,
     query: options.query || null,
@@ -278,7 +279,7 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
     },
     snapshots: collectEnvelopeSnapshots(index, [s2Prov.snapshotId]),
     resolution,
-    warnings: warningsForPackages(resolution, [s2Prov.packageName]),
+    warnings: tokenWarnings,
     properties: limitedProps,
     markdown: formatTokensMarkdown({
       packageName: s2Prov.packageName,
@@ -287,7 +288,8 @@ export async function queryTokens(options: QueryTokensOptions = {}): Promise<Tok
       propertyFilter: options.propertyFilter,
       properties: limitedProps,
       totalMatchedProperties,
-      limit: options.limit
+      limit: options.limit,
+      warnings: tokenWarnings
     })
   };
 }
@@ -436,6 +438,7 @@ export async function queryIcons(options: QueryIconsOptions): Promise<IconsDocsR
     }
   }
 
+  const iconWarnings = warningsForPackages(resolution, [s2Prov.packageName]);
   return {
     apiVersion: API_VERSION,
     terms: normalized,
@@ -449,7 +452,7 @@ export async function queryIcons(options: QueryIconsOptions): Promise<IconsDocsR
     },
     snapshots: collectEnvelopeSnapshots(index, [s2Prov.snapshotId]),
     resolution,
-    warnings: warningsForPackages(resolution, [s2Prov.packageName]),
+    warnings: iconWarnings,
     matches: sortedMatches,
     unmatchedTerms,
     importExample,
@@ -462,7 +465,8 @@ export async function queryIcons(options: QueryIconsOptions): Promise<IconsDocsR
       terms: normalized,
       matches: sortedMatches,
       unmatchedTerms,
-      importExample
+      importExample,
+      warnings: iconWarnings
     })
   };
 }

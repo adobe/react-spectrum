@@ -135,6 +135,20 @@ test('rebuilds publish idempotently and old pins and resolutions retain their or
     assert.deepEqual(fs.readFileSync(manifestPath), originalManifest);
     await publishStagedSnapshots({stagedDir: snapshots, storage});
 
+    // Rebuilding the same unchanged docs with a different snapshotId / sourceCommit changes
+    // sliceSha256 (tar metadata) but preserves contentSha256 so --bump-doc-revision stays idempotent.
+    const differentCommit = await generate(target, snapshots, 'revision-different-commit', {
+      sourceCommit: '9999999'
+    });
+    assert.notEqual(
+      differentCommit.slices['@react-spectrum/s2'].sliceSha256,
+      first.slices['@react-spectrum/s2'].sliceSha256
+    );
+    assert.equal(
+      differentCommit.slices['@react-spectrum/s2'].contentSha256,
+      first.slices['@react-spectrum/s2'].contentSha256
+    );
+
     const opts = {
       cwd: target,
       snapshotSource: snapshots,

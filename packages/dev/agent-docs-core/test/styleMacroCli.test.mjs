@@ -422,7 +422,7 @@ export default Bad;
   }
 });
 
-test('check flags template-literal inline style conflicts', async () => {
+test('check flags template-literal inline style conflicts and only flags concatenating multiple style() outputs', async () => {
   const {runMacroCheck} = await corePromise;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-check-tpl-conflict-'));
   try {
@@ -431,13 +431,26 @@ test('check flags template-literal inline style conflicts', async () => {
       file,
       `
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-export function App() {
-  return <div className={\`\${style({padding: 16})} extra\`} style={{margin: 8}} />;
+export function App({className}: {className?: string}) {
+  const ok1 = className + ' ' + style({padding: 16});
+  const ok2 = \`\${className} \${style({padding: 16})}\`;
+  const ok3 = clsx(className, style({padding: 16}));
+  const ok4 = [className, style({padding: 16})].join(' ');
+  const bad1 = \`\${style({padding: 16})} \${style({margin: 8})}\`;
+  const bad2 = style({padding: 16}) + ' ' + style({margin: 8});
+  const bad3 = clsx(style({padding: 16}), style({margin: 8}));
+  const bad4 = [style({padding: 16}), style({margin: 8})].join(' ');
+  return (
+    <div className={\`\${style({padding: 16})} extra\`} style={{margin: 8}}>
+      {ok1}{ok2}{ok3}{ok4}{bad1}{bad2}{bad3}{bad4}
+    </div>
+  );
 }
 `
     );
     const checkRes = await runMacroCheck({cwd: REPO_ROOT, paths: [file]});
-    assert.ok(checkRes.diagnostics.some(d => d.rule === 'macro/concatenated-styles'));
+    const concatDiags = checkRes.diagnostics.filter(d => d.rule === 'macro/concatenated-styles');
+    assert.equal(concatDiags.length, 4, JSON.stringify(concatDiags));
     assert.ok(checkRes.diagnostics.some(d => d.rule === 'macro/inline-style-conflict'));
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true});
@@ -481,7 +494,8 @@ test('check accepts valid spectrum-theme.ts values and produces zero catalog err
       d =>
         d.rule === 'macro/unknown-property' ||
         d.rule === 'macro/invalid-value' ||
-        d.rule === 'macro/invalid-condition'
+        d.rule === 'macro/invalid-condition' ||
+        d.rule === 'macro/concatenated-styles'
     );
   };
 
@@ -575,6 +589,63 @@ export const s = style({bogus: 1, color: 'nope'});
     const parsed = JSON.parse(stdout);
     assert.equal(parsed.ok, false);
     assert.ok(parsed.warnings.some(w => w.code === 'WARN_CATALOG_UNAVAILABLE'));
+
+    // When there are no files with S2 styles to check (e.g. --changed with no changed files),
+    // skip catalog loading and exit 0 even offline.
+    const emptyDir = path.join(tmpDir, 'empty-src');
+    fs.mkdirSync(emptyDir, {recursive: true});
+    const plainFile = path.join(emptyDir, 'plain.ts');
+    fs.writeFileSync(plainFile, 'export const x = 1;\n');
+    const emptyRes = await runMacroCheck({
+      cwd: emptyDir,
+      paths: [emptyDir],
+      offline: true,
+      cacheDir: emptyCache,
+      snapshotSource: 'http://127.0.0.1:1/unreachable'
+    });
+    assert.equal(emptyRes.ok, true);
+    assert.equal(emptyRes.warnings.filter(w => w.code === 'WARN_CATALOG_UNAVAILABLE').length, 0);
+  } finally {
+    fs.rmSync(tmpDir, {recursive: true, force: true});
+  }
+});
+
+test('extractS2Assets loads spectrum-theme.ts from a tag checkout without node_modules and fails on theme errors', async () => {
+  const {extractS2Assets} = await import(
+    pathToFileURL(path.join(REPO_ROOT, 'packages/dev/s2-docs/scripts/lib/s2AssetExtractor.mjs'))
+      .href
+  );
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 's2-tag-checkout-'));
+  try {
+    // Copy packages/@react-spectrum/s2/style + package.json (no node_modules in tmpDir)
+    // to simulate a release tag checkout.
+    const tagStyleDir = path.join(tmpDir, 'packages/@react-spectrum/s2/style');
+    fs.cpSync(path.join(REPO_ROOT, 'packages/@react-spectrum/s2/style'), tagStyleDir, {
+      recursive: true
+    });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'packages/@react-spectrum/s2/package.json'),
+      path.join(tmpDir, 'packages/@react-spectrum/s2/package.json')
+    );
+    const assets = await extractS2Assets(tmpDir, '1.9.0');
+    assert.ok(assets, 'Expected S2 assets to be extracted from tag checkout');
+    const allProps = new Set(
+      Object.values(assets.styleMacro.categories).flatMap(cat => Object.keys(cat))
+    );
+    assert.ok(allProps.has('containerType'), 'Expected containerType from spectrum-theme.ts');
+    assert.ok(allProps.has('scrollbarWidth'), 'Expected scrollbarWidth from spectrum-theme.ts');
+    assert.ok(allProps.has('gridColumnStart'), 'Expected gridColumnStart from spectrum-theme.ts');
+    assert.ok(
+      assets.styleMacro.visualTokens && assets.styleMacro.visualTokens.baseColors.length > 0,
+      'Expected visualTokens to be extracted from tag checkout'
+    );
+
+    // A broken spectrum-theme.ts must stop generation instead of silently falling back
+    fs.writeFileSync(
+      path.join(tagStyleDir, 'spectrum-theme.ts'),
+      'throw new Error("boom in theme");\n'
+    );
+    await assert.rejects(() => extractS2Assets(tmpDir, '1.9.0'), /Failed to evaluate S2 theme/);
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true});
   }
