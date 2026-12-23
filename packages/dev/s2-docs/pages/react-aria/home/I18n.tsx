@@ -182,7 +182,7 @@ export function I18n(): ReactNode {
 
   let [date, setDate] = React.useState<ZonedDateTime | null>(() => now(getLocalTimeZone()));
   let [focusedDate, setFocusedDate] = React.useState<DateValue | null>(date);
-  let [number, setNumber] = React.useState(1234);
+  let [number, setNumber] = React.useState<number | null>(1234);
   let updateNumberFormat = format => {
     setNumberFormat(format);
     switch (format) {
