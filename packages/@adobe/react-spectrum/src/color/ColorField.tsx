@@ -121,7 +121,7 @@ function ColorChannelField(props: ColorChannelFieldProps) {
           type="hidden"
           name={props.name}
           form={props.form}
-          value={isNaN(state.numberValue) ? '' : state.numberValue}
+          value={state.numberValue == null ? '' : state.numberValue}
         />
       )}
     </>
