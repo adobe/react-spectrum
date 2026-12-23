@@ -58,7 +58,7 @@ function NumberFieldControlled(props: NumberFieldProps) {
   return (
     <NumberField
       {...props}
-      validate={v => (v & 1 ? 'Invalid value' : null)}
+      validate={v => (v != null && v & 1 ? 'Invalid value' : null)}
       value={value}
       onChange={setValue}>
       <Label>Test</Label>
@@ -91,7 +91,7 @@ export const ArabicNumberFieldExample = {
   },
   render: args => (
     <I18nProvider locale="ar-AE">
-      <NumberField {...args} validate={v => (v & 1 ? 'Invalid value' : null)}>
+      <NumberField {...args} validate={v => (v != null && v & 1 ? 'Invalid value' : null)}>
         <Label>Test</Label>
         <Group style={{display: 'flex'}}>
           <Button slot="decrement">-</Button>
