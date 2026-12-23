@@ -40,7 +40,7 @@ import {useStyleProps} from '../utils/styleProps';
 export interface SpectrumNumberFieldProps
   extends
     Omit<AriaNumberFieldProps, 'placeholder' | 'isInvalid' | 'validationState'>,
-    SpectrumFieldValidation<number>,
+    SpectrumFieldValidation<number | null>,
     InputDOMProps,
     StyleProps,
     SpectrumLabelableProps {
@@ -199,7 +199,7 @@ const NumberFieldInput = React.forwardRef(function NumberFieldInput(
             type="hidden"
             name={name}
             form={props.form}
-            value={isNaN(state.numberValue) ? '' : state.numberValue}
+            value={state.numberValue == null ? '' : state.numberValue}
           />
         )}
       </div>
