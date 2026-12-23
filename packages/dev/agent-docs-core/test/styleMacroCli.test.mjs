@@ -216,12 +216,33 @@ test('spectrum check detects all 8 static macro rules, respects filters/exit cod
   assert.equal(warnRes.errorCount, 0);
   assert.equal(warnRes.warningCount, 1);
 
-  // 4. --rule filter returns only matching diagnostics
+  // 4. --rule filter returns only matching diagnostics (including visual-token color matching)
   const oneRule = spawn('check', badFile, '--rule', 'macro/missing-import-attribute', '--json');
   assert.equal(oneRule.status, 6);
   const oneRuleRes = JSON.parse(oneRule.stdout);
   assert.ok(oneRuleRes.diagnostics.length === 1);
   assert.equal(oneRuleRes.diagnostics[0].rule, 'macro/missing-import-attribute');
+
+  const colorTokenFile = path.join(tmpDir, 'ColorToken.tsx');
+  fs.writeFileSync(
+    colorTokenFile,
+    [
+      "import {style} from '@react-spectrum/s2/style' with {type: 'macro'};",
+      "export const s = style({backgroundColor: '[#fff]'});"
+    ].join('\n')
+  );
+  const colorRule = spawn(
+    'check',
+    colorTokenFile,
+    '--rule',
+    'macro/arbitrary-value-has-token',
+    '--json'
+  );
+  assert.equal(colorRule.status, 0, colorRule.stderr);
+  const colorRuleRes = JSON.parse(colorRule.stdout);
+  assert.equal(colorRuleRes.diagnostics.length, 1);
+  assert.equal(colorRuleRes.diagnostics[0].rule, 'macro/arbitrary-value-has-token');
+  assert.match(colorRuleRes.diagnostics[0].message, /'base'/);
 
   // 5. --changed in a temporary git repository inspects only changed/untracked files within --cwd
   //    (handles renames, spaces, subdirectory scoping, and clean relative paths on macOS /var symlinks)

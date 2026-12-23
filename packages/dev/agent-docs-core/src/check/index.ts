@@ -200,7 +200,8 @@ function resolveTargetFiles(cwd: string, paths?: string[], changed?: boolean): s
 const CATALOG_CHECK_RULES = new Set([
   'macro/unknown-property',
   'macro/invalid-value',
-  'macro/invalid-condition'
+  'macro/invalid-condition',
+  'macro/arbitrary-value-has-token'
 ]);
 
 async function tryLoadS2AssetsBestEffort(options: CommonQueryOptions): Promise<{
