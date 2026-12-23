@@ -390,7 +390,7 @@ function MenuInner<T>({props, collection, menuRef: ref}: MenuInnerProps<T>) {
             // oxlint-disable-next-line react-hooks/rules-of-hooks, react/hooks
             [RootMenuTriggerStateContext, triggerState ?? useMenuTriggerState({})]
           ]}>
-          <SharedElementTransition>
+          <SharedElementTransition containerRef={ref}>
             <CollectionRoot
               collection={state.collection}
               persistedKeys={usePersistedKeys(state.selectionManager.focusedKey)}
