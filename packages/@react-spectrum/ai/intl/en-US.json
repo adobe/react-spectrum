@@ -11,6 +11,8 @@
   "responsestatus.processing": "Processing...",
   "voicebutton.stopListening": "Stop recording",
   "voicebutton.startListening": "Start recording",
+  "voicebutton.cancelRecording": "Cancel recording",
+  "voicebutton.finishingTranscription": "Finishing transcription",
   "promptfield.placeholder": "Ready to get started? Ask a question, share an idea, or add a task.",
   "promptfield.placeholder.small": "Ask anything",
   "promptfield.aiDisclaimer": "Responses are generated using AI, and may be inaccurate. Check before using.",

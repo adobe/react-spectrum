@@ -12,17 +12,9 @@
 
 /// <reference path="./speech-recognition.d.ts" />
 
-import {
-  Dispatch,
-  RefObject,
-  SetStateAction,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react';
-import {useEffectEvent} from 'react-aria/private/utils/useEffectEvent';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useIsSSR} from 'react-aria/SSRProvider';
+import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 
 /**
  * Chromium brands whose Web Speech backend is known to work. Other Chromium
@@ -42,25 +34,47 @@ export type VoiceInputErrorCode =
   | 'phrases-not-supported'
   | 'unknown';
 
-// doesn't have onStart/onInterim/etc, didn't seem like they were needed since coworker just used
-// it to contruct the transcript while still allowing the field be editable by the user and it was quite buggy
-export interface VoiceInputProps {
-  lang?: string;
-  onError?: (code: VoiceInputErrorCode) => void;
-  onListeningChange?: (isListening: boolean) => void;
+/** Callbacks for a single speech recognition session. */
+export interface SpeechRecognizerOptions {
+  /** The language to recognize, defaulting to the current locale. */
+  lang: string;
+  /** Call when recording begins. */
+  onStart: () => void;
+  /**
+   * Report newly finalized text to append and the complete interim text to display.
+   * Omit interim to clear the previous interim text.
+   */
+  onResult: (result: {final?: string; interim?: string}) => void;
+  /** End the session with a recognition error. */
+  onError: (code: VoiceInputErrorCode) => void;
+  /** End the session after delivering all final results. */
+  onEnd: () => void;
 }
 
-// TODO: make a accompanying aria hook later, this is more stately like
-export interface VoiceInputResult {
-  isSupported: boolean;
-  isListening: boolean;
-  errorCode: VoiceInputErrorCode | null;
-  // TODO: this returns the full voice transcript rather than offering a interim and final one like cooworker's does
-  // can alway offer that later
+/**
+ * A recognizer for one recording. Manages audio capture and releases resources on completion.
+ * Signal lifecycle changes through the callbacks, even when returning promises.
+ */
+export interface SpeechRecognizer {
+  /** Begin recording and call onStart when ready. */
+  start(): void | Promise<void>;
+  /** Stop capture, deliver any remaining results, then call onEnd or onError. */
+  stop(): void | Promise<void>;
+  /** Cancel initialization or recognition and release resources without delivering further results. */
+  abort(): void | Promise<void>;
+}
+
+interface VoiceInputProps {
+  createSpeechRecognizer?: (options: SpeechRecognizerOptions) => SpeechRecognizer;
+  lang: string;
+  onError?: (code: VoiceInputErrorCode) => void;
+  onSessionStart: () => void;
+  onListeningChange: (isListening: boolean) => void;
+}
+
+interface VoiceInputState {
+  phase: 'starting' | 'listening' | 'stopping' | 'ended';
   transcript: string;
-  start: () => void;
-  stop: () => void;
-  toggle: () => void;
 }
 
 /** Resolves the recognizer constructor, applying the Chromium brand allowlist. */
@@ -143,7 +157,12 @@ const requestMicrophone = async (): Promise<VoiceInputErrorCode | null> => {
 const readTranscript = (event: SpeechRecognitionEvent): {interim: string; final: string} => {
   let interim = '';
   let final = '';
-  for (let i = event.resultIndex; i < event.results.length; i++) {
+  // resultIndex marks the first change, but onResult expects the entire interim text.
+  let start = event.resultIndex;
+  while (start > 0 && !event.results[start - 1].isFinal) {
+    start--;
+  }
+  for (let i = start; i < event.results.length; i++) {
     const result = event.results[i];
     const alternative = result?.[0];
     if (result && alternative) {
@@ -157,161 +176,222 @@ const readTranscript = (event: SpeechRecognitionEvent): {interim: string; final:
   return {interim, final};
 };
 
-interface RecognizerSetup {
-  recognitionRef: RefObject<SpeechRecognition | null>;
-  setListening: Dispatch<SetStateAction<boolean>>;
-  onListeningChange: (isListening: boolean) => void;
-  onError: (code: VoiceInputErrorCode) => void;
-  setError: Dispatch<SetStateAction<VoiceInputErrorCode | null>>;
-  setInterim: Dispatch<SetStateAction<string>>;
-  appendFinal: (s: string) => void;
+function createWebSpeechRecognizer(
+  ctor: SpeechRecognitionConstructor,
+  options: SpeechRecognizerOptions
+): SpeechRecognizer {
+  let recognition: SpeechRecognition | undefined;
+  let aborted = false;
+  return {
+    async start() {
+      let error = await requestMicrophone();
+      if (aborted) {
+        return;
+      }
+      if (error) {
+        options.onError(error);
+        return;
+      }
+
+      recognition = new ctor();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = options.lang;
+      recognition.onstart = options.onStart;
+      recognition.onresult = event => options.onResult(readTranscript(event));
+      recognition.onerror = event => {
+        let code = mapErrorCode(event.error);
+        if (code) {
+          options.onError(code);
+        } else {
+          options.onEnd();
+        }
+      };
+      recognition.onend = options.onEnd;
+      recognition.start();
+    },
+    stop() {
+      recognition?.stop();
+    },
+    abort() {
+      aborted = true;
+      recognition?.abort();
+    }
+  };
 }
 
-/**
- * Creates and wires a SpeechRecognition instance. On error/end the ref is cleared,
- * but only when this instance is still the active one, so a late event from a
- * previous session can't wipe out a newly-started recognizer.
- */
-const createRecognizer = (
-  ctor: SpeechRecognitionConstructor,
-  lang: string,
-  setup: RecognizerSetup
-): SpeechRecognition => {
-  const recognition = new ctor();
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.lang = lang;
-
-  // Ignore events from a session that is no longer the active recognizer (e.g. a
-  // late onend/onerror after a new session started), so they can't flip the
-  // listening state, surface a st ale error, or clear a newer recognizer.
-  const isActive = () => setup.recognitionRef.current === recognition;
-
-  recognition.onstart = () => {
-    setup.setListening(true);
-    setup.onListeningChange(true);
-  };
-  recognition.onresult = event => {
-    if (!isActive()) {
-      return;
+export function useVoiceInput(options: VoiceInputProps) {
+  let {createSpeechRecognizer, lang} = options;
+  let isSSR = useIsSSR();
+  let factory = useMemo(() => {
+    if (createSpeechRecognizer) {
+      return createSpeechRecognizer;
     }
-    const {interim, final} = readTranscript(event);
-    if (final) {
-      setup.appendFinal(final);
-    }
-    setup.setInterim(interim);
-  };
-  recognition.onerror = event => {
-    if (!isActive()) {
-      return;
-    }
-    const code = mapErrorCode(event.error);
-    if (code) {
-      setup.setError(code);
-      setup.onError(code);
-    }
-    setup.setListening(false);
-    setup.onListeningChange(false);
-    setup.setInterim('');
-    // Clear so the next press starts a fresh session instead of calling stop().
-    setup.recognitionRef.current = null;
-  };
-  recognition.onend = () => {
-    if (!isActive()) {
-      return;
-    }
-    setup.setListening(false);
-    setup.onListeningChange(false);
-    setup.setInterim('');
-    setup.recognitionRef.current = null;
-  };
-
-  return recognition;
-};
-
-export const useVoiceInput = (options: VoiceInputProps): VoiceInputResult => {
-  const {lang, onError, onListeningChange} = options;
-
-  // Resolve support once — it cannot change for the lifetime of the page.
-  const ctor = useMemo(() => (isSecureVoiceContext() ? getRecognitionCtor() : null), []);
-  const isSupported = ctor !== null;
-
-  const [isListening, setIsListening] = useState(false);
-  const [errorCode, setErrorCode] = useState<VoiceInputErrorCode | null>(null);
-  const [interimTranscript, setInterimTranscript] = useState('');
-  const [finalTranscript, setFinalTranscript] = useState('');
-  const transcript = finalTranscript + interimTranscript;
-
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const startingRef = useRef(false);
-  const handleError = useEffectEvent((code: VoiceInputErrorCode) => {
-    onError?.(code);
-  });
-  const handleListeningChange = useEffectEvent((v: boolean) => {
-    onListeningChange?.(v);
-  });
-
-  const stop = useCallback(() => {
-    recognitionRef.current?.stop();
-  }, []);
-
-  const start = useCallback(() => {
-    // Guard against double-start (a started recognizer throws InvalidStateError)
-    // and against re-entry while the permission prompt is open.
-    if (!ctor || recognitionRef.current || startingRef.current) {
-      return;
-    }
-    startingRef.current = true;
-    setErrorCode(null);
-    setInterimTranscript('');
-    setFinalTranscript('');
-
-    // Request mic access first so the browser permission prompt reliably opens
-    // and a denial is reported before recognition starts.
-    void requestMicrophone().then(micError => {
-      startingRef.current = false;
-      if (micError) {
-        setErrorCode(micError);
-        // oxlint-disable-next-line react-hooks/rules-of-hooks
-        handleError(micError);
-        return;
-      }
-      // Bail if already started while the permission prompt was open.
-      if (recognitionRef.current) {
-        return;
-      }
-
-      const recognition = createRecognizer(ctor, lang ?? navigator.language ?? 'en-US', {
-        recognitionRef,
-        setListening: setIsListening,
-        // oxlint-disable-next-line react-hooks/rules-of-hooks
-        onListeningChange: handleListeningChange,
-        // oxlint-disable-next-line react-hooks/rules-of-hooks
-        onError: handleError,
-        setError: setErrorCode,
-        setInterim: setInterimTranscript,
-        appendFinal: s => setFinalTranscript(prev => prev + s)
-      });
-      recognitionRef.current = recognition;
-      recognition.start();
-    });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps, react-hooks/rules-of-hooks
-  }, [ctor, lang, handleError, handleListeningChange]);
-
-  const toggle = useCallback(() => {
-    if (recognitionRef.current) {
-      stop();
-    } else {
-      start();
-    }
-  }, [start, stop]);
-
-  // Abort on unmount so dangling callbacks never fire after teardown.
+    let ctor = !isSSR && isSecureVoiceContext() ? getRecognitionCtor() : null;
+    return (
+      ctor && ((handlers: SpeechRecognizerOptions) => createWebSpeechRecognizer(ctor, handlers))
+    );
+  }, [createSpeechRecognizer, isSSR]);
+  let [state, setState] = useState<VoiceInputState | null>(null);
+  let sessionRef = useRef<{stop(): void; dispose(): void} | null>(null);
+  let [isAborting, setAborting] = useState(false);
+  let aborting = useRef(false);
+  let ending = useRef(false);
   useEffect(() => {
+    if (state?.phase === 'ended') {
+      ending.current = false;
+    }
+  }, [state]);
+  let callbacks = useRef(options);
+  useLayoutEffect(() => {
+    callbacks.current = options;
+  });
+
+  let stop = useCallback(() => sessionRef.current?.stop(), []);
+  let mounted = useRef(false);
+  useLayoutEffect(() => {
+    // Suspense can restore the button's state after disposing its recognizer.
+    mounted.current = true;
+    setState(null);
+    setAborting(aborting.current);
     return () => {
-      recognitionRef.current?.abort();
+      mounted.current = false;
+      sessionRef.current?.dispose();
+      ending.current = false;
     };
   }, []);
 
-  return {isSupported, isListening, errorCode, transcript, start, stop, toggle};
-};
+  function toggle() {
+    if (sessionRef.current) {
+      stop();
+      return;
+    }
+
+    if (!factory || aborting.current || ending.current) {
+      return;
+    }
+
+    let recognizer: SpeechRecognizer;
+    let phase: VoiceInputState['phase'] = 'starting';
+    let finalText = '';
+
+    function finish(code?: VoiceInputErrorCode, cancel = false) {
+      if (sessionRef.current !== session) {
+        return;
+      }
+      session.dispose(cancel);
+      if (phase === 'starting') {
+        setState(null);
+      } else {
+        // A second press in the same batch must not replace the pending final result.
+        ending.current = true;
+        setState({phase: 'ended', transcript: finalText});
+        if (phase === 'listening' || !createSpeechRecognizer) {
+          callbacks.current.onListeningChange(false);
+        }
+      }
+      if (code) {
+        callbacks.current.onError?.(code);
+      }
+    }
+
+    async function abort() {
+      // Block reentrant retries immediately. Only show a disabled button for async cleanup.
+      aborting.current = true;
+      try {
+        let cleanup = recognizer.abort();
+        if (cleanup) {
+          if (mounted.current) {
+            setAborting(true);
+          }
+          await cleanup;
+        }
+      } catch {
+        // The session has already been discarded. Cleanup cannot affect a later recording.
+      } finally {
+        aborting.current = false;
+        if (mounted.current) {
+          setAborting(false);
+        }
+      }
+    }
+
+    async function run(method: 'start' | 'stop') {
+      try {
+        await recognizer[method]();
+      } catch (error) {
+        finish(mapMediaError(error), true);
+      }
+    }
+
+    let session = {
+      stop() {
+        if (phase === 'starting') {
+          finish(undefined, true);
+        } else if (phase === 'listening') {
+          phase = 'stopping';
+          // Keep Web Speech visibly listening until its end event for compatibility.
+          if (createSpeechRecognizer) {
+            setState({phase, transcript: finalText});
+          }
+          void run('stop');
+          if (createSpeechRecognizer) {
+            callbacks.current.onListeningChange(false);
+          }
+        }
+      },
+      dispose(cancel = true) {
+        sessionRef.current = null;
+        if (cancel && recognizer) {
+          void abort();
+        }
+      }
+    };
+
+    let handlers: SpeechRecognizerOptions = {
+      lang,
+      onStart() {
+        if (sessionRef.current === session && phase === 'starting') {
+          phase = 'listening';
+          setState({phase, transcript: ''});
+          callbacks.current.onListeningChange(true);
+        }
+      },
+      onResult({final = '', interim = ''}) {
+        if (sessionRef.current !== session || phase === 'starting') {
+          return;
+        }
+        finalText += final;
+        if (phase === 'listening' || !createSpeechRecognizer) {
+          setState({phase: 'listening', transcript: finalText + interim});
+        }
+      },
+      onError: code => finish(code),
+      onEnd: () => finish()
+    };
+
+    // Establish ownership before calling application code, even for synchronous recognizers.
+    sessionRef.current = session;
+    options.onSessionStart();
+    setState({phase, transcript: ''});
+    try {
+      recognizer = factory(handlers);
+    } catch (error) {
+      finish(mapMediaError(error));
+      return;
+    }
+    if (sessionRef.current === session) {
+      void run('start');
+    } else {
+      void abort();
+    }
+  }
+
+  return {
+    isSupported: !!factory || (state != null && state.phase !== 'ended'),
+    isAborting,
+    state,
+    toggle,
+    stop
+  };
+}
