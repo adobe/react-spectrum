@@ -157,7 +157,7 @@ export function useNumberField(
   // with a textValue that can be announced using a minus sign.
   let textValueFormatter = useNumberFormatter({...formatOptions, currencySign: undefined});
   let textValue = useMemo(
-    () => (isNaN(numberValue) ? '' : textValueFormatter.format(numberValue)),
+    () => (numberValue == null ? '' : textValueFormatter.format(numberValue)),
     [textValueFormatter, numberValue]
   );
 
@@ -175,7 +175,7 @@ export function useNumberField(
     onIncrementToMax: incrementToMax,
     onDecrement: decrement,
     onDecrementToMin: decrementToMin,
-    value: numberValue,
+    value: numberValue ?? NaN,
     textValue
   });
 
@@ -442,7 +442,7 @@ function useNativeValidation(
   min: number | undefined,
   max: number | undefined,
   step: number | undefined,
-  value: number | undefined
+  value: number | null | undefined
 ) {
   useLayoutEffect(() => {
     let input = inputRef.current;
