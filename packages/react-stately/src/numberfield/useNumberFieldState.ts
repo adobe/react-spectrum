@@ -30,10 +30,10 @@ import {useControlledState} from '../utils/useControlledState';
 export interface NumberFieldProps
   extends
     InputBase,
-    Validation<number>,
+    Validation<number | null>,
     FocusableProps,
     TextInputBase,
-    ValueBase<number>,
+    ValueBase<number | null>,
     RangeInputBase<number>,
     LabelableProps,
     HelpTextProps {
@@ -60,12 +60,12 @@ export interface NumberFieldState extends FormValidationState {
    */
   inputValue: string;
   /**
-   * The currently parsed number value, or NaN if a valid number could not be parsed.
+   * The currently parsed number value, or null if a valid number could not be parsed.
    * Updated based on the `inputValue` as the user types.
    */
-  numberValue: number;
+  numberValue: number | null;
   /** The default value of the input. */
-  defaultNumberValue: number;
+  defaultNumberValue: number | null;
   /** The minimum value of the number field. */
   minValue?: number;
   /** The maximum value of the number field. */
@@ -83,7 +83,7 @@ export interface NumberFieldState extends FormValidationState {
   /** Sets the current text value of the input. */
   setInputValue(val: string): void;
   /** Sets the number value. */
-  setNumberValue(val: number): void;
+  setNumberValue(val: number | null): void;
   /**
    * Commits the current input value. The value is parsed to a number, clamped according to the
    * minimum and maximum values of the field, and snapped to the nearest step value. This will fire
@@ -123,7 +123,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     step,
     formatOptions,
     value,
-    defaultValue = NaN,
+    defaultValue = null,
     onChange,
     locale,
     isDisabled,
@@ -131,8 +131,13 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     commitBehavior = 'snap'
   } = props;
 
-  if (value === null) {
-    value = NaN;
+  // Normalise NaN to null for migration from the previous empty value.
+  if (value != null && isNaN(value)) {
+    value = null;
+  }
+
+  if (defaultValue != null && isNaN(defaultValue)) {
+    defaultValue = null;
   }
 
   let snapValue = useCallback(
@@ -144,22 +149,22 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     [step, minValue, maxValue]
   );
 
-  if (value !== undefined && !isNaN(value) && commitBehavior === 'snap') {
+  if (value != null && commitBehavior === 'snap') {
     value = snapValue(value);
   }
 
-  if (!isNaN(defaultValue) && commitBehavior === 'snap') {
+  if (defaultValue != null && commitBehavior === 'snap') {
     defaultValue = snapValue(defaultValue);
   }
 
-  let [numberValue, setNumberValue] = useControlledState<number>(
+  let [numberValue, setNumberValue] = useControlledState<number | null>(
     value,
-    isNaN(defaultValue) ? NaN : defaultValue,
+    defaultValue,
     onChange
   );
   let [initialValue] = useState(numberValue);
   let [inputValue, setInputValue] = useState(() =>
-    isNaN(numberValue) ? '' : new NumberFormatter(locale, formatOptions).format(numberValue)
+    numberValue == null ? '' : new NumberFormatter(locale, formatOptions).format(numberValue)
   );
 
   let numberParser = useMemo(
@@ -176,7 +181,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
   );
   let intlOptions = useMemo(() => formatter.resolvedOptions(), [formatter]);
   let format = useCallback(
-    (value: number) => (isNaN(value) || value === null ? '' : formatter.format(value)),
+    (value: number | null) => (value == null ? '' : formatter.format(value)),
     [formatter]
   );
 
@@ -216,7 +221,7 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     }
     // Set to empty state if input value is empty
     if (!newInputValue.length) {
-      setNumberValue(NaN);
+      setNumberValue(null);
       setInputValue(value === undefined ? '' : format(numberValue));
       return;
     }
@@ -342,8 +347,8 @@ export function useNumberFieldState(props: NumberFieldStateOptions): NumberField
     canDecrement,
     minValue,
     maxValue,
-    numberValue: parsedValue,
-    defaultNumberValue: isNaN(defaultValue) ? initialValue : defaultValue,
+    numberValue: isNaN(parsedValue) ? null : parsedValue,
+    defaultNumberValue: defaultValue ?? initialValue,
     setNumberValue,
     setInputValue,
     inputValue,
