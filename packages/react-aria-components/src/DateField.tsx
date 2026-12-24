@@ -38,6 +38,7 @@ import {FieldErrorContext} from './FieldError';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {FormContext} from './Form';
 import {forwardRefType, GlobalDOMAttributes} from '@react-types/shared';
+import {getFocusableTreeWalker} from 'react-aria/private/focus/FocusScope';
 import {Group, GroupContext} from './Group';
 import {HiddenDateInput} from './HiddenDateInput';
 import {HoverEvents} from '@react-types/shared';
@@ -51,7 +52,9 @@ import React, {
   forwardRef,
   JSX,
   ReactElement,
+  RefObject,
   useContext,
+  useImperativeHandle,
   useRef
 } from 'react';
 import {TextContext} from './Text';
@@ -61,6 +64,26 @@ import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useObjectRef} from 'react-aria/useObjectRef';
+
+export function useFocusFirstSegment(
+  ref: ForwardedRef<HTMLDivElement>,
+  fieldRef: RefObject<HTMLDivElement | null>
+) {
+  let domRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => {
+    let node = domRef.current;
+    if (node) {
+      node.focus = options => {
+        if (fieldRef.current) {
+          let first = getFocusableTreeWalker(fieldRef.current).nextNode() as HTMLElement | null;
+          first?.focus(options);
+        }
+      };
+    }
+    return node!;
+  }, [fieldRef]);
+  return domRef;
+}
 
 export interface DateFieldRenderProps {
   /**
@@ -155,6 +178,7 @@ export const DateField = /*#__PURE__*/ (forwardRef as forwardRefType)(function D
   });
 
   let fieldRef = useRef<HTMLDivElement>(null);
+  ref = useFocusFirstSegment(ref, fieldRef);
   let [labelRef, label] = useSlot(!props['aria-label'] && !props['aria-labelledby']);
   let inputRef = useRef<HTMLInputElement>(null);
   let {labelProps, fieldProps, inputProps, descriptionProps, errorMessageProps, ...validation} =
@@ -243,6 +267,7 @@ export const TimeField = /*#__PURE__*/ (forwardRef as forwardRefType)(function T
   });
 
   let fieldRef = useRef<HTMLDivElement>(null);
+  ref = useFocusFirstSegment(ref, fieldRef);
   let [labelRef, label] = useSlot(!props['aria-label'] && !props['aria-labelledby']);
   let inputRef = useRef<HTMLInputElement>(null);
   let {labelProps, fieldProps, inputProps, descriptionProps, errorMessageProps, ...validation} =

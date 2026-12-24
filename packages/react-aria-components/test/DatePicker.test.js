@@ -56,6 +56,25 @@ describe('DatePicker', () => {
   beforeAll(() => {
     user = userEvent.setup({delay: null, pointerMap});
   });
+  it('focuses the first segment with FocusOptions when focus() is called on the root ref', () => {
+    let ref = React.createRef();
+    let {getAllByRole} = render(
+      <DatePicker ref={ref}>
+        <Label>Birth date</Label>
+        <Group>
+          <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
+          <Button>▼</Button>
+        </Group>
+      </DatePicker>
+    );
+    let segment = getAllByRole('spinbutton')[0];
+    let focus = jest.spyOn(segment, 'focus');
+
+    act(() => ref.current.focus({preventScroll: true}));
+    expect(document.activeElement).toBe(segment);
+    expect(focus).toHaveBeenCalledWith({preventScroll: true});
+  });
+
   it('provides slots', async () => {
     let {getByRole, getAllByRole} = render(<TestDatePicker />);
 
