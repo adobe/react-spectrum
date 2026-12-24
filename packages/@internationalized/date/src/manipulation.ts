@@ -51,18 +51,18 @@ export function add(
   let mutableDate: Mutable<AnyCalendarDate | AnyDateTime> = date.copy();
   let days = 'hour' in mutableDate ? addTimeFields(mutableDate, duration) : 0;
 
-  addYears(mutableDate, duration.years || 0);
+  let rounded = roundDateDuration(duration);
+  addYears(mutableDate, rounded.years);
   if (mutableDate.calendar.balanceYearMonth) {
     mutableDate.calendar.balanceYearMonth(mutableDate, date);
   }
 
-  mutableDate.month += duration.months || 0;
+  mutableDate.month += rounded.months;
 
   balanceYearMonth(mutableDate);
   constrainMonthDay(mutableDate);
 
-  mutableDate.day += (duration.weeks || 0) * 7;
-  mutableDate.day += duration.days || 0;
+  mutableDate.day += rounded.days;
   mutableDate.day += days;
 
   balanceDay(mutableDate);
@@ -107,6 +107,22 @@ export function add(
   return mutableDate;
 }
 
+// Date fields can only hold integers. Round to the nearest one so that amounts with a floating point error,
+// such as 2.9999998 days, result in the intended date. Halves are rounded away from zero so that adding and
+// subtracting the same amount are symmetric.
+function roundAmount(amount: number): number {
+  return Math.sign(amount) * Math.round(Math.abs(amount));
+}
+
+function roundDateDuration(duration: DateDuration) {
+  return {
+    years: roundAmount(duration.years || 0),
+    months: roundAmount(duration.months || 0),
+    // Weeks are always 7 days, so combine them with days before rounding to stay closest to the given amount.
+    days: roundAmount((duration.weeks || 0) * 7 + (duration.days || 0))
+  };
+}
+
 function addYears(date: Mutable<AnyCalendarDate>, years: number) {
   if (date.calendar.isInverseEra?.(date)) {
     years = -years;
@@ -148,6 +164,11 @@ function constrainMonthDay(date: Mutable<AnyCalendarDate>) {
 }
 
 export function constrain(date: Mutable<AnyCalendarDate>): void {
+  // Fields are truncated to integers, matching Temporal.
+  date.year = Math.trunc(date.year);
+  date.month = Math.trunc(date.month);
+  date.day = Math.trunc(date.day);
+
   if (date.calendar.constrainDate) {
     date.calendar.constrainDate(date);
   }
@@ -301,6 +322,11 @@ export function cycleDate(
 ): Mutable<CalendarDate | CalendarDateTime> {
   let mutable: Mutable<CalendarDate | CalendarDateTime> = value.copy();
 
+  amount = roundAmount(amount);
+  if (amount === 0) {
+    return mutable;
+  }
+
   switch (field) {
     case 'era': {
       let eras = value.calendar.getEras();
@@ -443,19 +469,12 @@ function cycleValue(value: number, amount: number, min: number, max: number, rou
 }
 
 export function addZoned(dateTime: ZonedDateTime, duration: DateTimeDuration): ZonedDateTime {
+  // Round before checking for zero, so the offset is preserved if the date doesn't change.
+  let {years, months, days} = roundDateDuration(duration);
+
   let ms: number;
-  if (
-    (duration.years != null && duration.years !== 0) ||
-    (duration.months != null && duration.months !== 0) ||
-    (duration.weeks != null && duration.weeks !== 0) ||
-    (duration.days != null && duration.days !== 0)
-  ) {
-    let res = add(toCalendarDateTime(dateTime), {
-      years: duration.years,
-      months: duration.months,
-      weeks: duration.weeks,
-      days: duration.days
-    });
+  if (years !== 0 || months !== 0 || days !== 0) {
+    let res = add(toCalendarDateTime(dateTime), {years, months, days});
 
     // Changing the date may change the timezone offset, so we need to recompute
     // using the 'compatible' disambiguation.
@@ -549,6 +568,11 @@ export function cycleZoned(
     case 'year':
     case 'month':
     case 'day': {
+      // Preserve the offset of the original date if it doesn't change.
+      if (roundAmount(amount) === 0) {
+        return dateTime;
+      }
+
       let res = cycleDate(toCalendarDateTime(dateTime), field, amount, options);
       let ms = toAbsolute(res, dateTime.timeZone);
       return toCalendar(fromAbsolute(ms, dateTime.timeZone), dateTime.calendar);

@@ -117,7 +117,11 @@ export interface Calendar {
   isInverseEra?(date: AnyCalendarDate): boolean;
 }
 
-/** Represents an amount of time in calendar-specific units, for use when performing arithmetic. */
+/**
+ * Represents an amount of time in calendar-specific units, for use when performing arithmetic.
+ * Fractional years and months are rounded to the nearest whole number. Weeks and days are combined
+ * and rounded to the nearest day. Halves are rounded away from zero.
+ */
 export interface DateDuration {
   /** The number of years to add or subtract. */
   years?: number;

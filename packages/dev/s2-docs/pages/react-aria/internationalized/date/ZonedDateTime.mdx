@@ -171,6 +171,8 @@ date.subtract({minutes: 30}); // 2022-02-03T09:15[America/Los_Angeles]
 
 Adding or subtracting a duration that goes beyond the limits of a particular field will cause the date to be _balanced_. For example, adding one day to August 31st results in September 1st. In addition, if adding or subtracting one field causes another to be invalid, the date will be _constrained_. For example, adding one month to August 31st results in September 30th because September 31st does not exist.
 
+Fractional years and months are rounded to the nearest whole number. Fractional weeks and days are combined and rounded to the nearest day. For example, adding 1.5 days is the same as adding 2 days.
+
 Adding and subtracting is time zone aware. When adjusting a date around a daylight saving time transition, the hour may be adjusted accordingly. For example, in the United States, adding one hour during a "spring forward" transition skips the 2 AM hour, and adding an hour in a "fall back" transition repeats the 1 AM hour. Under the hood, the UTC offset is changing instead.
 
 ```tsx

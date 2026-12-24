@@ -144,6 +144,31 @@ describe('ZonedDateTime', function () {
         expected = toZoned(new CalendarDateTime(2019, 2, 16, 23), 'America/Sao_Paulo');
         expect(zoned.subtract({hours: 2})).toEqual(expected);
       });
+
+      it('should preserve the offset when the amount rounds to zero', function () {
+        let zoned = toZoned(new CalendarDateTime(2021, 11, 7, 1), 'America/Los_Angeles', 'later');
+        expect(zoned.add({days: 0.49})).toEqual(zoned);
+        expect(zoned.subtract({days: 0.49})).toEqual(zoned);
+
+        // Fractions of time units still apply.
+        let expected = toZoned(new CalendarDateTime(2021, 11, 7, 2, 30), 'America/Los_Angeles');
+        expect(zoned.add({days: 0.49, hours: 1.5})).toEqual(expected);
+      });
+
+      it('should round fractional amounts to the nearest day', function () {
+        let zoned = toZoned(new CalendarDateTime(2021, 11, 7, 1), 'America/Los_Angeles', 'later');
+        let expected = toZoned(new CalendarDateTime(2021, 11, 8, 1), 'America/Los_Angeles');
+        expect(zoned.add({days: 0.5})).toEqual(expected);
+
+        expected = toZoned(new CalendarDateTime(2021, 11, 6, 1), 'America/Los_Angeles');
+        expect(zoned.subtract({days: 0.5})).toEqual(expected);
+
+        expected = toZoned(new CalendarDateTime(2021, 11, 10, 1), 'America/Los_Angeles');
+        expect(zoned.add({days: 2.9999998})).toEqual(expected);
+
+        expected = toZoned(new CalendarDateTime(2021, 11, 11, 1), 'America/Los_Angeles');
+        expect(zoned.add({weeks: 0.5})).toEqual(expected);
+      });
     });
   });
 
@@ -196,6 +221,18 @@ describe('ZonedDateTime', function () {
         zoned = toZoned(new CalendarDateTime(2021, 11, 8, 1), 'America/Los_Angeles');
         expected = toZoned(new CalendarDateTime(2021, 11, 7, 1), 'America/Los_Angeles', 'earlier');
         expect(zoned.cycle('day', -1)).toEqual(expected);
+      });
+
+      it('should preserve the offset when the amount rounds to zero', function () {
+        let zoned = toZoned(new CalendarDateTime(2021, 11, 7, 1), 'America/Los_Angeles', 'later');
+        expect(zoned.cycle('day', 0)).toEqual(zoned);
+        expect(zoned.cycle('day', 0.49)).toEqual(zoned);
+
+        let expected = toZoned(new CalendarDateTime(2021, 11, 8, 1), 'America/Los_Angeles');
+        expect(zoned.cycle('day', 0.5)).toEqual(expected);
+
+        expected = toZoned(new CalendarDateTime(2021, 11, 6, 1), 'America/Los_Angeles');
+        expect(zoned.cycle('day', -0.5)).toEqual(expected);
       });
     });
 
