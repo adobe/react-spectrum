@@ -11,7 +11,6 @@
  */
 
 import {act, render, waitFor} from '@react-spectrum/test-utils-internal';
-import {hydrateRoot} from 'react-dom/client';
 import {I18nProvider} from 'react-aria/I18nProvider';
 import {installRangePolyfill} from './utils/promptFieldTestUtils';
 import {
@@ -242,6 +241,7 @@ describeOrSkip('PromptFieldVoiceButton', () => {
   it.each(['custom', 'native', 'unsupported'])(
     'hydrates a %s voice button without starting it',
     async mode => {
+      let {hydrateRoot} = await import('react-dom/client');
       let factory = jest.fn(mockRecognizer);
       let element = (
         <div>
