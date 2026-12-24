@@ -223,10 +223,11 @@ describe('ZonedDateTime', function () {
         expect(zoned.cycle('day', -1)).toEqual(expected);
       });
 
-      it('should preserve the offset when the amount rounds to zero', function () {
+      it('should preserve the offset when the date does not change', function () {
         let zoned = toZoned(new CalendarDateTime(2021, 11, 7, 1), 'America/Los_Angeles', 'later');
         expect(zoned.cycle('day', 0)).toEqual(zoned);
         expect(zoned.cycle('day', 0.49)).toEqual(zoned);
+        expect(zoned.cycle('month', 12)).toEqual(zoned);
 
         let expected = toZoned(new CalendarDateTime(2021, 11, 8, 1), 'America/Los_Angeles');
         expect(zoned.cycle('day', 0.5)).toEqual(expected);

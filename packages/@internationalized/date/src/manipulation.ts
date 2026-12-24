@@ -51,18 +51,18 @@ export function add(
   let mutableDate: Mutable<AnyCalendarDate | AnyDateTime> = date.copy();
   let days = 'hour' in mutableDate ? addTimeFields(mutableDate, duration) : 0;
 
-  let rounded = roundDateDuration(duration);
-  addYears(mutableDate, rounded.years);
+  addYears(mutableDate, roundAmount(duration.years || 0));
   if (mutableDate.calendar.balanceYearMonth) {
     mutableDate.calendar.balanceYearMonth(mutableDate, date);
   }
 
-  mutableDate.month += rounded.months;
+  mutableDate.month += roundAmount(duration.months || 0);
 
   balanceYearMonth(mutableDate);
   constrainMonthDay(mutableDate);
 
-  mutableDate.day += rounded.days;
+  // Weeks are always 7 days, so combine them with days before rounding to stay closest to the given amount.
+  mutableDate.day += roundAmount((duration.weeks || 0) * 7 + (duration.days || 0));
   mutableDate.day += days;
 
   balanceDay(mutableDate);
@@ -112,15 +112,6 @@ export function add(
 // subtracting the same amount are symmetric.
 function roundAmount(amount: number): number {
   return Math.sign(amount) * Math.round(Math.abs(amount));
-}
-
-function roundDateDuration(duration: DateDuration) {
-  return {
-    years: roundAmount(duration.years || 0),
-    months: roundAmount(duration.months || 0),
-    // Weeks are always 7 days, so combine them with days before rounding to stay closest to the given amount.
-    days: roundAmount((duration.weeks || 0) * 7 + (duration.days || 0))
-  };
 }
 
 function addYears(date: Mutable<AnyCalendarDate>, years: number) {
@@ -469,16 +460,19 @@ function cycleValue(value: number, amount: number, min: number, max: number, rou
 }
 
 export function addZoned(dateTime: ZonedDateTime, duration: DateTimeDuration): ZonedDateTime {
-  // Round before checking for zero, so the offset is preserved if the date doesn't change.
-  let {years, months, days} = roundDateDuration(duration);
+  let plainDateTime = toCalendarDateTime(dateTime);
+  let newDateTime = add(plainDateTime, {
+    years: duration.years,
+    months: duration.months,
+    weeks: duration.weeks,
+    days: duration.days
+  });
 
   let ms: number;
-  if (years !== 0 || months !== 0 || days !== 0) {
-    let res = add(toCalendarDateTime(dateTime), {years, months, days});
-
+  if (newDateTime.compare(plainDateTime) !== 0) {
     // Changing the date may change the timezone offset, so we need to recompute
     // using the 'compatible' disambiguation.
-    ms = toAbsolute(res, dateTime.timeZone);
+    ms = toAbsolute(newDateTime, dateTime.timeZone);
   } else {
     // Otherwise, preserve the offset of the original date.
     ms = epochFromDate(dateTime) - dateTime.offset;
@@ -568,12 +562,14 @@ export function cycleZoned(
     case 'year':
     case 'month':
     case 'day': {
+      let plainDateTime = toCalendarDateTime(dateTime);
+      let res = cycleDate(plainDateTime, field, amount, options);
+
       // Preserve the offset of the original date if it doesn't change.
-      if (roundAmount(amount) === 0) {
+      if (res.compare(plainDateTime) === 0) {
         return dateTime;
       }
 
-      let res = cycleDate(toCalendarDateTime(dateTime), field, amount, options);
       let ms = toAbsolute(res, dateTime.timeZone);
       return toCalendar(fromAbsolute(ms, dateTime.timeZone), dateTime.calendar);
     }
