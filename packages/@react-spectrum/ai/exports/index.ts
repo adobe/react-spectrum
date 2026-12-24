@@ -72,6 +72,11 @@ export type {
   InsertTextMenuItemProps,
   CommandMenuItemProps
 } from '../src/PromptField';
+export type {
+  SpeechRecognizer,
+  SpeechRecognizerOptions,
+  VoiceInputErrorCode
+} from '../src/useVoiceInput';
 export type {MessageFeedbackProps} from '../src/MessageFeedback';
 export type {MessageSourceProps, SourceListProps, SourceListItemProps} from '../src/MessageSource';
 export type {MessageSuggestionProps, MessageSuggestionListProps} from '../src/MessageSuggestion';

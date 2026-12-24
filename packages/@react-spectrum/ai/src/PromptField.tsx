@@ -31,8 +31,10 @@ import {
   useRef,
   useState
 } from 'react';
-import {FocusableRef} from '@react-types/shared';
+import {FocusableRef, FocusableRefValue} from '@react-types/shared';
+import {getActiveElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import {getInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
+import {getOwnerDocument} from 'react-aria/private/utils/domHelpers';
 import {IconContext, MenuTriggerProps} from '@react-spectrum/s2';
 import {InternalChatContext, PromptFocusContext} from './Chat';
 // @ts-ignore
@@ -59,6 +61,12 @@ import {Provider} from 'react-aria-components/slots';
 import {scrollFade} from './style/style-macro' with {type: 'macro'};
 import Send from '@react-spectrum/s2/icons/ArrowUpSend';
 import {setTokenFieldSelection} from 'react-aria/useTokenField';
+import {
+  SpeechRecognizer,
+  SpeechRecognizerOptions,
+  useVoiceInput,
+  VoiceInputErrorCode
+} from './useVoiceInput';
 import Stop from '@react-spectrum/s2/icons/StopProcessing';
 import {Text} from '@react-spectrum/s2/Card';
 import {ToggleButton, ToggleButtonContext} from '@react-spectrum/s2/ToggleButton';
@@ -78,8 +86,11 @@ import {useFocusWithin} from 'react-aria/useFocusWithin';
 import {useKeyboard} from 'react-aria/useKeyboard';
 import {useLayoutEffect} from 'react-aria/private/utils/useLayoutEffect';
 import {useLocale} from 'react-aria/I18nProvider';
-import {useLocalizedStringFormatter} from 'react-aria/useLocalizedStringFormatter';
-import {useVoiceInput, VoiceInputErrorCode} from './useVoiceInput';
+import {
+  useLocalizedStringDictionary,
+  useLocalizedStringFormatter
+} from 'react-aria/useLocalizedStringFormatter';
+
 export interface PromptFieldAttachment {
   id: string;
   file: File;
@@ -993,7 +1004,14 @@ export function PromptFieldSubmitButton(props: PromptFieldSubmitButtonProps) {
   );
 }
 
+interface VoiceDraft {
+  value: PromptFieldValue;
+  transcript: string;
+}
+
 export interface PromptFieldVoiceButtonProps {
+  /** Creates a new speech recognizer for each recording. Defaults to the browser's Web Speech API. */
+  createSpeechRecognizer?: (options: SpeechRecognizerOptions) => SpeechRecognizer;
   lang?: string;
   isDisabled?: boolean;
   onError?: (code: VoiceInputErrorCode) => void;
@@ -1004,106 +1022,169 @@ export interface PromptFieldVoiceButtonProps {
  * PromptFieldVoiceButton triggers voice input for the PromptField.
  */
 export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
-  let {lang: langProp, isDisabled: isDisabledProp, onError, onToggle} = props;
+  let {createSpeechRecognizer, lang: langProp, isDisabled, onError, onToggle} = props;
   let {locale} = useLocale();
   let lang = langProp ?? locale;
   let {prompt, setPrompt, inputRef, setListening, voiceStopRef} = useContext(PromptFieldContext);
-  let isDisabled = isDisabledProp;
-  let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-spectrum/ai');
+  let dictionary = useLocalizedStringDictionary<string, string>(intlMessages, '@react-spectrum/ai');
 
-  let basePromptRef = useRef<TokenFieldValue>(prompt);
-  let updateBasePrompt = useEffectEvent(() => {
-    basePromptRef.current = prompt;
-  });
-  let suppressedRef = useRef(false);
-
-  let {
-    isSupported,
-    isListening: isVoiceListening,
-    transcript,
-    toggle,
-    stop
-  } = useVoiceInput({lang, onError, onListeningChange: setListening});
-
-  // Stop dictation on submit and suppress any further transcript commits for this session.
-  let stopVoiceForSubmit = useEffectEvent(() => {
-    if (!isVoiceListening) {
-      return;
+  let buttonRef = useRef<FocusableRefValue<HTMLButtonElement>>(null);
+  let voicePrompt = useRef<{
+    base: PromptFieldValue;
+    accepted: VoiceDraft | null;
+    pending: VoiceDraft[];
+    stopped: boolean;
+  } | null>(null);
+  let {isSupported, isAborting, state, toggle, stop} = useVoiceInput({
+    createSpeechRecognizer,
+    lang,
+    onError,
+    onSessionStart() {
+      voicePrompt.current = {
+        base: prompt,
+        accepted: {value: prompt, transcript: ''},
+        pending: [],
+        stopped: false
+      };
+    },
+    onListeningChange(listening) {
+      setListening(listening);
+      if (listening) {
+        onToggle?.(true);
+      }
     }
-    suppressedRef.current = true;
-    stop();
   });
 
-  useEffect(() => {
-    voiceStopRef.current = stopVoiceForSubmit;
+  useLayoutEffect(() => {
+    voiceStopRef.current = () => {
+      // Suppress all further writes, but keep the pending stop notification.
+      if (voicePrompt.current) {
+        voicePrompt.current.accepted = null;
+      }
+      stop();
+    };
     return () => {
       voiceStopRef.current = null;
+      voicePrompt.current = null;
+      setListening(false);
     };
-  }, [voiceStopRef]);
+  }, [voiceStopRef, stop, setListening]);
 
-  let restoreFocus = useEffectEvent(() => {
-    if (!inputRef.current || suppressedRef.current) {
+  // A controlled parent can accept the preceding preview after a newer result arrives.
+  useLayoutEffect(() => {
+    if (!state) {
+      voicePrompt.current = null;
       return;
     }
-    // similar to useInsertPromptSegment, calling programatic focus on the input causes the caret positioning
-    // to be inaccurate
-    let finalPrompt = buildVoicePrompt(basePromptRef.current, transcript);
-    inputRef.current.focus();
-    setTokenFieldSelection(inputRef.current, finalPrompt.selectedRange);
-    setPrompt(finalPrompt);
-  });
-
-  let onToggleEvent = useEffectEvent((isListening: boolean) => {
-    onToggle?.(isListening);
-  });
-
-  let wasListeningRef = useRef(false);
-  useEffect(() => {
-    if (isVoiceListening) {
-      suppressedRef.current = false;
-      updateBasePrompt();
-      wasListeningRef.current = true;
-      onToggleEvent(true);
-    } else if (wasListeningRef.current) {
-      wasListeningRef.current = false;
-      restoreFocus();
-      onToggleEvent(false);
+    let recording = voicePrompt.current;
+    if (!recording?.accepted) {
+      return;
     }
-  }, [isVoiceListening]);
+    let {accepted, pending} = recording;
+    if (prompt === accepted.value) {
+      return;
+    }
+    let index = pending.findIndex(preview => hasSamePromptContent(prompt, preview.value));
+    if (index >= 0) {
+      recording.accepted = {value: prompt, transcript: pending[index].transcript};
+      // Keep only the previews newer than the accepted one.
+      pending.length = index;
+    } else if (hasSamePromptContent(prompt, accepted.value)) {
+      accepted.value = prompt;
+    } else {
+      recording.accepted = null;
+      pending.length = 0;
+      if (state.phase === 'starting') {
+        stop();
+      }
+    }
+  });
 
   let applyVoiceTranscript = useEffectEvent(() => {
-    if (!transcript || !isVoiceListening || isDisabled || suppressedRef.current) {
+    let recording = voicePrompt.current;
+    if (!state || state.phase === 'starting' || !recording) {
+      return;
+    }
+    let {base, accepted} = recording;
+    let shouldWrite = accepted && state.transcript !== accepted.transcript;
+    if (state.phase === 'listening') {
+      if (!isDisabled && shouldWrite) {
+        let value = buildVoicePrompt(base, state.transcript);
+        recording.pending.unshift({value, transcript: state.transcript});
+        if (recording.pending.length > 2) {
+          recording.pending.pop();
+        }
+        setPrompt(value);
+      }
       return;
     }
 
-    setPrompt(buildVoicePrompt(basePromptRef.current, transcript));
+    // Hand focus back once, even if the final transcript arrives much later.
+    let input = inputRef.current;
+    if (!recording.stopped && accepted && input) {
+      let doc = getOwnerDocument(input);
+      let active = getActiveElement(doc);
+      if (active === buttonRef.current?.UNSAFE_getDOMNode() || active === doc.body) {
+        input.focus();
+        setTokenFieldSelection(input, prompt.selectedRange);
+      }
+    }
+    if (state.phase === 'ended') {
+      voicePrompt.current = null;
+      if (accepted) {
+        setPrompt(value => {
+          if (!hasSamePromptContent(value, accepted.value)) {
+            return value;
+          }
+          // Focusing the input can select a token. Restore the accepted caret even
+          // when the last result was already displayed.
+          return shouldWrite ? buildVoicePrompt(base, state.transcript) : accepted.value;
+        });
+      }
+    }
+    if (!recording.stopped) {
+      recording.stopped = true;
+      onToggle?.(false);
+    }
   });
 
   useEffect(() => {
     applyVoiceTranscript();
-  }, [transcript, isVoiceListening]);
+  }, [state]);
 
-  useEffect(() => {
-    if (isDisabled && isVoiceListening) {
+  useLayoutEffect(() => {
+    if (isDisabled) {
       stop();
     }
-  }, [isDisabled, isVoiceListening, stop]);
+  }, [isDisabled, stop]);
 
+  let isVoiceListening = state?.phase === 'listening';
   if (!isSupported) {
     return null;
   }
 
-  let label = isVoiceListening
-    ? stringFormatter.format('voicebutton.stopListening')
-    : stringFormatter.format('voicebutton.startListening');
+  let strings = dictionary.getStringsForLocale(locale);
+  let label = strings['voicebutton.startListening'];
+  switch (state?.phase) {
+    case 'starting':
+      label = strings['voicebutton.cancelRecording'] ?? strings['voicebutton.stopListening'];
+      break;
+    case 'listening':
+      label = strings['voicebutton.stopListening'];
+      break;
+    case 'stopping':
+      label = strings['voicebutton.finishingTranscription'] ?? strings['responsestatus.processing'];
+      break;
+  }
 
   return (
     <TooltipTrigger>
       <ToggleButton
+        ref={buttonRef}
         staticColor="auto"
         isQuiet
         isSelected={isVoiceListening}
-        isDisabled={isDisabled}
+        isDisabled={isDisabled || isAborting || state?.phase === 'stopping'}
         aria-label={label}
         onPress={toggle}>
         <Microphone />
@@ -1113,11 +1194,62 @@ export function PromptFieldVoiceButton(props: PromptFieldVoiceButtonProps) {
   );
 }
 
-function buildVoicePrompt(base: TokenFieldValue, voiceText: string): PromptFieldValue {
-  if (!voiceText) {
-    return base as PromptFieldValue;
+// Selection changes don't edit the draft. Always insert at the original caret.
+function hasSamePromptContent(a: PromptFieldValue, b: PromptFieldValue): boolean {
+  if (a.segments === b.segments) {
+    return true;
   }
-  return base.replaceRange(base.caretPosition, base.caretPosition, voiceText) as PromptFieldValue;
+  return (
+    a.segments.length === b.segments.length &&
+    a.segments.every((segment, i) => {
+      let other = b.segments[i];
+      if (segment.text !== other.text) {
+        return false;
+      }
+      if (segment.type === 'text' || other.type === 'text') {
+        return segment.type === other.type;
+      }
+      return hasSameTokenValue(segment.value, other.value);
+    })
+  );
+}
+
+function hasSameTokenValue(a?: PromptFieldTokenValue, b?: PromptFieldTokenValue): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b) {
+    return false;
+  }
+  switch (a.type) {
+    case 'url':
+      return b.type === 'url' && a.url === b.url;
+    case 'anchor':
+      return b.type === 'anchor' && a.valueType === b.valueType;
+    case 'placeholder':
+      if (b.type !== 'placeholder') {
+        return false;
+      }
+      if (a.placeholderType === 'text' || b.placeholderType === 'text') {
+        return a.placeholderType === b.placeholderType;
+      }
+      return a.anchor === b.anchor && a.valueType === b.valueType;
+    case 'custom':
+      // Application data is opaque. A different object may represent a different token.
+      return (
+        b.type === 'custom' &&
+        a.anchor === b.anchor &&
+        a.valueType === b.valueType &&
+        Object.is(a.data, b.data)
+      );
+  }
+}
+
+function buildVoicePrompt(base: PromptFieldValue, voiceText: string): PromptFieldValue {
+  if (!voiceText) {
+    return base;
+  }
+  return base.replaceRange(base.caretPosition, base.caretPosition, voiceText);
 }
 
 export interface InsertMenuItemProps extends Pick<MenuTriggerProps, 'onOpenChange'> {
