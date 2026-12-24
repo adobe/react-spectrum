@@ -105,6 +105,20 @@ describe('CalendarDate manipulation', function () {
       expect(date.add({years: 2, months: 3, days: 10})).toEqual(new CalendarDate(2023, 2, 4));
     });
 
+    it('should round fractional amounts to the nearest unit', function () {
+      let date = new CalendarDate(2025, 10, 28);
+      expect(date.add({days: 0.0000002}).toString()).toBe('2025-10-28');
+      expect(date.add({days: -0.0000002})).toEqual(date);
+      expect(date.add({days: 2.9999998})).toEqual(new CalendarDate(2025, 10, 31));
+      expect(date.add({years: 0.9999998, months: 1.9999998})).toEqual(
+        new CalendarDate(2026, 12, 28)
+      );
+
+      // Weeks are combined with days before rounding.
+      expect(date.add({weeks: 0.5})).toEqual(new CalendarDate(2025, 11, 1));
+      expect(date.add({weeks: 1.5, days: 0.5})).toEqual(new CalendarDate(2025, 11, 8));
+    });
+
     it('should ignore time when adding to a date', function () {
       let date = new CalendarDate(2020, 10, 25);
       expect(date.add({hours: 36})).toEqual(date);
@@ -483,6 +497,14 @@ describe('CalendarDate manipulation', function () {
       expect(date.subtract({weeks: 5})).toEqual(new CalendarDate(2020, 9, 1));
     });
 
+    it('should round fractional amounts symmetrically with add', function () {
+      let date = new CalendarDate(2025, 10, 28);
+      expect(date.subtract({days: 2.9999998})).toEqual(new CalendarDate(2025, 10, 25));
+      expect(date.add({days: 1.5})).toEqual(new CalendarDate(2025, 10, 30));
+      expect(date.subtract({days: 1.5})).toEqual(new CalendarDate(2025, 10, 26));
+      expect(date.add({days: -1.5})).toEqual(new CalendarDate(2025, 10, 26));
+    });
+
     it('should ignore time when subtracting from a date', function () {
       let date = new CalendarDate(2020, 10, 25);
       expect(date.subtract({hours: 36})).toEqual(date);
@@ -668,6 +690,15 @@ describe('CalendarDate manipulation', function () {
 
       date = new CalendarDate(2019, 2, 3);
       expect(date.set({day: 31})).toEqual(new CalendarDate(2019, 2, 28));
+    });
+
+    it('should ignore fractions of a field', function () {
+      let date = new CalendarDate(2020, 2, 3);
+      expect(date.set({year: 2022.9, month: 5.9, day: 9.9})).toEqual(new CalendarDate(2022, 5, 9));
+
+      // Heisei starts on January 8th.
+      date = new CalendarDate(new JapaneseCalendar(), 'heisei', 1, 1, 8);
+      expect(date.set({month: 1.9, day: 3})).toEqual(date);
     });
 
     describe('Japanese calendar', function () {
@@ -899,6 +930,20 @@ describe('CalendarDate manipulation', function () {
         );
       });
     });
+
+    it('should round fractional amounts to the nearest unit', function () {
+      let date = new CalendarDate(2020, 9, 3);
+      expect(date.cycle('year', 0.9999998)).toEqual(new CalendarDate(2021, 9, 3));
+      expect(date.cycle('month', -1.9999998)).toEqual(new CalendarDate(2020, 7, 3));
+      expect(date.cycle('day', 2.9999998)).toEqual(new CalendarDate(2020, 9, 6));
+      expect(date.cycle('day', -0.49)).toEqual(date);
+      expect(date.cycle('day', 0.49, {round: true})).toEqual(date);
+
+      date = new CalendarDate(new JapaneseCalendar(), 'heisei', 10, 4, 30);
+      expect(date.cycle('era', 0.9999998)).toEqual(
+        new CalendarDate(new JapaneseCalendar(), 'reiwa', 10, 4, 30)
+      );
+    });
   });
 });
 
@@ -972,6 +1017,18 @@ describe('ZonedDateTime manipulation', function () {
       let date = new ZonedDateTime(2020, 1, 1, 'UTC', 0, 5, 5, 5, 5);
       expect(date.subtract({[`${Unit}`]: 5})).toEqual(Expected);
     });
+  });
+});
+
+describe('constructors', function () {
+  it('should ignore fractions of date fields', function () {
+    expect(new CalendarDate(2025.9, 1.9, 12.9)).toEqual(new CalendarDate(2025, 1, 12));
+    expect(new CalendarDateTime(2025.9, 1.9, 12.9, 8)).toEqual(
+      new CalendarDateTime(2025, 1, 12, 8)
+    );
+    expect(new ZonedDateTime(2025.9, 1.9, 12.9, 'UTC', 0, 8)).toEqual(
+      new ZonedDateTime(2025, 1, 12, 'UTC', 0, 8)
+    );
   });
 });
 
