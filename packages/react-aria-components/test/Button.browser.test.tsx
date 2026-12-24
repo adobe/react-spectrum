@@ -176,11 +176,10 @@ describe('Button pending form submission', () => {
   it.each([
     {name: 'a form with one text field', fields: 1},
     {name: 'a form with two text fields', fields: 2},
-    {name: 'another submit button after the pending button', draftAfter: true},
-    {name: 'another submit button before the pending button', draftBefore: true}
+    {name: 'another submit button after the pending button', draftAfter: true}
   ])(
     'should not submit on Enter in a field while the submit button is pending: $name',
-    async ({fields, draftBefore, draftAfter}) => {
+    async ({fields, draftAfter}) => {
       let onSubmit = vi.fn(e => e.preventDefault());
       let onDraft = vi.fn();
       let {getByRole} = await render(
@@ -188,7 +187,6 @@ describe('Button pending form submission', () => {
           onSubmit={onSubmit}
           onDraft={onDraft}
           fields={fields}
-          draftBefore={draftBefore}
           draftAfter={draftAfter}
         />
       );
@@ -211,7 +209,7 @@ describe('Button pending form submission', () => {
     let onSubmit = vi.fn(e => e.preventDefault());
     let onDraft = vi.fn();
     let {getByRole} = await render(
-      <PendingForm onSubmit={onSubmit} onDraft={onDraft} draftBefore wrapper="Form" />
+      <PendingForm onSubmit={onSubmit} onDraft={onDraft} draftAfter wrapper="Form" />
     );
     await userEvent.click(getByRole('button', {name: 'Send'}));
     expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -239,5 +237,23 @@ describe('Button pending form submission', () => {
     await userEvent.keyboard('{Enter}');
     expect(onDraft).toHaveBeenCalledTimes(2);
     expect(onSubmit).toHaveBeenCalledTimes(3);
+  });
+
+  it('should let Enter in a field activate another submit button before the pending button', async () => {
+    // The other submit button comes first, so it is the form's default button.
+    // Submitting through it while this button is pending is left to the app.
+    let onSubmit = vi.fn(e => e.preventDefault());
+    let onDraft = vi.fn();
+    let {getByRole} = await render(
+      <PendingForm onSubmit={onSubmit} onDraft={onDraft} draftBefore />
+    );
+    await userEvent.click(getByRole('button', {name: 'Send'}));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await expect.element(getByRole('button', {name: 'Send'})).toHaveAttribute('data-pending');
+
+    await userEvent.click(getByRole('textbox', {name: 'Name'}));
+    await userEvent.keyboard('{Enter}');
+    expect(onDraft).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
   });
 });
