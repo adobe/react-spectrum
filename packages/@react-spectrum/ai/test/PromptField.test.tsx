@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import {act, screen, waitFor} from '@react-spectrum/test-utils-internal';
+import {act, fireEvent, screen, waitFor} from '@react-spectrum/test-utils-internal';
 import {
   AttachFileMenuItem,
   InsertMenuButton,
@@ -475,6 +475,27 @@ describeOrSkip('PromptField', () => {
       expect(onSubmit).toHaveBeenCalledTimes(1);
       expect(onStop).not.toHaveBeenCalled();
     });
+
+    it('enables submit with attachments and no text', async () => {
+      let {user, onSubmit} = renderPromptField({attachments: [imageAttachment('a1')]});
+      let submit = screen.getByRole('button', {name: 'Submit AI prompt'});
+      expect(submit).toBeEnabled();
+
+      await user.click(submit);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it('enables submit with attachments and no text during generation', async () => {
+      let {user, onSubmit} = renderPromptField({
+        isGenerating: true,
+        attachments: [imageAttachment('a1')]
+      });
+      let submit = screen.getByRole('button', {name: 'Submit AI prompt'});
+      expect(submit).toBeEnabled();
+
+      await user.click(submit);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('attachments', () => {
@@ -579,6 +600,272 @@ describeOrSkip('PromptField', () => {
     await user.keyboard('{Enter}');
 
     expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
+  describe('dismissing completions', () => {
+    it('only fires onKeyDown for Escape after the completion menu is dismissed', async () => {
+      let onKeyDown = jest.fn();
+      let {getByRole} = render(
+        <PromptField>
+          <PromptTokenField
+            completionTrigger={/(?<=^|\s)@/}
+            onKeyDown={onKeyDown}
+            renderCompletions={() => [<MenuItem key="blah">blah</MenuItem>]}
+          />
+        </PromptField>
+      );
+
+      await user.click(getByRole('textbox'));
+      await user.keyboard('@');
+      expect(await findMenuItem('blah')).toBeInTheDocument();
+      onKeyDown.mockClear();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('blah')).not.toBeInTheDocument());
+      expect(onKeyDown).not.toHaveBeenCalled();
+
+      await user.keyboard('{Escape}');
+      expect(onKeyDown).toHaveBeenCalledTimes(1);
+      expect(onKeyDown).toHaveBeenCalledWith(expect.objectContaining({key: 'Escape'}));
+    });
+
+    it('closes the completion menu on Escape while keeping typed text and focus', async () => {
+      let {user, textbox, getValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@ne');
+
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+      expect(textbox).toHaveFocus();
+      expect(getValue().toString()).toBe('@ne');
+    });
+
+    it('closes the completion menu on Escape when an item is virtually focused', async () => {
+      let {user, textbox, getValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@{ArrowDown}');
+
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+      expect(textbox).toHaveFocus();
+      expect(getValue().toString()).toBe('@');
+    });
+
+    it('stays closed on caret-only moves inside the same trigger and reopens when edited', async () => {
+      let {user, textbox, getValue, setValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@new');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+      // Caret-only move inside `@new` should not reopen the menu.
+      act(() => {
+        let pos = {index: 0, offset: 2};
+        setValue(
+          v => v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+        );
+      });
+      expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+      // Editing text clears the dismissal and reopens the menu.
+      act(() => {
+        let pos = {index: 0, offset: 4};
+        setValue(
+          v => v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+        );
+      });
+      await user.keyboard('{Backspace}');
+      expect(getValue().toString()).toBe('@ne');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      // Re-typing the previously dismissed text stays open since dismissal was cleared.
+      await user.keyboard('w');
+      expect(getValue().toString()).toBe('@new');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+    });
+
+    it.each(['Escape', 'scroll'])(
+      'stays closed after %s when leaving and returning to the same trigger',
+      async closeMethod => {
+        let {user, textbox, getValue, setValue} = renderPromptField();
+        await user.click(textbox);
+        await user.keyboard('@ne');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+        if (closeMethod === 'Escape') {
+          await user.keyboard('{Escape}');
+        } else {
+          fireEvent.scroll(textbox);
+        }
+        await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+        act(() => {
+          let pos = {index: 0, offset: 0};
+          setValue(
+            v =>
+              v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+          );
+        });
+        expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+        act(() => {
+          let pos = {index: 0, offset: 3};
+          setValue(
+            v =>
+              v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+          );
+        });
+        expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+        await user.keyboard('w');
+        expect(getValue().toString()).toBe('@new');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+      }
+    );
+
+    it('stays closed after blurring and refocusing until the text changes', async () => {
+      let {user, textbox, getValue} = renderPromptField();
+      await user.click(textbox);
+      await user.keyboard('@ne');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+      // Move focus out of the field and back in.
+      await user.tab();
+      expect(textbox).not.toHaveFocus();
+      await user.click(textbox);
+      expect(textbox).toHaveFocus();
+      expect(queryMenuItem('New Customers')).not.toBeInTheDocument();
+
+      await user.keyboard('{End}w');
+      expect(getValue().toString()).toBe('@new');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+    });
+
+    it.each(['clicking outside', 'tabbing away'])(
+      'stays closed after %s until the text changes',
+      async blurMethod => {
+        let {user, textbox, getValue, setValue} = renderPromptField();
+        await user.click(textbox);
+        await user.keyboard('@ne');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+        if (blurMethod === 'clicking outside') {
+          await user.click(document.body);
+        } else {
+          await user.tab();
+        }
+        expect(textbox).not.toHaveFocus();
+        await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+        await user.click(textbox);
+        expect(textbox).toHaveFocus();
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        for (let offset of [2, 3]) {
+          act(() => {
+            let pos = {index: 0, offset};
+            setValue(
+              v =>
+                v.withSelectedRange(
+                  new PromptFieldValue.SelectedRange(pos, pos)
+                ) as PromptFieldValue
+            );
+          });
+          expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        }
+
+        await user.keyboard('{End}w');
+        expect(getValue().toString()).toBe('@new');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+      }
+    );
+
+    it.each(['Escape', 'scroll'])(
+      'stays closed after %s when moving to a different incomplete mention until edited',
+      async closeMethod => {
+        let {user, textbox, getValue, setValue} = renderPromptField();
+        await user.click(textbox);
+        await user.keyboard('@we @ne');
+        expect(await findMenuItem('New Customers')).toBeInTheDocument();
+
+        if (closeMethod === 'Escape') {
+          await user.keyboard('{Escape}');
+        } else {
+          fireEvent.scroll(textbox);
+        }
+        await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
+
+        act(() => {
+          let pos = {index: 0, offset: 3};
+          setValue(
+            v =>
+              v.withSelectedRange(new PromptFieldValue.SelectedRange(pos, pos)) as PromptFieldValue
+          );
+        });
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+        await user.keyboard('l');
+        expect(getValue().toString()).toBe('@wel @ne');
+        expect(await findMenuItem('Welcome Flow')).toBeInTheDocument();
+      }
+    );
+
+    it('stays closed when moving to a different placeholder until edited', async () => {
+      let {user, textbox, setValue} = renderPromptField({
+        initialValue: new PromptFieldValue([
+          {type: 'text', text: 'Compare '},
+          {
+            type: 'token',
+            text: 'Journey',
+            value: {
+              type: 'placeholder',
+              placeholderType: 'token',
+              anchor: '@',
+              valueType: 'journey'
+            }
+          },
+          {type: 'text', text: ' with '},
+          {
+            type: 'token',
+            text: 'Audience',
+            value: {
+              type: 'placeholder',
+              placeholderType: 'token',
+              anchor: '@',
+              valueType: 'audience'
+            }
+          }
+        ])
+      });
+
+      await user.click(textbox);
+      act(() => {
+        setValue(
+          v =>
+            v.withSelectedRange(
+              new PromptFieldValue.SelectedRange({index: 1, offset: 0}, {index: 1, offset: 1})
+            ) as PromptFieldValue
+        );
+      });
+      expect(await findMenuItem('Welcome Flow')).toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(queryMenuItem('Welcome Flow')).not.toBeInTheDocument());
+
+      await user.keyboard('{Tab}');
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      await user.keyboard('n');
+      expect(await findMenuItem('New Customers')).toBeInTheDocument();
+    });
   });
 
   it('calls onAITermsPress when the AI User Guidelines link is pressed', async () => {

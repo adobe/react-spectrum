@@ -23,6 +23,7 @@ import {focusSafely} from '../interactions/focusSafely';
 import {
   getActiveElement,
   getEventTarget,
+  getParentElement,
   isFocusWithin,
   nodeContains
 } from '../utils/shadowdom/DOMFunctions';
@@ -303,7 +304,7 @@ export function useGridListItem<T>(
         if (!e.altKey && nodeContains(ref.current, getEventTarget(e) as Element)) {
           e.stopPropagation();
           e.preventDefault();
-          ref.current.parentElement?.dispatchEvent(
+          getParentElement(ref.current)?.dispatchEvent(
             new KeyboardEvent(e.nativeEvent.type, e.nativeEvent)
           );
         }
@@ -412,7 +413,7 @@ export function useGridListItem<T>(
   //   });
   // }
 
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/refs
   let rowProps: DOMAttributes = mergeProps(itemProps, linkProps, {
     role: 'row',
     onKeyDownCapture:
@@ -464,7 +465,7 @@ export function useGridListItem<T>(
   };
 
   // TODO: should isExpanded and hasChildRows be a item state that gets returned by the hook?
-  // oxlint-disable react/react-compiler
+  // oxlint-disable react/refs
   return {
     rowProps: {...mergeProps(rowProps, treeGridRowProps)},
     gridCellProps,
@@ -473,7 +474,7 @@ export function useGridListItem<T>(
     },
     ...itemStates
   };
-  // oxlint-enable react/react-compiler
+  // oxlint-enable react/refs
 }
 
 function handleTreeExpansionKeys<T>(

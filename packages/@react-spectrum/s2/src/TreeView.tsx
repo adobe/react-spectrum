@@ -12,7 +12,7 @@
 
 import {ActionButtonGroupContext} from './ActionButtonGroup';
 import {ActionMenuContext} from './ActionMenu';
-import {baseColor, color, colorMix, focusRing, style} from '../style' with {type: 'macro'};
+import {baseColor, color, colorMix, focusRing, size, style} from '../style' with {type: 'macro'};
 import {Button, ButtonContext} from 'react-aria-components/Button';
 import {centerBaseline} from './CenterBaseline';
 import {Checkbox} from './Checkbox';
@@ -137,10 +137,10 @@ const treeViewWrapper = style(
     '--indicator-level-padding': {
       type: 'width',
       value: {
-        // 4 (start gap) + 10 (drag handle) + (hasCheckbox ? 16 + 8 : 0) + 40 (expand button)
+        // 4 (start gap) + 10 (drag handle) + (isCheckboxVisible ? 16 + 8 : 0) + 40 (expand button)
         // keep in sync with treeCellGrid gridTemplateColumns
         default: 54,
-        hasCheckbox: 78
+        isCheckboxVisible: 78
       }
     },
     '--root-drop-radius': {
@@ -240,7 +240,8 @@ export const TreeView = /*#__PURE__*/ (forwardRef as forwardRefType)(function Tr
     dragAndDropHooks.renderDragPreview = items => <DragPreview items={items} />;
   }
 
-  let hasCheckbox = props.selectionMode !== 'none' && selectionStyle !== 'highlight';
+  let isCheckboxVisible =
+    props.selectionMode != null && props.selectionMode !== 'none' && selectionStyle !== 'highlight';
 
   if (dragAndDropHooks) {
     dragAndDropHooks.renderDropIndicator = target => (
@@ -265,7 +266,7 @@ export const TreeView = /*#__PURE__*/ (forwardRef as forwardRefType)(function Tr
       ref={domRef}
       className={
         (UNSAFE_className ?? '') +
-        treeViewWrapper({hasCheckbox}, props.styles) +
+        treeViewWrapper({isCheckboxVisible}, props.styles) +
         ' ' +
         rootDropOutline
       }
@@ -357,6 +358,15 @@ const treeRow = style<TreeItemRenderProps & {isLink?: boolean; isPreviousSelecte
     type: 'borderTopStartRadius',
     value: 'sm'
   },
+  '--dragHandleOpacity': {
+    type: 'opacity',
+    value: {
+      default: 0,
+      isHovered: 1,
+      isSelected: 1,
+      touch: 1
+    }
+  },
   borderRadius: 'sm'
 });
 
@@ -409,10 +419,7 @@ const treeCellGrid = style({
   },
   '--rowForcedFocusBorderColor': {
     type: 'outlineColor',
-    value: {
-      default: 'focus-ring',
-      forcedColors: 'Highlight'
-    }
+    value: 'focus-ring'
   },
   '--borderColor': {
     type: 'borderColor',
@@ -436,7 +443,6 @@ const treeRowBackground = style({
     forcedColors: 'Background',
     selectionStyle: {
       highlight: {
-        default: '--rowBackgroundColor',
         isSelected: {
           default: colorMix('gray-25', 'blue-900', 10),
           isHovered: colorMix('gray-25', 'blue-900', 15),
@@ -452,28 +458,24 @@ const treeRowBackground = style({
   borderTopStartRadius: {
     default: '--borderRadiusTreeItem',
     isPreviousSelected: {
-      default: '--borderRadiusTreeItem',
       isSelected: 'none'
     }
   },
   borderTopEndRadius: {
     default: '--borderRadiusTreeItem',
     isPreviousSelected: {
-      default: '--borderRadiusTreeItem',
       isSelected: 'none'
     }
   },
   borderBottomStartRadius: {
     default: '--borderRadiusTreeItem',
     isNextSelected: {
-      default: '--borderRadiusTreeItem',
       isSelected: 'none'
     }
   },
   borderBottomEndRadius: {
     default: '--borderRadiusTreeItem',
     isNextSelected: {
-      default: '--borderRadiusTreeItem',
       isSelected: 'none'
     }
   },
@@ -532,12 +534,21 @@ const treeActionMenu = style({
   gridArea: 'actionmenu'
 });
 
-const treeDragButtonContainer = style({
+const treeDragButtonContainer = style<{isCheckboxVisible: boolean}>({
   gridArea: 'drag-handle',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  width: 10
+  width: 10,
+  '--dragHandleHitAreaWidth': {
+    type: 'width',
+    value: {
+      // Spans the start padding and drag handle, stopping before the expand button.
+      default: 14,
+      // Also spans the checkbox's marginStart, which doesn't scale.
+      isCheckboxVisible: `calc(${size(14)} + 0.5rem)`
+    }
+  }
 });
 
 let treeRowFocusRing = style({
@@ -552,10 +563,8 @@ let treeRowFocusRing = style({
   },
   outlineColor: {
     default: 'focus-ring',
-    forcedColors: 'Highlight',
     selectionStyle: {
       highlight: {
-        default: 'focus-ring',
         forcedColors: 'ButtonBorder'
       }
     }
@@ -572,10 +581,7 @@ let treeRowFocusRing = style({
       highlight: {
         default: 0,
         isNextSelected: '[-1px]',
-        isSelected: {
-          default: 0,
-          isNextSelected: 0
-        }
+        isSelected: 0
       }
     }
   },
@@ -628,6 +634,10 @@ export const TreeViewItemContent = (props: TreeViewItemContentProps): ReactNode 
         allowsDragging,
         isDropTarget
       }) => {
+        let hasCheckbox =
+          selectionMode !== 'none' &&
+          selectionBehavior === 'toggle' &&
+          selectionStyle !== 'highlight';
         return (
           <div
             className={treeCellGrid({
@@ -659,24 +669,22 @@ export const TreeViewItemContent = (props: TreeViewItemContentProps): ReactNode 
               />
             )}
             {allowsDragging && (
-              <div className={treeDragButtonContainer}>
+              <div className={treeDragButtonContainer({isCheckboxVisible: hasCheckbox})}>
                 {!isDisabled && <DragHandleButton isFocusVisibleWithin={isFocusVisibleWithin} />}
               </div>
             )}
-            {selectionMode !== 'none' &&
-              selectionBehavior === 'toggle' &&
-              selectionStyle !== 'highlight' && (
-                // TODO: add transition?
-                <div
-                  className={treeCheckbox({
-                    isDisabled:
-                      isDisabled ||
-                      !state.selectionManager.canSelectItem(id) ||
-                      state.disabledKeys.has(id)
-                  })}>
-                  <Checkbox slot="selection" />
-                </div>
-              )}
+            {hasCheckbox && (
+              // TODO: add transition?
+              <div
+                className={treeCheckbox({
+                  isDisabled:
+                    isDisabled ||
+                    !state.selectionManager.canSelectItem(id) ||
+                    state.disabledKeys.has(id)
+                })}>
+                <Checkbox slot="selection" />
+              </div>
+            )}
             <div
               className={style({
                 gridArea: 'level-padding',
@@ -733,7 +741,7 @@ export const TreeViewLoadMoreItem = (props: TreeViewLoadMoreItemProps): ReactNod
           <div className={centeredWrapper}>
             <ProgressCircle
               isIndeterminate
-              aria-label={stringFormatter.format('table.loadingMore')}
+              aria-label={stringFormatter.format('treeview.loadingMore')}
             />
           </div>
         );
@@ -805,8 +813,8 @@ function ExpandableRowChevron(props: ExpandableRowChevronProps) {
         className={style({
           scale: {
             direction: {
-              ltr: '1',
-              rtl: '-1'
+              ltr: 1,
+              rtl: -1
             }
           },
           '--iconPrimary': {

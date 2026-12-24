@@ -24,6 +24,7 @@ import {
 import {Field} from '../label/Field';
 import {FocusRing} from 'react-aria/FocusRing';
 import {FocusScope} from 'react-aria/FocusScope';
+import {getParentElement} from 'react-aria/private/utils/shadowdom/DOMFunctions';
 import intlMessages from '../../intl/tag/*.json';
 import {ListCollection} from 'react-stately/private/list/ListCollection';
 import {ListKeyboardDelegate} from 'react-aria/ListKeyboardDelegate';
@@ -130,7 +131,6 @@ export const TagGroup = React.forwardRef(function TagGroup<T extends object>(
     tagsRef
   ]) as ListKeyboardDelegate<T>;
   // Remove onAction from props so it doesn't make it into useGridList.
-  // oxlint-disable-next-line react/react-compiler
   delete props.onAction;
   let {gridProps, labelProps, descriptionProps, errorMessageProps} = useTagGroup(
     {...props, keyboardDelegate},
@@ -177,19 +177,15 @@ export const TagGroup = React.forwardRef(function TagGroup<T extends object>(
 
         // Remove tags until there is space for the collapse button and action button (if present) on the last row.
         let buttons = [...currActionsRef.children];
-        if (
-          maxRows &&
-          buttons.length > 0 &&
-          rowCount >= maxRows &&
-          currContainerRef.parentElement
-        ) {
+        let parentElement = getParentElement(currContainerRef);
+        if (maxRows && buttons.length > 0 && rowCount >= maxRows && parentElement) {
           let buttonsWidth = buttons.reduce(
             (acc, curr) => (acc += curr.getBoundingClientRect().width),
             0
           );
           buttonsWidth += TAG_STYLES[scale].margin * 2 * buttons.length;
           let end = direction === 'ltr' ? 'right' : 'left';
-          let containerEnd = currContainerRef.parentElement.getBoundingClientRect()[end];
+          let containerEnd = parentElement.getBoundingClientRect()[end];
           let lastTagEnd = tags[index - 1]?.getBoundingClientRect()[end];
           lastTagEnd += TAG_STYLES[scale].margin;
           let availableWidth = containerEnd - lastTagEnd;
@@ -214,7 +210,6 @@ export const TagGroup = React.forwardRef(function TagGroup<T extends object>(
         yield computeVisibleTagCount();
       });
     }
-    // oxlint-disable-next-line react/react-compiler
   }, [maxRows, setTagState, direction, scale, state.collection.size]);
 
   useResizeObserver({ref: containerRef, onResize: updateVisibleTagCount});

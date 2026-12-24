@@ -204,10 +204,8 @@ const listView = style<GridListRenderProps & {isQuiet?: boolean; isDropTarget?: 
   backgroundColor: {
     default: 'gray-25',
     isQuiet: 'transparent',
-    isDropTarget: {
-      default: dropTargetBackground,
-      forcedColors: 'Background'
-    }
+    isDropTarget: dropTargetBackground,
+    forcedColors: 'Background'
   },
   borderRadius: {
     default: 'default',
@@ -296,7 +294,7 @@ export const ListView = /*#__PURE__*/ (forwardRef as forwardRefType)(function Li
     renderEmptyState = () => (
       <div className={centeredWrapper}>
         <div className={loadingSpinnerWrapper}>
-          <ProgressCircle isIndeterminate aria-label={stringFormatter.format('table.loading')} />
+          <ProgressCircle isIndeterminate aria-label={stringFormatter.format('listview.loading')} />
         </div>
       </div>
     );
@@ -311,7 +309,7 @@ export const ListView = /*#__PURE__*/ (forwardRef as forwardRefType)(function Li
         <div className={loadingSpinnerWrapper}>
           <ProgressCircle
             isIndeterminate
-            aria-label={stringFormatter.format('table.loadingMore')}
+            aria-label={stringFormatter.format('listview.loadingMore')}
           />
         </div>
       </div>
@@ -493,7 +491,6 @@ const listitem = style<
   borderBottomWidth: {
     default: 1,
     isLastItem: {
-      default: 1,
       isQuiet: 0
     }
   },
@@ -509,6 +506,20 @@ const listitem = style<
   '--radius': {
     type: 'borderTopStartRadius',
     value: 'default'
+  },
+  '--dragHandleOpacity': {
+    type: 'opacity',
+    value: {
+      default: 0,
+      isHovered: 1,
+      isSelected: 1,
+      touch: 1
+    }
+  },
+  '--dragHandleHitAreaWidth': {
+    type: 'width',
+    // Spans the start padding, drag handle, and gap before the checkbox
+    value: 22
   },
   forcedColorAdjust: 'none'
 });
@@ -734,7 +745,6 @@ let listRowFocusRing = style<
   outlineColor: {
     default: 'focus-ring',
     forcedColors: {
-      default: 'Highlight',
       selectionStyle: {
         highlight: 'ButtonBorder'
       }
@@ -1008,8 +1018,8 @@ export function ListViewItem(props: ListViewItemProps): ReactNode {
                     className={style({
                       scale: {
                         direction: {
-                          ltr: '1',
-                          rtl: '-1'
+                          ltr: 1,
+                          rtl: -1
                         }
                       },
                       '--iconPrimary': {

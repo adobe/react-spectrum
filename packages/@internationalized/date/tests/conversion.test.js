@@ -198,6 +198,87 @@ describe('CalendarDate conversion', function () {
     });
   });
 
+  describe('fromJulianDay', function () {
+    it('round trips every day of the years around 1 BC', function () {
+      let calendar = new GregorianCalendar();
+      let start = calendar.toJulianDay(new CalendarDate('BC', 10, 1, 1));
+      let end = calendar.toJulianDay(new CalendarDate(10, 12, 31));
+      let prev = null;
+      for (let jd = start; jd <= end; jd++) {
+        let date = calendar.fromJulianDay(jd);
+        expect(calendar.toJulianDay(date)).toBe(jd);
+        if (prev) {
+          expect(date.compare(prev)).toBe(1);
+        }
+        prev = date;
+      }
+    });
+
+    it('round trips every day of persian years 1400 to 3000', function () {
+      let calendar = new PersianCalendar();
+      let mismatch = null;
+      let prevJd = null;
+      for (let year = 1400; year <= 3000 && !mismatch; year++) {
+        for (let month = 1; month <= 12 && !mismatch; month++) {
+          let daysInMonth = calendar.getDaysInMonth(new CalendarDate(calendar, year, month, 1));
+          for (let day = 1; day <= daysInMonth; day++) {
+            let jd = calendar.toJulianDay(new CalendarDate(calendar, year, month, day));
+            let date = calendar.fromJulianDay(jd);
+            if (prevJd !== null && jd !== prevJd + 1) {
+              mismatch = `${year}-${month}-${day} is not the day after the previous date`;
+              break;
+            }
+            if (date.year !== year || date.month !== month || date.day !== day) {
+              mismatch = `${year}-${month}-${day} became ${date.year}-${date.month}-${date.day}`;
+              break;
+            }
+            prevJd = jd;
+          }
+        }
+      }
+      expect(mismatch).toBeNull();
+    });
+
+    it('returns February 29 in BC leap years', function () {
+      let calendar = new GregorianCalendar();
+      let jd = calendar.toJulianDay(new CalendarDate('BC', 1, 2, 28)) + 1;
+      let date = calendar.fromJulianDay(jd);
+      expect([date.era, date.year, date.month, date.day]).toEqual(['BC', 1, 2, 29]);
+    });
+  });
+
+  describe('getDaysInYear', function () {
+    it('uses the gregorian year for calendars based on it', function () {
+      let calendars = [
+        new GregorianCalendar(),
+        new BuddhistCalendar(),
+        new TaiwanCalendar(),
+        new JapaneseCalendar()
+      ];
+      let years = [
+        [2024, 366],
+        [2023, 365],
+        [2000, 366],
+        [1900, 365]
+      ];
+      for (let calendar of calendars) {
+        for (let [year, days] of years) {
+          let date = toCalendar(new CalendarDate(year, 6, 1), calendar);
+          expect(calendar.getDaysInYear(date)).toBe(days);
+        }
+      }
+    });
+
+    it('handles BC years', function () {
+      let calendar = new GregorianCalendar();
+      expect(calendar.getDaysInYear(new CalendarDate('BC', 1, 1, 1))).toBe(366);
+      expect(calendar.getDaysInYear(new CalendarDate('BC', 4, 1, 1))).toBe(365);
+      expect(calendar.getDaysInYear(new CalendarDate('BC', 5, 1, 1))).toBe(366);
+      expect(calendar.getDaysInMonth(new CalendarDate('BC', 1, 2, 1))).toBe(29);
+      expect(calendar.getDaysInMonth(new CalendarDate('BC', 4, 2, 1))).toBe(28);
+    });
+  });
+
   describe('toCalendar', function () {
     it('should support converting a CalendarDateTime between calendars', function () {
       let date = new CalendarDateTime(new JapaneseCalendar(), 'heisei', 31, 4, 30, 8, 20, 30, 80);
@@ -242,10 +323,20 @@ describe('CalendarDate conversion', function () {
         expect(date.calendar.getDaysInMonth(date)).toBe(29);
       });
 
+      it('starts the meiji era on 1868-10-23', function () {
+        let date = new CalendarDate(1868, 10, 23);
+        expect(toCalendar(date, new JapaneseCalendar())).toEqual(
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 23)
+        );
+
+        let meiji = new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 23);
+        expect(toCalendar(meiji, new GregorianCalendar())).toEqual(new CalendarDate(1868, 10, 23));
+      });
+
       it('constrains dates outside supported eras', function () {
         let date = new CalendarDate(1700, 4, 30);
         expect(toCalendar(date, new JapaneseCalendar())).toEqual(
-          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 9, 30)
+          new CalendarDate(new JapaneseCalendar(), 'meiji', 1, 10, 30)
         );
       });
     });
@@ -480,6 +571,76 @@ describe('CalendarDate conversion', function () {
       it('persian to gregorian in leap years', function () {
         let date = new CalendarDate(new PersianCalendar(), 1403, 12, 30);
         expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2025, 3, 20));
+      });
+
+      it('gregorian to persian when the 33-year rule picks the wrong leap year', function () {
+        // 1502 is not a leap year, so 2124-03-20 is the first day of 1503. See #11048.
+        let date = new CalendarDate(2124, 3, 19);
+        expect(toCalendar(date, new PersianCalendar())).toEqual(
+          new CalendarDate(new PersianCalendar(), 1502, 12, 29)
+        );
+
+        date = new CalendarDate(2124, 3, 20);
+        expect(toCalendar(date, new PersianCalendar())).toEqual(
+          new CalendarDate(new PersianCalendar(), 1503, 1, 1)
+        );
+
+        date = new CalendarDate(2124, 3, 21);
+        expect(toCalendar(date, new PersianCalendar())).toEqual(
+          new CalendarDate(new PersianCalendar(), 1503, 1, 2)
+        );
+      });
+
+      it('persian to gregorian when the 33-year rule picks the wrong leap year', function () {
+        let date = new CalendarDate(new PersianCalendar(), 1502, 12, 29);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2124, 3, 19));
+
+        date = new CalendarDate(new PersianCalendar(), 1503, 1, 1);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2124, 3, 20));
+
+        date = new CalendarDate(new PersianCalendar(), 1503, 1, 2);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2124, 3, 21));
+
+        date = new CalendarDate(new PersianCalendar(), 1503, 12, 30);
+        expect(toCalendar(date, new GregorianCalendar())).toEqual(new CalendarDate(2125, 3, 20));
+      });
+
+      it('gives Esfand 29 days in 1502 and 30 days in 1503', function () {
+        let calendar = new PersianCalendar();
+        expect(calendar.getDaysInMonth(new CalendarDate(calendar, 1502, 12, 1))).toBe(29);
+        expect(calendar.getDaysInMonth(new CalendarDate(calendar, 1503, 12, 1))).toBe(30);
+      });
+
+      // ICU 77 added the same leap year corrections, so older versions disagree from 2124 on.
+      let itWithIcu77 = parseInt(process.versions.icu, 10) >= 77 ? it : it.skip;
+      itWithIcu77('matches Intl.DateTimeFormat (ICU 77+) every day from 2000 to 3700', function () {
+        let formatter = new Intl.DateTimeFormat('en-u-ca-persian', {
+          timeZone: 'UTC',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric'
+        });
+        let gregorian = new GregorianCalendar();
+        let persian = new PersianCalendar();
+        let start = gregorian.toJulianDay(new CalendarDate(2000, 1, 1));
+        let end = gregorian.toJulianDay(new CalendarDate(3700, 12, 31));
+        let startTime = Date.UTC(2000, 0, 1);
+        let mismatch = null;
+        for (let jd = start; jd <= end; jd++) {
+          let parts = {};
+          for (let part of formatter.formatToParts(startTime + (jd - start) * 86400000)) {
+            parts[part.type] = part.value;
+          }
+          let expected = `${parts.year}-${parts.month}-${parts.day}`;
+          let date = persian.fromJulianDay(jd);
+          let actual = `${date.year}-${date.month}-${date.day}`;
+          if (actual !== expected) {
+            let gregorianDate = gregorian.fromJulianDay(jd).toString();
+            mismatch = `${gregorianDate}: expected ${expected}, got ${actual}`;
+            break;
+          }
+        }
+        expect(mismatch).toBeNull();
       });
     });
 

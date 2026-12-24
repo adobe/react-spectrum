@@ -213,7 +213,6 @@ export interface SliderStateOptions<T> extends SliderProps<T> {
  *
  * @param props
  */
-// oxlint-disable-next-line react/react-compiler
 export function useSliderState<T extends number | number[]>(
   props: SliderStateOptions<T>
 ): SliderState {
@@ -303,6 +302,9 @@ export function useSliderState<T extends number | number[]>(
 
     // Round value to multiple of step, clamp value between min and max
     value = snapValueToStep(value, thisMin, thisMax, step);
+    if (valuesRef.current[index] === value) {
+      return;
+    }
     let newValues = replaceIndex(valuesRef.current, index, value);
     setValues(newValues);
   }

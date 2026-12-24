@@ -329,8 +329,9 @@ export const ActionButton = forwardRef(function ActionButton(
   props: ActionButtonProps,
   ref: FocusableRef<HTMLButtonElement>
 ) {
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useSpectrumContextProps(props, ref, ActionButtonContext);
+  // oxlint-disable-next-line react/immutability
   props = useFormProps(props as any);
   let stringFormatter = useLocalizedStringFormatter(intlMessages, '@react-spectrum/s2');
   let {isPending = false, holdAffordance} = props as ActionButtonContextProps;
@@ -351,12 +352,12 @@ export const ActionButton = forwardRef(function ActionButton(
   let {isProgressVisible} = usePendingState(isPending);
   let {direction} = useLocale();
 
-  // oxlint-disable react/react-compiler
   return (
     <RACButton
       {...props}
       isDisabled={props.isDisabled ?? isDisabled}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +
@@ -463,7 +464,7 @@ export const ActionButton = forwardRef(function ActionButton(
                 })({isProgressVisible, isPending})}>
                 <ProgressCircle
                   isIndeterminate
-                  aria-label={stringFormatter.format('button.pending')}
+                  aria-label={stringFormatter.format('actionbutton.pending')}
                   size="S"
                   staticColor={staticColor}
                   styles={style({size: '1lh'})}
@@ -506,5 +507,4 @@ export const ActionButton = forwardRef(function ActionButton(
       )}
     </RACButton>
   );
-  // oxlint-enable react/react-compiler
 });

@@ -573,8 +573,7 @@ export const Menu = /*#__PURE__*/ (forwardRef as forwardRefType)(function Menu<T
         isIndeterminate
         size="S"
         styles={progressCircleStyles}
-        // Same loading string as table
-        aria-label={stringFormatter.format('table.loadingMore')}
+        aria-label={stringFormatter.format('menu.loadingMore')}
       />
     </AriaMenuLoadMoreItem>
   );
@@ -619,13 +618,11 @@ export const Menu = /*#__PURE__*/ (forwardRef as forwardRefType)(function Menu<T
               isIndeterminate
               size="S"
               styles={progressCircleStyles}
-              aria-label={stringFormatter.format('table.loading')}
+              aria-label={stringFormatter.format('menu.loading')}
             />
           </div>
         ) : (
-          <span className={emptyStateText({size})}>
-            {stringFormatter.format('combobox.noResults')}
-          </span>
+          <span className={emptyStateText({size})}>{stringFormatter.format('menu.noResults')}</span>
         )
       }>
       {renderer}
@@ -837,13 +834,13 @@ export function MenuItem(props: MenuItemProps): ReactNode {
   let isUnavailable = useContext(UnavailableContext);
   let infoIconId = useId();
 
-  // oxlint-disable react/react-compiler
   return (
     <AriaMenuItem
       {...props}
       aria-describedby={isUnavailable ? infoIconId : undefined}
       textValue={textValue}
       ref={ref}
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +
@@ -962,7 +959,6 @@ export function MenuItem(props: MenuItemProps): ReactNode {
       }}
     </AriaMenuItem>
   );
-  // oxlint-enable react/react-compiler
 }
 
 /**

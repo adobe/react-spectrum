@@ -16,7 +16,7 @@ export function useDatePickerGroup(
   disableArrowNavigation?: boolean
 ): DOMAttributes<FocusableElement> {
   let {direction} = useLocale();
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/refs
   let focusManager = useMemo(() => createFocusManager(ref), [ref]);
 
   let {keyboardProps} = useKeyboard({
@@ -46,14 +46,12 @@ export function useDatePickerGroup(
 
             if (prev) {
               prev.focus();
-              return;
             }
           }
         } else {
           focusManager.focusPrevious();
-          return;
         }
-        return false;
+        return;
       },
       ArrowRight: e => {
         if (disableArrowNavigation) {
@@ -66,14 +64,12 @@ export function useDatePickerGroup(
 
             if (next) {
               next.focus();
-              return;
             }
           }
         } else {
           focusManager.focusNext();
-          return;
         }
-        return false;
+        return;
       }
     },
     allowRepeats: true
@@ -133,7 +129,6 @@ export function useDatePickerGroup(
     }
   });
 
-  // oxlint-disable-next-line react/react-compiler
   return mergeProps(pressProps, keyboardProps);
 }
 

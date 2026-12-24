@@ -51,10 +51,11 @@ import {
   DragAndDropContext,
   DropIndicatorContext,
   DropIndicatorProps,
+  getDraggableItemSlotProps,
   useDndPersistedKeys,
   useRenderDropIndicator
 } from './DragAndDrop';
-import {DragAndDropHooks} from './useDragAndDrop';
+import {DragAndDropHooks, flattenSections} from './useDragAndDrop';
 import {DraggableCollectionState} from 'react-stately/useDraggableCollectionState';
 import {DraggableItemResult} from 'react-aria/useDraggableCollection';
 import {DragPreviewRenderer} from '@react-types/shared';
@@ -66,8 +67,8 @@ import {
   SelectableCollectionContextValue
 } from './Autocomplete';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
-import {FocusScope} from 'react-aria/FocusScope';
 import {
+  FocusEvents,
   forwardRefType,
   GlobalDOMAttributes,
   HoverEvents,
@@ -77,6 +78,7 @@ import {
   PressEvents,
   RefObject
 } from '@react-types/shared';
+import {FocusScope} from 'react-aria/FocusScope';
 import {
   HeaderNode,
   ItemNode,
@@ -109,6 +111,7 @@ import {SelectionIndicatorContext} from './SelectionIndicator';
 import {SharedElementTransition} from './SharedElementTransition';
 import {TextContext} from './Text';
 import {useCollator} from 'react-aria/useCollator';
+import {useFocus} from 'react-aria/useFocus';
 import {useFocusRing} from 'react-aria/useFocusRing';
 import {useHover} from 'react-aria/useHover';
 import {useLocale} from 'react-aria/I18nProvider';
@@ -241,7 +244,6 @@ interface GridListInnerProps<T> {
 }
 
 function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerProps<T>) {
-  // oxlint-disable-next-line react/react-compiler
   [props, ref] = useContextProps(props, ref, SelectableCollectionContext);
   let {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -270,7 +272,6 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
     layoutDelegate
   });
 
-  // oxlint-disable-next-line react/react-compiler
   let filteredState = UNSTABLE_useFilteredListState(gridlistState as ListState<T>, filter);
   let collator = useCollator({usage: 'search', sensitivity: 'base'});
   let {disabledBehavior, disabledKeys} = filteredState.selectionManager;
@@ -345,13 +346,13 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
   let preview = useRef<DragPreviewRenderer>(null);
 
   if (isListDraggable && dragAndDropHooks) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     dragState = dragAndDropHooks.useDraggableCollectionState!({
       collection: filteredState.collection,
       selectionManager,
       preview: dragAndDropHooks.renderDragPreview ? preview : undefined
     });
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     dragAndDropHooks.useDraggableCollection!({}, dragState, ref);
 
     let DragPreview = dragAndDropHooks.DragPreview!;
@@ -361,7 +362,7 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
   }
 
   if (isListDroppable && dragAndDropHooks) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     dropState = dragAndDropHooks.useDroppableCollectionState!({
       collection: filteredState.collection,
       selectionManager
@@ -370,12 +371,12 @@ function GridListInner<T>({props, collection, gridListRef: ref}: GridListInnerPr
     let dropTargetDelegate =
       dragAndDropHooks.dropTargetDelegate ||
       ctxDropTargetDelegate ||
-      new dragAndDropHooks.ListDropTargetDelegate(collection, ref, {
+      new dragAndDropHooks.ListDropTargetDelegate(flattenSections(collection), ref, {
         layout,
         direction,
         orientation
       });
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/hooks
     droppableCollection = dragAndDropHooks.useDroppableCollection!(
       {
         keyboardDelegate,
@@ -486,6 +487,7 @@ export interface GridListItemProps<T = object>
     LinkDOMProps,
     HoverEvents,
     PressEvents,
+    FocusEvents<HTMLDivElement>,
     Omit<GlobalDOMAttributes<HTMLDivElement>, 'onClick'> {
   /**
    * The CSS [className](https://developer.mozilla.org/en-US/docs/Web/API/Element/className) for the
@@ -538,7 +540,7 @@ export const GridListItem = /*#__PURE__*/ createLeafComponent(ItemNode, function
   let {rowProps, gridCellProps, descriptionProps, ...states} = useGridListItem(
     {
       node: item,
-      shouldSelectOnPressUp: !!dragState,
+      shouldSelectOnPressUp: !!dragState && dragAndDropHooks?.pointerDragSource !== 'handle',
       isVirtualized,
       focusMode: props.focusMode,
       allowsArrowNavigation: props.allowsArrowNavigation
@@ -556,6 +558,7 @@ export const GridListItem = /*#__PURE__*/ createLeafComponent(ItemNode, function
     onHoverEnd: item.props.onHoverEnd
   });
 
+  let {focusProps: focusEventProps} = useFocus(props);
   let {isFocusVisible, focusProps} = useFocusRing();
   let {isFocusVisible: isFocusVisibleWithin, focusProps: focusWithinProps} = useFocusRing({
     within: true
@@ -630,6 +633,11 @@ export const GridListItem = /*#__PURE__*/ createLeafComponent(ItemNode, function
   let DOMProps = filterDOMProps(props as any, {global: true});
   delete DOMProps.id;
   delete DOMProps.onClick;
+  let draggableSlotProps = getDraggableItemSlotProps(
+    draggableItem,
+    dragAndDropHooks,
+    dragButtonRef
+  );
 
   return (
     <>
@@ -650,10 +658,11 @@ export const GridListItem = /*#__PURE__*/ createLeafComponent(ItemNode, function
           DOMProps,
           renderProps,
           rowProps,
+          focusEventProps,
           focusProps,
           focusWithinProps,
           hoverProps,
-          draggableItem?.dragProps
+          draggableSlotProps.itemProps
         )}
         ref={ref}
         data-selected={states.isSelected || undefined}
@@ -698,11 +707,8 @@ export const GridListItem = /*#__PURE__*/ createLeafComponent(ItemNode, function
                   slots: {
                     [DEFAULT_SLOT]: buttonProps,
                     drag: {
-                      ...draggableItem?.dragButtonProps,
-                      ref: dragButtonRef,
-                      style: {
-                        pointerEvents: 'none'
-                      }
+                      ...draggableSlotProps.dragButtonProps,
+                      ref: dragButtonRef
                     }
                   }
                 }
@@ -734,7 +740,7 @@ function GridListDropIndicatorWrapper(props: DropIndicatorProps, ref: ForwardedR
   ref = useObjectRef(ref);
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext);
   let buttonRef = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps, isHidden, isDropTarget} = dragAndDropHooks!.useDropIndicator!(
     props,
     dropState!,
@@ -769,6 +775,7 @@ function GridListDropIndicator(props: GridListDropIndicatorProps, ref: Forwarded
   let renderProps = useRenderProps({
     ...otherProps,
     defaultClassName: 'react-aria-DropIndicator',
+    defaultStyle: {position: 'relative'},
     values: {
       isDropTarget
     }
@@ -793,7 +800,7 @@ const GridListDropIndicatorForwardRef = forwardRef(GridListDropIndicator);
 function RootDropIndicator() {
   let {dragAndDropHooks, dropState} = useContext(DragAndDropContext);
   let ref = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/hooks
   let {dropIndicatorProps} = dragAndDropHooks!.useDropIndicator!(
     {
       target: {type: 'root'}
@@ -914,6 +921,7 @@ export const GridListSection = /*#__PURE__*/ createBranchComponent(
   ) => {
     let state = useContext(ListStateContext)!;
     let {CollectionBranch} = useContext(CollectionRendererContext);
+    let {dragAndDropHooks, dropState} = useContext(DragAndDropContext)!;
     let headingRef = useRef(null);
     ref = useObjectRef<HTMLDivElement>(ref);
     let {rowHeaderProps, rowProps, rowGroupProps} = useGridListSection(
@@ -941,7 +949,11 @@ export const GridListSection = /*#__PURE__*/ createBranchComponent(
             [GridListHeaderContext, {...rowProps, ref: headingRef}],
             [GridListHeaderInnerContext, {...rowHeaderProps}]
           ]}>
-          <CollectionBranch collection={state.collection} parent={item} />
+          <CollectionBranch
+            collection={state.collection}
+            parent={item}
+            renderDropIndicator={useRenderDropIndicator(dragAndDropHooks, dropState)}
+          />
         </Provider>
       </dom.div>
     );

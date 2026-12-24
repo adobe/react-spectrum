@@ -210,6 +210,7 @@ export function useSelectableCollection(
         manager.replaceSelection(key);
         return;
       }
+      return;
     }
     return false;
   };
@@ -265,6 +266,7 @@ export function useSelectableCollection(
           return;
         }
       }
+      return;
     }
     return false;
   };
@@ -325,6 +327,7 @@ export function useSelectableCollection(
           return;
         }
       }
+      return;
     }
     return false;
   };
@@ -361,6 +364,7 @@ export function useSelectableCollection(
     if (
       escapeKeyBehavior === 'clearSelection' &&
       !disallowEmptySelection &&
+      !manager.disallowEmptySelection &&
       manager.selectedKeys.size !== 0
     ) {
       manager.clearSelection();
@@ -414,7 +418,7 @@ export function useSelectableCollection(
       [key]: callback
     };
   };
-  // oxlint-disable react/react-compiler
+  // oxlint-disable react/refs
   let {keyboardProps: repeatKeyboardProps} = useKeyboard({
     shortcuts: {
       ...withShiftSel('ArrowDown', arrowDown),
@@ -426,18 +430,24 @@ export function useSelectableCollection(
     },
     allowRepeats: true
   });
-  // oxlint-disable react/react-compiler
   let {keyboardProps} = useKeyboard({
     shortcuts: {
       ...withShiftSel('Home', home),
       ...withShiftSel('End', end),
+      // Home and End check isCtrlKeyPressed, which is Meta on Mac, both to jump to the start/end of
+      // the whole collection rather than the current row, and to extend the selection there.
+      // withShiftSel only registers the non-contiguous selection modifier, which is Alt on Mac.
+      [isMac() ? 'Home+Meta' : 'Home+Control']: home,
+      [isMac() ? 'End+Meta' : 'End+Control']: end,
+      [isMac() ? 'Home+Shift+Meta' : 'Home+Shift+Control']: home,
+      [isMac() ? 'End+Shift+Meta' : 'End+Shift+Control']: end,
       'Mod+A': aHandler,
       Escape: escape,
       Tab: tab,
       'Tab+Shift': shiftTab
     }
   });
-  // oxlint-enable react/react-compiler
+  // oxlint-enable react/refs
 
   // Store the scroll position so we can restore it later.
   /// TODO: should this happen all the time??
@@ -672,6 +682,7 @@ export function useSelectableCollection(
         }
 
         raf.current = requestAnimationFrame(() => {
+          raf.current = null;
           if (scrollRef.current) {
             scrollIntoView(scrollRef.current, element);
             // Avoid scroll in iOS VO, since it may cause overlay to close (i.e. RAC submenu)
@@ -702,6 +713,10 @@ export function useSelectableCollection(
     return () => {
       if (raf.current) {
         cancelAnimationFrame(raf.current);
+        // React StrictMode runs this cleanup and then re-runs effects on mount, which would
+        // cancel the pending scroll for good. Make sure the scroll effect tries again.
+        raf.current = null;
+        didAutoFocusRef.current = true;
       }
     };
   }, []);
@@ -731,7 +746,7 @@ export function useSelectableCollection(
   });
 
   if (!disallowTypeAhead) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     handlers = mergeProps(typeSelectProps, handlers);
   }
 
@@ -744,7 +759,7 @@ export function useSelectableCollection(
 
   let collectionId = useCollectionId(manager.collection);
   return {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     collectionProps: mergeProps(handlers, {
       tabIndex,
       'data-collection': collectionId

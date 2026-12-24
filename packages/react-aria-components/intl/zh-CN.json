@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "颜色色板",
   "dropzoneLabel": "放置区域",
+  "progressListItemCompleted": "已完成",
+  "progressListItemCurrent": "当前",
+  "progressListItemNotCompleted": "未完成",
+  "progressListItemRoleDescription": "步骤",
   "selectPlaceholder": "选择一个项目",
   "tableResizer": "尺寸调整器"
 }

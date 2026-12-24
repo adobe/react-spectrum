@@ -354,7 +354,7 @@ export const Picker = /*#__PURE__*/ (forwardRef as forwardRefType)(function Pick
       className={loadingWrapperStyles}
       isLoading={loadingState === 'loadingMore'}
       onLoadMore={onLoadMore}>
-      <PickerProgressCircle size={size} aria-label={stringFormatter.format('table.loadingMore')} />
+      <PickerProgressCircle size={size} aria-label={stringFormatter.format('picker.loadingMore')} />
     </ListBoxLoadMoreItem>
   );
 
@@ -425,7 +425,7 @@ export const Picker = /*#__PURE__*/ (forwardRef as forwardRefType)(function Pick
                 <PickerProgressCircle
                   id={spinnerId}
                   size={size}
-                  aria-label={stringFormatter.format('table.loading')}
+                  aria-label={stringFormatter.format('picker.loading')}
                 />
               }
             />
@@ -771,7 +771,6 @@ export function PickerItem(props: PickerItemProps): ReactNode {
   let ref = useRef(null);
   let isLink = props.href != null;
   let {size} = useContext(InternalPickerContext);
-  // oxlint-disable react/react-compiler
   return (
     <ListBoxItem
       {...props}
@@ -780,6 +779,7 @@ export function PickerItem(props: PickerItemProps): ReactNode {
         props.textValue ||
         (typeof props.children === 'string' ? (props.children as string) : undefined)
       }
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') + listboxItem({...renderProps, size, isLink}, props.styles)
@@ -842,7 +842,6 @@ export function PickerItem(props: PickerItemProps): ReactNode {
       }}
     </ListBoxItem>
   );
-  // oxlint-enable react/react-compiler
 }
 
 // A Context.Provider that only sets a value if not inside SelectValue.

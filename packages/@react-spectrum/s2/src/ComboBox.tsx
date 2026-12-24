@@ -455,7 +455,6 @@ export function ComboBoxItem(props: ComboBoxItemProps): ReactNode {
   let ref = useRef(null);
   let isLink = props.href != null;
   let {size} = useContext(InternalComboboxContext);
-  // oxlint-disable react/react-compiler
   return (
     <ListBoxItem
       {...props}
@@ -464,6 +463,7 @@ export function ComboBoxItem(props: ComboBoxItemProps): ReactNode {
         props.textValue ||
         (typeof props.children === 'string' ? (props.children as string) : undefined)
       }
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') + listboxItem({...renderProps, size, isLink}, props.styles)
@@ -516,7 +516,6 @@ export function ComboBoxItem(props: ComboBoxItemProps): ReactNode {
       }}
     </ListBoxItem>
   );
-  // oxlint-enable react/react-compiler
 }
 
 export interface ComboBoxSectionProps<T> extends Omit<
@@ -622,7 +621,7 @@ const ComboboxInner = forwardRef(function ComboboxInner(
       }
     } else if (!isLoadingOrFiltering) {
       // If loading is no longer happening, clear any timers and hide the loading circle
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/set-state-in-effect
       setShowLoading(false);
       if (timeout.current) {
         clearTimeout(timeout.current);
@@ -653,8 +652,7 @@ const ComboboxInner = forwardRef(function ComboboxInner(
         isIndeterminate
         size="S"
         styles={progressCircleStyles({})}
-        // Same loading string as table
-        aria-label={stringFormatter.format('table.loadingMore')}
+        aria-label={stringFormatter.format('combobox.loadingMore')}
       />
     </ListBoxLoadMoreItem>
   );
@@ -724,7 +722,7 @@ const ComboboxInner = forwardRef(function ComboboxInner(
               isIndeterminate
               size="S"
               styles={progressCircleStyles({isInput: true})}
-              aria-label={stringFormatter.format('table.loading')}
+              aria-label={stringFormatter.format('combobox.loading')}
             />
           )}
           <Button
@@ -805,7 +803,7 @@ const ComboboxInner = forwardRef(function ComboboxInner(
                   renderEmptyState={() => (
                     <span className={emptyStateText({size})}>
                       {loadingState === 'loading'
-                        ? stringFormatter.format('table.loading')
+                        ? stringFormatter.format('combobox.loading')
                         : stringFormatter.format('combobox.noResults')}
                     </span>
                   )}

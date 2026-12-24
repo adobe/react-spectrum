@@ -90,9 +90,16 @@ export function useRangeCalendar<T extends DateValue>(
 
   // Also execute method corresponding to `commitBehavior` on blur,
   // e.g. tabbing away from the calendar.
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   res.calendarProps.onBlur = e => {
     if (!ref.current) {
+      return;
+    }
+
+    // Ignore blur events bubbling through portals, and focus moving from an expanded trigger
+    // into its popup, e.g. the popover of a month or year picker.
+    let target = getEventTarget(e) as Element;
+    if (!nodeContains(ref.current, target) || target.getAttribute('aria-expanded') === 'true') {
       return;
     }
 

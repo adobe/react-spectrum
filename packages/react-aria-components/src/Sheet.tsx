@@ -144,7 +144,7 @@ type SheetValues = Omit<SheetRenderProps, keyof ModalRenderProps>;
 interface InternalSheetContextValue extends Omit<SheetOverlayProps, 'position' | 'swipeDirection'> {
   position: SheetPosition;
   swipeDirection: SheetSwipeDirection;
-  index: number;
+  timelineName: string;
   descendants: SheetStackEntry[];
   isEntering: boolean;
   isExiting: boolean;
@@ -155,6 +155,7 @@ const InternalSheetContext = createContext<InternalSheetContextValue | null>(nul
 
 interface SheetStackEntry {
   id: string;
+  timelineName: string;
   range: string;
   direction: string;
   iterations: number;
@@ -167,9 +168,7 @@ function emitStackChange() {
   // Hoist every mounted sheet's timeline name to the root so a parent
   // can still resolve the child's timeline by name.
   // TODO: don't override existing timelines declared in CSS or inline styles.
-  let names = Array.from({length: sheetStack.length})
-    .map((_, i) => `--sheet-timeline-${i}`)
-    .join(', ');
+  let names = sheetStack.map(sheet => sheet.timelineName).join(', ');
   document.documentElement.style.setProperty('timeline-scope', names);
   stackListeners.forEach(listener => listener());
 }
@@ -213,6 +212,12 @@ export function SheetTrigger(props: SheetTriggerProps) {
   );
 }
 
+// Additional padding added to the viewport to account for browser toolbar.
+// More content than 100lvh is actually visible on iOS, even when the toolbar is collapsed.
+const VIEWPORT_PADDING = isIOS() && isSafari() ? 'calc(100lvh - 100svh + 58px)' : '0px';
+const viewportPadding = (after: boolean, axis: Axis) =>
+  after && axis === 'y' ? VIEWPORT_PADDING : '0px';
+
 /**
  * A SheetOverlay is a container for a SheetBackdrop and a Sheet.
  */
@@ -242,14 +247,17 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
     getSwipeConfig(swipeDirection);
 
   let id = useId();
+  // A sheet needs its own timeline before it registers and while its stack index changes.
+  let timelineName = `--sheet-timeline-${id.replace(/:/g, '')}`;
   let stackItem = useMemo(
     () => ({
       id,
+      timelineName,
       range: viewRange,
       direction: viewDirection,
       iterations: viewIterations
     }),
-    [id, viewRange, viewDirection, viewIterations]
+    [id, timelineName, viewRange, viewDirection, viewIterations]
   );
 
   let [isExpanded, setExpanded] = useState(false);
@@ -272,10 +280,17 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
         }
       }
 
+      // iOS displays content outside the reported viewport, e.g. behind the browser toolbar.
+      // Add additional margin to account for that so that the sheet disappears only when it is entirely invisible.
+      let rootMargin = `0px 0px ${calcToPx(viewportPadding(after, axis))} 0px`;
+
       let hasEntered = false;
       let observer = new IntersectionObserver(
         entries => {
-          let entry = entries[0];
+          let entry = entries.at(-1);
+          if (!entry) {
+            return;
+          }
 
           // Expose whether the sheet is resting at its fully-entered detent (all of it revealed). Apps
           // can use `[data-expanded]` to only make the sheet's inner content scrollable once expanded,
@@ -285,12 +300,12 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
 
           hasEntered ||= entry.intersectionRatio > 0;
           if (hasEntered && entry.intersectionRatio <= 0) {
-            // eslint-disable-next-line react/react-compiler
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             onCloseEvent();
             element.dispatchEvent(new CustomEvent('react-aria-sheet-close'));
           }
         },
-        {threshold: [0, 1]}
+        {threshold: [0, 1], rootMargin}
       );
 
       let el = element.querySelector('[data-sheet-content]');
@@ -305,7 +320,7 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
         removeSheet();
       };
     },
-    [stackItem, axis, maxScroll, enteredScroll]
+    [stackItem, axis, maxScroll, enteredScroll, after]
   );
 
   let mergedRefs = useMemo(() => mergeRefs(ref, domRef), [ref, domRef]);
@@ -353,7 +368,11 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
       onEnter={element => {
         // The overlay is the document-anchored wrapper; the swipe gesture scrolls the inner container.
         let scroller = element.querySelector<HTMLElement>('[data-sheet-scroll]')!;
-        let vp = axis === 'y' ? window.innerHeight : window.innerWidth;
+        let content = element.querySelector<HTMLElement>('[data-sheet-content]');
+        let vp =
+          axis === 'y'
+            ? window.innerHeight + parseFloat(calcToPx(viewportPadding(after, axis)))
+            : window.innerWidth;
         // Open at the first custom detent when provided, otherwise the fully-entered position.
         let initial = element.querySelector<HTMLElement>('[data-sheet-initial]');
         let scrollToRest = (smooth: boolean) => {
@@ -364,18 +383,37 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
           }
         };
         if (enteredScroll === 0) {
-          // The rest position is at scroll 0, so the sheet mounts already entered. Jump to the exit
-          // first, then animate back in on the next frame — doing both in the same task can leave
-          // the browser stuck at the jumped-to position instead of running the smooth scroll.
+          // The rest position is at scroll 0, so the sheet mounts already entered. Jump to the exit first.
           scrollAlongAxis(scroller, axis, (maxScroll / 100) * vp);
-          requestAnimationFrame(() => scrollToRest(true));
-        } else {
-          scrollToRest(true);
         }
+        // Skip the part of the enter scroll where the sheet is still entirely off screen.
+        let snapType = scroller.style.scrollSnapType;
+        let skipped =
+          content != null && !reduceMotion() && skipOffscreenTravel(scroller, content, axis, vp);
 
         return new Promise<void>(resolve => {
-          // eslint-disable-next-line rsp-rules/no-non-composing-event-listener
-          scroller.addEventListener('scrollend', () => resolve(), {once: true});
+          let startEnterScroll = () => {
+            scrollToRest(true);
+            // Listen only once the smooth scroll has started, so the jump's own scrollend is ignored.
+            // eslint-disable-next-line rsp-rules/no-non-composing-event-listener
+            scroller.addEventListener(
+              'scrollend',
+              () => {
+                if (skipped) {
+                  scroller.style.scrollSnapType = snapType;
+                }
+                resolve();
+              },
+              {once: true}
+            );
+          };
+
+          // Jumping and smooth scrolling in the same task can leave the browser stuck at the jumped-to position.
+          if (enteredScroll === 0 || skipped) {
+            requestAnimationFrame(startEnterScroll);
+          } else {
+            startEnterScroll();
+          }
         });
       }}
       onExit={element => {
@@ -397,7 +435,10 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
           return;
         }
 
-        let vp = axis === 'y' ? window.innerHeight : window.innerWidth;
+        let vp =
+          axis === 'y'
+            ? window.innerHeight + parseFloat(calcToPx(viewportPadding(after, axis)))
+            : window.innerWidth;
         let maxScrollPx = (maxScroll / 100) * vp;
         let current = axis === 'y' ? scroller.scrollTop : scroller.scrollLeft;
         let target: number;
@@ -422,7 +463,7 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
             ...props,
             position,
             swipeDirection,
-            index,
+            timelineName,
             descendants,
             isEntering: renderProps.isEntering,
             isExiting: renderProps.isExiting,
@@ -658,6 +699,7 @@ export interface SheetProps
       | 'onOpenChange'
       | 'isKeyboardDismissDisabled'
       | 'shouldCloseOnInteractOutside'
+      | 'restoreFocus'
     >,
     RenderProps<SheetRenderProps> {
   /**
@@ -694,7 +736,6 @@ export const Sheet = forwardRef(function Sheet(
     position,
     swipeDirection,
     snapPoints,
-    index,
     descendants,
     isEntering,
     isExiting,
@@ -730,7 +771,9 @@ export const Sheet = forwardRef(function Sheet(
   // edge. When clamped, sheets exiting toward the end edge move it so scroll 0 rests at the smallest
   // snap point. Sheets exiting toward the start edge rest at scroll 0 already, so only the end of
   // the scroll content (the smallest snap point) moves. Dual direction sheets get 1px either side.
-  let stageStart = isClamped && after ? clampedTravel : viewport;
+  // viewportPadding pushes bottom sheets down so that they can scroll beyond the viewport behind the iOS toolbar.
+  let stageStart =
+    isClamped && after ? clampedTravel : `calc(${viewport} + ${viewportPadding(after, axis)})`;
   let endMarker: string;
   if (isClamped && before && after) {
     endMarker = `calc(${stageStart} + ${viewport} + 1px)`;
@@ -799,9 +842,9 @@ export const Sheet = forwardRef(function Sheet(
 
   if (props.stackAnimation && descendants.length > 0 && supportsViewTimeline) {
     // Append one animation per descendant sheet, driven by that descendant's view timeline.
-    let stackStyle: Record<string, (d: SheetStackEntry, i: number) => string> = {
+    let stackStyle: Record<string, (d: SheetStackEntry) => string> = {
       animationName: () => props.stackAnimation!,
-      animationTimeline: (_, i) => `--sheet-timeline-${index + 1 + i}`,
+      animationTimeline: d => d.timelineName,
       animationDirection: d => d.direction,
       animationIterationCount: d => String(d.iterations),
       animationFillMode: () => 'both',
@@ -994,7 +1037,7 @@ export const SheetBackdrop = forwardRef(function SheetBackdrop(
 });
 
 function useSwipeAnimation(props: SheetBackdropProps) {
-  let {swipeDirection, snapPoints, index, isEntering, isExiting} =
+  let {swipeDirection, snapPoints, timelineName, isEntering, isExiting} =
     useContext(InternalSheetContext)!;
   let {viewRange, viewDirection, viewIterations} = getSwipeConfig(swipeDirection);
 
@@ -1018,7 +1061,7 @@ function useSwipeAnimation(props: SheetBackdropProps) {
     if (supportsViewTimeline) {
       return {
         animationName: props.swipeAnimation,
-        animationTimeline: `--sheet-timeline-${index}`,
+        animationTimeline: timelineName,
         animationDirection: viewDirection,
         animationIterationCount: viewIterations,
         animationFillMode: 'both',
@@ -1060,7 +1103,7 @@ export const SheetContent = forwardRef(function SheetContent(
   props: SheetContentProps,
   ref: ForwardedRef<HTMLDivElement>
 ) {
-  let {swipeDirection, index} = useContext(InternalSheetContext)!;
+  let {swipeDirection, timelineName} = useContext(InternalSheetContext)!;
   let {axis, before, after} = getSwipeConfig(swipeDirection);
   let viewportLength = axis === 'y' ? '100dvh' : '100dvw';
 
@@ -1078,7 +1121,7 @@ export const SheetContent = forwardRef(function SheetContent(
         // It is _not_ the Modal because that may have additional padding for overscroll and therefore never be entirely visible.
         // The inset crops the scroll container's scrollport down to the visible viewport.
         // @ts-ignore
-        viewTimelineName: `--sheet-timeline-${index}`,
+        viewTimelineName: timelineName,
         viewTimelineAxis: axis,
         viewTimelineInset: before && !after ? `${viewportLength} 0` : `0 ${viewportLength}`
       }}
@@ -1093,6 +1136,26 @@ function reduceMotion() {
 function scrollAlongAxis(element: HTMLElement, axis: Axis, value: number, smooth = false) {
   let behavior: ScrollBehavior | undefined = smooth && !reduceMotion() ? 'smooth' : undefined;
   element.scrollTo(axis === 'y' ? {top: value, behavior} : {left: value, behavior});
+}
+
+// Moves the scroller so the sheet's leading edge sits at the viewport edge, with snapping
+// disabled so the browser doesn't pull it back to a snap point. Returns whether it moved.
+function skipOffscreenTravel(scroller: HTMLElement, content: HTMLElement, axis: Axis, vp: number) {
+  let rect = content.getBoundingClientRect();
+  let start = axis === 'y' ? rect.top : rect.left;
+  let end = axis === 'y' ? rect.bottom : rect.right;
+  let delta = start > vp ? start - vp : end < 0 ? end : 0;
+  if (delta === 0) {
+    return false;
+  }
+
+  scroller.style.scrollSnapType = 'none';
+  if (axis === 'y') {
+    scroller.scrollTop += delta;
+  } else {
+    scroller.scrollLeft += delta;
+  }
+  return true;
 }
 
 function scrollDetentIntoView(
@@ -1131,4 +1194,22 @@ function scrollDetentIntoView(
       scroller.scrollTo({left, behavior});
     }
   }
+}
+
+function calcToPx(calc: string) {
+  if (!calc.startsWith('calc(')) {
+    return calc;
+  }
+
+  let measure = document.createElement('div');
+  measure.inert = true;
+  measure.style.position = 'absolute';
+  measure.style.top = '0px';
+  measure.style.left = '0px';
+  measure.style.contain = 'strict';
+  measure.style.height = calc;
+  document.body.appendChild(measure);
+  let height = window.getComputedStyle(measure).height;
+  measure.remove();
+  return height;
 }

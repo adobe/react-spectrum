@@ -1,6 +1,10 @@
 {
   "colorSwatchPicker": "Specimene de culoare",
   "dropzoneLabel": "Zonă de plasare",
+  "progressListItemCompleted": "Finalizat",
+  "progressListItemCurrent": "Actual",
+  "progressListItemNotCompleted": "Nefinalizat",
+  "progressListItemRoleDescription": "pas",
   "selectPlaceholder": "Selectați un element",
   "tableResizer": "Instrument de redimensionare"
 }

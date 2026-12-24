@@ -28,7 +28,7 @@ import {
 import {AriaListBoxOptions} from '../listbox/useListBox';
 import {chain} from '../utils/chain';
 import {ComboBoxProps, ComboBoxState, SelectionMode} from 'react-stately/useComboBoxState';
-import {dispatchVirtualFocus} from '../focus/virtualFocus';
+import {dispatchVirtualFocus, getOriginalRelatedTarget} from '../focus/virtualFocus';
 import {
   ElementType,
   FocusEvent,
@@ -175,6 +175,7 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
     keyboardDelegate: delegate,
     disallowTypeAhead: true,
     disallowEmptySelection: true,
+    disallowSelectAll: true,
     shouldFocusWrap,
     ref: inputRef,
     // Prevent item scroll behavior from being applied here, should be handled in the user's Popover + ListBox component
@@ -229,7 +230,13 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
           }
         }
         if (state.isOpen) {
-          state.commit();
+          // Enter commits in every selection mode. Tab only dismisses multiple
+          // selection, so it does not toggle or select the focused option.
+          if (props.selectionMode === 'multiple') {
+            state.close();
+          } else {
+            state.commit();
+          }
         }
         return {shouldPreventDefault: false, shouldContinuePropagation: true};
       },
@@ -238,8 +245,10 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
         if (!state.selectionManager.isEmpty || state.inputValue === '' || props.allowsCustomValue) {
           shouldContinuePropagation = true;
         }
+        // Closing the popover consumes Escape, so prevent the browser default (e.g. Safari exiting fullscreen).
+        let shouldPreventDefault = state.isOpen;
         state.revert();
-        return {shouldContinuePropagation};
+        return {shouldContinuePropagation, shouldPreventDefault};
       }
     }
   });
@@ -268,7 +277,10 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
 
   let onBlur = (e: FocusEvent<HTMLInputElement>) => {
     let blurFromButton = nodeContains(buttonRef.current, e.relatedTarget as Element);
-    let blurIntoPopover = nodeContains(popoverRef.current, e.relatedTarget);
+    let blurIntoPopover = nodeContains(
+      popoverRef.current,
+      getOriginalRelatedTarget(e.nativeEvent) as Element
+    );
 
     // Ignore blur if focused moved to the button(if exists) or into the popover.
     if (blurFromButton || blurIntoPopover) {
@@ -309,8 +321,7 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
           : props.isRequired,
       onChange: state.setInputValue,
       onKeyDown: !isReadOnly
-        ? // oxlint-disable-next-line react/react-compiler
-          chain(
+        ? chain(
             state.isOpen && collectionProps.onKeyDown,
             keyboardProps.onKeyDown,
             repeatKeyboardProps.onKeyDown,
@@ -392,9 +403,8 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
     }
   };
 
-  // VoiceOver has issues with announcing aria-activedescendant properly on change
-  // (especially on iOS). We use a live region announcer to announce focus changes
-  // manually. In addition, section titles are announced when navigating into a new section.
+  // VoiceOver announces per-item details natively, so only announce when entering a
+  // new section, where it is silent.
   let focusedItem =
     state.selectionManager.focusedKey != null && state.isOpen
       ? state.collection.getItem(state.selectionManager.focusedKey)
@@ -405,22 +415,26 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
   let lastItem = useRef(itemKey);
   useEffect(() => {
     if (isAppleDevice() && focusedItem != null && itemKey != null && itemKey !== lastItem.current) {
-      let isSelected = state.selectionManager.isSelected(itemKey);
       let section = sectionKey != null ? state.collection.getItem(sectionKey) : null;
-      let sectionTitle =
-        section?.['aria-label'] ||
-        (typeof section?.rendered === 'string' ? section.rendered : '') ||
-        '';
+      let isGroupChange = (section && sectionKey !== lastSection.current) ?? false;
 
-      let announcement = stringFormatter.format('focusAnnouncement', {
-        isGroupChange: (section && sectionKey !== lastSection.current) ?? false,
-        groupTitle: sectionTitle,
-        groupCount: section ? [...getChildNodes(section, state.collection)].length : 0,
-        optionText: focusedItem['aria-label'] || focusedItem.textValue || '',
-        isSelected
-      });
+      if (isGroupChange) {
+        let isSelected = state.selectionManager.isSelected(itemKey);
+        let sectionTitle =
+          section?.['aria-label'] ||
+          (typeof section?.rendered === 'string' ? section.rendered : '') ||
+          '';
 
-      announce(announcement);
+        let announcement = stringFormatter.format('focusAnnouncement', {
+          isGroupChange: true,
+          groupTitle: sectionTitle,
+          groupCount: section ? [...getChildNodes(section, state.collection)].length : 0,
+          optionText: focusedItem['aria-label'] || focusedItem.textValue || '',
+          isSelected
+        });
+
+        announce(announcement);
+      }
     }
 
     lastSection.current = sectionKey;
@@ -516,7 +530,7 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
       onPressStart,
       isDisabled: isDisabled || isReadOnly
     },
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     inputProps: mergeProps(inputProps, {
       role: 'combobox',
       'aria-expanded': menuTriggerProps['aria-expanded'],
@@ -568,7 +582,7 @@ function useValueId(depArray: ReadonlyArray<any> = []): string | undefined {
 
   useEffect(() => {
     if (exists && !document.getElementById(id)) {
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/set-state-in-effect
       setExists(false);
     }
   }, [id, exists, lastDeps]);

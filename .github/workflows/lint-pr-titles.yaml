@@ -16,7 +16,7 @@ jobs:
           if [[ "${TITLE,,}" =~ ^\[?\(?wip\]?\)? ]]; then
           echo "PR is marked as a WIP. Skipping validation."
           exit 0
-          elif (echo "${TITLE,,}" | grep -P "^(fix|feat|build|chore|docs|test|refactor|ci|localize|bump|revert)(\(([A-Za-z0-9])+\))?:"); then
+          elif (echo "${TITLE,,}" | grep -P "^(fix|feat|build|chore|docs|test|refactor|ci|localize|bump|revert)(\(.*\))?:"); then
           echo "Success"
           exit 0
           else

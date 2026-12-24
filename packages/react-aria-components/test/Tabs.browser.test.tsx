@@ -12,11 +12,12 @@
 
 import {expect, it} from 'vitest';
 import {hydrateRoot} from 'react-dom/client';
+import {page, userEvent} from 'vitest/browser';
 import React, {StrictMode, useEffect} from 'react';
 import {render} from 'vitest-browser-react';
 import {renderToString} from 'react-dom/server.browser';
 import {SelectionIndicator} from '../src/SelectionIndicator';
-import {Tab, TabList, TabPanel, Tabs} from '../src/Tabs';
+import {Tab, TabList, TabPanel, TabPanels, Tabs} from '../src/Tabs';
 import {User} from '@react-aria/test-utils';
 
 const indicatorStyle = {
@@ -43,6 +44,83 @@ function TabsExample() {
     </Tabs>
   );
 }
+
+it.each`
+  interactionType
+  ${'mouse'}
+  ${'keyboard'}
+`('triggers a tab via $interactionType', async ({interactionType}) => {
+  let testUtilUser = new User();
+  let {container} = await render(<TabsExample />);
+
+  let tester = testUtilUser.createTester('Tabs', {
+    root: container.querySelector('[role=tablist]') as HTMLElement,
+    interactionType
+  });
+  let tabs = tester.getTabs();
+  await tester.triggerTab({tab: tabs[1]});
+  expect(tester.getSelectedTab()).toBe(tabs[1]);
+});
+
+const panelsStyle = {
+  height: 'var(--tab-panel-height)',
+  transition: 'height 500ms linear',
+  overflow: 'clip'
+};
+
+function NestedTabsExample() {
+  return (
+    <Tabs>
+      <TabList aria-label="Outer">
+        <Tab id="general">General</Tab>
+        <Tab id="nested">Nested</Tab>
+      </TabList>
+      <TabPanels data-testid="outer" style={panelsStyle}>
+        <TabPanel id="general">
+          <div style={{height: 50}} />
+        </TabPanel>
+        <TabPanel id="nested">
+          <Tabs>
+            <TabList aria-label="Inner" style={{display: 'flex'}}>
+              <Tab id="one" style={{height: 30}}>
+                One
+              </Tab>
+              <Tab id="two" style={{height: 30}}>
+                Two
+              </Tab>
+            </TabList>
+            <TabPanels data-testid="inner" style={panelsStyle}>
+              <TabPanel id="one">
+                <div style={{height: 100}} />
+              </TabPanel>
+              <TabPanel id="two">
+                <div style={{height: 100}} />
+              </TabPanel>
+            </TabPanels>
+          </Tabs>
+        </TabPanel>
+      </TabPanels>
+    </Tabs>
+  );
+}
+
+it('animates TabPanels to the full size of a nested Tabs', async () => {
+  await render(<NestedTabsExample />);
+  let outer = document.querySelector('[data-testid=outer]') as HTMLElement;
+  expect(outer.getBoundingClientRect().height).toBe(50);
+
+  await userEvent.click(page.getByRole('tab', {name: 'Nested'}));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  // Mid transition, the outer panels should be animating towards the nested TabList + TabPanel,
+  // and the nested panels should not inherit the outer panels' size.
+  let inner = document.querySelector('[data-testid=inner]') as HTMLElement;
+  expect(outer.style.getPropertyValue('--tab-panel-height')).toBe('130px');
+  expect(inner.getBoundingClientRect().height).toBe(100);
+
+  await Promise.all(outer.getAnimations().map(a => a.finished));
+  expect(outer.getBoundingClientRect().height).toBe(130);
+});
 
 it.each([
   {strict: false, selectedKey: 'one'},
@@ -112,23 +190,6 @@ it.each([
     }
   }
 );
-
-it.each`
-  interactionType
-  ${'mouse'}
-  ${'keyboard'}
-`('triggers a tab via $interactionType', async ({interactionType}) => {
-  let testUtilUser = new User();
-  let {container} = await render(<TabsExample />);
-
-  let tester = testUtilUser.createTester('Tabs', {
-    root: container.querySelector('[role=tablist]') as HTMLElement,
-    interactionType
-  });
-  let tabs = tester.getTabs();
-  await tester.triggerTab({tab: tabs[1]});
-  expect(tester.getSelectedTab()).toBe(tabs[1]);
-});
 
 const interruptedKeys = ['one', 'two', 'three'];
 
