@@ -129,3 +129,39 @@ it.each(['Popover', 'Select', 'Modal'] as const)(
     await expect.element(show).toHaveFocus();
   }
 );
+
+function FiltersDialog() {
+  let [isApplied, setApplied] = useState(false);
+  return (
+    <DialogTrigger>
+      <Button>Filters</Button>
+      <Modal>
+        <Dialog>
+          <Heading slot="title">Filters</Heading>
+          <Button slot="close" autoFocus>
+            Close
+          </Button>
+          <Button isDisabled={isApplied} onPress={() => setApplied(true)}>
+            Apply
+          </Button>
+        </Dialog>
+      </Modal>
+    </DialogTrigger>
+  );
+}
+
+it('keeps focus in a modal when the focused button becomes disabled', async () => {
+  await render(<FiltersDialog />);
+  await userEvent.tab();
+  await userEvent.keyboard('{Enter}');
+  let [close, apply] = document.querySelectorAll<HTMLButtonElement>('[role=dialog] button');
+
+  await userEvent.tab();
+  expect(document.activeElement).toBe(apply);
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => document.activeElement).toBe(close);
+  expect(apply.disabled).toBe(true);
+
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => document.querySelector('[role=dialog]')).toBeNull();
+});

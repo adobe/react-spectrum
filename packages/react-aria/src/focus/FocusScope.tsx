@@ -416,6 +416,20 @@ function useFocusContainment(scopeRef: RefObject<Element[] | null>, contain?: bo
       }
     };
 
+    // Falls back to the first element in the active scope if the node cannot take focus,
+    // e.g. because it was removed or disabled.
+    let restoreFocus = (node: FocusableElement | null = null) => {
+      focusElement(node);
+      let activeElement = getActiveElement(ownerDocument);
+      if (
+        activeElement &&
+        !isElementInChildScope(activeElement, scopeRef) &&
+        activeScope?.current
+      ) {
+        focusFirstInScope(activeScope.current);
+      }
+    };
+
     let onFocus: EventListener = e => {
       // If focusing an element in a child scope of the currently active scope, the child becomes active.
       // Moving out of the active scope to an ancestor is not allowed.
@@ -431,11 +445,7 @@ function useFocusContainment(scopeRef: RefObject<Element[] | null>, contain?: bo
       ) {
         // If a focus event occurs outside the active scope (e.g. user tabs from browser location bar),
         // restore focus to the previously focused node or the first tabbable element in the active scope.
-        if (focusedNode.current) {
-          focusElement(focusedNode.current);
-        } else if (activeScope && activeScope.current) {
-          focusFirstInScope(activeScope.current);
-        }
+        restoreFocus(focusedNode.current);
       } else if (shouldContainFocus(scopeRef)) {
         focusedNode.current = getEventTarget(e) as FocusableElement;
       }
@@ -466,10 +476,8 @@ function useFocusContainment(scopeRef: RefObject<Element[] | null>, contain?: bo
           let target = getEventTarget(e) as FocusableElement;
           if (target && target.isConnected) {
             focusedNode.current = target;
-            focusElement(focusedNode.current);
-          } else if (activeScope.current) {
-            focusFirstInScope(activeScope.current);
           }
+          restoreFocus(target);
         }
       });
     };
