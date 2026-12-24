@@ -27,7 +27,7 @@ import {
   useSlot,
   useSlottedContext
 } from './utils';
-import {DateFieldContext} from './DateField';
+import {DateFieldContext, useFocusFirstSegment} from './DateField';
 import {
   DatePickerState,
   DatePickerStateOptions,
@@ -173,6 +173,7 @@ export const DatePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(function 
   });
 
   let groupRef = useRef<HTMLDivElement>(null);
+  ref = useFocusFirstSegment(ref, groupRef);
   let [labelRef, label] = useSlot(!props['aria-label'] && !props['aria-labelledby']);
   let {
     groupProps,
@@ -284,6 +285,7 @@ export const DateRangePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(
     });
 
     let groupRef = useRef<HTMLDivElement>(null);
+    ref = useFocusFirstSegment(ref, groupRef);
     let [labelRef, label] = useSlot(!props['aria-label'] && !props['aria-labelledby']);
     let {
       groupProps,

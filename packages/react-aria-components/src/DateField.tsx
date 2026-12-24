@@ -27,7 +27,6 @@ import {
   useSlottedContext
 } from './utils';
 import {createCalendar} from '@internationalized/date';
-import {createFocusManager} from 'react-aria/private/focus/FocusScope';
 import {
   DateFieldState,
   DateSegmentType,
@@ -39,6 +38,7 @@ import {FieldErrorContext} from './FieldError';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
 import {FormContext} from './Form';
 import {forwardRefType, GlobalDOMAttributes} from '@react-types/shared';
+import {getFocusableTreeWalker} from 'react-aria/private/focus/FocusScope';
 import {Group, GroupContext} from './Group';
 import {HiddenDateInput} from './HiddenDateInput';
 import {HoverEvents} from '@react-types/shared';
@@ -65,18 +65,23 @@ import {useHover} from 'react-aria/useHover';
 import {useLocale} from 'react-aria/I18nProvider';
 import {useObjectRef} from 'react-aria/useObjectRef';
 
-function useFocusFirstSegment(
+export function useFocusFirstSegment(
   ref: ForwardedRef<HTMLDivElement>,
   fieldRef: RefObject<HTMLDivElement | null>
 ) {
   let domRef = useRef<HTMLDivElement>(null);
-  useImperativeHandle(ref, () =>
-    Object.assign(domRef.current!, {
-      focus() {
-        createFocusManager(fieldRef).focusFirst();
-      }
-    })
-  );
+  useImperativeHandle(ref, () => {
+    let node = domRef.current;
+    if (node) {
+      node.focus = options => {
+        if (fieldRef.current) {
+          let first = getFocusableTreeWalker(fieldRef.current).nextNode() as HTMLElement | null;
+          first?.focus(options);
+        }
+      };
+    }
+    return node!;
+  }, [fieldRef]);
   return domRef;
 }
 

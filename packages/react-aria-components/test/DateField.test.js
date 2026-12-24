@@ -34,7 +34,7 @@ describe('DateField', () => {
     user = userEvent.setup({delay: null, pointerMap});
   });
 
-  it('focuses the first segment when focus() is called on the root ref', () => {
+  it('focuses the first segment with FocusOptions when focus() is called on the root ref', () => {
     let ref = React.createRef();
     let {getAllByRole} = render(
       <DateField ref={ref}>
@@ -42,9 +42,12 @@ describe('DateField', () => {
         <DateInput>{segment => <DateSegment segment={segment} />}</DateInput>
       </DateField>
     );
+    let segment = getAllByRole('spinbutton')[0];
+    let focus = jest.spyOn(segment, 'focus');
 
-    act(() => ref.current.focus());
-    expect(document.activeElement).toBe(getAllByRole('spinbutton')[0]);
+    act(() => ref.current.focus({preventScroll: true}));
+    expect(document.activeElement).toBe(segment);
+    expect(focus).toHaveBeenCalledWith({preventScroll: true});
   });
 
   it('provides slots', () => {
