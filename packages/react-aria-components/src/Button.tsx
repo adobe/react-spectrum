@@ -176,9 +176,7 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
         focusProps,
         hoverProps
       )}
-      // When the button is in a pending state, we want to stop implicit form submission (ie. when the user presses enter on a text input).
-      // We do this by changing the button's type to button.
-      type={buttonProps.type === 'submit' && isPending ? 'button' : buttonProps.type}
+      type={buttonProps.type}
       id={buttonId}
       ref={ref}
       aria-labelledby={ariaLabelledby}
@@ -210,6 +208,13 @@ function useDisableInteractions(props, isPending) {
     }
     props.href = undefined;
     props.target = undefined;
+    // A pending submit button keeps type="submit" so it stays a submit button for implicit submission.
+    // Cancel its activation instead, so Enter in a field activates this button and nothing submits.
+    if (props.type === 'submit') {
+      props.onClick = (e: React.MouseEvent) => {
+        e.preventDefault();
+      };
+    }
   }
   return props;
 }
