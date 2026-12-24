@@ -256,6 +256,64 @@ export const MonthYearPickers: CalendarStory = {
   render: args => <MonthYearPickersExample {...args} />
 };
 
+function MultiMonthPickerExample(args) {
+  let cellStyle = ({isSelected, isOutsideMonth}) => ({
+    display: isOutsideMonth ? 'none' : '',
+    textAlign: 'center' as const,
+    cursor: 'default',
+    background: isSelected ? 'blue' : ''
+  });
+
+  return (
+    <Calendar
+      style={{width: 500}}
+      visibleDuration={{months: 2}}
+      defaultFocusedValue={new CalendarDate(2025, 5, 1)}
+      {...args}>
+      <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+        <Button slot="previous">&lt;</Button>
+        <CalendarMonthPicker>
+          {({items, value, onChange, 'aria-label': ariaLabel}) => (
+            <select aria-label={ariaLabel} value={value} onChange={e => onChange(e.target.value)}>
+              {items.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.formatted}
+                </option>
+              ))}
+            </select>
+          )}
+        </CalendarMonthPicker>
+        <Heading style={{flex: 1, textAlign: 'center'}} />
+        <Button slot="next">&gt;</Button>
+      </div>
+      <div style={{display: 'flex', gap: 20}}>
+        <CalendarGrid style={{flex: 1}}>
+          {date => <CalendarCell date={date} style={cellStyle} />}
+        </CalendarGrid>
+        <CalendarGrid style={{flex: 1}} offset={{months: 1}}>
+          {date => <CalendarCell date={date} style={cellStyle} />}
+        </CalendarGrid>
+      </div>
+    </Calendar>
+  );
+}
+
+// https://github.com/adobe/react-spectrum/issues/8223
+// With pageBehavior="single", picking a month before the visible range should make
+// it the first visible month, matching the behavior when picking a later month.
+export const MultiMonthPicker: CalendarStory = {
+  render: args => <MultiMonthPickerExample {...args} />,
+  args: {
+    pageBehavior: 'single'
+  },
+  argTypes: {
+    pageBehavior: {
+      control: 'radio',
+      options: ['single', 'visible']
+    }
+  }
+};
+
 interface CalendarFirstDayOfWeekExampleProps extends Omit<CalendarProps<DateValue>, 'render'> {
   locale: string;
 }

@@ -222,7 +222,11 @@ export function useCalendarState<
     // If the focused date was moved to an invalid value, it can't be focused, so constrain it.
     setFocusedDate(constrainValue(focusedDate, minValue, maxValue));
   } else if (focusedDate.compare(startDate) < 0) {
-    setStartDate(alignEnd(focusedDate, visibleDuration, locale, minValue, maxValue));
+    setStartDate(
+      pageBehavior === 'single'
+        ? alignStart(focusedDate, visibleDuration, locale, minValue, maxValue)
+        : alignEnd(focusedDate, visibleDuration, locale, minValue, maxValue)
+    );
   } else if (focusedDate.compare(endDate) > 0) {
     setStartDate(alignStart(focusedDate, visibleDuration, locale, minValue, maxValue));
   }
