@@ -111,6 +111,54 @@ describe('useCalendarState', () => {
     });
   });
 
+  describe('visibleRange', () => {
+    // https://github.com/adobe/react-spectrum/issues/8223
+    it('moves the visible range so the focused month is the first visible month when pageBehavior is single', () => {
+      let {result} = renderHook(() =>
+        useCalendarState({
+          locale: 'en-US',
+          createCalendar,
+          visibleDuration: {months: 2},
+          pageBehavior: 'single',
+          defaultFocusedValue: new CalendarDate(2026, 5, 12)
+        })
+      );
+
+      expect(result.current.visibleRange.start.toString()).toBe('2026-05-01');
+      expect(result.current.visibleRange.end.toString()).toBe('2026-06-30');
+
+      act(() => {
+        result.current.setFocusedDate(new CalendarDate(2026, 2, 12));
+      });
+      expect(result.current.focusedDate.toString()).toBe('2026-02-12');
+      expect(result.current.visibleRange.start.toString()).toBe('2026-02-01');
+      expect(result.current.visibleRange.end.toString()).toBe('2026-03-31');
+
+      act(() => {
+        result.current.setFocusedDate(new CalendarDate(2026, 10, 12));
+      });
+      expect(result.current.visibleRange.start.toString()).toBe('2026-10-01');
+      expect(result.current.visibleRange.end.toString()).toBe('2026-11-30');
+    });
+
+    it('moves the visible range so the focused month is the last visible month by default', () => {
+      let {result} = renderHook(() =>
+        useCalendarState({
+          locale: 'en-US',
+          createCalendar,
+          visibleDuration: {months: 2},
+          defaultFocusedValue: new CalendarDate(2026, 5, 12)
+        })
+      );
+
+      act(() => {
+        result.current.setFocusedDate(new CalendarDate(2026, 2, 12));
+      });
+      expect(result.current.visibleRange.start.toString()).toBe('2026-01-01');
+      expect(result.current.visibleRange.end.toString()).toBe('2026-02-28');
+    });
+  });
+
   describe('timeZone', () => {
     beforeEach(() => {
       jest.useFakeTimers();
