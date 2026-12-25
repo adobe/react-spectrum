@@ -112,6 +112,10 @@ function Thumb({
   return (
     <div
       {...thumbProps}
+      style={{
+        ...thumbProps.style,
+        zIndex: index === 0 && state.getThumbPercent(0) === 1 ? 1 : undefined
+      }}
       className="react-aria-SliderThumb indicator"
       data-dragging={isDragging || undefined}
       data-focus-visible={isFocusVisible || undefined}>
