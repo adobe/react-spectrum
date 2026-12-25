@@ -89,6 +89,7 @@ export function Slider<T extends number | number[]>({
                 index={i}
                 aria-label={thumbLabels?.[i]}
                 className={thumbStyles}
+                style={{zIndex: i === 0 && state.getThumbPercent(0) === 1 ? 1 : undefined}}
               />
             ))}
           </>
