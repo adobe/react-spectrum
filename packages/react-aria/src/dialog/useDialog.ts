@@ -73,20 +73,21 @@ export function useDialog(
     let dialog = ref.current;
     if (!isEntering && dialog && !isFocusWithin(dialog)) {
       let ownerDocument = getOwnerDocument(dialog);
-      let focusVersion = 0;
-      let disposed = false;
+      // Set when something other than the dialog receives focus after a focus request is
+      // queued. A nested overlay can close while the dialog's focus request waits for a
+      // transition, leaving focus briefly on the body while it restores focus to its
+      // trigger. The dialog must not take focus back in that case.
+      let focusMovedElsewhere = false;
+      let cancelled = false;
       let onFocusIn = (event: FocusEvent) => {
         if (getEventTarget(event) !== dialog) {
-          focusVersion++;
+          focusMovedElsewhere = true;
         }
       };
 
-      // A nested overlay can briefly leave focus on the body while returning it
-      // to its trigger. Don't mistake that for focus being lost on entry.
       ownerDocument.addEventListener('focusin', onFocusIn, true);
-      let canFocus = (version: number) =>
-        !disposed && ref.current === dialog && focusVersion === version;
-      focusSafely(dialog, () => canFocus(0));
+      let canFocus = () => !cancelled && ref.current === dialog && !focusMovedElsewhere;
+      focusSafely(dialog, canFocus);
 
       // Safari on iOS does not move the VoiceOver cursor to the dialog
       // or announce that it has opened until it has rendered. A workaround
@@ -96,21 +97,24 @@ export function useDialog(
           return;
         }
 
+        // Refocus if the dialog is still focused, or if focus was lost to the body
+        // without anything else having been focused since the dialog opened.
         let activeElement = getActiveElement(ownerDocument);
         if (
           activeElement === dialog ||
-          (activeElement === ownerDocument.body && focusVersion === 0)
+          (activeElement === ownerDocument.body && !focusMovedElsewhere)
         ) {
-          let version = focusVersion;
+          // Start a new request: only focus that moves after this point cancels it.
+          focusMovedElsewhere = false;
           isRefocusing.current = true;
           dialog.blur();
-          focusSafely(dialog, () => canFocus(version));
+          focusSafely(dialog, canFocus);
           isRefocusing.current = false;
         }
       }, 500);
 
       return () => {
-        disposed = true;
+        cancelled = true;
         clearTimeout(timeout);
         ownerDocument.removeEventListener('focusin', onFocusIn, true);
       };
