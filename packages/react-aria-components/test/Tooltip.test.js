@@ -48,6 +48,28 @@ describe('Tooltip', () => {
     jest.useFakeTimers();
   });
 
+  it('restarts the delay when the pointer returns to the same trigger before the tooltip opens', async () => {
+    let {getByRole, queryByRole} = render(
+      <TooltipTrigger delay={1000} closeDelay={500}>
+        <Button>Edit</Button>
+        <Tooltip>Edit document</Tooltip>
+      </TooltipTrigger>
+    );
+    let button = getByRole('button');
+
+    fireEvent.mouseMove(document.body);
+    await user.hover(button);
+    act(() => jest.advanceTimersByTime(100));
+    await user.unhover(button);
+    act(() => jest.advanceTimersByTime(100));
+    await user.hover(button);
+
+    act(() => jest.advanceTimersByTime(999));
+    expect(queryByRole('tooltip')).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    expect(getByRole('tooltip')).toBeInTheDocument();
+  });
+
   it('shows on hover', async () => {
     let {getByRole} = renderTooltip();
     let button = getByRole('button');
