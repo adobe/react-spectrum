@@ -170,7 +170,6 @@ export const DatePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(function 
     UNSAFE_style,
     UNSAFE_className,
     styles,
-    placeholderValue,
     maxVisibleMonths = 1,
     createCalendar,
     ...dateFieldProps
@@ -196,7 +195,7 @@ export const DatePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(function 
         )
       }>
       {({isDisabled, isInvalid, isOpen, state}) => {
-        let placeholder: DateValue | undefined = placeholderValue ?? undefined;
+        let placeholder: DateValue | undefined = props.placeholderValue ?? undefined;
         let timePlaceholder = placeholder && 'hour' in placeholder ? placeholder : undefined;
         let timeMinValue = props.minValue && 'hour' in props.minValue ? props.minValue : undefined;
         let timeMaxValue = props.maxValue && 'hour' in props.maxValue ? props.maxValue : undefined;
