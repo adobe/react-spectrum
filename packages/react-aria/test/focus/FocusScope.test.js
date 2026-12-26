@@ -2793,6 +2793,14 @@ if (parseInt(React.version, 10) >= 17) {
       });
       expect(queryByRole('button', {name: 'Open B'})).toBeNull();
 
+      // B is the only scope left in the tree after A suspends, and focus
+      // inside B makes it the active scope that A resumes below.
+      expect([...focusScopeTree.traverse()]).toHaveLength(1);
+      act(() => {
+        getByRole('button', {name: 'Resume A'}).focus();
+      });
+      expect(document.activeElement).toBe(getByRole('button', {name: 'Resume A'}));
+
       await user.click(getByRole('button', {name: 'Resume A'}));
 
       // The Suspense retry is scheduled on a macrotask, which fake timers block.
@@ -2801,6 +2809,20 @@ if (parseInt(React.version, 10) >= 17) {
         expect(getByRole('button', {name: 'Open B'})).toBeTruthy();
       });
       jest.useFakeTimers();
+
+      // A resumed below B, so the tree contains exactly A and B. Traverse
+      // with a bound so a cycle (A containing B containing A) fails this
+      // assertion instead of recursing until the stack overflows, and so
+      // the regression is caught here rather than only if mounting C
+      // happens to traverse the tree.
+      let scopes = [];
+      for (let node of focusScopeTree.traverse()) {
+        scopes.push(node);
+        if (scopes.length > 2) {
+          break;
+        }
+      }
+      expect(scopes).toHaveLength(2);
 
       await user.click(getByRole('button', {name: 'Open C'}));
 
