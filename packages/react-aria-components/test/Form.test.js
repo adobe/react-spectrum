@@ -366,4 +366,235 @@ describe('Form', () => {
 
     expect(getByTestId('inner')).toHaveClass('context');
   });
+
+  (parseInt(React.version, 10) >= 19 ? it : it.skip)(
+    'retains server validation errors after a form action when an earlier field unmounts',
+    async () => {
+      function Test() {
+        let [showCompany, setShowCompany] = React.useState(true);
+        let [errors, formAction] = React.useActionState(
+          () => ({email: 'This email is already registered.'}),
+          {}
+        );
+
+        return (
+          <>
+            <Button onPress={() => setShowCompany(false)}>Hide company</Button>
+            <Form action={formAction} validationErrors={errors}>
+              {showCompany && (
+                <TextField name="company">
+                  <Label>Company</Label>
+                  <Input />
+                  <FieldError />
+                </TextField>
+              )}
+              <TextField name="email">
+                <Label>Email</Label>
+                <Input />
+                <FieldError />
+              </TextField>
+              <Button type="submit">Submit</Button>
+              <Button type="reset">Reset</Button>
+            </Form>
+          </>
+        );
+      }
+
+      let {getByRole, queryByText} = render(<Test />);
+
+      await user.click(getByRole('button', {name: 'Hide company'}));
+      await user.click(getByRole('button', {name: 'Submit'}));
+
+      let emailInput = getByRole('textbox', {name: 'Email'});
+      expect(queryByText('This email is already registered.')).toBeInTheDocument();
+      expect(emailInput).toHaveAttribute('aria-describedby');
+      expect(emailInput.validity.valid).toBe(false);
+
+      // A genuine user reset should still clear the server validation error.
+      await user.click(getByRole('button', {name: 'Reset'}));
+      expect(queryByText('This email is already registered.')).not.toBeInTheDocument();
+      expect(emailInput).not.toHaveAttribute('aria-describedby');
+      expect(emailInput.validity.valid).toBe(true);
+    }
+  );
+
+  (parseInt(React.version, 10) >= 19 ? it : it.skip)(
+    'retains server validation errors after a form action when an earlier field changes validationBehavior',
+    async () => {
+      function Test() {
+        let [companyBehavior, setCompanyBehavior] = React.useState('native');
+        let [errors, formAction] = React.useActionState(
+          () => ({email: 'This email is already registered.'}),
+          {}
+        );
+
+        return (
+          <>
+            <Button onPress={() => setCompanyBehavior('aria')}>Switch behavior</Button>
+            <Form action={formAction} validationErrors={errors}>
+              <TextField name="company" validationBehavior={companyBehavior}>
+                <Label>Company</Label>
+                <Input />
+                <FieldError />
+              </TextField>
+              <TextField name="email">
+                <Label>Email</Label>
+                <Input />
+                <FieldError />
+              </TextField>
+              <Button type="submit">Submit</Button>
+            </Form>
+          </>
+        );
+      }
+
+      let {getByRole, queryByText} = render(<Test />);
+
+      await user.click(getByRole('button', {name: 'Switch behavior'}));
+      await user.click(getByRole('button', {name: 'Submit'}));
+
+      let emailInput = getByRole('textbox', {name: 'Email'});
+      expect(queryByText('This email is already registered.')).toBeInTheDocument();
+      expect(emailInput).toHaveAttribute('aria-describedby');
+      expect(emailInput.validity.valid).toBe(false);
+    }
+  );
+
+  it('restores form.reset cleanly after multiple fields unmount, including in StrictMode', () => {
+    function Test({showCompany, showEmail}) {
+      return (
+        <React.StrictMode>
+          <Form data-testid="form">
+            {showCompany && (
+              <TextField name="company">
+                <Label>Company</Label>
+                <Input />
+              </TextField>
+            )}
+            {showEmail && (
+              <TextField name="email">
+                <Label>Email</Label>
+                <Input />
+              </TextField>
+            )}
+          </Form>
+        </React.StrictMode>
+      );
+    }
+
+    let {getByTestId, rerender} = render(<Test showCompany showEmail />);
+    let form = getByTestId('form');
+    expect(form.reset).not.toBe(HTMLFormElement.prototype.reset);
+
+    // Unmounting both fields at once (FIFO cleanup order) restores prototype inheritance.
+    rerender(<Test showCompany={false} showEmail={false} />);
+    expect(Object.prototype.hasOwnProperty.call(form, 'reset')).toBe(false);
+    expect(form.reset).toBe(HTMLFormElement.prototype.reset);
+
+    // Remounting both, then unmounting only the first field keeps the patch active for the second.
+    rerender(<Test showCompany showEmail />);
+    let patchedReset = form.reset;
+    expect(patchedReset).not.toBe(HTMLFormElement.prototype.reset);
+
+    rerender(<Test showCompany={false} showEmail />);
+    expect(form.reset).toBe(patchedReset);
+
+    rerender(<Test showCompany={false} showEmail={false} />);
+    expect(Object.prototype.hasOwnProperty.call(form, 'reset')).toBe(false);
+    expect(form.reset).toBe(HTMLFormElement.prototype.reset);
+  });
+
+  it('restores a pre-existing custom form.reset and preserves wrappers attached after mount', () => {
+    function Test({showFields}) {
+      return (
+        <Form data-testid="form">
+          {showFields && (
+            <>
+              <TextField name="company">
+                <Label>Company</Label>
+                <Input />
+              </TextField>
+              <TextField name="email">
+                <Label>Email</Label>
+                <Input />
+              </TextField>
+            </>
+          )}
+        </Form>
+      );
+    }
+
+    let {getByTestId, rerender} = render(<Test showFields={false} />);
+    let form = getByTestId('form');
+    let customReset = jest.fn(function () {
+      HTMLFormElement.prototype.reset.call(this);
+    });
+    form.reset = customReset;
+
+    rerender(<Test showFields />);
+    act(() => {
+      form.reset();
+    });
+    expect(customReset).toHaveBeenCalledTimes(1);
+
+    rerender(<Test showFields={false} />);
+    expect(Object.prototype.hasOwnProperty.call(form, 'reset')).toBe(true);
+    expect(form.reset).toBe(customReset);
+
+    // External wrapper attached while fields are mounted should not be overwritten on unmount.
+    delete form.reset;
+    rerender(<Test showFields />);
+    let innerReset = form.reset;
+    let outerReset = jest.fn(function () {
+      innerReset.call(this);
+    });
+    form.reset = outerReset;
+
+    let onReset = jest.fn();
+    form.addEventListener('reset', onReset);
+    rerender(<Test showFields={false} />);
+    expect(form.reset).toBe(outerReset);
+    act(() => {
+      form.reset();
+    });
+    expect(outerReset).toHaveBeenCalledTimes(1);
+    expect(onReset).toHaveBeenCalledTimes(1);
+    form.removeEventListener('reset', onReset);
+  });
+
+  it('still clears validation errors on user reset if form.reset throws during programmatic reset', async () => {
+    function Test({showField}) {
+      return (
+        <Form data-testid="form" validationErrors={{email: 'Server error.'}}>
+          {showField && (
+            <TextField name="email">
+              <Label>Email</Label>
+              <Input />
+              <FieldError />
+            </TextField>
+          )}
+          <Button type="reset">Reset</Button>
+        </Form>
+      );
+    }
+
+    let {getByTestId, getByRole, queryByText, rerender} = render(<Test showField={false} />);
+    let form = getByTestId('form');
+    let shouldThrow = true;
+    form.reset = function () {
+      if (shouldThrow) {
+        shouldThrow = false;
+        throw new Error('Reset failed');
+      }
+      HTMLFormElement.prototype.reset.call(this);
+    };
+
+    rerender(<Test showField />);
+    expect(queryByText('Server error.')).toBeInTheDocument();
+
+    expect(() => form.reset()).toThrow('Reset failed');
+
+    await user.click(getByRole('button', {name: 'Reset'}));
+    expect(queryByText('Server error.')).not.toBeInTheDocument();
+  });
 });

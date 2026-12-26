@@ -15,7 +15,7 @@ import {FormValidationState} from 'react-stately/private/form/useFormValidationS
 import {getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {RefObject, Validation, ValidationResult} from '@react-types/shared';
 import {setInteractionModality} from '../interactions/useFocusVisible';
-import {useEffect, useRef} from 'react';
+import {useEffect} from 'react';
 import {useEffectEvent} from '../utils/useEffectEvent';
 import {useLayoutEffect} from '../utils/useLayoutEffect';
 
@@ -23,6 +23,75 @@ type ValidatableElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectEle
 
 interface FormValidationProps<T> extends Validation<T> {
   focus?: () => void;
+}
+
+interface FormResetState {
+  count: number;
+  isIgnoredReset: boolean;
+  originalReset: HTMLFormElement['reset'];
+  hadOwnReset: boolean;
+  patchedReset: HTMLFormElement['reset'];
+}
+
+const formResetStates = new WeakMap<EventTarget, FormResetState>();
+
+function patchFormReset(form: HTMLFormElement): () => void {
+  let state = formResetStates.get(form);
+  if (!state) {
+    if (typeof form.reset !== 'function') {
+      return () => {};
+    }
+
+    let originalReset = form.reset;
+    let hadOwnReset = Object.prototype.hasOwnProperty.call(form, 'reset');
+    let entry: FormResetState = {
+      count: 0,
+      isIgnoredReset: false,
+      originalReset,
+      hadOwnReset,
+      patchedReset: () => {
+        let prevIgnored = entry.isIgnoredReset;
+        // React uses MessageChannel for scheduling, so ignore 'message' events.
+        entry.isIgnoredReset =
+          !window.event ||
+          (window.event.type === 'message' && getEventTarget(window.event) instanceof MessagePort);
+        try {
+          entry.originalReset.call(form);
+        } finally {
+          entry.isIgnoredReset = prevIgnored;
+        }
+      }
+    };
+
+    // Try to detect React's automatic form reset behavior so we don't clear
+    // validation errors that are returned by server actions.
+    // To do this, we ignore programmatic form resets that occur outside a user event.
+    // This is best-effort. There may be false positives, e.g. setTimeout.
+    form.reset = entry.patchedReset;
+    formResetStates.set(form, entry);
+    state = entry;
+  }
+
+  state.count++;
+
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    state.count--;
+    if (state.count === 0) {
+      formResetStates.delete(form);
+      if (form.reset === state.patchedReset) {
+        if (state.hadOwnReset) {
+          form.reset = state.originalReset;
+        } else {
+          Reflect.deleteProperty(form, 'reset');
+        }
+      }
+    }
+  };
 }
 
 export function useFormValidation<T>(
@@ -57,9 +126,8 @@ export function useFormValidation<T>(
     }
   });
 
-  let isIgnoredReset = useRef(false);
-  let onReset = useEffectEvent(() => {
-    if (!isIgnoredReset.current) {
+  let onReset = useEffectEvent((e: Event) => {
+    if (!(e.currentTarget && formResetStates.get(e.currentTarget)?.isIgnoredReset)) {
       state.resetValidation();
     }
   });
@@ -99,23 +167,7 @@ export function useFormValidation<T>(
     }
 
     let form = input.form;
-
-    let reset = form?.reset;
-    if (form) {
-      // Try to detect React's automatic form reset behavior so we don't clear
-      // validation errors that are returned by server actions.
-      // To do this, we ignore programmatic form resets that occur outside a user event.
-      // This is best-effort. There may be false positives, e.g. setTimeout.
-      // oxlint-disable-next-line react/immutability
-      form.reset = () => {
-        // React uses MessageChannel for scheduling, so ignore 'message' events.
-        isIgnoredReset.current =
-          !window.event ||
-          (window.event.type === 'message' && getEventTarget(window.event) instanceof MessagePort);
-        reset?.call(form);
-        isIgnoredReset.current = false;
-      };
-    }
+    let unpatchReset = form ? patchFormReset(form) : undefined;
 
     // 'change' and 'reset' do not compose across shadow DOM boundaries, but these listeners are
     // intentionally scoped to this specific input/form element (not a global target), so shadow
@@ -129,10 +181,7 @@ export function useFormValidation<T>(
       input!.removeEventListener('invalid', onInvalid);
       input!.removeEventListener('change', onChange);
       form?.removeEventListener('reset', onReset);
-      if (form) {
-        // @ts-ignore
-        form.reset = reset;
-      }
+      unpatchReset?.();
     };
   }, [ref, validationBehavior]);
 }
