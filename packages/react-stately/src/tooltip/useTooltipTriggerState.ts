@@ -135,7 +135,7 @@ export function useTooltipTriggerState(props: TooltipTriggerProps = {}): Tooltip
       }
       closeTimeout.current = null;
       closeCallback.current();
-    } else if (!closeTimeout.current) {
+    } else if (isOpen && !closeTimeout.current) {
       closeTimeout.current = setTimeout(() => {
         closeTimeout.current = null;
         closeCallback.current();
