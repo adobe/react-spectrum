@@ -97,7 +97,6 @@ export const DateRangePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(
       UNSAFE_style,
       UNSAFE_className,
       styles,
-      placeholderValue,
       maxVisibleMonths = 1,
       createCalendar,
       commitBehavior,
@@ -124,7 +123,7 @@ export const DateRangePicker = /*#__PURE__*/ (forwardRef as forwardRefType)(
           )
         }>
         {({isDisabled, isInvalid, isOpen, state}) => {
-          let placeholder: DateValue | undefined = placeholderValue || undefined;
+          let placeholder: DateValue | undefined = props.placeholderValue ?? undefined;
           let timePlaceholder = placeholder && 'hour' in placeholder ? placeholder : undefined;
           let timeMinValue =
             props.minValue && 'hour' in props.minValue ? props.minValue : undefined;
