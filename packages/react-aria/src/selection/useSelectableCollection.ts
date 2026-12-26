@@ -200,7 +200,7 @@ export function useSelectableCollection(
       manager.setFocusedKey(key, childFocus);
 
       if (manager.isLink(key) && linkBehavior === 'override') {
-        return false;
+        return;
       }
 
       if (e.shiftKey && manager.selectionMode === 'multiple') {

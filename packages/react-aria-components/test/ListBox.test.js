@@ -2921,5 +2921,29 @@ describe('keyboard modifier keys', () => {
       });
       expect(event.defaultPrevented).toBe(true);
     });
+
+    describe.each(['toggle', 'replace'])('links with selectionBehavior="%s"', selectionBehavior => {
+      it.each(['Home', 'End', 'PageUp', 'PageDown'])('%s prevents the default', async key => {
+        render(
+          <ListBox
+            aria-label="listbox"
+            selectionMode="multiple"
+            selectionBehavior={selectionBehavior}>
+            <ListBoxItem href="https://google.com">One</ListBoxItem>
+            <ListBoxItem href="https://adobe.com">Two</ListBoxItem>
+          </ListBox>
+        );
+        await user.tab();
+        let event = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true
+        });
+        act(() => {
+          document.activeElement.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(true);
+      });
+    });
   });
 });
