@@ -19,7 +19,8 @@ import {
 } from '@react-types/shared';
 import {filterDOMProps} from '../utils/filterDOMProps';
 import {focusSafely} from '../interactions/focusSafely';
-import {getActiveElement, isFocusWithin} from '../utils/shadowdom/DOMFunctions';
+import {getActiveElement, getEventTarget, isFocusWithin} from '../utils/shadowdom/DOMFunctions';
+import {getOwnerDocument} from '../utils/domHelpers';
 import {useEffect, useRef} from 'react';
 import {useOverlayFocusContain} from '../overlays/Overlay';
 import {useSlotId} from '../utils/useId';
@@ -69,26 +70,53 @@ export function useDialog(
 
   // Focus the dialog itself on mount (or once it has entered), unless a child element is already focused.
   useEffect(() => {
-    if (!isEntering && ref.current && !isFocusWithin(ref.current)) {
-      focusSafely(ref.current);
+    let dialog = ref.current;
+    if (!isEntering && dialog && !isFocusWithin(dialog)) {
+      let ownerDocument = getOwnerDocument(dialog);
+      // Set when something other than the dialog receives focus after a focus request is
+      // queued. A nested overlay can close while the dialog's focus request waits for a
+      // transition, leaving focus briefly on the body while it restores focus to its
+      // trigger. The dialog must not take focus back in that case.
+      let focusMovedElsewhere = false;
+      let cancelled = false;
+      let onFocusIn = (event: FocusEvent) => {
+        if (getEventTarget(event) !== dialog) {
+          focusMovedElsewhere = true;
+        }
+      };
+
+      ownerDocument.addEventListener('focusin', onFocusIn, true);
+      let canFocus = () => !cancelled && ref.current === dialog && !focusMovedElsewhere;
+      focusSafely(dialog, canFocus);
 
       // Safari on iOS does not move the VoiceOver cursor to the dialog
       // or announce that it has opened until it has rendered. A workaround
       // is to wait for half a second, then blur and re-focus the dialog.
       let timeout = setTimeout(() => {
-        // Check that the dialog is still focused, or focused was lost to the body.
-        if (getActiveElement() === ref.current || getActiveElement() === document.body) {
+        if (ref.current !== dialog) {
+          return;
+        }
+
+        // Refocus if the dialog is still focused, or if focus was lost to the body
+        // without anything else having been focused since the dialog opened.
+        let activeElement = getActiveElement(ownerDocument);
+        if (
+          activeElement === dialog ||
+          (activeElement === ownerDocument.body && !focusMovedElsewhere)
+        ) {
+          // Start a new request: only focus that moves after this point cancels it.
+          focusMovedElsewhere = false;
           isRefocusing.current = true;
-          if (ref.current) {
-            ref.current.blur();
-            focusSafely(ref.current);
-          }
+          dialog.blur();
+          focusSafely(dialog, canFocus);
           isRefocusing.current = false;
         }
       }, 500);
 
       return () => {
+        cancelled = true;
         clearTimeout(timeout);
+        ownerDocument.removeEventListener('focusin', onFocusIn, true);
       };
     }
   }, [ref, isEntering]);

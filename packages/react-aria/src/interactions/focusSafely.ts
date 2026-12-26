@@ -19,9 +19,10 @@ import {runAfterTransition} from '../utils/runAfterTransition';
 
 /**
  * A utility function that focuses an element while avoiding undesired side effects such
- * as page scrolling and screen reader issues with CSS transitions.
+ * as page scrolling and screen reader issues with CSS transitions. An optional
+ * predicate can cancel the focus request if it is no longer needed.
  */
-export function focusSafely(element: FocusableElement): void {
+export function focusSafely(element: FocusableElement, shouldFocus?: () => boolean): void {
   if (!element.isConnected) {
     return;
   }
@@ -39,12 +40,13 @@ export function focusSafely(element: FocusableElement): void {
       // If focus did not move or focus was lost to the body, and the element is still in the document, focus it.
       if (
         (activeElement === lastFocusedElement || activeElement === ownerDocument.body) &&
-        element.isConnected
+        element.isConnected &&
+        (!shouldFocus || shouldFocus())
       ) {
         focusWithoutScrolling(element);
       }
     });
-  } else {
+  } else if (!shouldFocus || shouldFocus()) {
     focusWithoutScrolling(element);
   }
 }
