@@ -68,6 +68,11 @@ HTMLElement.prototype.getBoundingClientRect = function () {
   };
 };
 
+// Simulate the trigger moving. getBoundingClientRect is mocked above to read from the inline styles.
+function moveTrigger(trigger: HTMLElement) {
+  trigger.style.top = `${parseInt(trigger.style.top, 10) - 50}px`;
+}
+
 describe('useOverlayPosition', function () {
   beforeEach(() => {
     window.visualViewport = {
@@ -211,8 +216,22 @@ describe('useOverlayPosition', function () {
     );
 
     let scrollable = res.getByTestId('scrollable');
+    moveTrigger(res.getByTestId('trigger'));
     fireEvent.scroll(scrollable);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not close the overlay when the trigger does not move on scroll', function () {
+    let onClose = jest.fn();
+    let res = render(
+      <div data-testid="scrollable">
+        <Example isOpen onClose={onClose} />
+      </div>
+    );
+
+    fireEvent.scroll(res.getByTestId('scrollable'));
+    fireEvent.scroll(document);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('should not close the overlay when an adjacent scrollable region scrolls', function () {
@@ -231,24 +250,27 @@ describe('useOverlayPosition', function () {
 
   it('should close the overlay when the body scrolls', function () {
     let onClose = jest.fn();
-    render(<Example isOpen onClose={onClose} />);
+    let res = render(<Example isOpen onClose={onClose} />);
 
+    moveTrigger(res.getByTestId('trigger'));
     fireEvent.scroll(document.body);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('should close the overlay when the document scrolls', function () {
     let onClose = jest.fn();
-    render(<Example isOpen onClose={onClose} />);
+    let res = render(<Example isOpen onClose={onClose} />);
 
+    moveTrigger(res.getByTestId('trigger'));
     fireEvent.scroll(document);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('should close the overlay when target is window in a scroll event', function () {
     let onClose = jest.fn();
-    render(<Example isOpen onClose={onClose} />);
+    let res = render(<Example isOpen onClose={onClose} />);
 
+    moveTrigger(res.getByTestId('trigger'));
     fireEvent.scroll(window);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -268,6 +290,7 @@ describe('useOverlayPosition', function () {
     expect(onClose).not.toHaveBeenCalled();
 
     let scrollable = res.getByTestId('scrollable');
+    moveTrigger(trigger);
     fireEvent.scroll(scrollable);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

@@ -34,6 +34,11 @@ function Example(props) {
   );
 }
 
+// Simulate the trigger moving.
+function moveTrigger(trigger) {
+  jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 0, 0));
+}
+
 describe('useOverlayTrigger', function () {
   it('should close the overlay when the trigger scrolls with useOverlayPosition for backward compatibility', function () {
     let onOpenChange = jest.fn();
@@ -44,6 +49,7 @@ describe('useOverlayTrigger', function () {
     );
 
     let scrollable = res.getByTestId('scrollable');
+    moveTrigger(res.getByTestId('test'));
     fireEvent.scroll(scrollable);
     expect(onOpenChange).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -65,8 +71,9 @@ describe('useOverlayTrigger', function () {
 
   it('should close the overlay when the body scrolls  with useOverlayPosition for backward compatibility', function () {
     let onOpenChange = jest.fn();
-    render(<Example isOpen onOpenChange={onOpenChange} />);
+    let res = render(<Example isOpen onOpenChange={onOpenChange} />);
 
+    moveTrigger(res.getByTestId('test'));
     fireEvent.scroll(document.body);
     expect(onOpenChange).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);

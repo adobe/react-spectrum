@@ -474,7 +474,17 @@ describe('ComboBox', () => {
     await user.click(button);
     let listbox = getByRole('listbox');
     expect(listbox).toBeInTheDocument();
+
+    // The trigger did not move, e.g. the browser adjusted the scroll position to anchor it.
     fireEvent.scroll(document.body);
+    expect(listbox).toBeInTheDocument();
+
+    // Simulate the trigger moving.
+    let rectSpy = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 100, 0, 0));
+    fireEvent.scroll(document.body);
+    rectSpy.mockRestore();
     expect(listbox).not.toBeInTheDocument();
   });
 

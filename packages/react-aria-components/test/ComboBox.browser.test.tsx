@@ -75,13 +75,99 @@ it('overlay closes when a scrollable light DOM ancestor scrolls', async () => {
   expect(comboboxTester.getListbox()).not.toBeNull();
 
   // Scroll the ancestor that contains the trigger — window capturing listener should close the overlay.
-  scrollable.dispatchEvent(new Event('scroll'));
+  scrollable.scrollTop = 50;
   await new Promise<void>(resolve => setTimeout(resolve, 100));
 
   expect(comboboxTester.getListbox()).toBeNull();
 
   root.unmount();
   document.body.removeChild(scrollable);
+});
+
+// https://github.com/adobe/react-spectrum/issues/11163
+it('overlay stays open when scroll anchoring scrolls the page without moving the trigger', async () => {
+  let testUtilUser = new User();
+  let container = document.createElement('div');
+  let resizing = document.createElement('div');
+  resizing.style.height = '1500px';
+  let spacer = document.createElement('div');
+  spacer.style.height = '1000px';
+  let mountPoint = document.createElement('div');
+  let trailing = document.createElement('div');
+  trailing.style.height = '2000px';
+  container.append(resizing, spacer, mountPoint, trailing);
+  document.body.appendChild(container);
+
+  let root = createRoot(mountPoint);
+  root.render(<TestComboBox />);
+  await new Promise<void>(resolve => setTimeout(resolve, 100));
+
+  mountPoint.scrollIntoView({block: 'center'});
+  await new Promise<void>(resolve => setTimeout(resolve, 100));
+
+  let comboboxTester = testUtilUser.createTester('ComboBox', {root: container});
+  await comboboxTester.open();
+  expect(comboboxTester.getListbox()).not.toBeNull();
+
+  // Grow content above the viewport so scroll anchoring adjusts the scroll position.
+  let scrollEvents = 0;
+  let onScroll = () => scrollEvents++;
+  window.addEventListener('scroll', onScroll, true);
+  let scrollY = window.scrollY;
+  let top = mountPoint.getBoundingClientRect().top;
+  let listboxTop = comboboxTester.getListbox()!.getBoundingClientRect().top;
+  resizing.style.height = '1800px';
+  if (!CSS.supports('overflow-anchor', 'auto')) {
+    // Emulate scroll anchoring in browsers that don't implement it.
+    window.scrollBy(0, 300);
+  }
+  await new Promise<void>(resolve => setTimeout(resolve, 200));
+  window.removeEventListener('scroll', onScroll, true);
+
+  expect(scrollEvents).toBeGreaterThan(0);
+  expect(window.scrollY).toBe(scrollY + 300);
+  expect(mountPoint.getBoundingClientRect().top).toBe(top);
+  expect(comboboxTester.getListbox()).not.toBeNull();
+  // The overlay is repositioned so it stays aligned with the trigger.
+  expect(comboboxTester.getListbox()!.getBoundingClientRect().top).toBeCloseTo(listboxTop, 0);
+
+  // Scrolling that moves the trigger still closes the overlay.
+  window.scrollBy(0, 50);
+  await new Promise<void>(resolve => setTimeout(resolve, 100));
+  expect(comboboxTester.getListbox()).toBeNull();
+
+  root.unmount();
+  document.body.removeChild(container);
+  window.scrollTo(0, 0);
+});
+
+it('overlay stays open and aligned when the page scrolls under a fixed trigger', async () => {
+  let testUtilUser = new User();
+  let container = document.createElement('div');
+  container.style.height = '3000px';
+  let mountPoint = document.createElement('div');
+  mountPoint.style.cssText = 'position: fixed; top: 100px; left: 100px;';
+  container.appendChild(mountPoint);
+  document.body.appendChild(container);
+
+  let root = createRoot(mountPoint);
+  root.render(<TestComboBox />);
+  await new Promise<void>(resolve => setTimeout(resolve, 100));
+
+  let comboboxTester = testUtilUser.createTester('ComboBox', {root: container});
+  await comboboxTester.open();
+  let listboxTop = comboboxTester.getListbox()!.getBoundingClientRect().top;
+
+  window.scrollBy(0, 200);
+  await new Promise<void>(resolve => setTimeout(resolve, 200));
+
+  expect(window.scrollY).toBe(200);
+  expect(comboboxTester.getListbox()).not.toBeNull();
+  expect(comboboxTester.getListbox()!.getBoundingClientRect().top).toBeCloseTo(listboxTop, 0);
+
+  root.unmount();
+  document.body.removeChild(container);
+  window.scrollTo(0, 0);
 });
 
 describe('Shadow DOM', () => {
@@ -114,7 +200,7 @@ describe('Shadow DOM', () => {
     // Scroll inside the shadow root.
     // Without the fix, document never sees this event (composed: false).
     // With the fix (getEventTargets + addEvent), the shadow root listener closes the overlay.
-    scrollable.dispatchEvent(new Event('scroll'));
+    scrollable.scrollTop = 50;
     await new Promise<void>(resolve => setTimeout(resolve, 100));
 
     expect(comboboxTester.getListbox()).toBeNull();

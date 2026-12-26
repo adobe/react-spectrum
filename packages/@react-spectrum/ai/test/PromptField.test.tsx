@@ -603,6 +603,15 @@ describeOrSkip('PromptField', () => {
   });
 
   describe('dismissing completions', () => {
+    // Simulate the trigger moving.
+    function scrollAndMoveTrigger(element: HTMLElement) {
+      let rectSpy = jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 100, 0, 0));
+      fireEvent.scroll(element);
+      rectSpy.mockRestore();
+    }
+
     it('only fires onKeyDown for Escape after the completion menu is dismissed', async () => {
       let onKeyDown = jest.fn();
       let {getByRole} = render(
@@ -701,7 +710,7 @@ describeOrSkip('PromptField', () => {
         if (closeMethod === 'Escape') {
           await user.keyboard('{Escape}');
         } else {
-          fireEvent.scroll(textbox);
+          scrollAndMoveTrigger(textbox);
         }
         await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
 
@@ -799,7 +808,7 @@ describeOrSkip('PromptField', () => {
         if (closeMethod === 'Escape') {
           await user.keyboard('{Escape}');
         } else {
-          fireEvent.scroll(textbox);
+          scrollAndMoveTrigger(textbox);
         }
         await waitFor(() => expect(queryMenuItem('New Customers')).not.toBeInTheDocument());
 
