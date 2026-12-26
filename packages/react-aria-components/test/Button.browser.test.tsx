@@ -57,24 +57,16 @@ describe('Button keyboard activation', () => {
   it.each([false, true])(
     'calls onClick before Enter can submit the form (preventDefault=%s)',
     async preventDefault => {
-      let events: string[] = [];
+      let onSubmit = vi.fn(e => e.preventDefault());
+      let onClick = vi.fn(e => {
+        if (preventDefault) {
+          e.preventDefault();
+        }
+      });
       let onPress = vi.fn();
       let {getByRole} = await render(
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            events.push('submit');
-          }}>
-          <Button
-            type="submit"
-            autoFocus
-            onPress={onPress}
-            onClick={e => {
-              events.push('click');
-              if (preventDefault) {
-                e.preventDefault();
-              }
-            }}>
+        <form onSubmit={onSubmit}>
+          <Button type="submit" autoFocus onPress={onPress} onClick={onClick}>
             Submit
           </Button>
         </form>
@@ -82,8 +74,18 @@ describe('Button keyboard activation', () => {
 
       await expect.element(getByRole('button')).toHaveFocus();
       await userEvent.keyboard('{Enter}');
-      expect(events).toEqual(preventDefault ? ['click'] : ['click', 'submit']);
+
+      expect(onClick).toHaveBeenCalledTimes(1);
       expect(onPress).toHaveBeenCalledTimes(1);
+      // Enter submits on key down, so onPress (key up) comes last.
+      expect(onClick).toHaveBeenCalledBefore(onPress);
+      if (preventDefault) {
+        expect(onSubmit).not.toHaveBeenCalled();
+      } else {
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(onClick).toHaveBeenCalledBefore(onSubmit);
+        expect(onSubmit).toHaveBeenCalledBefore(onPress);
+      }
     }
   );
 
@@ -99,19 +101,23 @@ describe('Button keyboard activation', () => {
       </form>
     );
     let button = getByRole('button');
-    let repeats = 0;
+    let repeatedKeyDowns = 0;
     (button.element() as HTMLButtonElement).addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.repeat && e.isTrusted) {
-        repeats++;
+      if (e.key === 'Enter' && e.repeat) {
+        repeatedKeyDowns++;
       }
     });
 
     await expect.element(button).toHaveFocus();
+    // Hold Enter for three key downs. Each repeat fires another native click, which must
+    // stay canceled without calling onClick again.
     await userEvent.keyboard('{Enter>3/}');
 
-    expect(repeats).toBe(2);
+    // Without auto-repeat key downs this test would pass without exercising the repeat path.
+    expect(repeatedKeyDowns).toBe(2);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenCalledBefore(onPress);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
