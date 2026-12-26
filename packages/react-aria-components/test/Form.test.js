@@ -12,6 +12,7 @@
 
 import {act, pointerMap, render} from '@react-spectrum/test-utils-internal';
 import {Button} from '../src/Button';
+import {CheckboxButton, CheckboxField} from '../src/Checkbox';
 import {createPortal} from 'react-dom';
 import {FieldError} from '../src/FieldError';
 import {Form, FormContext} from '../src/Form';
@@ -365,5 +366,157 @@ describe('Form', () => {
     );
 
     expect(getByTestId('inner')).toHaveClass('context');
+  });
+
+  (parseInt(React.version, 10) >= 19 ? it : it.skip)(
+    'retains server validation errors after a form action when an earlier checkbox has an inline inputRef',
+    async () => {
+      function Test() {
+        let [isAgreed, setAgreed] = React.useState(false);
+        let [errors, formAction] = React.useActionState(
+          () => ({email: 'This email is already registered.'}),
+          {}
+        );
+
+        return (
+          <Form action={formAction} validationErrors={errors}>
+            <CheckboxField
+              name="terms"
+              isSelected={isAgreed}
+              onChange={setAgreed}
+              inputRef={() => {}}>
+              <CheckboxButton>I agree to the terms</CheckboxButton>
+            </CheckboxField>
+            <TextField name="email">
+              <Label>Email</Label>
+              <Input />
+              <FieldError />
+            </TextField>
+            <Button type="submit">Submit</Button>
+          </Form>
+        );
+      }
+
+      let {getByRole, queryByText} = render(<Test />);
+
+      await user.click(getByRole('checkbox', {name: 'I agree to the terms'}));
+      await user.click(getByRole('button', {name: 'Submit'}));
+
+      let emailInput = getByRole('textbox', {name: 'Email'});
+      expect(queryByText('This email is already registered.')).toBeInTheDocument();
+      expect(emailInput).toHaveAttribute('aria-describedby');
+      expect(emailInput.validity.valid).toBe(false);
+    }
+  );
+
+  it('restores form.reset cleanly after multiple fields unmount, including in StrictMode', () => {
+    function Test({showCompany, showEmail}) {
+      return (
+        <React.StrictMode>
+          <Form data-testid="form">
+            {showCompany && (
+              <TextField name="company">
+                <Label>Company</Label>
+                <Input />
+              </TextField>
+            )}
+            {showEmail && (
+              <TextField name="email">
+                <Label>Email</Label>
+                <Input />
+              </TextField>
+            )}
+          </Form>
+        </React.StrictMode>
+      );
+    }
+
+    let {getByTestId, rerender} = render(<Test showCompany showEmail />);
+    let form = getByTestId('form');
+    expect(form.reset).not.toBe(HTMLFormElement.prototype.reset);
+
+    // Unmounting both fields at once (FIFO cleanup order) restores prototype inheritance.
+    rerender(<Test showCompany={false} showEmail={false} />);
+    expect(Object.prototype.hasOwnProperty.call(form, 'reset')).toBe(false);
+    expect(form.reset).toBe(HTMLFormElement.prototype.reset);
+
+    // Remounting both, then unmounting only the first field keeps the patch active for the second.
+    rerender(<Test showCompany showEmail />);
+    let patchedReset = form.reset;
+    expect(patchedReset).not.toBe(HTMLFormElement.prototype.reset);
+
+    rerender(<Test showCompany={false} showEmail />);
+    expect(form.reset).toBe(patchedReset);
+
+    rerender(<Test showCompany={false} showEmail={false} />);
+    expect(Object.prototype.hasOwnProperty.call(form, 'reset')).toBe(false);
+    expect(form.reset).toBe(HTMLFormElement.prototype.reset);
+  });
+
+  it('supports custom form.reset functions and wrappers attached after mount', () => {
+    function Test({showFields}) {
+      return (
+        <Form data-testid="form" validationErrors={{email: 'Server error.'}}>
+          {showFields && (
+            <>
+              <TextField name="company">
+                <Label>Company</Label>
+                <Input />
+              </TextField>
+              <TextField name="email">
+                <Label>Email</Label>
+                <Input />
+                <FieldError />
+              </TextField>
+            </>
+          )}
+        </Form>
+      );
+    }
+
+    let {getByTestId, queryByText, rerender} = render(<Test showFields={false} />);
+    let form = getByTestId('form');
+    let customReset = jest.fn(function () {
+      HTMLFormElement.prototype.reset.call(this);
+    });
+    form.reset = customReset;
+
+    rerender(<Test showFields />);
+    act(() => {
+      form.reset();
+    });
+    expect(customReset).toHaveBeenCalledTimes(1);
+
+    rerender(<Test showFields={false} />);
+    expect(Object.prototype.hasOwnProperty.call(form, 'reset')).toBe(true);
+    expect(form.reset).toBe(customReset);
+
+    // External wrapper attached while fields are mounted should not be overwritten on unmount.
+    delete form.reset;
+    rerender(<Test showFields />);
+    let innerReset = form.reset;
+    let outerReset = jest.fn(function () {
+      innerReset.call(this);
+    });
+    form.reset = outerReset;
+
+    let onReset = jest.fn();
+    form.addEventListener('reset', onReset);
+    rerender(<Test showFields={false} />);
+    expect(form.reset).toBe(outerReset);
+    act(() => {
+      form.reset();
+    });
+    expect(outerReset).toHaveBeenCalledTimes(1);
+    expect(onReset).toHaveBeenCalledTimes(1);
+    form.removeEventListener('reset', onReset);
+
+    // Putting the inner wrapper back after the fields remount should still retain server errors.
+    rerender(<Test showFields />);
+    form.reset = innerReset;
+    act(() => {
+      form.reset();
+    });
+    expect(queryByText('Server error.')).toBeInTheDocument();
   });
 });

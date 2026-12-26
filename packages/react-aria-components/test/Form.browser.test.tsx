@@ -43,3 +43,78 @@ it.skipIf(isFirefox())(
     await expect.element(input).toHaveAttribute('data-focus-visible', 'true');
   }
 );
+
+it('retains server validation errors after a form action when an earlier field unmounts', async () => {
+  function Test() {
+    let [showCompany, setShowCompany] = React.useState(true);
+    let [errors, formAction] = React.useActionState<Record<string, string>>(
+      async () => ({email: 'This email is already registered.'}),
+      {}
+    );
+
+    return (
+      <>
+        <Button onPress={() => setShowCompany(false)}>Hide company</Button>
+        <Form action={formAction} validationErrors={errors}>
+          {showCompany && (
+            <TextField name="company">
+              <Label>Company</Label>
+              <Input />
+              <FieldError />
+            </TextField>
+          )}
+          <TextField name="email">
+            <Label>Email</Label>
+            <Input />
+            <FieldError />
+          </TextField>
+          <Button type="submit">Submit</Button>
+          <Button type="reset">Reset</Button>
+        </Form>
+      </>
+    );
+  }
+
+  await render(<Test />);
+
+  await userEvent.click(page.getByRole('button', {name: 'Hide company'}));
+  await userEvent.click(page.getByRole('button', {name: 'Submit'}));
+
+  let email = page.getByRole('textbox', {name: 'Email'});
+  await expect.element(page.getByText('This email is already registered.')).toBeVisible();
+  await expect.element(email).toHaveAttribute('aria-invalid', 'true');
+
+  // A genuine user reset should still clear the server validation error.
+  await userEvent.click(page.getByRole('button', {name: 'Reset'}));
+  await expect.element(page.getByText('This email is already registered.')).not.toBeInTheDocument();
+  await expect.element(email).not.toHaveAttribute('aria-invalid');
+});
+
+it('does not throw or overwrite form.reset when a form contains a control named reset', async () => {
+  let formRef = React.createRef<HTMLFormElement>();
+  function Test({showEmail}: {showEmail: boolean}) {
+    return (
+      <Form ref={formRef} validationErrors={{email: 'Server error.'}}>
+        <input name="reset" type="hidden" value="keep" />
+        {showEmail && (
+          <TextField name="email">
+            <Label>Email</Label>
+            <Input />
+            <FieldError />
+          </TextField>
+        )}
+        <Button type="reset">Reset</Button>
+      </Form>
+    );
+  }
+
+  let {rerender} = await render(<Test showEmail />);
+  expect(formRef.current?.reset).toBeInstanceOf(HTMLInputElement);
+  await expect.element(page.getByText('Server error.')).toBeVisible();
+
+  await userEvent.click(page.getByRole('button', {name: 'Reset'}));
+  await expect.element(page.getByText('Server error.')).not.toBeInTheDocument();
+
+  await rerender(<Test showEmail={false} />);
+  expect(formRef.current?.reset).toBeInstanceOf(HTMLInputElement);
+});
