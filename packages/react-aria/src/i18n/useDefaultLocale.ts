@@ -39,8 +39,15 @@ export function getDefaultLocale(): Locale {
   };
 }
 
-let currentLocale = getDefaultLocale();
+let currentLocale: Locale | undefined;
 let listeners = new Set<(locale: Locale) => void>();
+
+function getOrComputeDefaultLocale(): Locale {
+  if (!currentLocale) {
+    currentLocale = getDefaultLocale();
+  }
+  return currentLocale;
+}
 
 function updateLocale() {
   currentLocale = getDefaultLocale();
@@ -54,7 +61,7 @@ function updateLocale() {
  */
 export function useDefaultLocale(): Locale {
   let isSSR = useIsSSR();
-  let [defaultLocale, setDefaultLocale] = useState(currentLocale);
+  let [defaultLocale, setDefaultLocale] = useState(getOrComputeDefaultLocale);
 
   useEffect(() => {
     if (listeners.size === 0) {
