@@ -262,6 +262,7 @@ export class ListLayout<T, O extends ListLayoutOptions = ListLayoutOptions>
     if (!this.requestedRect.containsRect(rect)) {
       this.requestedRect = this.requestedRect.union(rect);
       this.rootNodes = this.buildCollection();
+      this.validRect = this.requestedRect.copy();
     }
 
     // Ensure all of the persisted keys are available.
@@ -459,13 +460,68 @@ export class ListLayout<T, O extends ListLayoutOptions = ListLayoutOptions>
       cached.node === node &&
       offset === cached.layoutInfo.rect[offsetProperty] &&
       cached.layoutInfo.rect.intersects(this.validRect) &&
-      cached.validRect.containsRect(cached.layoutInfo.rect.intersection(this.requestedRect))
+      cached.validRect.containsRect(cached.layoutInfo.rect.intersection(this.requestedRect)) &&
+      (this.lastCollection == null ||
+        this.virtualizer!.collection === this.lastCollection ||
+        !this.haveChildrenChanged(cached, node))
     );
+  }
+
+  private haveChildrenChanged(cached: LayoutNode, node: Node<T>): boolean {
+    if (!cached.children) {
+      return false;
+    }
+
+    let collection = this.virtualizer!.collection;
+    let i = 0;
+    if (node.firstChildKey !== undefined && typeof collection.getItem === 'function') {
+      let child = node.firstChildKey != null ? collection.getItem(node.firstChildKey) : null;
+      // Table rows only expose their cells as children.
+      let cellsOnly = node.type === 'item' && child?.type === 'cell';
+      while (child) {
+        if (cellsOnly && child.type !== 'cell') {
+          break;
+        }
+        if (child.type !== 'content') {
+          let cachedChild = cached.children[i++];
+          if (
+            cachedChild == null ||
+            cachedChild.node !== child ||
+            cachedChild.layoutInfo.key !== child.key ||
+            this.haveChildrenChanged(cachedChild, child)
+          ) {
+            return true;
+          }
+        }
+        child = child.nextKey != null ? collection.getItem(child.nextKey) : null;
+      }
+    } else {
+      for (let child of getChildNodes(node, collection)) {
+        if (child.type === 'content') {
+          continue;
+        }
+
+        let cachedChild = cached.children[i++];
+        if (
+          cachedChild == null ||
+          cachedChild.node !== child ||
+          cachedChild.layoutInfo.key !== child.key ||
+          this.haveChildrenChanged(cachedChild, child)
+        ) {
+          return true;
+        }
+      }
+    }
+
+    return i !== cached.children.length;
   }
 
   protected buildChild(node: Node<T>, x: number, y: number, parentKey: Key | null): LayoutNode {
     if (this.isValid(node, this.orientation === 'horizontal' ? x : y)) {
-      return this.layoutNodes.get(node.key)!;
+      let cached = this.layoutNodes.get(node.key)!;
+      if (cached.layoutInfo.parentKey === (parentKey ?? null)) {
+        return cached;
+      }
     }
 
     let layoutNode = this.buildNode(node, x, y);

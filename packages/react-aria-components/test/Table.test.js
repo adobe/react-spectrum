@@ -45,7 +45,7 @@ import {Dialog, DialogTrigger} from '../src/Dialog';
 import {DropIndicator, useDragAndDrop} from '../src/useDragAndDrop';
 import {Label} from '../src/Label';
 import {Modal} from '../src/Modal';
-import React, {useMemo, useState} from 'react';
+import React, {createContext, useContext, useMemo, useState} from 'react';
 import {resizingTests} from 'react-aria/test/table/tableResizingTests.tsx';
 import {setInteractionModality} from 'react-aria/private/interactions/useFocusVisible';
 import * as stories from '../stories/Table.stories';
@@ -1835,6 +1835,151 @@ describe('Table', () => {
 
     await user.keyboard('{ArrowDown}');
     expect(items[1]).not.toHaveAttribute('data-focus-visible-within', 'true');
+  });
+
+  it('should reuse rows laid out while scrolling instead of laying them out again', () => {
+    let items = [];
+    for (let i = 0; i < 1000; i++) {
+      items.push({id: i, foo: 'Foo ' + i, bar: 'Bar ' + i});
+    }
+
+    let laidOutRows = [];
+    class TrackingTableLayout extends TableLayout {
+      buildRow(node, x, y) {
+        laidOutRows.push(node.key);
+        return super.buildRow(node, x, y);
+      }
+    }
+
+    jest.spyOn(window.HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100);
+    jest.spyOn(window.HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 100);
+
+    let table = rowHeight => (
+      <Virtualizer layout={TrackingTableLayout} layoutOptions={{rowHeight}}>
+        <Table aria-label="Test">
+          <TableHeader>
+            <Column isRowHeader>Foo</Column>
+            <Column>Bar</Column>
+          </TableHeader>
+          <TableBody items={items}>
+            {item => (
+              <Row>
+                <Cell>{item.foo}</Cell>
+                <Cell>{item.bar}</Cell>
+              </Row>
+            )}
+          </TableBody>
+        </Table>
+      </Virtualizer>
+    );
+    let {getByRole, getAllByRole, rerender} = render(table(25));
+
+    let grid = getByRole('grid');
+    let scrollTo = scrollTop => {
+      grid.scrollTop = scrollTop;
+      fireEvent.scroll(grid);
+    };
+    let positions = () =>
+      getAllByRole('row')
+        .slice(1)
+        .map(row => [row.textContent, row.parentElement.style.top]);
+
+    for (let scrollTop = 100; scrollTop <= 2000; scrollTop += 100) {
+      scrollTo(scrollTop);
+    }
+
+    laidOutRows = [];
+    scrollTo(2100);
+
+    expect(laidOutRows.filter(key => key < 80)).toEqual([]);
+    expect(laidOutRows.length).toBeGreaterThan(0);
+    let scrolledDown = positions();
+
+    scrollTo(500);
+    let scrolledUp = positions();
+    expect(scrolledUp).not.toEqual(scrolledDown);
+
+    scrollTo(2100);
+    expect(positions()).toEqual(scrolledDown);
+    scrollTo(500);
+    expect(positions()).toEqual(scrolledUp);
+
+    rerender(table(50));
+    let resized = positions();
+    expect(resized.length).toBeGreaterThan(0);
+    for (let [text, top] of resized) {
+      let index = Number(text.match(/Foo (\d+)/)[1]);
+      expect(top).toBe(`${index * 50}px`);
+    }
+  });
+
+  it('should update cell widths of a row laid out while scrolling when its colSpan changes', async () => {
+    let items = [];
+    for (let i = 0; i < 200; i++) {
+      items.push({id: i});
+    }
+
+    let SpanContext = createContext([1, 2]);
+    function SpanCells({id}) {
+      let spans = useContext(SpanContext);
+      return (
+        <>
+          <Cell colSpan={id === 8 ? spans[0] : 1}>A{id}</Cell>
+          <Cell colSpan={id === 8 ? spans[1] : 1}>B{id}</Cell>
+          {id === 8 ? null : <Cell>C{id}</Cell>}
+        </>
+      );
+    }
+    function App() {
+      let [spans, setSpans] = useState([1, 2]);
+      return (
+        <SpanContext.Provider value={spans}>
+          <Button onPress={() => setSpans([2, 1])}>Change colSpan</Button>
+          <Virtualizer layout={TableLayout} layoutOptions={{rowHeight: 25}}>
+            <Table aria-label="Test">
+              <TableHeader>
+                <Column isRowHeader>A</Column>
+                <Column>B</Column>
+                <Column>C</Column>
+              </TableHeader>
+              <TableBody items={items}>
+                {item => (
+                  <Row>
+                    <SpanCells id={item.id} />
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </Virtualizer>
+        </SpanContext.Provider>
+      );
+    }
+
+    jest.spyOn(window.HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 300);
+    jest.spyOn(window.HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 100);
+
+    let {getByRole} = render(<App />);
+    let user = userEvent.setup({delay: null});
+    let grid = getByRole('grid');
+    let scrollTo = scrollTop => {
+      grid.scrollTop = scrollTop;
+      fireEvent.scroll(grid);
+    };
+    let cellWidths = () => {
+      let row = [...grid.querySelectorAll('[role="row"]')].find(row =>
+        row.textContent.startsWith('A8B8')
+      );
+      return [...row.children].map(cell => cell.style.width);
+    };
+
+    for (let scrollTop = 100; scrollTop <= 1500; scrollTop += 100) {
+      scrollTo(scrollTop);
+    }
+    scrollTo(150);
+    expect(cellWidths()).toEqual(['100px', '200px']);
+
+    await user.click(getByRole('button', {name: 'Change colSpan'}));
+    expect(cellWidths()).toEqual(['200px', '100px']);
   });
 
   it('should support virtualizer', async () => {
