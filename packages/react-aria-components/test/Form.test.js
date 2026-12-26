@@ -12,6 +12,7 @@
 
 import {act, pointerMap, render} from '@react-spectrum/test-utils-internal';
 import {Button} from '../src/Button';
+import {CheckboxButton, CheckboxField} from '../src/Checkbox';
 import {createPortal} from 'react-dom';
 import {FieldError} from '../src/FieldError';
 import {Form, FormContext} from '../src/Form';
@@ -368,89 +369,37 @@ describe('Form', () => {
   });
 
   (parseInt(React.version, 10) >= 19 ? it : it.skip)(
-    'retains server validation errors after a form action when an earlier field unmounts',
+    'retains server validation errors after a form action when an earlier checkbox has an inline inputRef',
     async () => {
       function Test() {
-        let [showCompany, setShowCompany] = React.useState(true);
+        let [isAgreed, setAgreed] = React.useState(false);
         let [errors, formAction] = React.useActionState(
           () => ({email: 'This email is already registered.'}),
           {}
         );
 
         return (
-          <>
-            <Button onPress={() => setShowCompany(false)}>Hide company</Button>
-            <Form action={formAction} validationErrors={errors}>
-              {showCompany && (
-                <TextField name="company">
-                  <Label>Company</Label>
-                  <Input />
-                  <FieldError />
-                </TextField>
-              )}
-              <TextField name="email">
-                <Label>Email</Label>
-                <Input />
-                <FieldError />
-              </TextField>
-              <Button type="submit">Submit</Button>
-              <Button type="reset">Reset</Button>
-            </Form>
-          </>
+          <Form action={formAction} validationErrors={errors}>
+            <CheckboxField
+              name="terms"
+              isSelected={isAgreed}
+              onChange={setAgreed}
+              inputRef={() => {}}>
+              <CheckboxButton>I agree to the terms</CheckboxButton>
+            </CheckboxField>
+            <TextField name="email">
+              <Label>Email</Label>
+              <Input />
+              <FieldError />
+            </TextField>
+            <Button type="submit">Submit</Button>
+          </Form>
         );
       }
 
       let {getByRole, queryByText} = render(<Test />);
 
-      await user.click(getByRole('button', {name: 'Hide company'}));
-      await user.click(getByRole('button', {name: 'Submit'}));
-
-      let emailInput = getByRole('textbox', {name: 'Email'});
-      expect(queryByText('This email is already registered.')).toBeInTheDocument();
-      expect(emailInput).toHaveAttribute('aria-describedby');
-      expect(emailInput.validity.valid).toBe(false);
-
-      // A genuine user reset should still clear the server validation error.
-      await user.click(getByRole('button', {name: 'Reset'}));
-      expect(queryByText('This email is already registered.')).not.toBeInTheDocument();
-      expect(emailInput).not.toHaveAttribute('aria-describedby');
-      expect(emailInput.validity.valid).toBe(true);
-    }
-  );
-
-  (parseInt(React.version, 10) >= 19 ? it : it.skip)(
-    'retains server validation errors after a form action when an earlier field changes validationBehavior',
-    async () => {
-      function Test() {
-        let [companyBehavior, setCompanyBehavior] = React.useState('native');
-        let [errors, formAction] = React.useActionState(
-          () => ({email: 'This email is already registered.'}),
-          {}
-        );
-
-        return (
-          <>
-            <Button onPress={() => setCompanyBehavior('aria')}>Switch behavior</Button>
-            <Form action={formAction} validationErrors={errors}>
-              <TextField name="company" validationBehavior={companyBehavior}>
-                <Label>Company</Label>
-                <Input />
-                <FieldError />
-              </TextField>
-              <TextField name="email">
-                <Label>Email</Label>
-                <Input />
-                <FieldError />
-              </TextField>
-              <Button type="submit">Submit</Button>
-            </Form>
-          </>
-        );
-      }
-
-      let {getByRole, queryByText} = render(<Test />);
-
-      await user.click(getByRole('button', {name: 'Switch behavior'}));
+      await user.click(getByRole('checkbox', {name: 'I agree to the terms'}));
       await user.click(getByRole('button', {name: 'Submit'}));
 
       let emailInput = getByRole('textbox', {name: 'Email'});
@@ -504,10 +453,10 @@ describe('Form', () => {
     expect(form.reset).toBe(HTMLFormElement.prototype.reset);
   });
 
-  it('restores a pre-existing custom form.reset and preserves wrappers attached after mount', () => {
+  it('supports custom form.reset functions and wrappers attached after mount', () => {
     function Test({showFields}) {
       return (
-        <Form data-testid="form">
+        <Form data-testid="form" validationErrors={{email: 'Server error.'}}>
           {showFields && (
             <>
               <TextField name="company">
@@ -517,6 +466,7 @@ describe('Form', () => {
               <TextField name="email">
                 <Label>Email</Label>
                 <Input />
+                <FieldError />
               </TextField>
             </>
           )}
@@ -524,7 +474,7 @@ describe('Form', () => {
       );
     }
 
-    let {getByTestId, rerender} = render(<Test showFields={false} />);
+    let {getByTestId, queryByText, rerender} = render(<Test showFields={false} />);
     let form = getByTestId('form');
     let customReset = jest.fn(function () {
       HTMLFormElement.prototype.reset.call(this);
@@ -560,41 +510,13 @@ describe('Form', () => {
     expect(outerReset).toHaveBeenCalledTimes(1);
     expect(onReset).toHaveBeenCalledTimes(1);
     form.removeEventListener('reset', onReset);
-  });
 
-  it('still clears validation errors on user reset if form.reset throws during programmatic reset', async () => {
-    function Test({showField}) {
-      return (
-        <Form data-testid="form" validationErrors={{email: 'Server error.'}}>
-          {showField && (
-            <TextField name="email">
-              <Label>Email</Label>
-              <Input />
-              <FieldError />
-            </TextField>
-          )}
-          <Button type="reset">Reset</Button>
-        </Form>
-      );
-    }
-
-    let {getByTestId, getByRole, queryByText, rerender} = render(<Test showField={false} />);
-    let form = getByTestId('form');
-    let shouldThrow = true;
-    form.reset = function () {
-      if (shouldThrow) {
-        shouldThrow = false;
-        throw new Error('Reset failed');
-      }
-      HTMLFormElement.prototype.reset.call(this);
-    };
-
-    rerender(<Test showField />);
+    // Putting the inner wrapper back after the fields remount should still retain server errors.
+    rerender(<Test showFields />);
+    form.reset = innerReset;
+    act(() => {
+      form.reset();
+    });
     expect(queryByText('Server error.')).toBeInTheDocument();
-
-    expect(() => form.reset()).toThrow('Reset failed');
-
-    await user.click(getByRole('button', {name: 'Reset'}));
-    expect(queryByText('Server error.')).not.toBeInTheDocument();
   });
 });

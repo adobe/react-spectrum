@@ -38,6 +38,7 @@ const formResetStates = new WeakMap<EventTarget, FormResetState>();
 function patchFormReset(form: HTMLFormElement): () => void {
   let state = formResetStates.get(form);
   if (!state) {
+    // A control whose name or id is "reset" shadows form.reset, and assigning to it throws.
     if (typeof form.reset !== 'function') {
       return () => {};
     }
@@ -50,15 +51,18 @@ function patchFormReset(form: HTMLFormElement): () => void {
       originalReset,
       hadOwnReset,
       patchedReset: () => {
-        let prevIgnored = entry.isIgnoredReset;
+        // External code may put an earlier wrapper back on the form after the fields remounted,
+        // so flag the state that the current listeners read.
+        let active = formResetStates.get(form) ?? entry;
+        let prevIgnored = active.isIgnoredReset;
         // React uses MessageChannel for scheduling, so ignore 'message' events.
-        entry.isIgnoredReset =
+        active.isIgnoredReset =
           !window.event ||
           (window.event.type === 'message' && getEventTarget(window.event) instanceof MessagePort);
         try {
           entry.originalReset.call(form);
         } finally {
-          entry.isIgnoredReset = prevIgnored;
+          active.isIgnoredReset = prevIgnored;
         }
       }
     };
@@ -73,13 +77,7 @@ function patchFormReset(form: HTMLFormElement): () => void {
   }
 
   state.count++;
-
-  let released = false;
   return () => {
-    if (released) {
-      return;
-    }
-    released = true;
     state.count--;
     if (state.count === 0) {
       formResetStates.delete(form);
