@@ -24,7 +24,7 @@ import {enableShadowDOM} from 'react-stately/private/flags/flags';
 import {FocusScope, useFocusManager} from '../../src/focus/FocusScope';
 import {focusScopeTree} from '../../src/focus/FocusScope';
 import {Provider} from '@adobe/react-spectrum/Provider';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {Suspense, useEffect, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
 import {Example as StorybookExample} from '../../stories/focus/FocusScope.stories';
 import {UNSAFE_PortalProvider} from '../../src/overlays/PortalProvider';
@@ -2733,6 +2733,100 @@ if (parseInt(React.version, 10) >= 17) {
       // Cleanup
       unmount();
       cleanup();
+    });
+
+    it('should not create a cycle when a scope suspends and resumes below another scope', async function () {
+      let resolve;
+      let promise = new Promise(r => {
+        resolve = r;
+      });
+      let loaded = false;
+      promise.then(() => {
+        loaded = true;
+      });
+
+      function Load() {
+        if (!loaded) {
+          throw promise;
+        }
+        return null;
+      }
+
+      let setLoadingExternal;
+      function App() {
+        let [isLoading, setLoading] = useState(false);
+        setLoadingExternal = setLoading;
+        let [isBOpen, setBOpen] = useState(false);
+        let [isCOpen, setCOpen] = useState(false);
+        return (
+          <>
+            <Suspense fallback={null}>
+              <FocusScope contain autoFocus>
+                {isLoading && <Load />}
+                <button onClick={() => setBOpen(true)}>Open B</button>
+              </FocusScope>
+            </Suspense>
+            {isBOpen && (
+              <FocusScope contain autoFocus>
+                <button onClick={() => resolve()}>Resume A</button>
+                <button onClick={() => setCOpen(true)}>Open C</button>
+              </FocusScope>
+            )}
+            {isCOpen && (
+              <FocusScope contain autoFocus>
+                <button>C is open</button>
+              </FocusScope>
+            )}
+          </>
+        );
+      }
+
+      let {getByRole, queryByRole} = render(<App />);
+
+      await user.click(getByRole('button', {name: 'Open B'}));
+
+      // Suspend A outside of an event handler. Suspending in response to
+      // synchronous input logs an error, and suspending in a transition
+      // keeps the previous UI mounted so the scope never unmounts.
+      act(() => {
+        setLoadingExternal(true);
+      });
+      expect(queryByRole('button', {name: 'Open B'})).toBeNull();
+
+      // B is the only scope left in the tree after A suspends, and focus
+      // inside B makes it the active scope that A resumes below.
+      expect([...focusScopeTree.traverse()]).toHaveLength(1);
+      act(() => {
+        getByRole('button', {name: 'Resume A'}).focus();
+      });
+      expect(document.activeElement).toBe(getByRole('button', {name: 'Resume A'}));
+
+      await user.click(getByRole('button', {name: 'Resume A'}));
+
+      // The Suspense retry is scheduled on a macrotask, which fake timers block.
+      jest.useRealTimers();
+      await waitFor(() => {
+        expect(getByRole('button', {name: 'Open B'})).toBeTruthy();
+      });
+      jest.useFakeTimers();
+
+      // A resumed below B, so the tree contains exactly A and B. Traverse
+      // with a bound so a cycle (A containing B containing A) fails this
+      // assertion instead of recursing until the stack overflows, and so
+      // the regression is caught here rather than only if mounting C
+      // happens to traverse the tree.
+      let scopes = [];
+      for (let node of focusScopeTree.traverse()) {
+        scopes.push(node);
+        if (scopes.length > 2) {
+          break;
+        }
+      }
+      expect(scopes).toHaveLength(2);
+
+      await user.click(getByRole('button', {name: 'Open C'}));
+
+      expect(getByRole('button', {name: 'C is open'})).toBeTruthy();
     });
   });
 
