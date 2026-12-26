@@ -37,6 +37,10 @@ export function useCloseOnScroll(opts: CloseOnScrollOptions): void {
       return;
     }
 
+    // Capture the trigger's position so we only close if it moved. Scroll anchoring scrolls without moving it.
+    // https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview
+    let initialRect = triggerRef.current?.getBoundingClientRect();
+
     let onScroll = (e: Event) => {
       // Ignore if scrolling an scrollable region outside the trigger's tree.
       let target = getEventTarget(e);
@@ -56,6 +60,15 @@ export function useCloseOnScroll(opts: CloseOnScrollOptions): void {
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         (target === triggerRef.current && target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+
+      let rect = triggerRef.current.getBoundingClientRect();
+      if (
+        initialRect &&
+        Math.abs(rect.top - initialRect.top) < 1 &&
+        Math.abs(rect.left - initialRect.left) < 1
       ) {
         return;
       }

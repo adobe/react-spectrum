@@ -214,7 +214,12 @@ describe('Tooltip', () => {
     // Tooltip should not be visible on scroll
     let scrollContainer = getByTestId('scroll-container');
     expect(scrollContainer).toBeInTheDocument();
+    // Simulate the trigger moving.
+    let rectSpy = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 100, 0, 0));
     fireEvent.scroll(scrollContainer, {target: {top: 100}});
+    rectSpy.mockRestore();
     expect(tooltip1).not.toBeVisible();
   });
 

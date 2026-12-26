@@ -1039,7 +1039,12 @@ describe('ComboBox', function () {
 
       let listbox = getByRole('listbox');
       expect(listbox).toBeInTheDocument();
+      // Simulate the trigger moving.
+      let rectSpy = jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 100, 0, 0));
       fireEvent.scroll(document.body);
+      rectSpy.mockRestore();
       act(() => {
         jest.runAllTimers();
       });

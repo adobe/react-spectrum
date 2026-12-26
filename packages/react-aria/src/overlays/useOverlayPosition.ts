@@ -13,7 +13,12 @@
 import {addEvent} from '../utils/domHelpers';
 import {calculatePosition, getRect, PositionResult} from './calculatePosition';
 import {DOMAttributes, RefObject} from '@react-types/shared';
-import {getActiveElement, isFocusWithin} from '../utils/shadowdom/DOMFunctions';
+import {
+  getActiveElement,
+  getEventTarget,
+  isFocusWithin,
+  nodeContains
+} from '../utils/shadowdom/DOMFunctions';
 import {getPropagationTargets} from '../utils/shadowdom/DOMFunctions';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useCloseOnScroll} from './useCloseOnScroll';
@@ -392,6 +397,28 @@ export function useOverlayPosition(props: AriaPositionProps): PositionAria {
     isOpen,
     onClose: onClose && close
   });
+
+  // If a scroll didn't move the trigger, the overlay stays open, so keep it aligned with the trigger.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    let onScroll = (e: Event) => {
+      let target = getEventTarget(e);
+      // Ignore scrolling in regions that don't contain the trigger, e.g. the overlay itself.
+      if (
+        !targetRef.current ||
+        (target instanceof Node && !nodeContains(target, targetRef.current))
+      ) {
+        return;
+      }
+
+      updatePosition();
+    };
+
+    return addEvent(getPropagationTargets(targetRef.current), 'scroll', onScroll, true);
+  }, [isOpen, targetRef, updatePosition]);
 
   return {
     overlayProps: {

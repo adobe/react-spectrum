@@ -25,7 +25,7 @@ import {LoadingSpinner, MyListBoxItem} from './utils';
 import {Meta, StoryObj} from '@storybook/react';
 import {Modal, ModalOverlay} from '../src/Modal';
 import {Popover} from '../src/Popover';
-import React, {JSX, useMemo, useState} from 'react';
+import React, {JSX, useEffect, useMemo, useState} from 'react';
 import styles from '../example/index.css';
 import {Tag, TagGroup} from 'vanilla-starter/TagGroup';
 import {useAsyncList} from 'react-stately/useAsyncList';
@@ -703,6 +703,49 @@ export const ComboBoxScrollToFirstEnabledItem: ComboBoxStory = {
   parameters: {
     description: {
       data: 'Focus the input and press ArrowDown. Focus moves to "Cat", the first enabled option, and the list should scroll so "Cat" is visible. Check with StrictMode both on and off (see #10690).'
+    }
+  }
+};
+
+function ScrollAnchoringExample() {
+  let [height, setHeight] = useState(1500);
+  useEffect(() => {
+    let id = setInterval(() => setHeight(h => (h === 1500 ? 1800 : 1500)), 3000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div>
+      <div style={{height}}>The height of this block changes every 3 seconds.</div>
+      <div style={{height: 1000}}>Static content between that block and the field.</div>
+      <ComboBox>
+        <Label style={{display: 'block'}}>Animal</Label>
+        <div style={{display: 'flex'}}>
+          <Input />
+          <Button>
+            <span aria-hidden="true" style={{padding: '0 2px'}}>
+              ▼
+            </span>
+          </Button>
+        </div>
+        <Popover>
+          <ListBox className={styles.menu}>
+            <MyListBoxItem>Cat</MyListBoxItem>
+            <MyListBoxItem>Camel</MyListBoxItem>
+            <MyListBoxItem>Cow</MyListBoxItem>
+          </ListBox>
+        </Popover>
+      </ComboBox>
+      <div style={{height: 2000}} />
+    </div>
+  );
+}
+
+export const ComboBoxScrollAnchoring: ComboBoxStory = {
+  render: () => <ScrollAnchoringExample />,
+  parameters: {
+    description: {
+      data: 'Scroll down until the field is in view, type "c", and wait. When the block above changes height the page scrolls but the field stays in place, so the list should stay open and keep the typed text. Scrolling the page yourself should still close it (see #11163).'
     }
   }
 };
