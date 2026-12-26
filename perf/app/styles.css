@@ -294,6 +294,13 @@ output {
 .project-tree [data-record] {
   height: auto;
 }
+.virtual-tree {
+  width: 700px;
+  height: 400px;
+  overflow: auto;
+  border: 1px solid #bcc6d3;
+  margin-top: 12px;
+}
 .tree-content {
   display: flex;
   align-items: center;

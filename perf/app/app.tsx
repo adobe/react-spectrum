@@ -38,7 +38,13 @@ import {DndFixture} from './dnd';
 import {InfiniteTableFixture, ReorderFixture} from './workflows';
 import {measurement} from './measure';
 import {MeasuredTableFixture} from './measured-table';
-import {MutationFixture, ProjectNode, TreeFixture, VariableFixture} from './advanced-collections';
+import {
+  MutationFixture,
+  ProjectNode,
+  TreeFixture,
+  VariableFixture,
+  VirtualTreeFixture
+} from './advanced-collections';
 import React, {useState} from 'react';
 import {sizes} from '../scenarios.mjs';
 import './styles.css';
@@ -87,6 +93,19 @@ const replacement =
         id: `replacement-${i}`,
         name: `New record ${i}`
       }))
+    : [];
+const virtualTree: ProjectNode[] =
+  fixture === 'tree-virtual'
+    ? [
+        {
+          id: 'project-0',
+          name: 'Project 0',
+          children: Array.from({length: size}, (_, j) => ({
+            id: `file-0-${j}`,
+            name: `File 0-${j}`
+          }))
+        }
+      ]
     : [];
 const projects: ProjectNode[] =
   fixture === 'tree'
@@ -344,6 +363,8 @@ function App() {
             <MutationFixture items={projectRecords} nextPage={nextPage} replacement={replacement} />
           ) : fixture === 'tree' ? (
             <TreeFixture items={projects} />
+          ) : fixture === 'tree-virtual' ? (
+            <VirtualTreeFixture items={virtualTree} />
           ) : fixture === 'table' ? (
             <TableFixture />
           ) : fixture === 'resize' ? (

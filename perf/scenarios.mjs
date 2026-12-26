@@ -173,6 +173,17 @@ export const scenarios = [
   {id: 'tree.expand', fixture: 'tree', label: 'Expand a project containing 50 files'},
   {id: 'tree.navigate', fixture: 'tree', label: 'Move keyboard focus into an expanded project'},
   {id: 'tree.collapse', fixture: 'tree', label: 'Collapse a project containing 50 files'},
+  {
+    id: 'tree-virtual.keyboard',
+    fixture: 'tree-virtual',
+    label: 'Move keyboard focus with PageDown in a virtualized tree of 10,000 rows'
+  },
+  {
+    id: 'tree-virtual.scroll',
+    fixture: 'tree-virtual',
+    label: 'Scroll through a virtualized tree of 10,000 rows',
+    metric: 'frameMean'
+  },
   {id: 'resize.mount', fixture: 'resize', label: 'Mount a nonvirtualized 500-row table'},
   {id: 'resize.container', fixture: 'resize', label: 'Narrow a 500-row table for a side panel'},
   {id: 'form.mount', fixture: 'form', label: 'Mount 30 mixed form controls'},
@@ -214,6 +225,7 @@ export const sizes = {
   variable: 10000,
   collection: 100,
   tree: 1000,
+  'tree-virtual': 10000,
   resize: 500,
   form: 30,
   dnd: 200,

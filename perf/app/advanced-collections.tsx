@@ -158,3 +158,37 @@ export function TreeFixture({items}: {items: ProjectNode[]}) {
     </Tree>
   );
 }
+
+function VirtualTreeItem({node}: {node: ProjectNode}) {
+  return (
+    <TreeItem id={node.id} textValue={node.name} data-record={node.id}>
+      <TreeItemContent>
+        {({hasChildItems, isExpanded}) => (
+          <div className="tree-content">
+            {hasChildItems && (
+              <Button slot="chevron" aria-label={`Toggle ${node.name}`}>
+                {isExpanded ? '▾' : '▸'}
+              </Button>
+            )}
+            {node.name}
+          </div>
+        )}
+      </TreeItemContent>
+      <Collection items={node.children}>{child => <VirtualTreeItem node={child} />}</Collection>
+    </TreeItem>
+  );
+}
+
+export function VirtualTreeFixture({items}: {items: ProjectNode[]}) {
+  return (
+    <Virtualizer layout={ListLayout} layoutOptions={{rowHeight: 32}}>
+      <Tree
+        aria-label="Project files"
+        className="virtual-tree"
+        items={items}
+        defaultExpandedKeys={['project-0']}>
+        {node => <VirtualTreeItem node={node} />}
+      </Tree>
+    </Virtualizer>
+  );
+}

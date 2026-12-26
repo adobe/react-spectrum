@@ -171,14 +171,14 @@ export function useGridListItem<T>(
       let parent = state.collection.getItem(node.parentKey);
       if (parent) {
         // siblings must exist because our original node exists
-        let siblings = getDirectChildren(parent, state.collection);
-        setSize = [...siblings].filter(row => row.type === 'item').length;
-        if (index > 0 && siblings[0].type !== 'item') {
+        let siblings = getSiblingInfo(parent, state.collection);
+        setSize = siblings.itemCount;
+        if (index > 0 && !siblings.firstChildIsItem) {
           index -= 1; // subtract one for the parent item's content node
         }
       }
     } else {
-      setSize = [...state.collection].filter(row => row.level === 0 && row.type === 'item').length;
+      setSize = getRootItemCount(state.collection);
     }
 
     treeGridRowProps = {
@@ -534,16 +534,65 @@ function last(walker: TreeWalker) {
   return next;
 }
 
-function getDirectChildren<T>(parent: RSNode<T>, collection: Collection<RSNode<T>>) {
+interface SiblingInfo {
+  itemCount: number;
+  firstChildIsItem: boolean;
+}
+
+interface CollectionSiblingCache {
+  byParent: Map<Key, SiblingInfo>;
+  rootItemCount?: number;
+}
+
+const siblingCache = new WeakMap<object, CollectionSiblingCache>();
+
+function getCollectionSiblingCache(collection: object): CollectionSiblingCache {
+  let cache = siblingCache.get(collection);
+  if (!cache) {
+    cache = {byParent: new Map()};
+    siblingCache.set(collection, cache);
+  }
+  return cache;
+}
+
+function getSiblingInfo<T>(parent: RSNode<T>, collection: Collection<RSNode<T>>): SiblingInfo {
+  let cache = getCollectionSiblingCache(collection);
+  let cached = cache.byParent.get(parent.key);
+  if (cached) {
+    return cached;
+  }
+
   // We can't assume that we can use firstChildKey because if a person builds a tree using hooks, they would not have access to that property (using type Node vs CollectionNode)
   // Instead, get all children and start at the first node (rather than just using firstChildKey) and only look at its siblings
   let children = collection.getChildren?.(parent.key);
-  let childArray = children ? Array.from(children) : [];
-  let node = childArray.length > 0 ? childArray[0] : null;
-  let siblings: RSNode<T>[] = [];
+  let node: RSNode<T> | null = children?.[Symbol.iterator]().next().value ?? null;
+  let firstChild = node;
+  let itemCount = 0;
   while (node) {
-    siblings.push(node);
+    if (node.type === 'item') {
+      itemCount++;
+    }
     node = node.nextKey != null ? collection.getItem(node.nextKey) : null;
   }
-  return siblings;
+
+  let info: SiblingInfo = {
+    itemCount,
+    firstChildIsItem: firstChild?.type === 'item'
+  };
+  cache.byParent.set(parent.key, info);
+  return info;
+}
+
+function getRootItemCount<T>(collection: Collection<RSNode<T>>): number {
+  let cache = getCollectionSiblingCache(collection);
+  if (cache.rootItemCount == null) {
+    let count = 0;
+    for (let row of collection) {
+      if (row.level === 0 && row.type === 'item') {
+        count++;
+      }
+    }
+    cache.rootItemCount = count;
+  }
+  return cache.rootItemCount;
 }

@@ -857,6 +857,45 @@ export const drivers = {
       }
     }
   },
+  'tree-virtual': {
+    prepare: ({page}) => page.locator('.virtual-tree [data-record="file-0-0"]').focus(),
+    verify: async ({page, size}) => {
+      if ((await page.locator('.virtual-tree [role="row"]').count()) >= size) {
+        throw new Error('Expected a virtualized tree, not every row in the DOM.');
+      }
+      let setSize = await page
+        .locator('.virtual-tree [data-record^="file-"]')
+        .first()
+        .getAttribute('aria-setsize');
+      if (setSize !== String(size)) {
+        throw new Error('Visible tree rows do not report the full sibling count.');
+      }
+    },
+    actions: {
+      keyboard: {
+        spec: () =>
+          press('PageDown', '.virtual-tree', [
+            condition('.virtual-tree [data-record="file-0-12"]', {focused: true})
+          ])
+      },
+      scroll: {
+        spec: () =>
+          scroll('.virtual-tree', [condition('.virtual-tree [data-record="file-0-124"]')]),
+        verify: async ({page}) => {
+          let visible = await page
+            .locator('.virtual-tree [data-record="file-0-124"]')
+            .evaluate(row => {
+              let viewport = row.closest('.virtual-tree').getBoundingClientRect();
+              let rect = row.getBoundingClientRect();
+              return rect.bottom > viewport.top && rect.top < viewport.bottom;
+            });
+          if (!visible) {
+            throw new Error('Scrolling did not bring row 124 into view.');
+          }
+        }
+      }
+    }
+  },
   resize: {
     prepare: ({page}) =>
       page.waitForFunction(() => {
