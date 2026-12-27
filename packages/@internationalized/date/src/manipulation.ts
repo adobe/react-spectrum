@@ -233,17 +233,21 @@ export function setTime(
 }
 
 function balanceTime(time: Mutable<AnyTime>): number {
-  time.second += Math.floor(time.millisecond / 1000);
-  time.millisecond = nonNegativeMod(time.millisecond, 1000);
+  // Convert to milliseconds so fractional units (e.g. {hours: 0.5} from
+  // parseDuration) carry into smaller units instead of staying on the field.
+  let totalMs = Math.round(
+    ((time.hour * 60 + time.minute) * 60 + time.second) * 1000 + time.millisecond
+  );
 
-  time.minute += Math.floor(time.second / 60);
-  time.second = nonNegativeMod(time.second, 60);
+  let days = Math.floor(totalMs / (24 * 60 * 60 * 1000));
+  totalMs -= days * 24 * 60 * 60 * 1000;
 
-  time.hour += Math.floor(time.minute / 60);
-  time.minute = nonNegativeMod(time.minute, 60);
-
-  let days = Math.floor(time.hour / 24);
-  time.hour = nonNegativeMod(time.hour, 24);
+  time.hour = Math.floor(totalMs / (60 * 60 * 1000));
+  totalMs -= time.hour * 60 * 60 * 1000;
+  time.minute = Math.floor(totalMs / (60 * 1000));
+  totalMs -= time.minute * 60 * 1000;
+  time.second = Math.floor(totalMs / 1000);
+  time.millisecond = totalMs - time.second * 1000;
 
   return days;
 }
@@ -253,14 +257,6 @@ export function constrainTime(time: Mutable<AnyTime>): void {
   time.second = Math.max(0, Math.min(time.second, 59));
   time.minute = Math.max(0, Math.min(time.minute, 59));
   time.hour = Math.max(0, Math.min(time.hour, 23));
-}
-
-function nonNegativeMod(a: number, b: number) {
-  let result = a % b;
-  if (result < 0) {
-    result += b;
-  }
-  return result;
 }
 
 function addTimeFields(time: Mutable<AnyTime>, duration: TimeDuration): number {
