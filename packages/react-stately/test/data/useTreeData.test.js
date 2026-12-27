@@ -55,6 +55,7 @@ describe('useTreeData', function () {
 
     expect(result.current.getItem('John').children).toHaveLength(0);
     expect(result.current.getItem('Suzie')).toBeUndefined();
+    // Moving the removed item must not add it back to the tree.
     act(() => {
       result.current.move('Suzie', null, 0);
     });
