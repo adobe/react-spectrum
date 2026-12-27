@@ -24,6 +24,9 @@ import {
   IslamicTabularCalendar,
   IslamicUmalquraCalendar,
   JapaneseCalendar,
+  parseDateTime,
+  parseDuration,
+  parseTime,
   PersianCalendar,
   TaiwanCalendar,
   Time,
@@ -958,6 +961,33 @@ describe('CalendarDateTime manipulation', function () {
       new CalendarDateTime(2024, 12, 31, 23, 45, 0, 0)
     );
   });
+
+  it('should round-trip through toString and parseDateTime after adding fractional time units', function () {
+    let start = parseDateTime('2025-01-01T09:00');
+    let moved = start.add({hours: 0.5});
+    expect(moved.toString()).toBe('2025-01-01T09:30:00');
+    expect(parseDateTime(moved.toString())).toEqual(moved);
+    expect(moved.subtract({hours: 0.5})).toEqual(start);
+  });
+
+  it('should round-trip fractional durations from parseDuration', function () {
+    let start = parseDateTime('2025-01-01T09:00');
+    let duration = parseDuration('PT5.5S');
+    let withDuration = start.add(duration);
+    expect(withDuration.toString()).toBe('2025-01-01T09:00:05.5');
+    expect(parseDateTime(withDuration.toString())).toEqual(withDuration);
+    expect(withDuration.subtract(duration)).toEqual(start);
+    expect(start.subtract(duration).add(duration)).toEqual(start);
+  });
+
+  it('should return to the original time when adding and subtracting fractional time units', function () {
+    let date = new CalendarDateTime(2025, 1, 1, 9, 0, 0, 0);
+    expect(date.add({hours: 0.5}).subtract({hours: 0.5})).toEqual(date);
+    expect(date.add({minutes: 1.5}).subtract({minutes: 1.5})).toEqual(date);
+    expect(date.add({seconds: 5.5}).subtract({seconds: 5.5})).toEqual(date);
+    expect(date.subtract({hours: 0.5}).add({hours: 0.5})).toEqual(date);
+    expect(date.subtract({seconds: 5.5}).add({seconds: 5.5})).toEqual(date);
+  });
 });
 
 describe('ZonedDateTime manipulation', function () {
@@ -1035,6 +1065,24 @@ describe('Time manipulation', function () {
   it('should carry fractional time units into smaller units when subtracting', function () {
     expect(new Time(9, 0).subtract({hours: 0.5})).toEqual(new Time(8, 30));
     expect(new Time(0, 15).subtract({hours: 0.5})).toEqual(new Time(23, 45));
+  });
+
+  it('should round-trip through toString and parseTime after adding fractional time units', function () {
+    let start = new Time(9, 0);
+    let moved = start.add({hours: 0.5});
+    expect(moved.toString()).toBe('09:30:00');
+    expect(parseTime(moved.toString())).toEqual(moved);
+    expect(moved.subtract({hours: 0.5})).toEqual(start);
+  });
+
+  it('should round-trip fractional durations from parseDuration', function () {
+    let start = new Time(9, 0);
+    let duration = parseDuration('PT5.5S');
+    let withDuration = start.add(duration);
+    expect(withDuration.toString()).toBe('09:00:05.5');
+    expect(parseTime(withDuration.toString())).toEqual(withDuration);
+    expect(withDuration.subtract(duration)).toEqual(start);
+    expect(start.subtract(duration).add(duration)).toEqual(start);
   });
 
   it('should clamp negative fields to 0', function () {
