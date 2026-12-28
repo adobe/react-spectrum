@@ -202,7 +202,7 @@ export function useAutocomplete<T>(
       queuedActiveDescendant.current &&
       !document.getElementById(queuedActiveDescendant.current)
     ) {
-      // If we recieve a focus event refocusing the collection, either we have newly refocused the input and are waiting for the
+      // If we receive a focus event refocusing the collection, either we have newly refocused the input and are waiting for the
       // wrapped collection to refocus the previously focused node if any OR
       // we are in a state where we've filtered to such a point that there aren't any matching items in the collection to focus.
       // In this case we want to clear tracked item if any and clear active descendant
@@ -221,7 +221,7 @@ export function useAutocomplete<T>(
     if (node != null) {
       // If useSelectableCollection isn't passed shouldUseVirtualFocus even when useAutocomplete provides it
       // that means the collection doesn't support it (e.g. Table). If that is the case, we need to disable it here regardless
-      // of what the user's provided so that the input doesn't recieve the onKeyDown and autocomplete props.
+      // of what the user's provided so that the input doesn't receive the onKeyDown and autocomplete props.
       if (node.getAttribute('tabindex') != null) {
         setShouldUseVirtualFocus(false);
       }
@@ -230,7 +230,7 @@ export function useAutocomplete<T>(
   useLayoutEffect(() => {
     if (collectionNode != null) {
       // When typing forward, we want to delay the setting of active descendant to not interrupt the native screen reader announcement
-      // of the letter you just typed. If we recieve another focus event then we clear the queued update
+      // of the letter you just typed. If we receive another focus event then we clear the queued update
       collectionNode.addEventListener('focusin', updateActiveDescendantEvent);
     }
     return () => {
