@@ -10,6 +10,11 @@
  * governing permissions and limitations under the License.
  */
 
+import {act, render} from '@react-spectrum/test-utils-internal';
+import {mergeProps} from '../../src/utils/mergeProps';
+import React from 'react';
+import {useId} from '../../src/utils/useId';
+
 describe('useId', function () {
   let OriginalFinalizationRegistry = global.FinalizationRegistry;
 
@@ -154,5 +159,42 @@ describe('useId', function () {
 
       document.body.removeChild(container);
     });
+  });
+});
+
+describe('mergeIds', function () {
+  it('applies an id merged by a component that mounts after the id owner committed', function () {
+    let OwnerIdContext = React.createContext(null);
+    function Owner({children}) {
+      let id = useId();
+      return (
+        <OwnerIdContext.Provider value={id}>
+          <div data-testid="owner" aria-controls={id} />
+          {children}
+        </OwnerIdContext.Provider>
+      );
+    }
+
+    function Child() {
+      let {id} = mergeProps({id: React.useContext(OwnerIdContext)}, {id: useId('custom-id')});
+      return <div data-testid="child" id={id} />;
+    }
+
+    let show;
+    function MountLater() {
+      let [isShown, setShown] = React.useState(false);
+      show = () => setShown(true);
+      return isShown ? <Child /> : null;
+    }
+
+    let tree = render(
+      <Owner>
+        <MountLater />
+      </Owner>
+    );
+    // Nothing else re-renders the owner, but it should still point to the merged id.
+    act(() => show());
+    let controls = tree.getByTestId('owner').getAttribute('aria-controls');
+    expect(document.getElementById(controls)).toBe(tree.getByTestId('child'));
   });
 });

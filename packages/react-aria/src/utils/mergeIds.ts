@@ -11,6 +11,8 @@
  */
 
 export let idsUpdaterMap: Map<string, {current: string | null}[]> = new Map();
+// Refs updated by mergeIds, applied by the next useId effect that runs.
+export let pendingIdUpdates: Set<{current: string | null}> = new Set();
 
 /**
  * Merges two ids.
@@ -23,13 +25,19 @@ export function mergeIds(idA: string, idB: string): string {
 
   let setIdsA = idsUpdaterMap.get(idA);
   if (setIdsA) {
-    setIdsA.forEach(ref => (ref.current = idB));
+    setIdsA.forEach(ref => {
+      ref.current = idB;
+      pendingIdUpdates.add(ref);
+    });
     return idB;
   }
 
   let setIdsB = idsUpdaterMap.get(idB);
   if (setIdsB) {
-    setIdsB.forEach(ref => (ref.current = idA));
+    setIdsB.forEach(ref => {
+      ref.current = idA;
+      pendingIdUpdates.add(ref);
+    });
     return idA;
   }
 
