@@ -177,7 +177,8 @@ export class IslamicUmalquraCalendar extends IslamicCivilCalendar {
     }
 
     if (!UMALQURA_YEAR_START_TABLE) {
-      UMALQURA_YEAR_START_TABLE = new Uint32Array(UMALQURA_YEAR_END - UMALQURA_YEAR_START + 1);
+      // One extra entry marks the end of the last year, so its length can be computed too.
+      UMALQURA_YEAR_START_TABLE = new Uint32Array(UMALQURA_YEAR_END - UMALQURA_YEAR_START + 2);
 
       let yearStart = 0;
       for (let year = UMALQURA_YEAR_START; year <= UMALQURA_YEAR_END; year++) {
@@ -186,14 +187,15 @@ export class IslamicUmalquraCalendar extends IslamicCivilCalendar {
           yearStart += umalquraMonthLength(year, i);
         }
       }
+      UMALQURA_YEAR_START_TABLE[UMALQURA_YEAR_END + 1 - UMALQURA_YEAR_START] = yearStart;
     }
   }
 
   fromJulianDay(jd: number): CalendarDate {
     let days = jd - CIVIL_EPOC;
     let startDays = umalquraYearStart(UMALQURA_YEAR_START);
-    let endDays = umalquraYearStart(UMALQURA_YEAR_END);
-    if (days < startDays || days > endDays) {
+    let endDays = umalquraYearStart(UMALQURA_YEAR_END + 1);
+    if (days < startDays || days >= endDays) {
       return super.fromJulianDay(jd);
     } else {
       let y = UMALQURA_YEAR_START - 1;
