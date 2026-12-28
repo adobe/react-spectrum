@@ -2794,8 +2794,12 @@ if (parseInt(React.version, 10) >= 17) {
       expect(queryByRole('button', {name: 'Open B'})).toBeNull();
 
       // B is the only scope left in the tree after A suspends, and focus
-      // inside B makes it the active scope that A resumes below.
-      expect([...focusScopeTree.traverse()]).toHaveLength(1);
+      // inside B makes it the active scope that A resumes below. React 17
+      // does not disconnect layout effects when a Suspense boundary hides
+      // its content, so A remains in the tree as B's parent while suspended.
+      expect([...focusScopeTree.traverse()]).toHaveLength(
+        parseInt(React.version, 10) >= 18 ? 1 : 2
+      );
       act(() => {
         getByRole('button', {name: 'Resume A'}).focus();
       });
@@ -2810,7 +2814,8 @@ if (parseInt(React.version, 10) >= 17) {
       });
       jest.useFakeTimers();
 
-      // A resumed below B, so the tree contains exactly A and B. Traverse
+      // A resumed, so the tree contains exactly A and B (below B on
+      // React 18+, still above B on React 17). Traverse
       // with a bound so a cycle (A containing B containing A) fails this
       // assertion instead of recursing until the stack overflows, and so
       // the regression is caught here rather than only if mounting C
