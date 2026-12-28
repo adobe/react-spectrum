@@ -211,17 +211,18 @@ function subscribe(onStoreChange: () => void): () => void {
 // Returns whether the component was first rendered on the server or during hydration, and keeps
 // returning that value afterward. Unlike useIsSSR, this does not re-render the component after
 // hydration: the layout effect makes the client snapshot match the server snapshot before React
-// compares them, which happens in a passive effect.
+// compares them, which happens in a passive effect. The ref only affects that comparison. The
+// returned value is always the one from the first render.
 function useDidSSR(): boolean {
-  let didSSR = useRef(false);
-  let getDidSSRSnapshot = useCallback(() => didSSR.current, []);
-  let isSSR = React['useSyncExternalStore'](subscribe, getDidSSRSnapshot, getServerSnapshot);
+  let didSSRRef = useRef(false);
+  let getDidSSRSnapshot = useCallback(() => didSSRRef.current, []);
+  let [didSSR] = useState(
+    React['useSyncExternalStore'](subscribe, getDidSSRSnapshot, getServerSnapshot)
+  );
   useClientLayoutEffect(() => {
-    if (isSSR) {
-      didSSR.current = true;
-    }
-  }, [isSSR]);
-  return isSSR;
+    didSSRRef.current = didSSR;
+  }, [didSSR]);
+  return didSSR;
 }
 
 /**

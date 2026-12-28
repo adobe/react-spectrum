@@ -233,6 +233,28 @@ describe('SSRProvider', function () {
       expect(new Set([hydratedId, mountedId, clientId]).size).toBe(3);
     });
 
+    it('should keep server rendered ids when a component updates its state during hydration', async function () {
+      let ids = new Set();
+      function UpdateDuringRender({value}) {
+        let [prevValue, setPrevValue] = React.useState(null);
+        let id = useId();
+        if (value !== prevValue) {
+          setPrevValue(value);
+        }
+        ids.add(id);
+        return <div data-testid="test" id={id} />;
+      }
+
+      let container = mount(renderOnServer(<UpdateDuringRender value="a" />));
+      let serverId = container.querySelector('[data-testid="test"]').id;
+      ids.clear();
+      await act(async () => {
+        roots.push(hydrateRoot(container, <UpdateDuringRender value="a" />));
+      });
+
+      expect([...ids]).toEqual([serverId]);
+    });
+
     it('should keep server rendered ids when hydrating in StrictMode', async function () {
       let element = (
         <React.StrictMode>
