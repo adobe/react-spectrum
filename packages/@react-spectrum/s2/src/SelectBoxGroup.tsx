@@ -337,7 +337,6 @@ export function SelectBox(props: SelectBoxProps): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
   let {isFocusVisible} = useFocusVisible();
 
-  // oxlint-disable react/react-compiler
   return (
     <ListBoxItem
       isDisabled={isDisabled}
@@ -353,6 +352,7 @@ export function SelectBox(props: SelectBoxProps): ReactNode {
           styles
         )
       }
+      // oxlint-disable-next-line react/refs
       style={pressScale(ref, UNSAFE_style)}
       {...otherProps}>
       {({isSelected, isDisabled, isHovered, selectionMode}) => {
@@ -410,7 +410,6 @@ export function SelectBox(props: SelectBoxProps): ReactNode {
       }}
     </ListBoxItem>
   );
-  // oxlint-enable react/react-compiler
 }
 
 /**

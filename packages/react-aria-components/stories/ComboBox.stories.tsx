@@ -237,6 +237,60 @@ export const ComboBoxAsyncLoadingExample: ComboBoxStory = {
   }
 };
 
+export const ComboBoxAsyncInitiallyEmptyExample: ComboBoxStory = {
+  render: function ComboBoxAsyncInitiallyEmptyExample() {
+    let list = useAsyncList<ComboBoxItem>({
+      async load({filterText}) {
+        if (!filterText) {
+          return {items: []};
+        }
+
+        let json = (await new Promise(resolve => {
+          setTimeout(() => {
+            resolve(
+              items.filter(item => {
+                let name = item.name.toLowerCase();
+                for (let filterChar of filterText.toLowerCase()) {
+                  if (!name.includes(filterChar)) {
+                    return false;
+                  }
+                  name = name.replace(filterChar, '');
+                }
+                return true;
+              })
+            );
+          }, 300);
+        })) as ComboBoxItem[];
+
+        return {
+          items: json
+        };
+      }
+    });
+
+    return (
+      <ComboBox items={list.items} inputValue={list.filterText} onInputChange={list.setFilterText}>
+        <Label style={{display: 'block'}}>
+          Initially Empty Async Search (type &quot;F&quot; or &quot;B&quot;)
+        </Label>
+        <div style={{display: 'flex'}}>
+          <Input />
+          <Button>
+            <span aria-hidden="true" style={{padding: '0 2px'}}>
+              ▼
+            </span>
+          </Button>
+        </div>
+        <Popover placement="bottom end">
+          <ListBox<ComboBoxItem> className={styles.menu}>
+            {item => <MyListBoxItem>{item.name}</MyListBoxItem>}
+          </ListBox>
+        </Popover>
+      </ComboBox>
+    );
+  }
+};
+
 export const ComboBoxImeExample: ComboBoxStory = {
   render: () => (
     <ComboBox>
@@ -612,4 +666,43 @@ export const InModal: ComboBoxStory = {
       </ModalOverlay>
     </DialogTrigger>
   )
+};
+
+let disabledFirstItems: (ComboBoxItem & {isDisabled: boolean})[] = [
+  ...Array.from({length: 15}, (_, i) => ({
+    id: `disabled-${i + 1}`,
+    name: `Disabled ${i + 1}`,
+    isDisabled: true
+  })),
+  {id: 'cat', name: 'Cat', isDisabled: false},
+  {id: 'dog', name: 'Dog', isDisabled: false},
+  {id: 'kangaroo', name: 'Kangaroo', isDisabled: false}
+];
+
+export const ComboBoxScrollToFirstEnabledItem: ComboBoxStory = {
+  render: () => (
+    <ComboBox defaultItems={disabledFirstItems}>
+      <Label style={{display: 'block'}}>Favorite Animal</Label>
+      <div style={{display: 'flex'}}>
+        <Input />
+        <Button>
+          <span aria-hidden="true" style={{padding: '0 2px'}}>
+            ▼
+          </span>
+        </Button>
+      </div>
+      <Popover>
+        <ListBox className={styles.menu} style={{maxHeight: 200, overflow: 'auto'}}>
+          {(item: ComboBoxItem & {isDisabled: boolean}) => (
+            <MyListBoxItem isDisabled={item.isDisabled}>{item.name}</MyListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </ComboBox>
+  ),
+  parameters: {
+    description: {
+      data: 'Focus the input and press ArrowDown. Focus moves to "Cat", the first enabled option, and the list should scroll so "Cat" is visible. Check with StrictMode both on and off (see #10690).'
+    }
+  }
 };

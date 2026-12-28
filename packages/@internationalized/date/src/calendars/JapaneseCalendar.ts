@@ -19,7 +19,7 @@ import {GregorianCalendar} from './GregorianCalendar';
 import {Mutable} from '../utils';
 
 const ERA_START_DATES = [
-  [1868, 9, 8],
+  [1868, 10, 23],
   [1912, 7, 30],
   [1926, 12, 25],
   [1989, 1, 8],

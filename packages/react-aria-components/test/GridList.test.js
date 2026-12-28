@@ -1839,6 +1839,144 @@ describe('GridList', () => {
 
       expect(onReorder).toHaveBeenCalledTimes(1);
     });
+
+    it('should support drag and drop with sections', async () => {
+      let onReorder = jest.fn();
+      let onMove = jest.fn();
+      let SectionedDraggableGridList = () => {
+        let {dragAndDropHooks} = useDragAndDrop({
+          getItems: keys => [...keys].map(key => ({'text/plain': key})),
+          onReorder,
+          onMove,
+          renderDropIndicator: target => <DropIndicator target={target} />
+        });
+
+        return (
+          <GridList aria-label="Test" dragAndDropHooks={dragAndDropHooks}>
+            <GridListSection id="animals">
+              <GridListHeader>Animals</GridListHeader>
+              <GridListItem id="cat" textValue="Cat">
+                <Button slot="drag">≡</Button> Cat
+              </GridListItem>
+              <GridListItem id="dog" textValue="Dog">
+                <Button slot="drag">≡</Button> Dog
+              </GridListItem>
+            </GridListSection>
+            <GridListSection id="ice-cream">
+              <GridListHeader>Ice Cream</GridListHeader>
+              <GridListItem id="vanilla" textValue="Vanilla">
+                <Button slot="drag">≡</Button> Vanilla
+              </GridListItem>
+              <GridListItem id="chocolate" textValue="Chocolate">
+                <Button slot="drag">≡</Button> Chocolate
+              </GridListItem>
+            </GridListSection>
+          </GridList>
+        );
+      };
+
+      let {getByRole, getAllByRole} = render(<SectionedDraggableGridList />);
+
+      let rects = {
+        cat: {x: 0, y: 20, top: 20, left: 0, bottom: 50, right: 100, width: 100, height: 30},
+        dog: {x: 0, y: 50, top: 50, left: 0, bottom: 80, right: 100, width: 100, height: 30},
+        vanilla: {x: 0, y: 100, top: 100, left: 0, bottom: 130, right: 100, width: 100, height: 30},
+        chocolate: {
+          x: 0,
+          y: 130,
+          top: 130,
+          left: 0,
+          bottom: 160,
+          right: 100,
+          width: 100,
+          height: 30
+        }
+      };
+
+      let spy = jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function () {
+          if (this.getAttribute('role') === 'grid') {
+            return {x: 0, y: 0, top: 0, left: 0, bottom: 200, right: 100, width: 100, height: 200};
+          }
+          return (
+            rects[this.getAttribute('data-key')] || {
+              x: 0,
+              y: 0,
+              top: 0,
+              left: 0,
+              bottom: 0,
+              right: 0,
+              width: 0,
+              height: 0
+            }
+          );
+        });
+
+      try {
+        let grid = getByRole('grid');
+        let rows = getAllByRole('row').filter(r => r.hasAttribute('data-key'));
+        let dataTransfer = new DataTransfer();
+
+        // Reorder within the same section
+        fireEvent(rows[1], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 60}));
+        act(() => jest.runAllTimers());
+
+        fireEvent(grid, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 22}));
+        fireEvent(grid, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 22}));
+
+        expect(grid).not.toHaveAttribute('data-drop-target', 'true');
+        let activeIndicator = grid.querySelector('.react-aria-DropIndicator[data-drop-target]');
+        expect(activeIndicator).not.toBeNull();
+
+        await act(async () => {
+          fireEvent(grid, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 22}));
+        });
+        act(() => jest.runAllTimers());
+
+        expect(onReorder).toHaveBeenCalledTimes(1);
+        expect(onReorder).toHaveBeenCalledWith(
+          expect.objectContaining({
+            keys: new Set(['dog']),
+            target: {
+              type: 'item',
+              key: 'cat',
+              dropPosition: 'before'
+            }
+          })
+        );
+
+        // Move across sections
+        dataTransfer = new DataTransfer();
+        fireEvent(rows[0], new DragEvent('dragstart', {dataTransfer, clientX: 10, clientY: 30}));
+        act(() => jest.runAllTimers());
+
+        fireEvent(grid, new DragEvent('dragenter', {dataTransfer, clientX: 50, clientY: 102}));
+        fireEvent(grid, new DragEvent('dragover', {dataTransfer, clientX: 50, clientY: 102}));
+
+        expect(grid).not.toHaveAttribute('data-drop-target', 'true');
+        activeIndicator = grid.querySelector('.react-aria-DropIndicator[data-drop-target]');
+        expect(activeIndicator).not.toBeNull();
+
+        await act(async () => {
+          fireEvent(grid, new DragEvent('drop', {dataTransfer, clientX: 50, clientY: 102}));
+        });
+        act(() => jest.runAllTimers());
+
+        expect(onMove).toHaveBeenCalledWith(
+          expect.objectContaining({
+            keys: new Set(['cat']),
+            target: {
+              type: 'item',
+              key: 'vanilla',
+              dropPosition: 'before'
+            }
+          })
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 
   describe('links', function () {

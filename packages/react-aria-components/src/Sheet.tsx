@@ -287,7 +287,10 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
       let hasEntered = false;
       let observer = new IntersectionObserver(
         entries => {
-          let entry = entries[0];
+          let entry = entries.at(-1);
+          if (!entry) {
+            return;
+          }
 
           // Expose whether the sheet is resting at its fully-entered detent (all of it revealed). Apps
           // can use `[data-expanded]` to only make the sheet's inner content scrollable once expanded,
@@ -297,7 +300,7 @@ export const SheetOverlay = forwardRef(function SheetOverlay(
 
           hasEntered ||= entry.intersectionRatio > 0;
           if (hasEntered && entry.intersectionRatio <= 0) {
-            // eslint-disable-next-line react/react-compiler
+            // oxlint-disable-next-line react-hooks/rules-of-hooks
             onCloseEvent();
             element.dispatchEvent(new CustomEvent('react-aria-sheet-close'));
           }

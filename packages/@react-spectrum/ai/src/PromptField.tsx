@@ -72,6 +72,7 @@ import {
 import {Tooltip, TooltipTrigger} from '@react-spectrum/s2/Tooltip';
 import {useControlledState} from 'react-stately/useControlledState';
 import {useEffectEvent} from 'react-aria/private/utils/useEffectEvent';
+import {useEvent} from 'react-aria/private/utils/useEvent';
 import {useFocusableRef} from './useDOMRef';
 import {useFocusWithin} from 'react-aria/useFocusWithin';
 import {useKeyboard} from 'react-aria/useKeyboard';
@@ -626,12 +627,15 @@ export function PromptTokenField(props: PromptTokenFieldProps) {
         />
       </CenterBaseline>
       <Autocomplete>
-        <div role="presentation" onKeyDown={onKeyDownProp} onKeyUp={onKeyUpProp}>
+        <div
+          role="presentation"
+          onKeyDown={onKeyDownProp}
+          onKeyUp={onKeyUpProp}
+          className={style({flexGrow: 1, minWidth: 0})}>
           <TokenField
             value={prompt}
             onChange={setPrompt}
             allowsNewlines
-            className={style({flexGrow: 1})}
             aria-label={stringFormatter.format('promptfield.label')}
             isReadOnly={isListening}
             onSubmit={onSubmit}
@@ -797,14 +801,6 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
   let {inputRef, prompt} = useContext(PromptFieldContext);
 
   let resolvedItems = items instanceof Promise ? use(items) : items;
-  let isOpen =
-    isFocused && filterAnchor != null && resolvedItems != null && resolvedItems.length > 0;
-
-  // Cache items so that popover content doesn't flicker to empty while animating out
-  let [menuItems, setMenuItems] = useState(resolvedItems);
-  if (resolvedItems !== menuItems && resolvedItems != null && resolvedItems.length > 0) {
-    setMenuItems(resolvedItems);
-  }
 
   let key = 'popover';
   if (filterAnchor) {
@@ -819,10 +815,44 @@ function PromptTokenFieldPopover(props: PromptTokenFieldPopoverProps) {
     key = `${filterAnchor.index}:${filterAnchor.offset}`;
   }
 
+  // Keep completions closed across caret and focus changes until the prompt text changes.
+  let [lastClosedWith, setLastClosedWith] = useState<{
+    segments: typeof prompt.segments;
+  } | null>(null);
+  let isClosed = lastClosedWith != null && lastClosedWith.segments === prompt.segments;
+  if (lastClosedWith != null && lastClosedWith.segments !== prompt.segments) {
+    setLastClosedWith(null);
+  }
+
+  let isOpen =
+    !isClosed &&
+    isFocused &&
+    filterAnchor != null &&
+    resolvedItems != null &&
+    resolvedItems.length > 0;
+
+  // Blur hides the controlled popover without calling onOpenChange.
+  useEvent(inputRef, 'blur', e => {
+    if (e.isTrusted && isOpen) {
+      setLastClosedWith({segments: prompt.segments});
+    }
+  });
+
+  // Cache items so that popover content doesn't flicker to empty while animating out
+  let [menuItems, setMenuItems] = useState(resolvedItems);
+  if (resolvedItems !== menuItems && resolvedItems != null && resolvedItems.length > 0) {
+    setMenuItems(resolvedItems);
+  }
+
   return (
     <Popover
       triggerRef={inputRef}
       isOpen={isOpen}
+      onOpenChange={open => {
+        if (!open) {
+          setLastClosedWith({segments: prompt.segments});
+        }
+      }}
       isNonModal
       hideArrow
       placement="bottom start"

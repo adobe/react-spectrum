@@ -17,11 +17,13 @@ import {Dialog, DialogTrigger} from '../src/Dialog';
 import {Heading} from '../src/Heading';
 import {Input} from '../src/Input';
 import {Label} from '../src/Label';
+import {ListBox, ListBoxItem} from '../src/ListBox';
 import {Menu, MenuItem, MenuTrigger} from '../src/Menu';
 import {Modal, ModalOverlay} from '../src/Modal';
 import {OverlayArrow} from '../src/OverlayArrow';
 import {Popover} from '../src/Popover';
 import React, {useRef} from 'react';
+import {Select, SelectValue} from '../src/Select';
 import * as stories from '../stories/Modal.stories';
 import {Text} from '../src/Text';
 import {TextField} from '../src/TextField';
@@ -525,6 +527,25 @@ describe('Dialog', () => {
       expect(overlay).not.toBeInTheDocument();
     });
 
+    it('unmounts when the exit animation is cancelled', async () => {
+      let {getByRole, getByTestId} = render(<TestModal />);
+
+      await user.click(getByRole('button'));
+      let overlay = getByTestId('overlay');
+
+      let reject;
+      let finished = new Promise((_, r) => (reject = r));
+      overlay.getAnimations = () => [{playState: 'running', finished}];
+
+      await user.click(getByRole('button', {name: 'Close'}));
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveAttribute('data-exiting');
+
+      // Cancelling an animation rejects its finished promise.
+      await act(async () => reject(new DOMException('The animation was cancelled', 'AbortError')));
+      expect(overlay).not.toBeInTheDocument();
+    });
+
     it('calls the latest onEnter and onExit callbacks', async () => {
       let enterPromise = deferred();
       let exitPromise = deferred();
@@ -875,5 +896,72 @@ describe('Dialog', () => {
       act(() => jest.runAllTimers());
       expect(document.activeElement).toBe(document.body);
     });
+
+    function OpenAtMount({type}) {
+      if (type === 'Select') {
+        return (
+          <Select aria-label="Animal" defaultOpen>
+            <Button>
+              <SelectValue />
+            </Button>
+            <Popover>
+              <ListBox>
+                <ListBoxItem id="cat">Cat</ListBoxItem>
+              </ListBox>
+            </Popover>
+          </Select>
+        );
+      }
+
+      let Overlay = type === 'Modal' ? Modal : Popover;
+      return (
+        <DialogTrigger defaultOpen>
+          <Button>Open</Button>
+          <Overlay>
+            <Dialog aria-label="Dialog">
+              <Button slot="close">Close</Button>
+            </Dialog>
+          </Overlay>
+        </DialogTrigger>
+      );
+    }
+
+    it.each(['Popover', 'Select', 'Modal'])(
+      'a %s that was open on mount restores focus to its trigger',
+      async type => {
+        let {getByRole} = render(<OpenAtMount type={type} />);
+        act(() => jest.runAllTimers());
+        expect(getByRole('dialog')).toContainElement(document.activeElement);
+
+        await user.keyboard('{Escape}');
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('button'));
+      }
+    );
+
+    it.each(['Popover', 'Select', 'Modal'])(
+      'a %s that was open on mount restores focus to the element focused before it',
+      async type => {
+        function Test() {
+          let [isShown, setShown] = React.useState(false);
+          return (
+            <>
+              <Button onPress={() => setShown(true)}>Show</Button>
+              {isShown && <OpenAtMount type={type} />}
+            </>
+          );
+        }
+
+        let {getByRole} = render(<Test />);
+        await user.tab();
+        await user.keyboard('{Enter}');
+        act(() => jest.runAllTimers());
+        expect(getByRole('dialog')).toContainElement(document.activeElement);
+
+        await user.keyboard('{Escape}');
+        act(() => jest.runAllTimers());
+        expect(document.activeElement).toBe(getByRole('button', {name: 'Show'}));
+      }
+    );
   });
 });

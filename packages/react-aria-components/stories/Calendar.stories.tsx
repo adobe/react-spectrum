@@ -28,8 +28,11 @@ import {CalendarDate, parseDate} from '@internationalized/date';
 import {DateValue} from 'react-stately/useCalendarState';
 import {Heading} from '../src/Heading';
 import {I18nProvider} from 'react-aria/I18nProvider';
+import {ListBox, ListBoxItem} from '../src/ListBox';
 import {Meta, StoryObj} from '@storybook/react';
+import {Popover} from '../src/Popover';
 import React, {useContext} from 'react';
+import {Select, SelectValue} from '../src/Select';
 import './styles.css';
 
 export default {
@@ -397,4 +400,68 @@ export const RangeCalendarMultiMonthExample: RangeCalendarStory = {
       options: ['start', 'center', 'end']
     }
   }
+};
+
+export const RangeCalendarMonthYearPickerPopovers: RangeCalendarStory = {
+  name: 'RangeCalendar: pick a start date, change month or year in the picker, then pick an end date',
+  render: args => (
+    <RangeCalendar style={{width: 300}} defaultFocusedValue={parseDate('2026-04-01')} {...args}>
+      {({state}) => (
+        <>
+          <div style={{display: 'flex', alignItems: 'center', gap: 4}}>
+            <Button slot="previous">&lt;</Button>
+            <CalendarMonthPicker>
+              {props => (
+                <Select {...props}>
+                  <Button>
+                    <SelectValue />
+                  </Button>
+                  <Popover style={{background: 'white', border: '1px solid gray'}}>
+                    <ListBox items={props.items}>
+                      {item => <ListBoxItem>{item.formatted}</ListBoxItem>}
+                    </ListBox>
+                  </Popover>
+                </Select>
+              )}
+            </CalendarMonthPicker>
+            <CalendarYearPicker>
+              {props => (
+                <Select {...props}>
+                  <Button>
+                    <SelectValue />
+                  </Button>
+                  <Popover style={{background: 'white', border: '1px solid gray'}}>
+                    <ListBox items={props.items}>
+                      {item => <ListBoxItem>{item.formatted}</ListBoxItem>}
+                    </ListBox>
+                  </Popover>
+                </Select>
+              )}
+            </CalendarYearPicker>
+            <Button slot="next">&gt;</Button>
+          </div>
+          <CalendarGrid style={{width: '100%'}}>
+            {date => (
+              <CalendarCell
+                date={date}
+                style={({isSelected, isOutsideMonth}) => ({
+                  display: isOutsideMonth ? 'none' : '',
+                  textAlign: 'center',
+                  cursor: 'default',
+                  background: isSelected ? 'blue' : ''
+                })}
+              />
+            )}
+          </CalendarGrid>
+          <p>
+            {state.anchorDate
+              ? `In progress: ${state.anchorDate.toString()} to ...`
+              : state.value
+                ? `Selected: ${state.value.start.toString()} to ${state.value.end.toString()}`
+                : 'Selected: none'}
+          </p>
+        </>
+      )}
+    </RangeCalendar>
+  )
 };

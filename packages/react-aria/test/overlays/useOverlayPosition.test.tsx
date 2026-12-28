@@ -253,6 +253,25 @@ describe('useOverlayPosition', function () {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('should not close the overlay when a contentEditable trigger itself scrolls', function () {
+    let onClose = jest.fn();
+    let res = render(
+      <div data-testid="scrollable">
+        <Example isOpen onClose={onClose} />
+      </div>
+    );
+
+    let trigger = res.getByTestId('trigger');
+    Object.defineProperty(trigger, 'isContentEditable', {value: true, configurable: true});
+
+    fireEvent.scroll(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+
+    let scrollable = res.getByTestId('scrollable');
+    fireEvent.scroll(scrollable);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('arrow should be hidden when using assistive technologies', function () {
     let res = render(<Example />);
     let arrow = res.getByTestId('arrow');

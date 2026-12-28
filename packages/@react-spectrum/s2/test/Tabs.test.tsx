@@ -36,6 +36,29 @@ describe('Tabs', () => {
     jest.restoreAllMocks();
   });
 
+  it('keeps UNSAFE_className and UNSAFE_style when the tab list collapses into a picker', () => {
+    let {container, getByRole} = render(
+      <Tabs aria-label="Settings">
+        <TabList UNSAFE_className="probe" UNSAFE_style={{outline: '3px solid magenta'}}>
+          <Tab id="a">Account settings</Tab>
+          <Tab id="b">Notification preferences</Tab>
+        </TabList>
+        <TabPanel id="a">Account</TabPanel>
+        <TabPanel id="b">Notifications</TabPanel>
+      </Tabs>
+    );
+    let wrapper = getByRole('tablist').parentElement;
+    expect(wrapper).toHaveClass('probe');
+    expect(wrapper).toHaveStyle({outline: '3px solid magenta'});
+
+    let lastTab = container.querySelector('[data-hidden-tab]:last-child')!;
+    jest.spyOn(lastTab, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 40));
+    act(() => jest.runAllTicks());
+
+    let collapsedWrapper = getByRole('button').closest('.probe');
+    expect(collapsedWrapper).toHaveStyle({outline: '3px solid magenta'});
+  });
+
   it('should not infinite-loop when inside DropZone with a controlled Tabs + Skeleton + Text', async () => {
     function Repro() {
       const [tab, setTab] = useState<string>('a');

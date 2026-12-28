@@ -385,4 +385,65 @@ describe('Toast', () => {
 
     expect(within(getByTestId('custom-container')).getByRole('alertdialog')).toBeInTheDocument();
   });
+
+  describe('supports showing a toast again', () => {
+    it('should restart the timer of a toast that is shown again', () => {
+      let queue = new ToastQueue({maxVisibleToasts: 1});
+      let {getByRole} = render(
+        <ToastRegion queue={queue}>
+          {({toast}) => (
+            <Toast toast={toast}>
+              <ToastContent>
+                <Text slot="title">{toast.content}</Text>
+              </ToastContent>
+            </Toast>
+          )}
+        </ToastRegion>
+      );
+
+      act(() => {
+        queue.add('Saved', {timeout: 5000});
+      });
+      act(() => jest.advanceTimersByTime(3000));
+      let archived;
+      act(() => {
+        archived = queue.add('Archived', {timeout: 5000});
+      });
+      act(() => queue.close(archived));
+      act(() => jest.advanceTimersByTime(3000));
+
+      expect(getByRole('alertdialog')).toHaveTextContent('Saved');
+    });
+  });
+
+  describe('supports closing the focused toast', () => {
+    it('should time out the next toast after the last toast closed with focus in it', async () => {
+      let queue = new ToastQueue();
+      let {queryByRole} = render(
+        <ToastRegion queue={queue}>
+          {({toast}) => (
+            <Toast toast={toast}>
+              <ToastContent>
+                <Text slot="title">{toast.content}</Text>
+              </ToastContent>
+              <Button slot="close">x</Button>
+            </Toast>
+          )}
+        </ToastRegion>
+      );
+
+      act(() => {
+        queue.add('Saved');
+      });
+      await user.tab();
+      await user.tab();
+      await user.keyboard('{Enter}');
+      act(() => {
+        queue.add('Archived', {timeout: 5000});
+      });
+      act(() => jest.advanceTimersByTime(6000));
+
+      expect(queryByRole('alertdialog')).toBeNull();
+    });
+  });
 });

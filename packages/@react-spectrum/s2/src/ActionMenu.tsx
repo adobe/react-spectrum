@@ -76,6 +76,8 @@ export const ActionMenu = /*#__PURE__*/ (forwardRef as forwardRefType)(function 
         autoFocus={props.autoFocus}
         isQuiet={props.isQuiet}
         styles={props.styles}
+        UNSAFE_className={props.UNSAFE_className}
+        UNSAFE_style={props.UNSAFE_style}
         {...buttonProps}>
         <MoreIcon />
       </ActionButton>

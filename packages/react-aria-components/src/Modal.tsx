@@ -101,7 +101,8 @@ export interface ModalOverlayProps
    * focused when the modal opened. Pass a ref or a function to choose another element, for
    * example when that element was removed while the modal was open. A function receives the
    * current interaction modality and the element focus is about to return to by default, or
-   * `null` if there is none.
+   * `null` if there is none. If not provided and there is nowhere else to return focus to, such
+   * as when the modal was open on mount, focus returns to the DialogTrigger's trigger.
    */
   restoreFocus?:
     | RefObject<FocusableElement | null>
@@ -339,7 +340,6 @@ function ModalOverlayInner({
   // Since an auto-focused input may open the OSK, we defer the reveal, as a courtesy, to avoid layout shift.
   useLayoutEffect(() => runAfterKeyboard(() => setIsOpen(true)), []);
 
-  // oxlint-disable react/react-compiler
   return (
     <Overlay
       isExiting={props.isExiting}
@@ -373,7 +373,6 @@ function ModalOverlayInner({
       </dom.div>
     </Overlay>
   );
-  // oxlint-enable react/react-compiler
 }
 
 function mergeDialogContext(

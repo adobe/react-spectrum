@@ -47,6 +47,7 @@ import React, {
   createContext,
   ForwardedRef,
   forwardRef,
+  ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -239,6 +240,14 @@ interface PopoverInnerProps extends AriaPopoverProps, RenderProps<PopoverRenderP
   dir?: 'ltr' | 'rtl';
   clearContexts?: Context<any>[];
   id?: string;
+  restoreFocus?: PopoverProps['restoreFocus'];
+}
+
+function resetPopoverContexts(children: ReactNode, clearContexts?: Context<any>[]) {
+  for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
+    children = <Context.Provider value={null}>{children}</Context.Provider>;
+  }
+  return children;
 }
 
 function PopoverInner({
@@ -273,19 +282,13 @@ function PopoverInner({
   // Skip the automatic entry animation when opening instantly (e.g. swapping between previews
   // during warmup). An explicitly provided isEntering prop still takes precedence.
   let enterAnimation = useEnterAnimation(ref, !!placement && isOpen);
-  // oxlint-disable-next-line react/react-compiler
   let isEntering = props.isEntering || (!props.shouldSkipAnimation && enterAnimation) || false;
-  // oxlint-disable-next-line react/react-compiler
   let renderProps = useRenderProps({
-    // oxlint-disable-next-line react/react-compiler
     ...props,
     defaultClassName: 'react-aria-Popover',
-    // oxlint-disable-next-line react/react-compiler
     values: {
-      // oxlint-disable-next-line react/react-compiler
       trigger: props.trigger || null,
       placement,
-      // oxlint-disable-next-line react/react-compiler
       isEntering,
       isExiting
     }
@@ -294,9 +297,7 @@ function PopoverInner({
   // Automatically render Popover with role=dialog except when isNonModal is true,
   // or a dialog is already nested inside the popover.
   let shouldBeDialog =
-    // oxlint-disable-next-line react/react-compiler
     !props.isNonModal || props.trigger === 'SubmenuTrigger' || props.trigger === 'PreviewTrigger';
-  // oxlint-disable-next-line react/react-compiler
   let [isDialog, setDialog] = useState(props.trigger === 'PreviewTrigger');
   useLayoutEffect(() => {
     if (ref.current) {
@@ -306,7 +307,6 @@ function PopoverInner({
 
   // Focus the popover itself on mount, unless a child element is already focused.
   // Skip this for submenus since hovering a submenutrigger should keep focus on the trigger
-  // oxlint-disable react/react-compiler
   useEffect(() => {
     if (
       isDialog &&
@@ -318,18 +318,17 @@ function PopoverInner({
       focusSafely(ref.current);
     }
   }, [isDialog, ref, props.trigger]);
-  // oxlint-enable react/react-compiler
 
-  let children = useMemo(() => {
-    let children = renderProps.children;
-    for (let Context of [PopoverContext, ...(clearContexts ?? [])]) {
-      children = <Context.Provider value={null}>{children}</Context.Provider>;
-    }
-    return children;
-  }, [renderProps.children, clearContexts]);
+  let hasCustomRender = !!renderProps.render;
+  let children = useMemo(
+    () =>
+      hasCustomRender
+        ? renderProps.children
+        : resetPopoverContexts(renderProps.children, clearContexts),
+    [hasCustomRender, renderProps.children, clearContexts]
+  );
 
   let [triggerWidth, setTriggerWidth] = useState<string | null>(null);
-  // oxlint-disable-next-line react/react-compiler
   let onResize = useCallback(() => {
     if (props.triggerRef.current) {
       setTriggerWidth(props.triggerRef.current.getBoundingClientRect().width + 'px');
@@ -337,9 +336,7 @@ function PopoverInner({
   }, [props.triggerRef]);
 
   useLayoutEffect(onResize, [onResize]);
-  // oxlint-disable-next-line react/react-compiler
   useResizeObserver({
-    // oxlint-disable-next-line react/react-compiler
     ref: renderProps.style?.['--trigger-width'] ? undefined : props.triggerRef,
     onResize: onResize
   });
@@ -356,8 +353,13 @@ function PopoverInner({
   // Since our trigger may open the OSK, we defer the reveal, as a courtesy, to avoid layout shift.
   useLayoutEffect(() => runAfterKeyboard(() => setIsOpen(true)), []);
 
-  // oxlint-disable react/react-compiler
-  let overlay = (
+  // Fall back to the trigger when there is nothing else to restore focus to,
+  // e.g. when the popover was open on mount.
+  let restoreFocus: PopoverProps['restoreFocus'] =
+    props.restoreFocus ??
+    (({defaultTarget}) => defaultTarget ?? (props.triggerRef.current as FocusableElement | null));
+
+  let content = (
     <dom.div
       {...mergeProps(filterDOMProps(props, {global: true}), popoverProps)}
       {...renderProps}
@@ -374,26 +376,27 @@ function PopoverInner({
       data-placement={placement}
       data-entering={isEntering || undefined}
       data-exiting={isExiting || undefined}>
-      {/* oxlint-disable-next-line react/react-compiler */}
       {!props.isNonModal && <DismissButton onDismiss={state.close} />}
-      <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
-        {children}
-      </OverlayArrowContext.Provider>
+      {children}
       <DismissButton onDismiss={state.close} />
     </dom.div>
   );
-  // oxlint-enable react/react-compiler
+
+  let overlay = (
+    <OverlayArrowContext.Provider value={{...arrowProps, placement, ref: arrowRef}}>
+      {hasCustomRender ? resetPopoverContexts(content, clearContexts) : content}
+    </OverlayArrowContext.Provider>
+  );
 
   // If this is a root popover, render an extra div to act as the portal container for submenus/subdialogs.
   if (!isSubPopover) {
-    // oxlint-disable react/react-compiler
     return (
       <Overlay
         {...props}
+        restoreFocus={restoreFocus}
         shouldContainFocus={isDialog && props.trigger !== 'PreviewTrigger'}
         isExiting={isExiting}
         portalContainer={UNSTABLE_portalContainer}>
-        {/* oxlint-disable-next-line react/react-compiler */}
         {!props.isNonModal && state.isOpen && (
           <div data-testid="underlay" {...underlayProps} style={{position: 'fixed', inset: 0}} />
         )}
@@ -404,19 +407,17 @@ function PopoverInner({
         </div>
       </Overlay>
     );
-    // oxlint-enable react/react-compiler
   }
 
   // Submenus/subdialogs are mounted into the root popover's container.
-  // oxlint-disable react/react-compiler
   return (
     <Overlay
       {...props}
+      restoreFocus={restoreFocus}
       shouldContainFocus={isDialog && props.trigger !== 'PreviewTrigger'}
       isExiting={isExiting}
       portalContainer={UNSTABLE_portalContainer ?? groupCtx?.current ?? undefined}>
       {overlay}
     </Overlay>
   );
-  // oxlint-enable react/react-compiler
 }

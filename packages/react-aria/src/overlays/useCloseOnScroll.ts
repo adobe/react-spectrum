@@ -48,10 +48,15 @@ export function useCloseOnScroll(opts: CloseOnScrollOptions): void {
         return;
       }
 
-      // Ignore scroll events on any input or textarea as the cursor position can cause it to scroll
-      // such as in a combobox. Clicking the dropdown button places focus on the input, and if the
-      // text inside the input extends beyond the 'end', then it will scroll so the cursor is visible at the end.
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      // Ignore scroll events on any input, textarea, or contenteditable trigger as the cursor position
+      // can cause it to scroll, such as in a combobox or token field. Clicking the dropdown button places
+      // focus on the input, and if the text inside the input extends beyond the 'end', then it will scroll
+      // so the cursor is visible at the end.
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target === triggerRef.current && target instanceof HTMLElement && target.isContentEditable)
+      ) {
         return;
       }
 

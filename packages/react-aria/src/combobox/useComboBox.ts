@@ -230,7 +230,13 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
           }
         }
         if (state.isOpen) {
-          state.commit();
+          // Enter commits in every selection mode. Tab only dismisses multiple
+          // selection, so it does not toggle or select the focused option.
+          if (props.selectionMode === 'multiple') {
+            state.close();
+          } else {
+            state.commit();
+          }
         }
         return {shouldPreventDefault: false, shouldContinuePropagation: true};
       },
@@ -315,8 +321,7 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
           : props.isRequired,
       onChange: state.setInputValue,
       onKeyDown: !isReadOnly
-        ? // oxlint-disable-next-line react/react-compiler
-          chain(
+        ? chain(
             state.isOpen && collectionProps.onKeyDown,
             keyboardProps.onKeyDown,
             repeatKeyboardProps.onKeyDown,
@@ -525,7 +530,7 @@ export function useComboBox<T, M extends SelectionMode = 'single'>(
       onPressStart,
       isDisabled: isDisabled || isReadOnly
     },
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/refs
     inputProps: mergeProps(inputProps, {
       role: 'combobox',
       'aria-expanded': menuTriggerProps['aria-expanded'],
@@ -577,7 +582,7 @@ function useValueId(depArray: ReadonlyArray<any> = []): string | undefined {
 
   useEffect(() => {
     if (exists && !document.getElementById(id)) {
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/set-state-in-effect
       setExists(false);
     }
   }, [id, exists, lastDeps]);

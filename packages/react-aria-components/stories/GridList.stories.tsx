@@ -47,6 +47,7 @@ import {TextField} from '../src/TextField';
 import {Toolbar} from '../src/Toolbar';
 import {useAsyncList} from 'react-stately/useAsyncList';
 import {useListData} from 'react-stately/useListData';
+import {useTreeData} from 'react-stately/useTreeData';
 import {Virtualizer} from '../src/Virtualizer';
 import './styles.css';
 import {Radio, RadioGroup} from '../src/RadioGroup';
@@ -246,6 +247,90 @@ export const DraggableGridListExample: StoryObj<typeof DraggableGridListRender> 
       options: ['vertical', 'horizontal']
     }
   }
+};
+
+const DraggableGridListSectionsRender = (args: GridListProps<any>) => {
+  let tree = useTreeData({
+    initialItems: [
+      {
+        id: 'section-1',
+        name: 'Section 1',
+        children: [
+          {id: '1,1', name: '1,1'},
+          {id: '1,2', name: '1,2'},
+          {id: '1,3', name: '1,3'}
+        ]
+      },
+      {
+        id: 'section-2',
+        name: 'Section 2',
+        children: [
+          {id: '2,1', name: '2,1'},
+          {id: '2,2', name: '2,2'},
+          {id: '2,3', name: '2,3'}
+        ]
+      },
+      {
+        id: 'section-3',
+        name: 'Section 3',
+        children: [
+          {id: '3,1', name: '3,1'},
+          {id: '3,2', name: '3,2'},
+          {id: '3,3', name: '3,3'}
+        ]
+      }
+    ]
+  });
+
+  let {dragAndDropHooks} = useDragAndDrop({
+    getItems: keys => [...keys].map(key => ({'text/plain': tree.getItem(key)?.value.name ?? ''})),
+    shouldAcceptItemDrop: () => false,
+    onMove(e) {
+      if (e.target.dropPosition === 'before') {
+        tree.moveBefore(e.target.key, e.keys);
+      } else if (e.target.dropPosition === 'after') {
+        tree.moveAfter(e.target.key, e.keys);
+      }
+    },
+    renderDropIndicator(target) {
+      return (
+        <DropIndicator
+          target={target}
+          style={({isDropTarget}) => (isDropTarget ? {outline: '1px solid slateblue'} : undefined)}
+        />
+      );
+    }
+  });
+
+  return (
+    <GridList
+      {...args}
+      className={styles.menu}
+      aria-label="Draggable gridlist with sections"
+      selectionMode="multiple"
+      dragAndDropHooks={dragAndDropHooks}
+      items={tree.items}
+      style={{
+        width: 300
+      }}>
+      {section => (
+        <GridListSection id={section.key}>
+          <GridListHeader>{section.value.name}</GridListHeader>
+          <Collection items={section.children ?? []}>
+            {item => (
+              <MyGridListItem id={item.key} textValue={item.value.name}>
+                {item.value.name}
+              </MyGridListItem>
+            )}
+          </Collection>
+        </GridListSection>
+      )}
+    </GridList>
+  );
+};
+
+export const DraggableGridListSections: StoryObj<typeof DraggableGridListSectionsRender> = {
+  render: args => <DraggableGridListSectionsRender {...args} />
 };
 
 const MyCheckbox = ({children, ...props}: CheckboxProps) => {

@@ -95,9 +95,20 @@ describe('SearchField', () => {
 
   it('should support custom render function', () => {
     let {getByRole} = render(
-      <TestSearchField render={props => <div {...props} data-custom="true" />} />
+      <SearchField
+        render={({children, ...props}) => (
+          <div {...props} data-custom="true">
+            <Label>Search</Label>
+            {children}
+            <Text slot="description">Search the catalog</Text>
+          </div>
+        )}>
+        <Input />
+      </SearchField>
     );
-    let field = getByRole('searchbox').closest('.react-aria-SearchField');
+    let input = getByRole('searchbox', {name: 'Search'});
+    expect(input).toHaveAccessibleDescription('Search the catalog');
+    let field = input.closest('.react-aria-SearchField');
     expect(field).toHaveAttribute('data-custom', 'true');
   });
 

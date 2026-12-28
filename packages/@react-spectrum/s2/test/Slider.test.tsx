@@ -23,6 +23,24 @@ import {SliderInput} from '../src/SliderInput';
 import userEvent from '@testing-library/user-event';
 import {useState} from 'react';
 
+describe.each([
+  ['Slider', Slider],
+  ['RangeSlider', RangeSlider]
+] as const)('%s', (_, Component) => {
+  it('applies UNSAFE_className and UNSAFE_style to the slider group', () => {
+    let {getByRole} = render(
+      <Component
+        label="Value"
+        UNSAFE_className="probe"
+        UNSAFE_style={{outline: '3px solid magenta'}}
+      />
+    );
+    let group = getByRole('group');
+    expect(group).toHaveClass('probe');
+    expect(group).toHaveStyle({outline: '3px solid magenta'});
+  });
+});
+
 describe('Slider and RangeSlider with SliderInput', () => {
   installPointerEvent();
   let user;

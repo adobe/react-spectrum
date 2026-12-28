@@ -342,6 +342,35 @@ describe('Sheet', () => {
     }
   });
 
+  // useInsertionEffect, which installs the focus override before a native autoFocus, needs React 18.
+  if (parseInt(React.version, 10) >= 18) {
+    it('does not scroll the page when a native autoFocus field inside the sheet is focused', async () => {
+      let focus = HTMLElement.prototype.focus;
+      let focusSpy = jest.fn(function (opts) {
+        return focus.call(this, opts);
+      });
+      HTMLElement.prototype.focus = focusSpy;
+      try {
+        let tree = render(
+          <TestSheet>
+            <textarea aria-label="Message" autoFocus />
+          </TestSheet>
+        );
+        await open(tree);
+        let textarea = tree.getByRole('textbox', {name: 'Message'});
+        let calls = focusSpy.mock.contexts
+          .map((context, i) => [context, focusSpy.mock.calls[i][0]])
+          .filter(([context]) => context === textarea);
+        expect(calls.length).toBeGreaterThan(0);
+        for (let [, opts] of calls) {
+          expect(opts).toEqual(expect.objectContaining({preventScroll: true}));
+        }
+      } finally {
+        HTMLElement.prototype.focus = focus;
+      }
+    });
+  }
+
   describe('enter scroll', () => {
     let rect;
     function mockContentRect(contentRect) {
@@ -494,9 +523,9 @@ describe('Sheet', () => {
       observer = setupIntersectionObserverMock({observe});
     });
 
-    function intersect(intersectionRatio) {
+    function intersect(...ratios) {
       act(() => {
-        observer.instance.triggerCallback([{intersectionRatio}]);
+        observer.instance.triggerCallback(ratios.map(intersectionRatio => ({intersectionRatio})));
       });
     }
 
@@ -591,6 +620,33 @@ describe('Sheet', () => {
       intersect(0);
       expect(onOpenChange).not.toHaveBeenCalledWith(false);
       expect(tree.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('processes the latest entry when multiple entries are delivered in a single callback', async () => {
+      let onOpenChange = jest.fn();
+      let tree = render(<TestSheet triggerProps={{onOpenChange}} />);
+      await open(tree);
+
+      intersect(1);
+      intersect(0.5, 0);
+      act(() => jest.runAllTimers());
+      expect(onOpenChange).toHaveBeenCalledTimes(2);
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      expect(tree.queryByRole('dialog')).toBeNull();
+    });
+
+    it('does not close when the latest entry has a positive intersection ratio', async () => {
+      let onOpenChange = jest.fn();
+      let tree = render(<TestSheet triggerProps={{onOpenChange}} />);
+      await open(tree);
+
+      intersect(1);
+      intersect(0, 0.5);
+      act(() => jest.runAllTimers());
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenLastCalledWith(true);
+      expect(tree.getByRole('dialog')).toBeInTheDocument();
+      expect(tree.getByTestId('sheet')).not.toHaveAttribute('data-expanded');
     });
   });
 

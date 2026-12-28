@@ -81,7 +81,8 @@ import {
   ItemDropTarget,
   LinkDOMProps,
   LoadingState,
-  Node
+  Node,
+  ReactSubmitEventHandler
 } from '@react-types/shared';
 import {DragHandleButton, InsertionIndicator} from './dnd-utils';
 import {DragPreview} from './DragPreview';
@@ -109,7 +110,6 @@ import {Popover as RACPopover} from 'react-aria-components/Popover';
 import React, {
   createContext,
   CSSProperties,
-  FormEvent,
   FormHTMLAttributes,
   ForwardedRef,
   forwardRef,
@@ -457,14 +457,14 @@ export const TableView = forwardRef(function TableView(
   } = props;
 
   if (dragAndDropHooks && dragAndDropHooks.renderDragPreview == null) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/immutability
     dragAndDropHooks.renderDragPreview = items => (
       <DragPreview items={items} overflowMode={overflowMode} />
     );
   }
 
   if (dragAndDropHooks) {
-    // oxlint-disable-next-line react/react-compiler
+    // oxlint-disable-next-line react/immutability
     dragAndDropHooks.renderDropIndicator = target => (
       <InsertionIndicator target={target as ItemDropTarget} />
     );
@@ -1025,7 +1025,6 @@ function ColumnWithMenu(props: ColumnWithMenuProps) {
     if (isColumnResizable) {
       options = [
         {
-          // oxlint-disable-next-line react/react-compiler
           label: stringFormatter.format('table.resizeColumn'),
           id: 'resize'
         }
@@ -1590,7 +1589,7 @@ interface EditableCellProps extends Omit<CellProps, 'isSticky'> {
   /** Whether the cell is currently being saved. */
   isSaving?: boolean;
   /** Handler that is called when the value has been changed and is ready to be saved. */
-  onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
+  onSubmit?: ReactSubmitEventHandler<HTMLFormElement>;
   /** Handler that is called when the user cancels the edit. */
   onCancel?: () => void;
   /** The action to submit the form to. Only available in React 19+. */
