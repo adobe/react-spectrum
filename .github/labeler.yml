@@ -14,7 +14,14 @@ RAC:
           - all-globs-to-any-file:
               ['**/react-aria-components/**', '!**/*.stories.*', '!**/*.test.*']
       - changed-files:
-          - all-globs-to-any-file: ['**/@react-aria/**', '!**/*.stories.*', '!**/*.test.*']
+          - all-globs-to-any-file: ['packages/react-aria/**', '!**/*.stories.*', '!**/*.test.*']
+      - changed-files:
+          - all-globs-to-any-file:
+              [
+                'packages/react-stately/src/{autocomplete,calendar,checkbox,color,combobox,datepicker,disclosure,form,menu,numberfield,radio,searchfield,select,slider,steplist,table,tabs,toast,toggle,tokenfield,tooltip,tree,virtualizer}/**',
+                '!**/*.stories.*',
+                '!**/*.test.*'
+              ]
 
 v3:
   - all:
@@ -42,9 +49,31 @@ ActionButtonGroup:
   - changed-files:
       - any-glob-to-any-file: '**/ActionButtonGroup.tsx'
 
+ActionGroup:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/ActionGroup.tsx'
+          - 'packages/react-aria/src/actiongroup/**'
+
 ActionMenu:
   - changed-files:
       - any-glob-to-any-file: '**/ActionMenu.tsx'
+
+AIButton:
+  - changed-files:
+      - any-glob-to-any-file: '**/AIButton.tsx'
+
+Alert:
+  - changed-files:
+      - any-glob-to-any-file: '**/Alert.tsx'
+
+AlertDialog:
+  - changed-files:
+      - any-glob-to-any-file: '**/AlertDialog.tsx'
+
+AttachmentGrid:
+  - changed-files:
+      - any-glob-to-any-file: '**/AttachmentGrid.tsx'
 
 AttachmentList:
   - changed-files:
@@ -52,7 +81,9 @@ AttachmentList:
 
 Autocomplete:
   - changed-files:
-      - any-glob-to-any-file: '**/Autocomplete.tsx'
+      - any-glob-to-any-file:
+          - '**/Autocomplete.tsx'
+          - 'packages/{react-aria,react-stately}/src/autocomplete/**'
 
 Avatar:
   - changed-files:
@@ -68,11 +99,15 @@ Badge:
 
 Breadcrumbs:
   - changed-files:
-      - any-glob-to-any-file: '**/Breadcrumbs.tsx'
+      - any-glob-to-any-file:
+          - '**/Breadcrumbs.tsx'
+          - 'packages/react-aria/src/breadcrumbs/**'
 
 Button:
   - changed-files:
-      - any-glob-to-any-file: '**/Button.tsx'
+      - any-glob-to-any-file:
+          - '**/Button.tsx'
+          - 'packages/react-aria/src/button/useButton*'
 
 ButtonGroup:
   - changed-files:
@@ -80,7 +115,9 @@ ButtonGroup:
 
 Calendar:
   - changed-files:
-      - any-glob-to-any-file: '**/Calendar.tsx'
+      - any-glob-to-any-file:
+          - '**/Calendar.tsx'
+          - 'packages/{react-aria,react-stately}/src/calendar/**'
 
 Card:
   - changed-files:
@@ -96,31 +133,54 @@ Chat:
 
 Checkbox:
   - changed-files:
-      - any-glob-to-any-file: '**/Checkbox.tsx'
+      - any-glob-to-any-file:
+          - '**/Checkbox.tsx'
+          - 'packages/react-aria/src/checkbox/**'
 
 CheckboxGroup:
   - changed-files:
-      - any-glob-to-any-file: '**/CheckboxGroup.tsx'
+      - any-glob-to-any-file:
+          - '**/CheckboxGroup.tsx'
+          - 'packages/react-aria-components/src/Checkbox.tsx'
+          - 'packages/{react-aria,react-stately}/src/checkbox/useCheckboxGroup*'
+
+CloseButton:
+  - changed-files:
+      - any-glob-to-any-file: '**/CloseButton.tsx'
+
+Collection:
+  - changed-files:
+      - any-glob-to-any-file: '**/Collection.tsx'
 
 ColorArea:
   - changed-files:
-      - any-glob-to-any-file: '**/ColorArea.tsx'
+      - any-glob-to-any-file:
+          - '**/ColorArea.tsx'
+          - 'packages/{react-aria,react-stately}/src/color/useColorArea*'
 
 ColorField:
   - changed-files:
-      - any-glob-to-any-file: '**/ColorField.tsx'
+      - any-glob-to-any-file:
+          - '**/ColorField.tsx'
+          - 'packages/{react-aria,react-stately}/src/color/useColor{Field,ChannelField}*'
 
 ColorPicker:
   - changed-files:
-      - any-glob-to-any-file: '**/ColorPicker.tsx'
+      - any-glob-to-any-file:
+          - '**/ColorPicker.tsx'
+          - 'packages/react-stately/src/color/useColorPicker*'
 
 ColorSlider:
   - changed-files:
-      - any-glob-to-any-file: '**/ColorSlider.tsx'
+      - any-glob-to-any-file:
+          - '**/ColorSlider.tsx'
+          - 'packages/{react-aria,react-stately}/src/color/useColorSlider*'
 
 ColorSwatch:
   - changed-files:
-      - any-glob-to-any-file: '**/ColorSwatch.tsx'
+      - any-glob-to-any-file:
+          - '**/ColorSwatch.tsx'
+          - 'packages/react-aria/src/color/useColorSwatch*'
 
 ColorSwatchPicker:
   - changed-files:
@@ -128,11 +188,15 @@ ColorSwatchPicker:
 
 ColorWheel:
   - changed-files:
-      - any-glob-to-any-file: '**/ColorWheel.tsx'
+      - any-glob-to-any-file:
+          - '**/ColorWheel.tsx'
+          - 'packages/{react-aria,react-stately}/src/color/useColorWheel*'
 
 ComboBox:
   - changed-files:
-      - any-glob-to-any-file: '**/ComboBox.tsx'
+      - any-glob-to-any-file:
+          - '**/ComboBox.tsx'
+          - 'packages/{react-aria,react-stately}/src/combobox/**'
 
 ContextualHelp:
   - changed-files:
@@ -140,27 +204,45 @@ ContextualHelp:
 
 DateField:
   - changed-files:
-      - any-glob-to-any-file: '**/DateField.tsx'
+      - any-glob-to-any-file:
+          - '**/DateField.tsx'
+          - 'packages/{react-aria,react-stately}/src/datepicker/useDate{Field,Segment}*'
 
 DatePicker:
   - changed-files:
-      - any-glob-to-any-file: '**/DatePicker.tsx'
+      - any-glob-to-any-file:
+          - '**/DatePicker.tsx'
+          - 'packages/{react-aria,react-stately}/src/datepicker/useDatePicker*'
 
 DateRangePicker:
   - changed-files:
-      - any-glob-to-any-file: '**/DateRangePicker.tsx'
+      - any-glob-to-any-file:
+          - '**/DateRangePicker.tsx'
+          - 'packages/{react-aria,react-stately}/src/datepicker/useDateRangePicker*'
 
 Dialog:
   - changed-files:
-      - any-glob-to-any-file: '**/Dialog.tsx'
+      - any-glob-to-any-file:
+          - '**/Dialog.tsx'
+          - 'packages/react-aria/src/dialog/**'
+
+DialogTrigger:
+  - changed-files:
+      - any-glob-to-any-file: '**/DialogTrigger.tsx'
 
 Disclosure:
   - changed-files:
-      - any-glob-to-any-file: '**/Disclosure.tsx'
+      - any-glob-to-any-file:
+          - '**/Disclosure.tsx'
+          - 'packages/react-aria/src/disclosure/**'
+          - 'packages/react-stately/src/disclosure/useDisclosureState*'
 
 DisclosureGroup:
   - changed-files:
-      - any-glob-to-any-file: '**/DisclosureGroup.tsx'
+      - any-glob-to-any-file:
+          - '**/DisclosureGroup.tsx'
+          - 'packages/react-aria-components/src/Disclosure.tsx'
+          - 'packages/react-stately/src/disclosure/useDisclosureGroupState*'
 
 Divider:
   - changed-files:
@@ -176,11 +258,15 @@ FileTrigger:
 
 Form:
   - changed-files:
-      - any-glob-to-any-file: '**/Form.tsx'
+      - any-glob-to-any-file:
+          - '**/Form.tsx'
+          - 'packages/{react-aria,react-stately}/src/form/**'
 
 GridList:
   - changed-files:
-      - any-glob-to-any-file: '**/GridList.tsx'
+      - any-glob-to-any-file:
+          - '**/GridList.tsx'
+          - 'packages/react-aria/src/gridlist/**'
 
 Group:
   - changed-files:
@@ -206,17 +292,33 @@ InlineAlert:
   - changed-files:
       - any-glob-to-any-file: '**/InlineAlert.tsx'
 
+LabeledValue:
+  - changed-files:
+      - any-glob-to-any-file: '**/LabeledValue.tsx'
+
+Lightbox:
+  - changed-files:
+      - any-glob-to-any-file: '**/Lightbox.tsx'
+
+LightboxTrigger:
+  - changed-files:
+      - any-glob-to-any-file: '**/LightboxTrigger.tsx'
+
 Link:
   - changed-files:
-      - any-glob-to-any-file: '**/Link.tsx'
+      - any-glob-to-any-file:
+          - '**/Link.tsx'
+          - 'packages/react-aria/src/link/**'
 
 LinkButton:
   - changed-files:
-      - any-glob-to-any-file: '**/LinkButton.tsx'
+      - any-glob-to-any-file: ['**/LinkButton.tsx', '**/s2/src/Button.tsx']
 
 ListBox:
   - changed-files:
-      - any-glob-to-any-file: '**/ListBox.tsx'
+      - any-glob-to-any-file:
+          - '**/ListBox.tsx'
+          - 'packages/react-aria/src/listbox/**'
 
 ListView:
   - changed-files:
@@ -224,7 +326,9 @@ ListView:
 
 Menu:
   - changed-files:
-      - any-glob-to-any-file: '**/Menu.tsx'
+      - any-glob-to-any-file:
+          - '**/Menu.tsx'
+          - 'packages/{react-aria,react-stately}/src/menu/**'
 
 MessageFeedback:
   - changed-files:
@@ -236,23 +340,39 @@ MessageSource:
 
 MessageSuggestionList:
   - changed-files:
-      - any-glob-to-any-file: '**/MessageSuggestionList.tsx'
+      - any-glob-to-any-file: ['**/MessageSuggestionList.tsx', '**/MessageSuggestion.tsx']
 
 Meter:
   - changed-files:
-      - any-glob-to-any-file: '**/Meter.tsx'
+      - any-glob-to-any-file:
+          - '**/Meter.tsx'
+          - 'packages/react-aria/src/meter/**'
 
 Modal:
   - changed-files:
       - any-glob-to-any-file: '**/Modal.tsx'
 
+NavigationTree:
+  - changed-files:
+      - any-glob-to-any-file: '**/NavigationTree.tsx'
+
+NotificationBadge:
+  - changed-files:
+      - any-glob-to-any-file: '**/NotificationBadge.tsx'
+
 NumberField:
   - changed-files:
-      - any-glob-to-any-file: '**/NumberField.tsx'
+      - any-glob-to-any-file:
+          - '**/NumberField.tsx'
+          - 'packages/{react-aria,react-stately}/src/numberfield/**'
 
 Picker:
   - changed-files:
       - any-glob-to-any-file: '**/Picker.tsx'
+
+PreviewTrigger:
+  - changed-files:
+      - any-glob-to-any-file: '**/PreviewTrigger.tsx'
 
 Popover:
   - changed-files:
@@ -260,11 +380,17 @@ Popover:
 
 ProgressBar:
   - changed-files:
-      - any-glob-to-any-file: '**/ProgressBar.tsx'
+      - any-glob-to-any-file:
+          - '**/ProgressBar.tsx'
+          - 'packages/react-aria/src/progress/**'
 
 ProgressCircle:
   - changed-files:
       - any-glob-to-any-file: '**/ProgressCircle.tsx'
+
+ProgressList:
+  - changed-files:
+      - any-glob-to-any-file: '**/ProgressList.tsx'
 
 PromptField:
   - changed-files:
@@ -274,17 +400,29 @@ Prose:
   - changed-files:
       - any-glob-to-any-file: '**/Prose.tsx'
 
+Provider:
+  - changed-files:
+      - any-glob-to-any-file: '**/Provider.tsx'
+
 RadioGroup:
   - changed-files:
-      - any-glob-to-any-file: '**/RadioGroup.tsx'
+      - any-glob-to-any-file:
+          - '**/RadioGroup.tsx'
+          - '**/Radio.tsx'
+          - 'packages/{react-aria,react-stately}/src/radio/**'
 
 RangeCalendar:
   - changed-files:
-      - any-glob-to-any-file: '**/RangeCalendar.tsx'
+      - any-glob-to-any-file:
+          - '**/RangeCalendar.tsx'
+          - 'packages/react-aria-components/src/Calendar.tsx'
+          - 'packages/{react-aria,react-stately}/src/calendar/**'
 
 RangeSlider:
   - changed-files:
-      - any-glob-to-any-file: '**/RangeSlider.tsx'
+      - any-glob-to-any-file:
+          - '**/RangeSlider.tsx'
+          - 'packages/{react-aria,react-stately}/src/slider/**'
 
 ResponseStatus:
   - changed-files:
@@ -292,7 +430,9 @@ ResponseStatus:
 
 SearchField:
   - changed-files:
-      - any-glob-to-any-file: '**/SearchField.tsx'
+      - any-glob-to-any-file:
+          - '**/SearchField.tsx'
+          - 'packages/{react-aria,react-stately}/src/searchfield/**'
 
 SegmentedControl:
   - changed-files:
@@ -300,7 +440,9 @@ SegmentedControl:
 
 Select:
   - changed-files:
-      - any-glob-to-any-file: '**/Select.tsx'
+      - any-glob-to-any-file:
+          - '**/Select.tsx'
+          - 'packages/{react-aria,react-stately}/src/select/**'
 
 SelectBoxGroup:
   - changed-files:
@@ -308,23 +450,56 @@ SelectBoxGroup:
 
 Separator:
   - changed-files:
-      - any-glob-to-any-file: '**/Separator.tsx'
+      - any-glob-to-any-file:
+          - '**/Separator.tsx'
+          - 'packages/react-aria/src/separator/**'
+
+Sheet:
+  - changed-files:
+      - any-glob-to-any-file: '**/Sheet.tsx'
+
+SideNav:
+  - changed-files:
+      - any-glob-to-any-file: '**/SideNav.tsx'
+
+SideNavPanel:
+  - changed-files:
+      - any-glob-to-any-file: '**/SideNavPanel.tsx'
+
+Skeleton:
+  - changed-files:
+      - any-glob-to-any-file: ['**/Skeleton.tsx', '**/SkeletonCollection.tsx']
 
 Slider:
   - changed-files:
-      - any-glob-to-any-file: '**/Slider.tsx'
+      - any-glob-to-any-file:
+          - '**/Slider.tsx'
+          - '**/SliderInput.tsx'
+          - 'packages/{react-aria,react-stately}/src/slider/**'
 
 StatusLight:
   - changed-files:
       - any-glob-to-any-file: '**/StatusLight.tsx'
 
+StepList:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/StepList.tsx'
+          - 'packages/{react-aria,react-stately}/src/steplist/**'
+
 Switch:
   - changed-files:
-      - any-glob-to-any-file: '**/Switch.tsx'
+      - any-glob-to-any-file:
+          - '**/Switch.tsx'
+          - 'packages/react-aria/src/switch/**'
+          - 'packages/react-aria/src/toggle/**'
+          - 'packages/react-stately/src/toggle/useToggleState*'
 
 Table:
   - changed-files:
-      - any-glob-to-any-file: '**/Table.tsx'
+      - any-glob-to-any-file:
+          - '**/Table.tsx'
+          - 'packages/{react-aria,react-stately}/src/table/**'
 
 TableView:
   - changed-files:
@@ -332,51 +507,76 @@ TableView:
 
 Tabs:
   - changed-files:
-      - any-glob-to-any-file: '**/Tabs.tsx'
+      - any-glob-to-any-file:
+          - '**/Tabs.tsx'
+          - 'packages/{react-aria,react-stately}/src/tabs/**'
 
 TagGroup:
   - changed-files:
-      - any-glob-to-any-file: '**/TagGroup.tsx'
+      - any-glob-to-any-file:
+          - '**/TagGroup.tsx'
+          - 'packages/react-aria/src/tag/**'
 
 TextArea:
   - changed-files:
-      - any-glob-to-any-file: '**/TextArea.tsx'
+      - any-glob-to-any-file: ['**/TextArea.tsx', 'packages/@react-spectrum/s2/src/TextField.tsx']
 
 TextField:
   - changed-files:
-      - any-glob-to-any-file: '**/TextField.tsx'
+      - any-glob-to-any-file:
+          - '**/TextField.tsx'
+          - 'packages/react-aria/src/textfield/**'
 
 TimeField:
   - changed-files:
-      - any-glob-to-any-file: '**/TimeField.tsx'
+      - any-glob-to-any-file:
+          - '**/TimeField.tsx'
+          - 'packages/react-aria-components/src/DateField.tsx'
+          - 'packages/{react-aria,react-stately}/src/datepicker/useTimeField*'
 
 Toast:
   - changed-files:
-      - any-glob-to-any-file: '**/Toast.tsx'
+      - any-glob-to-any-file:
+          - '**/Toast.tsx'
+          - 'packages/{react-aria,react-stately}/src/toast/**'
 
 ToggleButton:
   - changed-files:
-      - any-glob-to-any-file: '**/ToggleButton.tsx'
+      - any-glob-to-any-file:
+          - '**/ToggleButton.tsx'
+          - 'packages/react-aria/src/button/useToggleButton.ts'
+          - 'packages/react-stately/src/toggle/useToggleState*'
 
 ToggleButtonGroup:
   - changed-files:
-      - any-glob-to-any-file: '**/ToggleButtonGroup.tsx'
+      - any-glob-to-any-file:
+          - '**/ToggleButtonGroup.tsx'
+          - 'packages/react-aria/src/button/useToggleButtonGroup*'
+          - 'packages/react-stately/src/toggle/useToggleGroupState*'
 
 TokenField:
   - changed-files:
-      - any-glob-to-any-file: '**/TokenField.tsx'
+      - any-glob-to-any-file:
+          - '**/TokenField.tsx'
+          - 'packages/{react-aria,react-stately}/src/tokenfield/**'
 
 Toolbar:
   - changed-files:
-      - any-glob-to-any-file: '**/Toolbar.tsx'
+      - any-glob-to-any-file:
+          - '**/Toolbar.tsx'
+          - 'packages/react-aria/src/toolbar/**'
 
 Tooltip:
   - changed-files:
-      - any-glob-to-any-file: '**/Tooltip.tsx'
+      - any-glob-to-any-file:
+          - '**/Tooltip.tsx'
+          - 'packages/{react-aria,react-stately}/src/tooltip/**'
 
 Tree:
   - changed-files:
-      - any-glob-to-any-file: '**/Tree.tsx'
+      - any-glob-to-any-file:
+          - '**/Tree.tsx'
+          - 'packages/{react-aria,react-stately}/src/tree/**'
 
 TreeView:
   - changed-files:
@@ -385,3 +585,13 @@ TreeView:
 UserMessage:
   - changed-files:
       - any-glob-to-any-file: '**/UserMessage.tsx'
+
+Virtualizer:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/Virtualizer.tsx'
+          - 'packages/{react-aria,react-stately}/src/virtualizer/**'
+
+Wizard:
+  - changed-files:
+      - any-glob-to-any-file: '**/Wizard.tsx'

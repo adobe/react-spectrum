@@ -150,7 +150,7 @@ export const Wizard = /*#__PURE__*/ forwardRef(function Wizard(
   props: WizardProps,
   ref: ForwardedRef<HTMLDivElement>
 ) {
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useContextProps(props, ref, WizardContext);
   let {children} = props;
   // Like Select, the wizard builds the collection of its steps once and provides its state to the

@@ -73,8 +73,9 @@ export const ToggleButton = forwardRef(function ToggleButton(
   props: ToggleButtonProps,
   ref: FocusableRef<HTMLButtonElement>
 ) {
-  // oxlint-disable-next-line react/react-compiler
+  // oxlint-disable-next-line react/immutability
   [props, ref] = useSpectrumContextProps(props, ref, ToggleButtonContext);
+  // oxlint-disable-next-line react/immutability
   props = useFormProps(props as any);
   let domRef = useFocusableRef(ref);
   let ctx = useSlottedContext(ToggleButtonGroupContext);
@@ -92,12 +93,12 @@ export const ToggleButton = forwardRef(function ToggleButton(
   let {holdAffordance} = props as ToggleButtonContextProps;
   let {direction} = useLocale();
 
-  // oxlint-disable react/react-compiler
   return (
     <RACToggleButton
       {...props}
       isDisabled={isDisabled}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef, props.UNSAFE_style)}
       className={renderProps =>
         (props.UNSAFE_className || '') +
@@ -165,5 +166,4 @@ export const ToggleButton = forwardRef(function ToggleButton(
       )}
     </RACToggleButton>
   );
-  // oxlint-enable react/react-compiler
 });

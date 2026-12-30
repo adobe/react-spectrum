@@ -138,12 +138,12 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
       hooks.useDraggableCollectionState = function useDraggableCollectionStateOverride(
         props: DraggableCollectionStateOpts<T>
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDraggableCollectionState({...props, ...options, getItems: options.getItems!});
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDraggableCollection = useDraggableCollection;
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDraggableItem = useDraggableItem;
       hooks.DragPreview = DragPreview;
       hooks.renderPreview = renderPreview;
@@ -153,20 +153,20 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
       hooks.useDroppableCollectionState = function useDroppableCollectionStateOverride(
         props: DroppableCollectionStateOptions
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDroppableCollectionState({...props, ...options});
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDroppableItem = useDroppableItem;
       hooks.useDroppableCollection = function useDroppableCollectionOverride(
         props: DroppableCollectionOptions,
         state: DroppableCollectionState,
         ref: RefObject<HTMLElement | null>
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDroppableCollection({...props, ...options}, state, ref);
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDropIndicator = useDropIndicator;
     }
 

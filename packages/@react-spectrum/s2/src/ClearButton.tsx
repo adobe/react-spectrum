@@ -65,15 +65,14 @@ export const ClearButton = forwardRef(function ClearButton(
 ) {
   let {size = 'M', isStaticColor = false, ...rest} = props;
   let domRef = useFocusableRef(ref);
-  // oxlint-disable react/react-compiler
   return (
     <Button
       {...rest}
       ref={domRef}
+      // oxlint-disable-next-line react/refs
       style={pressScale(domRef)}
       className={renderProps => visibleClearButton({...renderProps, size, isStaticColor})}>
       <CrossIcon size={props.size} />
     </Button>
   );
-  // oxlint-enable react/react-compiler
 });

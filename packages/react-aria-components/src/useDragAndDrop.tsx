@@ -180,15 +180,15 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
       hooks.useDraggableCollectionState = function useDraggableCollectionStateOverride(
         props: DraggableCollectionStateOpts
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDraggableCollectionState({
           ...props,
           ...options
         } as DraggableCollectionStateOptions);
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDraggableCollection = useDraggableCollection;
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDraggableItem = useDraggableItem;
       hooks.DragPreview = DragPreview;
       hooks.renderDragPreview = renderDragPreview;
@@ -200,20 +200,20 @@ export function useDragAndDrop<T = object>(options: DragAndDropOptions<T>): Drag
       hooks.useDroppableCollectionState = function useDroppableCollectionStateOverride(
         props: DroppableCollectionStateOptions
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDroppableCollectionState({...props, ...options});
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDroppableItem = useDroppableItem;
       hooks.useDroppableCollection = function useDroppableCollectionOverride(
         props: DroppableCollectionOptions,
         state: DroppableCollectionState,
         ref: RefObject<HTMLElement | null>
       ) {
-        // oxlint-disable-next-line react/react-compiler
+        // oxlint-disable-next-line react/hooks
         return useDroppableCollection({...props, ...options}, state, ref);
       };
-      // oxlint-disable-next-line react/react-compiler
+      // oxlint-disable-next-line react/hooks
       hooks.useDropIndicator = useDropIndicator;
       hooks.renderDropIndicator = renderDropIndicator;
       hooks.dropTargetDelegate = dropTargetDelegate;
