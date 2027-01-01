@@ -2801,9 +2801,9 @@ if (parseInt(React.version, 10) >= 17) {
         parseInt(React.version, 10) >= 18 ? 1 : 2
       );
       act(() => {
-        getByRole('button', {name: 'Resume A'}).focus();
+        getByRole('button', {name: 'Open C'}).focus();
       });
-      expect(document.activeElement).toBe(getByRole('button', {name: 'Resume A'}));
+      expect(document.activeElement).toBe(getByRole('button', {name: 'Open C'}));
 
       await user.click(getByRole('button', {name: 'Resume A'}));
 
